@@ -29,6 +29,13 @@ if [ -f "deploy/secrets/gmail-service-account.json" ]; then
   ssh "${SSH_OPTS[@]}" "$GCP_HOST" "sudo mkdir -p /srv/accsys/attachments/.email-secrets && cat > /tmp/.gmail-sa.json && sudo mv /tmp/.gmail-sa.json /srv/accsys/attachments/.email-secrets/gmail-service-account.json && sudo chown -R 10001:10001 /srv/accsys/attachments/.email-secrets && sudo chmod 700 /srv/accsys/attachments/.email-secrets && sudo chmod 600 /srv/accsys/attachments/.email-secrets/gmail-service-account.json" < "deploy/secrets/gmail-service-account.json"
 fi
 
+if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" -gt 0 ]; then
+  echo "0b) Uploading local commits ahead of origin/main to GCP VM..."
+  git format-patch origin/main..HEAD --stdout | ssh "${SSH_OPTS[@]}" "$GCP_HOST" "cat > /tmp/.local-patches.mbox"
+else
+  ssh "${SSH_OPTS[@]}" "$GCP_HOST" "rm -f /tmp/.local-patches.mbox"
+fi
+
 ssh "${SSH_OPTS[@]}" "$GCP_HOST" "cat > /tmp/gcp-update-inner.sh && chmod +x /tmp/gcp-update-inner.sh && ADMIN_ACTOR='$ADMIN_ACTOR' SKIP_DOCKER_BUILD='${SKIP_DOCKER_BUILD:-0}' bash /tmp/gcp-update-inner.sh" <<'REMOTE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -43,6 +50,11 @@ if [ "${SKIP_DOCKER_BUILD:-0}" != "1" ]; then
     git fetch origin main
   sudo git checkout -f main
   sudo git reset --hard origin/main
+  if [ -s /tmp/.local-patches.mbox ]; then
+    echo "1a) Applying local commits ahead of origin/main..."
+    sudo git -c user.name="Arlen" -c user.email="arlen@turing-drive.com" am /tmp/.local-patches.mbox
+    rm -f /tmp/.local-patches.mbox
+  fi
 fi
 
 COMMIT="$(sudo git rev-parse --short HEAD)"
