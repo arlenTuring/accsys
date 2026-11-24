@@ -213,7 +213,7 @@ export function AiChatApp() {
   const [attachments, setAttachments] = useState<ClientImageAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [, startNav] = useTransition();
+  const [navPending, startNav] = useTransition();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH_DEFAULT);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
