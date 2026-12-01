@@ -198,8 +198,13 @@ export async function ensureVirtualAndDemoDataPurged(): Promise<void> {
 
         await db.execute(sql`
           DELETE FROM projects
-          WHERE id::text LIKE '10000000-%'
-             OR code IN ('T09', 'YW20', 'TD2601', 'RV2601')
+          WHERE (
+               id::text LIKE '10000000-%'
+            OR code IN ('T09', 'YW20', 'TD2601', 'RV2601')
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM budget_codes b WHERE b.project_id = projects.id
+          )
         `);
 
         await db.execute(sql`
