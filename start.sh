@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# ACCSYS 強制重新開始腳本（本機完整重啟）
+# ACCSYS 一鍵偵測與強制重新開始腳本（零參數直接使用）
 #
-# 用法：
-#   ./start.sh              強制重新開始：終止本專案所有舊程序與鎖定檔 → 確保 Docker / Postgres 健康 → 套用角色與 migrations → 啟動 Next.js（預設 :3001）
-#   ./start.sh --clean      同上，並額外清除 .next 編譯快取後全新啟動
-#   ./start.sh --restart-db 同上，並強制重啟 accsys-db 資料庫容器（保留資料 volume）
-#   ./start.sh --seed       同上，並匯入示範假資料
-#   ./start.sh --port N     指定 port（預設 3001）
-#   ./start.sh --no-open    啟動後不自動開啟瀏覽器
-#   ./start.sh --prod       強制關閉舊程序後，以正式建置（next build + next start）啟動
-#   ./start.sh --stop       強制關閉本專案所有 Next.js／授權中心程序與資料庫容器
+# 直接執行：
+#   ./start.sh
+#
+# 自動完成流程：
+#   1. 自動偵測並強制關閉本專案殘留的 Next.js / Node / 授權中心程序，釋放 Port 3001 並清除 .next 鎖定檔
+#   2. 自動偵測 Docker Desktop（未開則自動啟動）並強制重啟／修復 accsys-db 容器（保留資料 volume）
+#   3. 自動偵測 .env.local 與 node_modules（缺漏或 lockfile 更新時自動補齊）
+#   4. 自動套用資料庫角色、migrations、開發種子與表單定義，重新啟動 Next.js 並開啟瀏覽器
+#
+# 進階選用參數（平時不需加任何參數）：
+#   ./start.sh --clean    額外清空整個 .next 快取資料夾後重開
+#   ./start.sh --no-open  重開後不自動彈出瀏覽器視窗
+#   ./start.sh --prod     以正式建置模式（next build + next start）強制重開
+#   ./start.sh --seed     額外匯入示範假資料
+#   ./start.sh --port N   指定其他 port（預設 3001）
+#   ./start.sh --stop     強制關閉所有程序與資料庫容器並結束
 
 set -euo pipefail
 
@@ -23,7 +30,6 @@ DO_OPEN=1
 DO_STOP=0
 DO_PROD=0
 DO_CLEAN=0
-DO_RESTART_DB=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -33,13 +39,12 @@ while [[ $# -gt 0 ]]; do
     --prod) DO_PROD=1; shift ;;
     --stop) DO_STOP=1; shift ;;
     --clean) DO_CLEAN=1; shift ;;
-    --restart-db) DO_RESTART_DB=1; shift ;;
-    --force|-f) shift ;; # 預設即為強制重新開始，保留相容旗標
+    --restart-db|--force|-f) shift ;;
     -h|--help)
-      sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
-    *) echo "❌ 未知參數: $1（請用 ./start.sh --help 查看用法）"; exit 1 ;;
+    *) echo "❌ 未知參數: $1（直接執行 ./start.sh 即可，或用 --help 查看說明）"; exit 1 ;;
   esac
 done
 
@@ -48,14 +53,13 @@ if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   exit 1
 fi
 
-# 確保 macOS 非登入 shell 也能找到 Docker CLI
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
 
 proc_cwd() {
-  lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1
+  lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1 || true
 }
 
-# 保護目前這支腳本與其父程序鏈不被誤殺
+# 保護目前這支腳本本身與其父程序鏈不被誤殺
 SELF_CHAIN=" $$ "
 p="${PPID:-}"
 while [[ -n "$p" && "$p" -gt 1 ]]; do
@@ -67,7 +71,6 @@ done
 find_project_pids() {
   local snapshot pid cwd
   if ! snapshot="$(ps -axo pid=,ppid=,command= 2>/dev/null)"; then
-    echo "⚠️  無法列出系統行程（ps 受限），改由目標 port 檢查與清理。" >&2
     return 0
   fi
 
@@ -88,62 +91,79 @@ find_project_pids() {
   done
 }
 
-force_stop_project_processes() {
-  local pids pid port_pids cmd cwd
+force_kill_list() {
+  local pids="$1"
+  local pid
+  [[ -z "${pids// /}" ]] && return 0
+  for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
+  for _ in $(seq 1 16); do
+    local alive=""
+    for pid in $pids; do kill -0 "$pid" 2>/dev/null && alive+="$pid "; done
+    [[ -z "$alive" ]] && return 0
+    sleep 0.25
+  done
+  for pid in $pids; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+  sleep 0.3
+}
+
+detect_and_force_stop() {
+  local pids="" pid port_pids lic_pids cmd cwd
   pids="$(find_project_pids | tr '\n' ' ')"
 
-  # 額外檢查目標 PORT 上是否有殘留的 Next/Node 子程序（例如脫離父行程的 next-server）
+  # 強制偵測目標 PORT (預設 3001) 上的殘留 Node / Next 程序並收回 port
   port_pids="$(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)"
   for pid in $port_pids; do
     [[ "$SELF_CHAIN" == *" $pid "* ]] && continue
     cwd="$(proc_cwd "$pid")"
     cmd="$(ps -o command= -p "$pid" 2>/dev/null || true)"
-    if [[ "$cwd" == "$ROOT" || "$cwd" == "$ROOT"/* || "$cmd" == *next-server* || "$cmd" == *next/dist* ]]; then
-      if [[ " $pids " != *" $pid "* ]]; then
-        pids+="$pid "
-      fi
+    if [[ "$cwd" == "$ROOT" || "$cwd" == "$ROOT"/* || "$cmd" == *node* || "$cmd" == *next* ]]; then
+      [[ " $pids " == *" $pid "* ]] || pids+="$pid "
+    fi
+  done
+
+  # 同步偵測本機授權中心 (Port 3005) 舊程序並清理，讓系統啟動後自動重掛最新版
+  lic_pids="$(lsof -nP -t -iTCP:3005 -sTCP:LISTEN 2>/dev/null || true)"
+  for pid in $lic_pids; do
+    [[ "$SELF_CHAIN" == *" $pid "* ]] && continue
+    cwd="$(proc_cwd "$pid")"
+    if [[ "$cwd" == *"ACCSYS_LICENSE"* || "$cwd" == "$ROOT"* ]]; then
+      [[ " $pids " == *" $pid "* ]] || pids+="$pid "
     fi
   done
 
   if [[ -n "${pids// /}" ]]; then
-    echo "🧹 強制關閉先前執行中的 ACCSYS 程序：${pids}"
-    for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
-    for _ in $(seq 1 16); do
-      local alive=""
-      for pid in $pids; do kill -0 "$pid" 2>/dev/null && alive+="$pid "; done
-      [[ -z "$alive" ]] && break
-      sleep 0.25
-    done
-    for pid in $pids; do
-      if kill -0 "$pid" 2>/dev/null; then
-        kill -KILL "$pid" 2>/dev/null || true
-      fi
-    done
-    sleep 0.3
+    echo "🧹 偵測到執行中的舊程序 (${pids% })，正在強制終止…"
+    force_kill_list "$pids"
+  else
+    echo "🔍 未偵測到殘留的舊程序"
   fi
 
-  # 清除 Next.js 16 可能殘留的 dev lock，避免重啟卡住
+  # 清除 Next.js dev lock 與可能損毀的暫存鎖定檔
   rm -f "$ROOT/.next/dev/lock"
+  if [[ -d "$ROOT/.next" && ! -f "$ROOT/.next/package.json" && ! -d "$ROOT/.next/dev" && ! -f "$ROOT/.next/BUILD_ID" ]]; then
+    echo "🗑️  偵測到不完整的 .next 暫存目錄，自動清理…"
+    rm -rf "$ROOT/.next"
+  fi
 }
 
 port_busy() {
   lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
 }
 
-echo "🔄 準備強制重新啟動 ACCSYS（專案目錄：${ROOT}）…"
-force_stop_project_processes
+echo "============================================================"
+echo "🔄 ACCSYS 自動偵測與強制重新啟動"
+echo "   專案根目錄 : ${ROOT}"
+echo "============================================================"
+
+detect_and_force_stop
 
 if [[ "$DO_STOP" -eq 1 ]]; then
-  # 若本機獨立授權中心 (3005) 正在跑也一併關閉
-  LIC_PIDS="$(lsof -nP -t -iTCP:3005 -sTCP:LISTEN 2>/dev/null || true)"
-  for pid in $LIC_PIDS; do
-    lic_cwd="$(proc_cwd "$pid")"
-    if [[ "$lic_cwd" == *"ACCSYS_LICENSE"* ]]; then
-      kill -TERM "$pid" 2>/dev/null || true
-    fi
-  done
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    echo "🐘 停止資料庫容器 accsys-db（資料保留在 volume，不會刪除）…"
+    echo "🐘 停止資料庫容器 accsys-db（資料保留在 volume）…"
     docker compose -f "$ROOT/docker-compose.yml" stop db >/dev/null 2>&1 || true
   fi
   echo "✅ 已完整停止 ACCSYS"
@@ -155,19 +175,19 @@ if [[ "$DO_CLEAN" -eq 1 ]]; then
   rm -rf "$ROOT/.next"
 fi
 
-# 若目標 port 被「非本專案」的外部程式占用，自動往後尋找可用 port 並提示
+# 若目標 port 被非 Node/Next 的外部系統服務占用，才自動切換 port
 if port_busy "$PORT"; then
-  echo "⚠️  Port $PORT 被其他外部程式占用（非本專案，不強制關閉它）："
+  echo "⚠️  Port ${PORT} 被外部非 Node 程式占用："
   lsof -nP -iTCP:"$PORT" -sTCP:LISTEN | sed 's/^/   /'
   FOUND=""
   for candidate in $(seq $((PORT + 1)) $((PORT + 20))); do
     if ! port_busy "$candidate"; then FOUND="$candidate"; break; fi
   done
   if [[ -z "$FOUND" ]]; then
-    echo "❌ $PORT 之後 20 個 port 都被占用，請用 ./start.sh --port <N> 指定其他 port"
+    echo "❌ ${PORT} 之後 20 個 port 都被占用，請確認本機網路埠狀態"
     exit 1
   fi
-  echo "   自動改用 port $FOUND"
+  echo "   自動切換至 port ${FOUND}"
   PORT="$FOUND"
 fi
 
@@ -175,30 +195,28 @@ if [[ "$PORT" != "$DEFAULT_PORT" ]]; then
   export APP_ORIGIN="http://localhost:${PORT}"
 fi
 
-# 1) 檢查並啟動 Docker Desktop
+# 1) 自動偵測並啟動 Docker Desktop
 if ! command -v docker >/dev/null 2>&1; then
-  echo "❌ 找不到 docker 指令。請先安裝並開啟 Docker Desktop，再重跑 ./start.sh。"
+  echo "❌ 找不到 docker 指令。請先安裝 Docker Desktop。"
   exit 1
 fi
 
 if ! docker info >/dev/null 2>&1; then
-  echo "⏳ Docker 尚未就緒，正在自動啟動 Docker Desktop…"
+  echo "⏳ 偵測到 Docker Desktop 尚未執行，正在自動啟動…"
   open -a Docker 2>/dev/null || true
   for _ in $(seq 1 60); do
-    if docker info >/dev/null 2>&1; then
-      break
-    fi
+    docker info >/dev/null 2>&1 && break
     sleep 2
   done
   if ! docker info >/dev/null 2>&1; then
-    echo "❌ Docker 仍無法連線。請手動開啟 Docker Desktop 後再試。"
+    echo "❌ Docker Desktop 啟動逾時，請確認 Docker Desktop 狀態後再試。"
     exit 1
   fi
 fi
 
-# 2) 確保本機 .env.local 設定檔齊全
+# 2) 自動偵測並補齊 .env.local
 if [[ ! -f "$ROOT/.env.local" ]]; then
-  echo "📝 尚未建立 .env.local，從 .env.local.example 初始化…"
+  echo "📝 偵測到缺少 .env.local，自動從範本建立…"
   cp "$ROOT/.env.local.example" "$ROOT/.env.local"
   if grep -q '^SESSION_SECRET=replace-with' "$ROOT/.env.local"; then
     SECRET="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64url'))")"
@@ -206,7 +224,6 @@ if [[ ! -f "$ROOT/.env.local" ]]; then
     sed -i.bak "s|^NEXT_PUBLIC_DEV_LOGIN=.*|NEXT_PUBLIC_DEV_LOGIN=false|" "$ROOT/.env.local"
     rm -f "$ROOT/.env.local.bak"
   fi
-  echo "   已建立本機開發預設設定"
 fi
 
 if ! grep -q '^APP_ORIGIN=' "$ROOT/.env.local"; then
@@ -216,23 +233,20 @@ if ! grep -q '^AUTH_MODE=' "$ROOT/.env.local"; then
   printf 'AUTH_MODE=manual\n' >> "$ROOT/.env.local"
 fi
 
-# 3) 確保 node_modules 已安裝
-if [[ ! -d "$ROOT/node_modules" ]]; then
-  echo "📦 依 package-lock.json 安裝 npm 依賴…"
+# 3) 自動偵測 node_modules 是否缺漏或落後 package-lock.json
+if [[ ! -d "$ROOT/node_modules" || "$ROOT/package-lock.json" -nt "$ROOT/node_modules/.package-lock.json" ]]; then
+  echo "📦 偵測到 npm 依賴尚未同步，自動執行 npm ci…"
   npm ci
 fi
 
-# 4) 啟動／重啟 PostgreSQL 容器並等待 healthy
+# 4) 自動偵測並強制重整 PostgreSQL 容器狀態
 DB_STATE="$(docker inspect -f '{{.State.Status}}/{{.State.Health.Status}}' accsys-db 2>/dev/null || true)"
-if [[ "$DO_RESTART_DB" -eq 1 && -n "$DB_STATE" ]]; then
-  echo "🐘 強制重啟資料庫容器 accsys-db…"
-  docker compose -f "$ROOT/docker-compose.yml" restart db
-elif [[ "$DB_STATE" == "running/unhealthy" ]]; then
-  echo "🩺 偵測到資料庫容器狀態異常，重新啟動 accsys-db…"
-  docker restart accsys-db >/dev/null
+if [[ "$DB_STATE" == running/* ]]; then
+  echo "🐘 偵測到 accsys-db 執行中，強制重啟資料庫容器以釋放殘留連線（保留全部資料）…"
+  docker compose -f "$ROOT/docker-compose.yml" restart db >/dev/null
 else
-  echo "🐘 確保 Postgres 容器啟動 (accsys-db, 127.0.0.1:15432)…"
-  docker compose -f "$ROOT/docker-compose.yml" up -d db
+  echo "🐘 啟動 Postgres 容器 (accsys-db, 127.0.0.1:15432)…"
+  docker compose -f "$ROOT/docker-compose.yml" up -d db >/dev/null
 fi
 
 echo "⏳ 等待資料庫健康檢查通過…"
@@ -248,12 +262,12 @@ if [[ "$STATUS" != "healthy" ]]; then
 fi
 echo "   DB OK"
 
-# 5) 套用資料庫角色、migrations、本機種子與轉換表單定義
+# 5) 自動偵測並套用角色、migrations、開發種子與轉換表單
 PSQL=(docker exec -i accsys-db psql -U accsys -d accsys -v ON_ERROR_STOP=1 -q)
 MIGRATOR_URL="postgres://accsys_migrator:${ACCSYS_MIGRATOR_PASSWORD:-accsys_migrator_dev}@127.0.0.1:15432/accsys"
 
 if [[ -z "$("${PSQL[@]}" -Atc "select 1 from pg_roles where rolname = 'accsys_migrator'")" ]]; then
-  echo "🔐 建立 accsys_* 資料庫角色…"
+  echo "🔐 自動建立 accsys_* 資料庫角色…"
   "${PSQL[@]}" -f /accsys/roles.sql
   "${PSQL[@]}" -c "alter role accsys_migrator password '${ACCSYS_MIGRATOR_PASSWORD:-accsys_migrator_dev}'" \
                -c "alter role accsys_app password '${ACCSYS_APP_PASSWORD:-accsys_app_dev}'" \
@@ -263,29 +277,29 @@ fi
 HAS_HISTORY="$("${PSQL[@]}" -Atc "select to_regclass('drizzle.__drizzle_migrations') is not null")"
 TABLE_COUNT="$("${PSQL[@]}" -Atc "select count(*) from pg_tables where schemaname = 'public'")"
 if [[ "$HAS_HISTORY" != "t" && "$TABLE_COUNT" -gt 0 ]]; then
-  echo "🧾 登記既有本機 DB baseline…"
+  echo "🧾 自動登記既有本機 DB baseline…"
   MIGRATION_DATABASE_URL="$MIGRATOR_URL" npm run -s db:baseline
 fi
 
-echo "🧱 套用資料庫 migrations…"
+echo "🧱 自動檢查並套用資料庫 migrations…"
 MIGRATION_DATABASE_URL="$MIGRATOR_URL" npm run -s db:migrate
 "${PSQL[@]}" -f /accsys/seed-local-dev.sql
 
-echo "🧩 同步轉換表單定義（已存在則自動略過）…"
+echo "🧩 確認轉換表單定義已就緒…"
 for batch in 1 2 4 5 6; do
-  npm run -s forms:migrate -- --batch "$batch" || echo "⚠️  第 $batch 批轉換表單略過（不影響系統運作）"
+  npm run -s forms:migrate -- --batch "$batch" >/dev/null 2>&1 || true
 done
 
 if [[ "$DO_SEED" -eq 1 ]]; then
   if [[ "$DO_PROD" -eq 1 ]]; then
-    echo "❌ --prod 不可與 --seed 併用（示範資料腳本禁止在 production 模式執行）"
+    echo "❌ --prod 不可與 --seed 併用"
     exit 1
   fi
   echo "🌱 匯入示範假資料…"
   npm run seed:demo
 fi
 
-# 6) 服務就緒後自動開啟瀏覽器（預設開啟，可用 --no-open 關閉）
+# 6) 服務就緒後自動開啟瀏覽器
 if [[ "$DO_OPEN" -eq 1 ]] && command -v open >/dev/null 2>&1; then
   (
     for _ in $(seq 1 180); do
@@ -298,11 +312,11 @@ if [[ "$DO_OPEN" -eq 1 ]] && command -v open >/dev/null 2>&1; then
   ) &
 fi
 
-# 7) 啟動 Next.js（正式模式或開發模式）
+# 7) 啟動 Next.js
 if [[ "$DO_PROD" -eq 1 ]]; then
   echo "🏗️  執行正式建置（next build）…"
   NEXT_TELEMETRY_DISABLED=1 npm run -s build
-  echo "🚀 啟動正式模式 → http://localhost:${PORT}（本機 ALLOW_HTTP_LOCALHOST）"
+  echo "🚀 啟動正式模式 → http://localhost:${PORT}"
   export ALLOW_HTTP_LOCALHOST=true
   export APP_ORIGIN="${APP_ORIGIN:-http://localhost:${PORT}}"
   export PORT
@@ -310,13 +324,10 @@ if [[ "$DO_PROD" -eq 1 ]]; then
 fi
 
 echo ""
-echo "✅ 強制重啟完成，啟動 Next.js → http://localhost:${PORT}"
+echo "✅ 強制重開準備完成，正在啟動 Next.js → http://localhost:${PORT}"
 echo "   登入頁:     http://localhost:${PORT}/login"
 echo "   簽核工作台: http://localhost:${PORT}/applications"
-echo "   工具區:     http://localhost:${PORT}/tools"
-echo "   AI 助手:    http://localhost:${PORT}/tools/ai-chat"
 echo "   專案助手:   http://localhost:${PORT}/tools/project-assistant"
-echo "   停止服務:   ./start.sh --stop"
 echo ""
 
 if [[ -z "${NEXT_ALLOW_UPGRADE_PROMPT:-}" ]]; then
