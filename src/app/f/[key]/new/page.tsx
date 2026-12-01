@@ -236,7 +236,7 @@ export default async function NewDesignerFormPage({
       {prefilledAssetSummary.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">
           <div>
-            ✅ 已從「<strong>我的資產管理</strong>」自動帶入{' '}
+            已從「<strong>我的資產管理</strong>」自動帶入{' '}
             <strong>{prefilledAssetSummary.join('、')}</strong>{' '}
             之保管資料與目前位置，請選擇「新保管人」與「使用專案/客戶名稱」並上傳照片後即可送出。
           </div>

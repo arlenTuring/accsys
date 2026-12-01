@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/db', () => ({ getDb: () => ({}) }));
 
 import type { FormFacts } from './form-facts';
-import { describeEvent } from './launcher-events';
+import { describeEvent, resolveLauncherHref } from './launcher-events';
 
 const APPLICANT = 'a';
 const facts = (over: Partial<FormFacts> = {}): FormFacts => ({
@@ -78,5 +78,23 @@ describe('describeEvent', () => {
   it('without form access it says only what the notification said', () => {
     const e = describeEvent({ ...base, type: 'approval_requested', facts: null, message: '單據待您簽核', viewerId: 'c' });
     expect(e.body).toBe('單據待您簽核');
+  });
+
+  it('gives clear titles and actionable hrefs for budget dispatch, budget analysis, and asset check notifications', () => {
+    const budget = describeEvent({
+      ...base,
+      type: 'approval_requested',
+      formType: 'budget_dispatch',
+      facts: null,
+      message: '請於 2026-12-15 前至「我的待辦 → 年度預算表填報（/my-tasks/budget）」完成線上填報。',
+      viewerId: 'c',
+    });
+    expect(budget.title).toBe('待辦派發：年度預算表填報');
+    expect(budget.body).not.toContain('/my-tasks/budget');
+    expect(resolveLauncherHref('budget_dispatch', 'emp-1', budget.body)).toBe('/my-tasks/budget');
+    expect(resolveLauncherHref('budget_analysis', 'emp-1')).toBe('/budget-codes/analysis');
+    expect(resolveLauncherHref('asset_inventory_handover', 'batch-1')).toBe('/assets/mine');
+    expect(resolveLauncherHref('custom', 'sub-123')).toBe('/f/_/sub-123');
+    expect(resolveLauncherHref('unknown_type', '')).toBe('/notifications');
   });
 });

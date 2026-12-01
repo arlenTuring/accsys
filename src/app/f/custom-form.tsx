@@ -296,7 +296,7 @@ function TableInput({
       {carried && carried.sourceTotalAmount !== null && carried.sourceTotalAmount !== undefined && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3.5 py-2 text-xs text-td-blue-dark">
           <span>
-            📊 <strong>來源單據分批追蹤：</strong>
+            <strong>來源單據分批追蹤：</strong>
             原單總額 <strong className="tabular-nums">NT$ {amountText(carried.sourceTotalAmount)}</strong>
             {' · '}已開立 <strong className="tabular-nums">{carried.childCount ?? 0}</strong> 張（累計{' '}
             <strong className="tabular-nums">NT$ {amountText(carried.totalUsedAmount ?? 0)}</strong>）
@@ -307,7 +307,7 @@ function TableInput({
           </span>
           {overSourceTotal && (
             <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-              ⚠️ 累計金額（NT$ {amountText(projectedCumulative!)}）超過來源單據總額，請確認報價差異
+              累計金額（NT$ {amountText(projectedCumulative!)}）超過來源單據總額，請確認報價差異
             </span>
           )}
         </div>
@@ -1155,7 +1155,7 @@ export function CustomForm({
               className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-500"
               title="基本歸屬資訊由財會部門派發時核定鎖定"
             >
-              🔒 財會核定
+              財會核定
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1244,23 +1244,23 @@ export function CustomForm({
       {clonedFromFormNumber && (
         <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-2.5 text-xs text-td-blue-dark">
           <span>
-            📋 已從舊單據 <strong className="mono-case font-semibold">{clonedFromFormNumber}</strong> 複製表單內容，請確認並修改需要調整的欄位後再送出或暫存草稿。
+            已從舊單據 <strong className="mono-case font-semibold">{clonedFromFormNumber}</strong> 複製表單內容，請確認並修改需要調整的欄位後再送出或暫存草稿。
           </span>
         </div>
       )}
       {draftNotice && (
         <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
-          <span>✓ {draftNotice}</span>
+          <span>{draftNotice}</span>
           <button type="button" onClick={() => setDraftNotice(null)} className="text-emerald-700 hover:underline">
             關閉
           </button>
         </div>
       )}
       {mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request' && (
-        <section className="border-t border-dashed border-td-border bg-amber-50/40 px-5 py-3.5">
+        <section className="border-t border-td-border bg-amber-50/40 px-5 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-amber-900">
-              📝 您在此表單有 {draftList.length} 筆已暫存草稿（點擊即可載入繼續編輯，送出後自動清除）：
+              您在此表單有 {draftList.length} 筆已暫存草稿（點擊即可載入繼續編輯，送出後自動清除）：
             </p>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -1457,7 +1457,7 @@ export function CustomForm({
                           >
                             <span className="truncate">{lockedBudgetDisplay}</span>
                             <span className="shrink-0 rounded bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                              🔒 財會核定
+                              財會核定
                             </span>
                           </div>
                         ) : f.type === 'attachments' ? (
@@ -1537,22 +1537,32 @@ export function CustomForm({
         </div>
       )}
       {mode.kind !== 'preview' && mode.kind !== 'ai_draft' && (
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-td-border px-5 py-4">
-          {error && <p className="mr-auto text-sm text-red-600">{error}</p>}
-          <button type="button" onClick={() => router.back()} className="btn-secondary" disabled={submitting || savingDraft}>
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-td-border px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
+          {error && <p className="w-full text-sm text-red-600 sm:mr-auto sm:w-auto">{error}</p>}
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="btn-secondary max-sm:flex-1"
+            disabled={submitting || savingDraft}
+          >
             取消
           </button>
           {mode.kind === 'create' && (
             <button
               type="button"
               onClick={onSaveUserDraft}
-              className="btn-secondary"
+              className="btn-secondary max-sm:flex-1"
               disabled={submitting || savingDraft}
             >
               {savingDraft ? '暫存中…' : activeDraftId ? '更新草稿' : '暫存草稿'}
             </button>
           )}
-          <button type="button" onClick={onSubmit} className="btn-primary" disabled={submitting || savingDraft}>
+          <button
+            type="button"
+            onClick={onSubmit}
+            className="btn-primary max-sm:flex-1"
+            disabled={submitting || savingDraft}
+          >
             {submitting ? '送出中…' : { create: '送出申請', update: '儲存修改', resubmit: '重新送出' }[mode.kind]}
           </button>
         </div>

@@ -49,4 +49,19 @@ describe('loadAiChatConfig', () => {
     });
     expect(cfg.impersonateServiceAccount).toBe('sa@example.iam.gserviceaccount.com');
   });
+
+  it('defaults model to gemini-4-carbon and respects AI_CHAT_MODEL override', () => {
+    const defaultCfg = loadAiChatConfig({
+      APP_ORIGIN: 'http://localhost:3001',
+      AI_CHAT_PROJECT_ID: 'demo-project',
+    });
+    expect(defaultCfg.model).toBe('gemini-4-carbon');
+
+    const customCfg = loadAiChatConfig({
+      APP_ORIGIN: 'http://localhost:3001',
+      AI_CHAT_PROJECT_ID: 'demo-project',
+      AI_CHAT_MODEL: ' gemini-4-carbon ',
+    });
+    expect(customCfg.model).toBe('gemini-4-carbon');
+  });
 });

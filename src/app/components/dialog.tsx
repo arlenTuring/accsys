@@ -79,10 +79,9 @@ export function DialogHost() {
     <dialog
       ref={ref}
       aria-labelledby="site-dialog-title"
-      // Page-level shortcuts (form designer: Delete, Esc, click-away) must not see the dialog's clicks and keys.
       data-keep-selection=""
       onKeyDown={(e) => e.stopPropagation()}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-td-border bg-white p-0 text-td-blue-dark shadow-2xl backdrop:bg-td-blue-dark/45 backdrop:backdrop-blur-[2px]"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-td-border bg-white p-0 text-td-blue-dark shadow-xl backdrop:bg-td-blue-dark/42 backdrop:backdrop-blur-[1.5px]"
       onCancel={(e) => {
         e.preventDefault();
         settle(null);
@@ -110,37 +109,45 @@ function DialogBody({ request }: { request: Request }) {
         if (!blocked) settle(prompt ? value.trim() : '');
       }}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-5 py-3">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <div className="flex items-center gap-2.5">
           <span
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs font-extrabold ${
+            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
               danger
-                ? 'bg-rose-100 text-rose-600 ring-1 ring-rose-200/80'
-                : 'bg-blue-100 text-td-blue ring-1 ring-blue-200/80'
+                ? 'bg-red-50 text-red-600 ring-1 ring-inset ring-red-200'
+                : 'bg-td-blue-light text-td-blue ring-1 ring-inset ring-[#BFDBFE]'
             }`}
             aria-hidden="true"
           >
-            {danger ? '!' : 'i'}
+            {danger ? (
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-3.5 w-3.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 5.25v3.5M8 11.25h.01M2.6 13h10.8a1 1 0 0 0 .87-1.5L8.87 2.4a1 1 0 0 0-1.74 0L1.73 11.5A1 1 0 0 0 2.6 13Z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-3.5 w-3.5">
+                <circle cx="8" cy="8" r="6" />
+                <path strokeLinecap="round" d="M8 7.2v3.6M8 5.1h.01" />
+              </svg>
+            )}
           </span>
-          <span className="text-[11px] font-bold tracking-wider text-slate-500">
-            TURING DRIVE <span className="rounded bg-td-blue/10 px-1.5 py-0.5 text-[10px] font-extrabold text-td-blue">ACCSYS</span>
-          </span>
+          <h2 id="site-dialog-title" className="text-base font-semibold text-td-blue-dark">
+            {options.title}
+          </h2>
         </div>
         <button
           type="button"
           onClick={() => settle(null)}
-          className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
+          className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/30"
           aria-label="關閉"
         >
-          ✕
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-4 w-4">
+            <path strokeLinecap="round" d="M4 4l8 8M12 4l-8 8" />
+          </svg>
         </button>
       </div>
-      <div className="space-y-3.5 px-5 py-4">
-        <h2 id="site-dialog-title" className="text-base font-extrabold text-td-blue-dark">
-          {options.title}
-        </h2>
+      <div className="space-y-3 px-5 py-4">
         {options.message && (
-          <div className="whitespace-pre-line text-sm leading-6 text-slate-600">
+          <div className="whitespace-pre-line text-sm leading-6 text-td-muted">
             {options.message}
           </div>
         )}
@@ -148,7 +155,7 @@ function DialogBody({ request }: { request: Request }) {
           <label className="block pt-1">
             <span className="text-xs font-semibold text-td-blue-dark">{prompt.label}</span>
             <input
-              className="mt-1.5 w-full rounded-xl border border-td-border px-3.5 py-2 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+              className="mt-1.5 h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder={prompt.placeholder}
@@ -158,10 +165,10 @@ function DialogBody({ request }: { request: Request }) {
           </label>
         )}
       </div>
-      <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+      <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-[#F8FAFC] px-5 py-3">
         <button
           type="button"
-          className="btn-secondary !px-4 !py-2 !text-xs"
+          className="btn-secondary !min-h-8 !px-3.5 !py-1.5 text-xs"
           onClick={() => settle(null)}
           autoFocus={danger && !prompt}
         >
@@ -169,7 +176,7 @@ function DialogBody({ request }: { request: Request }) {
         </button>
         <button
           type="submit"
-          className={`${danger ? 'btn-danger' : 'btn-primary'} !px-4 !py-2 !text-xs`}
+          className={`${danger ? 'btn-danger' : 'btn-primary'} !min-h-8 !px-3.5 !py-1.5 text-xs`}
           disabled={blocked}
           autoFocus={!danger && !prompt}
         >

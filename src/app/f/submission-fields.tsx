@@ -77,6 +77,28 @@ export function fieldText(field: FieldDef, v: unknown, labels: Record<string, st
   }
 }
 
+function columnCellClass(col: TableColumn): string {
+  if (col.type === 'money' || col.type === 'number') {
+    return 'min-w-[5.25rem] whitespace-nowrap text-right tabular-nums';
+  }
+  if (col.type === 'date') {
+    return 'min-w-[6.5rem] whitespace-nowrap';
+  }
+  if (col.type === 'select') {
+    return 'min-w-[8.5rem] max-w-[14rem] break-words';
+  }
+  if (col.type === 'employee' || col.type === 'asset' || col.type === 'budget_code') {
+    return 'min-w-[9rem] max-w-[16rem] break-words';
+  }
+  if (
+    (col.maxLength !== undefined && col.maxLength <= 60) ||
+    /^(code|itemCode|accountNumber|rowOrigin|unit|currency|taxType)$/i.test(col.id)
+  ) {
+    return 'min-w-[5.5rem] whitespace-nowrap';
+  }
+  return 'min-w-[16rem] max-w-[26rem] whitespace-pre-wrap break-words';
+}
+
 function TableView({
   field,
   value,
@@ -95,12 +117,17 @@ function TableView({
   const totalIndex = field.totalColumn ? field.columns.findIndex((c) => c.id === field.totalColumn) : -1;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full min-w-max border-collapse text-sm">
         <thead>
           <tr className="bg-slate-50 text-xs text-td-muted">
-            <th className="w-10 border border-td-border px-2 py-1.5">#</th>
+            <th className="w-10 border border-td-border px-2.5 py-2 text-center font-semibold whitespace-nowrap">#</th>
             {field.columns.map((c) => (
-              <th key={c.id} className="border border-td-border px-2 py-1.5 text-left font-semibold">
+              <th
+                key={c.id}
+                className={`border border-td-border px-2.5 py-2 font-semibold whitespace-nowrap ${
+                  c.type === 'money' || c.type === 'number' ? 'text-right' : 'text-left'
+                }`}
+              >
                 {c.label}
               </th>
             ))}
@@ -108,10 +135,10 @@ function TableView({
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>
-              <td className="border border-td-border px-2 py-1.5 text-center text-td-muted">{i + 1}</td>
+            <tr key={i} className="align-middle">
+              <td className="border border-td-border px-2.5 py-2 text-center whitespace-nowrap text-td-muted">{i + 1}</td>
               {field.columns.map((c) => (
-                <td key={c.id} className={`border border-td-border px-2 py-1.5 ${c.type === 'money' || c.type === 'number' ? 'text-right tabular-nums' : ''}`}>
+                <td key={c.id} className={`border border-td-border px-2.5 py-2 ${columnCellClass(c)}`}>
                   {c.financeFill && financeEdit ? (
                     <FinanceCell submissionId={financeEdit} table={field.id} row={i} column={c.id} value={String(r[c.id] ?? '')} maxLength={c.maxLength ?? 500} />
                   ) : (
@@ -123,10 +150,10 @@ function TableView({
           ))}
           {totalIndex >= 0 && (
             <tr className="bg-slate-50 font-semibold">
-              <td colSpan={totalIndex + 1} className="border border-td-border px-3 py-2 text-right">
+              <td colSpan={totalIndex + 1} className="border border-td-border px-3 py-2 text-right whitespace-nowrap">
                 合計
               </td>
-              <td className="border border-td-border px-2 py-2 text-right tabular-nums">
+              <td className="border border-td-border px-2.5 py-2 text-right whitespace-nowrap tabular-nums">
                 {field.columns[totalIndex].type === 'money' ? money(value?.total, currency) : String(value?.total ?? '—')}
               </td>
               {totalIndex < field.columns.length - 1 && <td colSpan={field.columns.length - totalIndex - 1} className="border border-td-border" />}
@@ -165,7 +192,7 @@ export function SubmissionFields({
               {fields.map((f) => (
                 <div key={f.id} className={SPAN[f.type === 'table' ? 4 : f.width]}>
                   <dt className="text-xs font-semibold text-td-muted">{f.label}</dt>
-                  <dd className="mt-1 whitespace-pre-wrap text-sm text-td-blue-dark">
+                  <dd className={`mt-1 text-sm text-td-blue-dark ${f.type === 'table' ? '' : 'whitespace-pre-wrap'}`}>
                     {f.type === 'table' ? (
                       <TableView
                         field={f}

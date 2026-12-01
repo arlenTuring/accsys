@@ -57,7 +57,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
 
   return (
     <div
-      className="mr-auto w-full max-w-[42rem] rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-white via-indigo-50/40 to-amber-50/30 p-3.5 shadow-xs"
+      className="mr-auto w-full max-w-[42rem] rounded-card border border-td-border bg-white p-3.5 shadow-card"
       role="status"
       aria-live="polite"
     >
@@ -68,61 +68,42 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
         aria-expanded={expanded}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {/* Claude-style animated starburst + orbital spinner */}
-          <div className="relative flex h-6 w-6 shrink-0 items-center justify-center">
+          <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
             {active.status === 'running' ? (
-              <>
-                <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/30" />
-                <span className="absolute inset-0 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600 border-r-amber-500" />
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-3.5 w-3.5 animate-pulse text-amber-600"
-                  fill="currentColor"
-                  aria-hidden
-                >
-                  <path d="M12 2L14.2 8.8L21 11L14.2 13.2L12 20L9.8 13.2L3 11L9.8 8.8L12 2Z" />
-                </svg>
-              </>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
             ) : (
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
+              <span className="flex h-5 w-5 items-center justify-center rounded bg-[#ECFDF5] text-xs font-semibold text-[#047857]">
                 ✓
               </span>
             )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-bold text-slate-800">
+              <span className="truncate text-sm font-semibold text-td-blue-dark">
                 {tr(active.label)}
               </span>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-              <span>{active.status === 'running' ? tr('AI 分析執行中') : tr('分析步驟已完成')}</span>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-td-muted">
+              <span>{active.status === 'running' ? tr('正在處理作業步驟') : tr('分析步驟已完成')}</span>
               <span>·</span>
-              <span>
+              <span className="tabular-nums">
                 {locale === 'en'
                   ? `Step ${Math.min(steps.length, completedCount + 1)} / ${steps.length}`
                   : locale === 'ja'
                     ? `ステップ ${Math.min(steps.length, completedCount + 1)} / ${steps.length}`
                     : `步驟 ${Math.min(steps.length, completedCount + 1)} / ${steps.length}`}
               </span>
-              {active.status === 'running' && (
-                <span className="inline-flex items-center gap-0.5 pl-1">
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.25s]" />
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.12s]" />
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500" />
-                </span>
-              )}
             </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-indigo-700 tabular-nums shadow-2xs">
+          <div className="flex items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
             <span
               className={`inline-block h-1.5 w-1.5 rounded-full ${
                 active.status === 'running'
-                  ? 'animate-pulse bg-emerald-500'
-                  : 'bg-emerald-600'
+                  ? 'animate-pulse bg-td-blue'
+                  : 'bg-[#047857]'
               }`}
             />
             <span>{formatLiveTenthsTimer(totalElapsedMs)}</span>
@@ -133,11 +114,10 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
         </div>
       </button>
 
-      {/* Animated progress bar */}
       {active.status === 'running' && (
-        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-200/70">
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-amber-500 transition-all duration-300"
+            className="h-full rounded-full bg-td-blue transition-all duration-300"
             style={{
               width: `${Math.min(
                 95,
@@ -149,7 +129,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
       )}
 
       {expanded && (
-        <ul className="mt-2.5 space-y-1 border-t border-indigo-100/80 pt-2">
+        <ul className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
           {steps.map((step) => {
             const showDetail = detailId === step.id;
             const hasDetail = Boolean(step.detail);
@@ -157,23 +137,23 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
               <li key={step.id}>
                 <button
                   type="button"
-                  className="flex w-full items-start gap-2 rounded-lg px-2 py-1 text-left text-xs text-td-blue-dark hover:bg-white/80 disabled:cursor-default"
+                  className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs text-td-blue-dark hover:bg-[#F8FAFC] disabled:cursor-default"
                   disabled={!hasDetail}
                   onClick={() => setDetailId((id) => (id === step.id ? null : step.id))}
                   aria-expanded={showDetail}
                 >
-                  <span className="mt-0.5 shrink-0 font-bold text-indigo-600" aria-hidden>
+                  <span className="mt-0.5 shrink-0 font-semibold text-td-blue" aria-hidden>
                     {step.status === 'running' ? '●' : step.status === 'error' ? '!' : '✓'}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{tr(step.label)}</span>
                     {showDetail && step.detail && (
-                      <span className="mt-1 block whitespace-pre-wrap text-slate-500">
+                      <span className="mt-1 block whitespace-pre-wrap text-td-muted">
                         {step.detail}
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 font-mono tabular-nums text-slate-500">
+                  <span className="shrink-0 font-mono tabular-nums text-td-muted">
                     {formatElapsedLocalized(stepElapsedMs(step, now), locale)}
                   </span>
                   {hasDetail && (
@@ -208,53 +188,39 @@ export function ClaudeThinkingFallback() {
   const labels = [
     tr('正在解析您的問題與對話脈絡…'),
     tr('正在檢索表單規則與工具資料…'),
-    tr('正在深度思考並整理結構化回覆…'),
+    tr('正在整理結構化回覆…'),
   ];
 
   return (
     <div
-      className="mr-auto w-full max-w-[42rem] rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-white via-indigo-50/40 to-amber-50/30 p-3.5 shadow-xs"
+      className="mr-auto w-full max-w-[42rem] rounded-card border border-td-border bg-white p-3.5 shadow-card"
       role="status"
       aria-live="polite"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="relative flex h-6 w-6 shrink-0 items-center justify-center">
-            <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/30" />
-            <span className="absolute inset-0 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600 border-r-amber-500" />
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5 animate-pulse text-amber-600"
-              fill="currentColor"
-              aria-hidden
-            >
-              <path d="M12 2L14.2 8.8L21 11L14.2 13.2L12 20L9.8 13.2L3 11L9.8 8.8L12 2Z" />
-            </svg>
+          <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-bold text-slate-800">
+            <div className="truncate text-sm font-semibold text-td-blue-dark">
               {labels[stageIdx]}
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-              <span>{tr('AI 助手思考分析中')}</span>
-              <span className="inline-flex items-center gap-0.5 pl-1">
-                <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.25s]" />
-                <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.12s]" />
-                <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500" />
-              </span>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-td-muted">
+              <span>{tr('系統助手處理中')}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-indigo-700 tabular-nums shadow-2xs">
-          <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+        <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
+          <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
           <span>{formatLiveTenthsTimer(elapsedMs)}</span>
         </div>
       </div>
 
-      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-200/70">
+      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-amber-500 transition-all duration-300"
+          className="h-full rounded-full bg-td-blue transition-all duration-300"
           style={{
             width: `${Math.min(92, Math.max(20, (stageIdx + 1) * 28 + (sec % 3) * 4))}%`,
           }}

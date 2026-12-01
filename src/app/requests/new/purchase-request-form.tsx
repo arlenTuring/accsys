@@ -213,12 +213,12 @@ export function PurchaseRequestForm({
             {bc && <p className="text-xs text-gray-500">預算負責人：{bc.ownerName}</p>}
             {row.quantity.trim() !== '' && Number(row.quantity) < 0 && (
               <p className="text-xs text-red-600">
-                ⚠️ 第 {i + 1} 項的「數量」不可為負數（目前輸入：{row.quantity}），請修改為正整數
+                第 {i + 1} 項的「數量」不可為負數（目前輸入：{row.quantity}），請修改為正整數
               </p>
             )}
             {row.estimatedAmount.trim() !== '' && Number(row.estimatedAmount) < 0 && (
               <p className="text-xs text-red-600">
-                ⚠️ 第 {i + 1} 項的「單價」不可為負數（目前輸入：{row.estimatedAmount}），請修改為正數
+                第 {i + 1} 項的「單價」不可為負數（目前輸入：{row.estimatedAmount}），請修改為正數
               </p>
             )}
             {materialWarning && (

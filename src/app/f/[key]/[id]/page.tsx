@@ -161,7 +161,7 @@ function ProcurementCaseChainPanel({
             {idx > 0 && prTotal > 0 && st.count > 0 && (
               <p className="mt-0.5 text-[11px] text-td-muted">
                 佔請購總額 {Math.round((st.sum / prTotal) * 100)}%
-                {st.sum > prTotal + 0.005 ? '（⚠️ 超過原請購預估）' : `（餘額 NT$ ${amountText(Math.max(0, prTotal - st.sum))}）`}
+                {st.sum > prTotal + 0.005 ? '（超過原請購預估）' : `（餘額 NT$ ${amountText(Math.max(0, prTotal - st.sum))}）`}
               </p>
             )}
           </div>

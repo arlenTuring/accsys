@@ -1,3 +1,4 @@
+import { IconCheck } from '@/app/components/ui-icons';
 import { getApprovalTimeline, type TimelineNode, type TimelineNodeState } from '@/lib/approval/timeline';
 import type { FormType } from '@/lib/procurement/form-registry';
 
@@ -8,13 +9,58 @@ const HEADLINE: Record<string, string> = {
   withdrawn: '已撤回',
 };
 
-const STATE: Record<TimelineNodeState, { icon: string; text: string; ring: string; badge: string }> = {
-  approved: { icon: '✓', text: '已核准', ring: 'border-emerald-500 bg-emerald-50 text-emerald-700', badge: 'text-emerald-700' },
-  returned: { icon: '↺', text: '已退回', ring: 'border-amber-500 bg-amber-50 text-amber-700', badge: 'text-amber-700' },
-  current: { icon: '●', text: '簽核中', ring: 'border-td-blue bg-td-blue-light text-td-blue-dark', badge: 'text-td-blue' },
-  waiting: { icon: '○', text: '尚未輪到', ring: 'border-slate-300 bg-white text-slate-400', badge: 'text-td-muted' },
-  auto_approved: { icon: '⚙', text: '由系統代簽', ring: 'border-slate-400 bg-slate-50 text-slate-600', badge: 'text-slate-600' },
-  skipped: { icon: '–', text: '略過', ring: 'border-dashed border-slate-300 bg-white text-slate-400', badge: 'text-td-muted' },
+const HEADLINE_BADGE: Record<string, string> = {
+  pending_approval: 'badge-pending',
+  approved: 'badge-approved',
+  returned: 'badge-returned',
+  withdrawn: 'badge-withdrawn',
+};
+
+const STATE: Record<
+  TimelineNodeState,
+  {
+    text: string;
+    cardClass: string;
+    badgeClass: string;
+    printTextClass: string;
+  }
+> = {
+  approved: {
+    text: '已核准',
+    cardClass: 'border-[#A7F3D0] bg-[#ECFDF5]/45',
+    badgeClass: 'badge-approved',
+    printTextClass: 'text-[#047857]',
+  },
+  returned: {
+    text: '已退回',
+    cardClass: 'border-[#FDE68A] bg-[#FFFBEB]/70',
+    badgeClass: 'badge-returned',
+    printTextClass: 'text-[#B45309]',
+  },
+  current: {
+    text: '目前關卡',
+    cardClass: 'border-td-blue bg-td-blue-light/55 ring-1 ring-inset ring-td-blue/20',
+    badgeClass: 'badge-pending',
+    printTextClass: 'text-td-blue',
+  },
+  waiting: {
+    text: '待簽核',
+    cardClass: 'border-td-border bg-white',
+    badgeClass: 'badge-withdrawn',
+    printTextClass: 'text-td-muted',
+  },
+  auto_approved: {
+    text: '系統代簽',
+    cardClass: 'border-slate-200 bg-[#F8FAFC]',
+    badgeClass: 'badge-withdrawn',
+    printTextClass: 'text-slate-600',
+  },
+  skipped: {
+    text: '略過',
+    cardClass: 'border-slate-200 bg-[#F8FAFC] opacity-75',
+    badgeClass: 'badge-withdrawn',
+    printTextClass: 'text-td-muted',
+  },
 };
 
 const timeFmt = new Intl.DateTimeFormat('zh-TW', {
@@ -27,63 +73,104 @@ const timeFmt = new Intl.DateTimeFormat('zh-TW', {
   hour12: false,
 });
 const when = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : null);
-const initial = (name: string | null) => (name ? Array.from(name.trim())[0] ?? '?' : '?');
 
-function Node({
-  top,
-  name,
+function StepCard({
+  stepTag,
+  roleLabel,
+  personName,
   state,
   time,
   detail,
   note,
 }: {
-  top: string;
-  name: string;
+  stepTag: string;
+  roleLabel: string;
+  personName: string;
   state: TimelineNodeState | 'applicant';
   time: string | null;
   detail?: string | null;
   note?: string | null;
 }) {
-  const s = state === 'applicant' ? null : STATE[state];
+  const isApplicant = state === 'applicant';
+  const s = isApplicant ? null : STATE[state];
+
   return (
-    <li className="relative flex min-w-0 gap-3 pb-5 after:absolute after:bottom-0 after:left-5 after:top-11 after:w-px after:bg-td-border last:pb-0 last:after:hidden sm:w-40 sm:shrink-0 sm:flex-col sm:items-center sm:gap-1 sm:pb-0 sm:text-center sm:after:bottom-auto sm:after:left-[calc(50%+1.5rem)] sm:after:top-5 sm:after:h-px sm:after:w-[calc(100%-3rem+0.5rem)] print:w-40 print:flex-col print:items-center print:text-center">
-      <span
-        aria-hidden
-        className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
-          s ? s.ring : 'border-td-blue bg-td-blue text-white'
-        }`}
-      >
-        {initial(name)}
-        {s && (
-          <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-white bg-white text-[11px] shadow">
-            {s.icon}
+    <li
+      className={`flex flex-col justify-between gap-2 rounded-md border p-3 transition-colors ${
+        s ? s.cardClass : 'border-slate-200 bg-[#F8FAFC]'
+      }`}
+    >
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] font-semibold text-td-muted">
+            {stepTag}
           </span>
+          {isApplicant ? (
+            <span className="badge-pending">送出申請</span>
+          ) : (
+            <span className={s!.badgeClass}>
+              {state === 'approved' && <IconCheck className="h-3 w-3" />}
+              {s!.text}
+            </span>
+          )}
+        </div>
+
+        <div>
+          <p className="truncate text-xs text-td-muted" title={roleLabel}>
+            {roleLabel}
+          </p>
+          <p className="mt-0.5 break-words text-sm font-semibold text-td-blue-dark">
+            {personName}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-1 border-t border-slate-200/60 pt-1.5">
+        <p className="font-mono text-[11px] tabular-nums text-td-muted">
+          {time ?? '尚未簽核'}
+        </p>
+        {detail && (
+          <p className="rounded bg-white/80 px-2 py-1 whitespace-pre-wrap break-words text-xs font-medium text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
+            意見：{detail}
+          </p>
         )}
-      </span>
-      <div className="min-w-0 sm:mt-1">
-        <p className="text-xs text-td-muted">{top}</p>
-        <p className="break-words text-sm font-semibold text-td-blue-dark">{name}</p>
-        <p className={`text-xs font-medium ${s ? s.badge : 'text-td-blue'}`}>{s ? s.text : '送出申請'}</p>
-        {time && <p className="text-xs text-td-muted">{time}</p>}
-        {detail && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-amber-800">意見：{detail}</p>}
-        {note && <p className="mt-1 break-words text-xs text-td-muted">{note}</p>}
+        {note && <p className="break-words text-xs text-td-muted">{note}</p>}
       </div>
     </li>
   );
 }
 
-function Track({ applicantName, submittedAt, nodes }: { applicantName: string; submittedAt: string | null; nodes: TimelineNode[] }) {
+function Track({
+  applicantName,
+  submittedAt,
+  nodes,
+}: {
+  applicantName: string;
+  submittedAt: string | null;
+  nodes: TimelineNode[];
+}) {
   return (
-    <ol className="flex flex-col sm:flex-row sm:gap-2 sm:overflow-x-auto sm:pb-2 print:flex-row print:flex-wrap print:gap-2">
-      <Node top="申請人" name={applicantName} state="applicant" time={when(submittedAt)} />
-      {nodes.map((n) => (
-        <Node
+    <ol className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+      <StepCard
+        stepTag="送件"
+        roleLabel="申請人"
+        personName={applicantName}
+        state="applicant"
+        time={when(submittedAt)}
+      />
+      {nodes.map((n, idx) => (
+        <StepCard
           key={n.key}
-          top={n.sourceLabel && n.sourceLabel !== n.label ? `${n.sourceLabel}・${n.label}` : n.label}
-          name={
+          stepTag={`第 ${idx + 1} 關`}
+          roleLabel={
+            n.sourceLabel && n.sourceLabel !== n.label
+              ? `${n.sourceLabel}・${n.label}`
+              : n.label
+          }
+          personName={
             n.approverName
               ? n.delegatedFromName
-                ? `${n.delegatedFromName}（由 ${n.approverName} 代理）`
+                ? `${n.delegatedFromName}（${n.approverName} 代理）`
                 : n.approverName
               : '（無簽核人）'
           }
@@ -97,30 +184,58 @@ function Track({ applicantName, submittedAt, nodes }: { applicantName: string; s
   );
 }
 
-/** Approval progress in the style of the previous system's horizontal timeline (vertical on phones), plus a detailed sign-off table for printing. */
-export async function ApprovalTimeline({ formType, formId }: { formType: FormType; formId: string }) {
+/** Enterprise segmented approval stepper + structured sign-off audit table (print-safe). */
+export async function ApprovalTimeline({
+  formType,
+  formId,
+}: {
+  formType: FormType;
+  formId: string;
+}) {
   const data = await getApprovalTimeline(formType, formId);
   if (!data) return null;
-  const th = 'border border-td-border bg-slate-50 px-2.5 py-1.5 text-left text-xs font-semibold text-td-blue-dark';
+  const th =
+    'border border-td-border bg-[#F8FAFC] px-2.5 py-1.5 text-left text-xs font-semibold text-td-blue-dark';
   const td = 'border border-td-border px-2.5 py-1.5 text-xs text-td-blue-dark';
 
+  const approvedCount = data.nodes.filter(
+    (n) => n.state === 'approved' || n.state === 'auto_approved'
+  ).length;
+
   return (
-    <section className="card">
-      <h2 className="mb-4 text-sm font-semibold text-td-blue-dark">
-        簽核流程：<span className="text-td-blue">{HEADLINE[data.formStatus] ?? data.formStatus}</span>
-      </h2>
+    <section className="card space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-td-blue-dark">簽核流程與稽核紀錄</h2>
+          <span className={HEADLINE_BADGE[data.formStatus] ?? 'badge-withdrawn'}>
+            {HEADLINE[data.formStatus] ?? data.formStatus}
+          </span>
+        </div>
+        {data.nodes.length > 0 && (
+          <span className="font-mono text-xs tabular-nums text-td-muted">
+            進度 {approvedCount}/{data.nodes.length} 關
+          </span>
+        )}
+      </div>
+
       {data.nodes.length === 0 ? (
         <p className="text-sm text-td-muted">
-          {data.formStatus === 'approved' ? '此表單不需簽核（已自動核准）。' : '目前沒有簽核關卡。'}
+          {data.formStatus === 'approved'
+            ? '此表單不需簽核（已自動核准）。'
+            : '目前沒有簽核關卡。'}
         </p>
       ) : (
         <>
           <div className="print:hidden">
-            <Track applicantName={data.applicantName} submittedAt={data.submittedAt} nodes={data.nodes} />
+            <Track
+              applicantName={data.applicantName}
+              submittedAt={data.submittedAt}
+              nodes={data.nodes}
+            />
           </div>
 
           {/* Detailed Approval Record Table (always included in print, also visible as structured sign-off record) */}
-          <div className="mt-4 overflow-x-auto print:mt-1.5">
+          <div className="overflow-x-auto print:mt-1.5">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -134,11 +249,13 @@ export async function ApprovalTimeline({ formType, formId }: { formType: FormTyp
               </thead>
               <tbody>
                 <tr>
-                  <td className={`${td} text-center text-td-muted`}>送出</td>
+                  <td className={`${td} text-center font-mono text-td-muted`}>送件</td>
                   <td className={td}>申請人送出</td>
                   <td className={`${td} font-semibold`}>{data.applicantName}</td>
                   <td className={`${td} text-center font-medium text-td-blue`}>送出申請</td>
-                  <td className={`${td} font-mono text-td-muted`}>{when(data.submittedAt) ?? '—'}</td>
+                  <td className={`${td} font-mono tabular-nums text-td-muted`}>
+                    {when(data.submittedAt) ?? '—'}
+                  </td>
                   <td className={`${td} text-td-muted`}>—</td>
                 </tr>
                 {data.nodes.map((n, idx) => {
@@ -162,10 +279,10 @@ export async function ApprovalTimeline({ formType, formId }: { formType: FormTyp
                       </td>
                       <td className={td}>{roleTitle}</td>
                       <td className={`${td} font-semibold`}>{personName}</td>
-                      <td className={`${td} text-center font-semibold ${s.badge}`}>
-                        {s.icon} {s.text}
+                      <td className={`${td} text-center font-semibold ${s.printTextClass}`}>
+                        {s.text}
                       </td>
-                      <td className={`${td} font-mono text-td-muted`}>
+                      <td className={`${td} font-mono tabular-nums text-td-muted`}>
                         {when(n.actedAt) ?? '—'}
                       </td>
                       <td className={`${td} whitespace-pre-wrap`}>{noteText}</td>
@@ -177,18 +294,23 @@ export async function ApprovalTimeline({ formType, formId }: { formType: FormTyp
           </div>
         </>
       )}
+
       {data.previousRounds.length > 0 && (
-        <details className="mt-4 rounded border border-td-border bg-slate-50/60 px-4 py-3 print:hidden">
-          <summary className="cursor-pointer text-sm font-medium text-td-blue-dark">
+        <details className="rounded-md border border-td-border bg-[#F8FAFC] px-4 py-3 print:hidden">
+          <summary className="cursor-pointer text-xs font-semibold text-td-blue-dark">
             先前的送出紀錄（{data.previousRounds.length} 次）
           </summary>
           <div className="mt-3 space-y-4">
             {[...data.previousRounds].reverse().map((r) => (
               <div key={r.endedAt}>
-                <p className="mb-2 text-xs text-td-muted">
-                  {when(r.submittedAt) ?? '—'} 送出，{when(r.endedAt)} 重新送出
+                <p className="mb-2 font-mono text-xs text-td-muted">
+                  {when(r.submittedAt) ?? '—'} 送出 · {when(r.endedAt)} 重新送出
                 </p>
-                <Track applicantName={data.applicantName} submittedAt={r.submittedAt} nodes={r.nodes} />
+                <Track
+                  applicantName={data.applicantName}
+                  submittedAt={r.submittedAt}
+                  nodes={r.nodes}
+                />
               </div>
             ))}
           </div>

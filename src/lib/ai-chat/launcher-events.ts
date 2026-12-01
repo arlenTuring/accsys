@@ -13,7 +13,7 @@ export type LauncherEvent = {
   formType?: string;
   formId?: string;
   caseNumber?: string;
-  href?: string;
+  href: string;
   /** Returned or rejected: what the approver wrote, or `missing` when nothing was recorded. */
   reason?: { short: string; full: string; missing: boolean };
   /** Only a form still in `returned` can be corrected by its owner. */
@@ -28,9 +28,24 @@ export type LauncherEvent = {
 const REASON_MAX = 60;
 const NO_REASON = '退回時未提供原因';
 
-function formHref(formType: string, formId: string): string | undefined {
-  if (formType in FORM_ROUTE_PREFIX) return `${FORM_ROUTE_PREFIX[formType as FormType]}/${formId}`;
-  return undefined;
+export function resolveLauncherHref(formType: string, formId: string, message = ''): string {
+  if (formType === 'budget_dispatch') return '/my-tasks/budget';
+  if (formType === 'budget_analysis') return '/budget-codes/analysis';
+  if (formType === 'asset_inventory_handover' || formType === 'inventory_handover') {
+    return '/assets/mine';
+  }
+  if (formType in FORM_ROUTE_PREFIX && formId) {
+    return `${FORM_ROUTE_PREFIX[formType as FormType]}/${formId}`;
+  }
+  const inlinePathMatch = message.match(/[（(](\/[a-z0-9/_-]+)[）)]/i);
+  if (inlinePathMatch?.[1]) {
+    return inlinePathMatch[1];
+  }
+  return '/notifications';
+}
+
+function cleanNotificationBodyText(text: string): string {
+  return text.replace(/[（(]\/[a-z0-9/_-]+[）)]/gi, '').trim();
 }
 
 /** Older rows keep the reason only in the message text. */
@@ -43,13 +58,38 @@ function reasonFromMessage(message: string): string | null {
 
 export function describeEvent(input: {
   type: string;
+  formType?: string;
   nudge: boolean;
   message: string;
   facts: FormFacts | null;
   reason: string | null;
   viewerId: string;
 }): Pick<LauncherEvent, 'kind' | 'title' | 'body' | 'reason' | 'canResubmit'> {
-  const { facts, message } = input;
+  const { facts, message, formType } = input;
+  const cleanedMessage = cleanNotificationBodyText(message);
+
+  if (formType === 'budget_dispatch') {
+    return {
+      kind: 'approval_requested',
+      title: '待辦派發：年度預算表填報',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+  if (formType === 'budget_analysis') {
+    return {
+      kind: 'request_approved',
+      title: '年度預算分析報告已發布',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+  if (formType === 'asset_inventory_handover' || formType === 'inventory_handover') {
+    return {
+      kind: 'approval_requested',
+      title: '待辦派發：財產清點單',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+
   const label = facts?.label ?? '單據';
   const line = facts ? factsLine(facts) : '';
 
@@ -69,10 +109,10 @@ export function describeEvent(input: {
     };
   }
   if (input.type === 'request_approved') {
-    return { kind: 'request_approved', title: `${label}已核准`, body: line || message.slice(0, 280) };
+    return { kind: 'request_approved', title: `${label}已核准`, body: line || cleanedMessage.slice(0, 280) };
   }
   const who = facts?.applicantName ? `${facts.applicantName} 申請` : '';
-  const body = [who, line].filter(Boolean).join('｜') || message.slice(0, 280);
+  const body = [who, line].filter(Boolean).join('｜') || cleanedMessage.slice(0, 280);
   return input.nudge
     ? { kind: 'nudge', title: `催簽提醒：${label}`, body }
     : { kind: 'approval_requested', title: `待您簽核：${label}`, body };
@@ -156,11 +196,19 @@ export async function pollLauncherEvents(input: {
     const reason = f && r.type === 'request_returned' ? await loadReturnReason(r) : null;
     events.push({
       eventKey: r.eventKey,
-      ...describeEvent({ type: r.type, nudge: r.eventKey.includes(':nudge:'), message: r.message ?? '', facts: f, reason, viewerId: input.actor.id }),
+      ...describeEvent({
+        type: r.type,
+        formType: r.formType,
+        nudge: r.eventKey.includes(':nudge:'),
+        message: r.message ?? '',
+        facts: f,
+        reason,
+        viewerId: input.actor.id,
+      }),
       formType: r.formType,
       formId: r.formId,
       caseNumber: r.caseNumber ?? undefined,
-      href: formHref(r.formType, r.formId),
+      href: resolveLauncherHref(r.formType, r.formId, r.message ?? ''),
       fresh: input.scope === 'fresh',
       createdAt: r.createdAt.toISOString(),
       source: 'system',

@@ -31,3 +31,5 @@ tests/
 Dockerfile
 .dockerignore
 docker-compose*.yml
+start.sh
+sync.sh

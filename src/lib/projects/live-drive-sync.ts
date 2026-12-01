@@ -15,7 +15,7 @@ const DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const TIMEOUT_MS = 12_000;
-const MAX_DEPTH = 4;
+const MAX_DEPTH = 5;
 
 type RawDriveFile = {
   id: string;

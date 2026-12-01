@@ -4,8 +4,19 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
 import mark from '@/app/components/turing-drive-mark.png';
+import {
+  IconClose,
+  IconGlobe,
+  IconKey,
+  IconLock,
+  IconMenu,
+  IconSearch,
+  IconSidebarCollapse,
+  NavRailIcon,
+} from '@/app/components/ui-icons';
 import {
   ADMIN_NAV_PERMISSIONS,
   FINANCE_NAV_PERMISSIONS,
@@ -92,97 +103,6 @@ function resolveActiveSection(pathname: string): PrimaryNavKey {
   return 'ai';
 }
 
-function RailIcon({ name }: { name: PrimaryNavKey }) {
-  switch (name) {
-    case 'ai':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-          />
-        </svg>
-      );
-    case 'project':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-          />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M9 13h6m-3-3v6"
-          />
-        </svg>
-      );
-    case 'tasks':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-          />
-        </svg>
-      );
-    case 'approvals':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      );
-    case 'company':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-          />
-        </svg>
-      );
-    case 'finance':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      );
-    case 'admin':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-          />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-      );
-    case 'tools':
-      return (
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-          />
-        </svg>
-      );
-  }
-}
-
 function CopyTagButton({ tag }: { tag: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -196,7 +116,7 @@ function CopyTagButton({ tag }: { tag: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-td-blue transition hover:bg-td-blue-light"
+      className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue transition hover:bg-td-blue-light"
       title={t.shell.account.copyTagTitle}
     >
       {copied ? t.common.copied : t.common.copy}
@@ -242,36 +162,42 @@ function EmployeeAccountPopover({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title={`${profile.name} (${profile.email})`}
-        className={`group relative flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold transition ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
           open
-            ? 'border-td-blue bg-td-blue text-white shadow-md'
-            : 'border-emerald-500/80 bg-emerald-600 text-white hover:scale-105 hover:shadow-sm'
+            ? 'bg-td-blue text-white ring-2 ring-td-blue/25'
+            : 'bg-td-blue-dark text-white hover:bg-[#193866]'
         }`}
       >
         {initial}
-        <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />
+        <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#F1F4F8] bg-[#059669]" />
       </button>
 
       {open && (
-        <div className="fixed bottom-4 left-16 z-50 w-[23rem] max-w-[calc(100vw-5rem)] overflow-hidden rounded-2xl border border-td-border bg-white text-td-blue-dark shadow-2xl">
-          {/* Header: GWS Account & Employee Identity */}
-          <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50/50 p-4">
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/20 md:hidden"
+            onClick={() => setOpen(false)}
+            aria-hidden
+          />
+          <div className="fixed inset-x-3 top-14 z-50 max-h-[80dvh] overflow-y-auto rounded-xl border border-td-border bg-white text-td-blue-dark shadow-xl md:inset-x-auto md:bottom-4 md:left-[74px] md:top-auto md:max-h-[calc(100dvh-2rem)] md:w-[23rem]">
+            {/* Header: GWS Account & Employee Identity */}
+          <div className="border-b border-slate-100 bg-[#F8FAFC] p-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-td-blue text-lg font-bold text-white shadow-xs">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-td-blue-dark text-sm font-semibold text-white">
                 {initial}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="truncate text-base font-bold text-td-blue-dark">{profile.name}</p>
-                  <span className="rounded-full bg-td-blue/10 px-2 py-0.5 text-[11px] font-semibold text-td-blue">
+                  <p className="truncate text-sm font-semibold text-td-blue-dark">{profile.name}</p>
+                  <span className="badge-pending">
                     {roleText}
                   </span>
                 </div>
-                <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-td-muted">
-                  <span className="rounded bg-white px-1.5 py-0.2 font-semibold text-slate-600 ring-1 ring-slate-200">
+                <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-td-muted">
+                  <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
                     GWS
                   </span>
-                  <span className="truncate font-mono">
+                  <span className="truncate font-mono text-xs">
                     {profile.email || t.shell.account.unboundGws}
                   </span>
                 </p>
@@ -280,36 +206,39 @@ function EmployeeAccountPopover({
           </div>
 
           {/* Language Switcher Row */}
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-2 text-xs">
-            <span className="font-semibold text-td-muted">🌐 {t.common.language}</span>
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-td-muted">
+              <IconGlobe className="h-3.5 w-3.5" />
+              {t.common.language}
+            </span>
             <LanguageSwitcher variant="row" />
           </div>
 
-          {/* Employee Details: Employee Code, Department, Direct Manager */}
-          <dl className="grid grid-cols-2 gap-2.5 border-b border-slate-100 px-4 py-3 text-xs">
-            <div className="rounded-lg bg-slate-50/80 px-3 py-2">
-              <dt className="text-[11px] text-td-muted">{t.shell.account.employeeCode}</dt>
-              <dd className="mt-0.5 font-mono text-sm font-bold text-td-blue-dark">
+          {/* Employee Details */}
+          <dl className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 text-xs">
+            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+              <dt className="text-xs text-td-muted">{t.shell.account.employeeCode}</dt>
+              <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                 {profile.employeeCode}
               </dd>
             </div>
-            <div className="rounded-lg bg-slate-50/80 px-3 py-2">
-              <dt className="text-[11px] text-td-muted">{t.shell.account.department}</dt>
+            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+              <dt className="text-xs text-td-muted">{t.shell.account.department}</dt>
               <dd className="mt-0.5 truncate font-semibold text-td-blue-dark">
                 {profile.departmentName}
-                <span className="ml-1 font-mono text-[11px] text-td-muted">
+                <span className="ml-1 font-mono text-xs text-td-muted">
                   ({profile.departmentCode})
                 </span>
               </dd>
             </div>
-            <div className="rounded-lg bg-slate-50/80 px-3 py-2">
-              <dt className="text-[11px] text-td-muted">{t.shell.account.directManager}</dt>
+            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+              <dt className="text-xs text-td-muted">{t.shell.account.directManager}</dt>
               <dd className="mt-0.5 font-semibold text-td-blue-dark">
                 {profile.managerName ? (
                   <>
                     {profile.managerName}
                     {profile.managerEmployeeCode && (
-                      <span className="ml-1 font-mono text-[11px] text-td-muted">
+                      <span className="ml-1 font-mono text-xs text-td-muted">
                         ({profile.managerEmployeeCode})
                       </span>
                     )}
@@ -319,8 +248,8 @@ function EmployeeAccountPopover({
                 )}
               </dd>
             </div>
-            <div className="rounded-lg bg-slate-50/80 px-3 py-2">
-              <dt className="text-[11px] text-td-muted">{t.shell.account.titleAndRole}</dt>
+            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+              <dt className="text-xs text-td-muted">{t.shell.account.titleAndRole}</dt>
               <dd className="mt-0.5 truncate font-semibold text-td-blue-dark">
                 {profile.title || roleText}
                 {profile.isGeneralManager ? ` · ${t.shell.account.generalManager}` : ''}
@@ -329,18 +258,18 @@ function EmployeeAccountPopover({
             </div>
           </dl>
 
-          {/* Custody Assets Section — only shown when company-wide asset_management_module is licensed & enabled */}
+          {/* Custody Assets Section */}
           {featureFlags.asset_management_module && (
             <div className="border-b border-slate-100 px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-td-blue-dark">
+                <span className="text-xs font-semibold text-td-blue-dark">
                   {t.shell.account.custodyAssetsTitle} ({profile.custodyAssets.length})
                 </span>
                 {profile.custodyAssets.length > 0 && (
                   <Link
                     href="/asset-transfers/new"
                     onClick={() => setOpen(false)}
-                    className="text-[11px] font-semibold text-td-blue hover:underline"
+                    className="text-xs font-semibold text-td-blue hover:underline"
                   >
                     + {tr('資產異動申請單')}
                   </Link>
@@ -348,25 +277,25 @@ function EmployeeAccountPopover({
               </div>
 
               {profile.custodyAssets.length === 0 ? (
-                <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-center text-xs text-td-muted">
+                <p className="rounded-md bg-[#F8FAFC] px-3 py-2.5 text-center text-xs text-td-muted">
                   {t.shell.account.noCustodyAssets}
                 </p>
               ) : (
-                <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                <ul className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
                   {profile.custodyAssets.map((asset) => (
                     <li
                       key={asset.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-[#F8FAFC] px-2.5 py-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate font-semibold text-td-blue-dark">{asset.name}</p>
-                          <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-medium text-emerald-700">
+                          <span className="badge-approved">
                             {tr(asset.statusLabel)}
                           </span>
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-td-muted">
-                          <span className="font-mono text-slate-700">{asset.tag}</span>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-td-muted">
+                          <span className="font-mono">{asset.tag}</span>
                           {asset.location && <span>· {asset.location}</span>}
                         </div>
                       </div>
@@ -378,11 +307,11 @@ function EmployeeAccountPopover({
             </div>
           )}
 
-          {/* Footer: Quick Stage Account Switcher + Logout */}
+          {/* Dev Persona Switcher */}
           {isDevLoginEnabled() && (
-            <div className="border-t border-slate-100 bg-amber-50/40 px-4 py-2.5">
-              <p className="mb-1.5 text-[11px] font-bold text-amber-900">
-                🧪 快速切換各關卡測試帳號：
+            <div className="border-t border-slate-100 bg-[#F8FAFC] px-4 py-2.5">
+              <p className="mb-1.5 text-xs font-semibold text-td-muted">
+                切換開發測試身分
               </p>
               <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
                 {DEV_PERSONAS.map((p) => {
@@ -391,10 +320,10 @@ function EmployeeAccountPopover({
                     <a
                       key={p.id}
                       href={`/auth/dev?as=${p.id}&returnTo=/applications`}
-                      className={`rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded border px-2 py-0.5 text-xs font-medium transition ${
                         active
                           ? 'border-td-blue bg-td-blue text-white'
-                          : 'border-amber-200 bg-white text-slate-700 hover:bg-amber-100'
+                          : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-[#94A3B8] hover:bg-slate-50'
                       }`}
                       title={`${p.stageBadge} — ${p.description}`}
                     >
@@ -407,7 +336,7 @@ function EmployeeAccountPopover({
           )}
 
           {/* Footer: Logout */}
-          <div className="flex items-center justify-between bg-slate-50/60 px-4 py-2.5">
+          <div className="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-2.5">
             {featureFlags.asset_management_module ? (
               <Link
                 href="/assets/mine"
@@ -422,13 +351,14 @@ function EmployeeAccountPopover({
             <form action="/auth/logout" method="post">
               <button
                 type="submit"
-                className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                className="rounded-md border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-50"
               >
                 {t.shell.account.logoutButton}
               </button>
             </form>
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -453,6 +383,18 @@ export function AppShell({
   const [secondaryCollapsed, setSecondaryCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [budgetMenuOpen, setBudgetMenuOpen] = useState(true);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const flags = featureFlags ?? DEFAULT_FEATURE_FLAGS;
 
@@ -483,7 +425,6 @@ export function AppShell({
     (flags.budget_management_platform || flags.asset_management_module);
   const showAdmin = hasAnyPermission(profile.permissions, ADMIN_NAV_PERMISSIONS);
 
-  // 嚴格路由守衛：禁止任何使用者（即便是系統管理員）透過直接輸入網址或書籤越權進入全公司未授權／已關閉的功能頁面
   const requiredFlag = resolveFeatureFlagForPath(pathname);
   const allFormsDisabledOnFormsHub =
     (pathname === '/forms' || pathname.startsWith('/forms/')) &&
@@ -499,38 +440,31 @@ export function AppShell({
 
   const blockedGuardView = blockedDef ? (
     <main className="page-shell flex min-h-[75vh] items-center justify-center p-6">
-      <div className="max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm space-y-4">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-2xl ring-1 ring-amber-200">
-          🔒
+      <div className="max-w-md rounded-card border border-td-border bg-white p-7 text-center shadow-card space-y-4">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-[#FFFBEB] text-[#B45309] ring-1 ring-inset ring-[#FDE68A]">
+          <IconLock className="h-5 w-5" />
         </div>
-        <div className="space-y-1">
-          <span className="inline-block rounded-full bg-rose-50 px-3 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
-            未授權或已關閉功能・禁止網址越權存取
-          </span>
-          <h1 className="pt-1 text-lg font-bold text-td-blue-dark">
+        <div className="space-y-1.5">
+          <span className="badge-returned">功能未開通</span>
+          <h1 className="pt-1 text-base font-semibold text-td-blue-dark">
             「{blockedDef.title}」目前未開放存取
           </h1>
         </div>
-        <p className="text-sm leading-relaxed text-slate-600">
-          系統偵測到您嘗試直接透過網址（
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800">
+        <p className="text-sm leading-6 text-td-muted">
+          此路由（
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-td-blue-dark">
             {pathname}
           </code>
-          ）進入此頁面，但該功能於目前的<strong>系統授權碼或功能開關</strong>中屬於<strong>關閉／未授權</strong>狀態，已由系統路由守衛嚴格攔截。
+          ）在目前系統授權或功能開關中為關閉狀態。
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
           {showAdmin && (
-            <Link
-              href="/admin/feature-flags"
-              className="rounded-lg bg-td-blue px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-td-blue-dark"
-            >
-              🔑 前往「系統管理 → 功能授權」
+            <Link href="/admin/feature-flags" className="btn-primary text-xs">
+              <IconKey className="h-3.5 w-3.5" />
+              前往功能授權設定
             </Link>
           )}
-          <Link
-            href="/applications"
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
+          <Link href="/applications" className="btn-secondary text-xs">
             返回我的待辦
           </Link>
         </div>
@@ -565,14 +499,14 @@ export function AppShell({
     {
       key: 'project',
       label: tr('專案助手'),
-      shortLabel: locale === 'en' ? 'Project' : locale === 'ja' ? '案件AI' : '專案助手',
+      shortLabel: locale === 'en' ? 'Projects' : locale === 'ja' ? '案件AI' : '專案助手',
       href: '/tools/project-assistant',
       visible: flags.project_assistant,
     },
     {
       key: 'tasks',
       label: tr('我的待辦'),
-      shortLabel: locale === 'en' ? 'My Tasks' : locale === 'ja' ? 'マイタスク' : '我的待辦',
+      shortLabel: locale === 'en' ? 'Tasks' : locale === 'ja' ? '待辦' : '我的待辦',
       href: '/applications',
       badge: counts.total,
       visible: true,
@@ -580,7 +514,7 @@ export function AppShell({
     {
       key: 'approvals',
       label: tr('簽核管理'),
-      shortLabel: locale === 'en' ? 'Forms' : locale === 'ja' ? '申請管理' : '簽核管理',
+      shortLabel: locale === 'en' ? 'Forms' : locale === 'ja' ? '申請' : '簽核管理',
       href: '/forms',
       visible:
         flags.procurement_module ||
@@ -590,28 +524,26 @@ export function AppShell({
     {
       key: 'finance',
       label: tr('財會管理'),
-      shortLabel: locale === 'en' ? 'Finance' : locale === 'ja' ? '財務会計' : '財會管理',
+      shortLabel: locale === 'en' ? 'Finance' : locale === 'ja' ? '財務' : '財會管理',
       href: flags.budget_management_platform ? '/budget-codes/projects' : '/assets',
       visible: showFinance,
     },
     {
       key: 'admin',
       label: tr('系統管理'),
-      shortLabel: locale === 'en' ? 'Admin' : locale === 'ja' ? 'システム' : '系統管理',
+      shortLabel: locale === 'en' ? 'Admin' : locale === 'ja' ? '管理' : '系統管理',
       href: '/admin/company',
       visible: showAdmin,
     },
     {
       key: 'tools',
       label: tr('工具區'),
-      shortLabel: locale === 'en' ? 'Tools' : locale === 'ja' ? 'ツール' : '工具區',
+      shortLabel: locale === 'en' ? 'Tools' : locale === 'ja' ? '工具' : '工具區',
       href: '/tools',
       visible: flags.tools_workspace,
     },
   ];
 
-  // Determine whether this section has a second-level sidebar
-  // Note: 'ai' and 'project' manage their own full-screen workspace & sidebars
   const hasSecondaryRail = activeSection !== 'ai' && activeSection !== 'project';
 
   function renderSecondaryContent() {
@@ -620,7 +552,7 @@ export function AppShell({
         return (
           <div className="space-y-5">
             <div className="space-y-1">
-              <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+              <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                 {tr('待辦與進度追蹤')}
               </p>
               <SecondaryNavLink
@@ -648,7 +580,7 @@ export function AppShell({
             {(flags.budget_management_platform ||
               flags.asset_management_module) && (
               <div className="space-y-1">
-                <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+                <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                   {tr('互動填報與個人管理')}
                 </p>
                 {flags.budget_management_platform && (
@@ -686,7 +618,7 @@ export function AppShell({
         return (
           <div className="space-y-5">
             <div className="space-y-1">
-              <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+              <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                 {tr('表單申請入口')}
               </p>
               <SecondaryNavLink
@@ -706,7 +638,7 @@ export function AppShell({
               })
               .map((cat) => (
                 <div key={cat.id} className="space-y-1">
-                  <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+                  <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                     {t.shell.newPrefix}
                     {tr(cat.title)}
                   </p>
@@ -726,7 +658,7 @@ export function AppShell({
       case 'company':
         return (
           <div className="space-y-1">
-            <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('公司資訊')}
             </p>
             {COMPANY_INFO_LINKS.map((l) => (
@@ -743,7 +675,7 @@ export function AppShell({
       case 'finance':
         return (
           <div className="space-y-1">
-            <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('全公司財會與資產')}
             </p>
             {FINANCE_LINKS.filter((l) => {
@@ -758,28 +690,28 @@ export function AppShell({
                       type="button"
                       onClick={() => setBudgetMenuOpen((v) => !v)}
                       aria-expanded={budgetMenuOpen}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm transition ${
+                      className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-sm transition ${
                         isBudgetActive
-                          ? 'bg-white/80 font-semibold text-td-blue ring-1 ring-slate-200/70'
-                          : 'text-slate-700 hover:bg-white/70 hover:text-td-blue-dark'
+                          ? 'bg-td-blue-light/60 font-semibold text-td-blue'
+                          : 'text-td-blue-dark hover:bg-slate-50'
                       }`}
                     >
                       <span className="truncate">{tr('預算管理平台')}</span>
                       <svg
-                        className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                        className={`h-4 w-4 shrink-0 text-td-muted transition-transform ${
                           budgetMenuOpen ? 'rotate-180 text-td-blue' : ''
                         }`}
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
-                        strokeWidth={2}
+                        strokeWidth={1.8}
                       >
                         <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                       </svg>
                     </button>
 
                     {budgetMenuOpen && (
-                      <div className="ml-2.5 space-y-0.5 border-l-2 border-slate-200/90 pl-2">
+                      <div className="ml-2.5 space-y-0.5 border-l border-td-border pl-2">
                         {BUDGET_PLATFORM_SUB_LINKS.map((sub) => {
                           const isSubActive =
                             sub.href === '/budget-codes/projects'
@@ -794,10 +726,11 @@ export function AppShell({
                             <Link
                               key={sub.href}
                               href={sub.href}
-                              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] transition ${
+                              aria-current={isSubActive ? 'page' : undefined}
+                              className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] transition ${
                                 isSubActive
-                                  ? 'bg-white font-semibold text-td-blue shadow-2xs ring-1 ring-slate-200/80'
-                                  : 'text-slate-600 hover:bg-white/70 hover:text-td-blue-dark'
+                                  ? 'bg-td-blue-light font-semibold text-td-blue'
+                                  : 'text-td-muted hover:bg-slate-50 hover:text-td-blue-dark'
                               }`}
                             >
                               <span className="truncate">{tr(sub.label)}</span>
@@ -831,7 +764,7 @@ export function AppShell({
       case 'admin':
         return (
           <div className="space-y-1">
-            <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('系統管理設定')}
             </p>
             {ADMIN_LINKS.filter((l) => {
@@ -858,7 +791,7 @@ export function AppShell({
       case 'tools':
         return (
           <div className="space-y-1">
-            <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('實用工具箱')}
             </p>
             {TOOL_SUB_LINKS.map((l) => (
@@ -882,38 +815,45 @@ export function AppShell({
       ? tr('公司資訊')
       : (primaryItems.find((i) => i.key === activeSection)?.label ?? 'ACCSYS');
 
+  // Thumb-ergonomic order for Mobile Bottom Navigation Bar (top 4 visible destinations + More drawer)
+  const mobileOrder: PrimaryNavKey[] = ['tasks', 'approvals', 'ai', 'project', 'finance', 'tools', 'admin'];
+  const mobileBottomItems = mobileOrder
+    .map((k) => primaryItems.find((p) => p.key === k && p.visible))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .slice(0, 4);
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-td-surface print:block print:h-auto print:w-full print:overflow-visible print:bg-white">
-      {/* Column 1: Far-left Icon Rail */}
+    <div className="flex h-dvh w-full overflow-hidden bg-td-surface print:block print:h-auto print:w-full print:overflow-visible print:bg-white">
+      {/* Column 1: M3 Canonical Navigation Rail */}
       <aside
         aria-label="主導覽列"
-        className="z-30 hidden w-16 shrink-0 flex-col items-center justify-between border-r border-slate-200/80 bg-[#f3f5f8] py-3 md:flex print:hidden"
+        className="z-30 hidden w-[72px] shrink-0 flex-col items-center justify-between border-r border-td-border bg-[#F1F4F8] py-3 md:flex print:hidden"
       >
-        {/* Top: Company Logo Icon (Entry for 公司資訊: 公司公告 / 公司規章 / 內部問卷 when company_info_hub is licensed) */}
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex w-full flex-col items-center gap-2.5 px-1.5">
           <Link
             href={flags.company_info_hub ? '/announcements' : '/applications'}
             onClick={() => setSecondaryCollapsed(false)}
             title={flags.company_info_hub ? t.shell.companyInfoTooltip : 'ACCSYS'}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1.5 transition hover:scale-105 ${
+            aria-current={activeSection === 'company' && flags.company_info_hub ? 'page' : undefined}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
               activeSection === 'company' && flags.company_info_hub
-                ? 'shadow-sm ring-2 ring-td-blue'
-                : 'shadow-xs ring-1 ring-slate-200/90'
+                ? 'ring-2 ring-td-blue'
+                : 'ring-1 ring-slate-200 hover:ring-slate-300'
             }`}
           >
             <Image
               src={mark}
               alt="TURING DRIVE"
               className="h-full w-full object-contain"
-              sizes="40px"
+              sizes="36px"
               loading="eager"
             />
           </Link>
 
           <div className="h-px w-8 bg-slate-200" />
 
-          {/* Primary Module Icons */}
-          <nav className="flex flex-col items-center gap-2">
+          {/* Primary Module Destinations: full-rail hit target + M3 active indicator pill */}
+          <nav className="flex w-full flex-col items-center gap-1.5">
             {primaryItems
               .filter((item) => item.visible)
               .map((item) => {
@@ -924,56 +864,73 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setSecondaryCollapsed(false)}
                     title={item.label}
-                    className={`group relative flex flex-col items-center justify-center rounded-xl px-1.5 py-2 transition ${
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`group relative flex w-full flex-col items-center justify-center rounded-lg py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
                       isActive
-                        ? 'bg-white text-td-blue shadow-xs ring-1 ring-slate-200/90'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-td-blue-dark'
+                        ? 'text-td-blue'
+                        : 'text-td-muted hover:text-td-blue-dark'
                     }`}
                   >
-                    <RailIcon name={item.key} />
-                    <span className="mt-1 text-[10px] font-semibold leading-none tracking-tight">
+                    <span
+                      className={`relative flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                        isActive
+                          ? 'bg-td-blue/12 text-td-blue'
+                          : 'group-hover:bg-white/80'
+                      }`}
+                    >
+                      <NavRailIcon name={item.key} active={isActive} />
+                      {item.badge != null && item.badge > 0 && (
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[11px] font-semibold leading-none tabular-nums text-white">
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`mt-1 text-xs leading-tight tracking-tight ${isActive ? 'font-semibold text-td-blue' : 'font-normal'}`}>
                       {item.shortLabel}
                     </span>
-                    {item.badge != null && item.badge > 0 && (
-                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white shadow-2xs">
-                        {item.badge > 99 ? '99+' : item.badge}
-                      </span>
-                    )}
                   </Link>
                 );
               })}
           </nav>
         </div>
 
-        {/* Bottom: Language Switcher + Global Assistant Hover + Employee Account & Assets Trigger */}
+        {/* Bottom Controls */}
         <div className="flex flex-col items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            title={`${tr('快速搜尋與跳轉')} (⌘K)`}
+            aria-label={`${tr('快速搜尋與跳轉')} (⌘K)`}
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-muted transition hover:border-[#94A3B8] hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35"
+          >
+            <IconSearch className="h-4 w-4" />
+          </button>
           <LanguageSwitcher variant="rail" />
           <GlobalAssistant enabled={flags.global_floating_assistant} />
           <EmployeeAccountPopover profile={profile} featureFlags={flags} />
         </div>
       </aside>
 
-      {/* Column 2: Second-level Sidebar (Codex style, shown for non-AI sections) */}
+      {/* Column 2: Crisp White Context Navigation Pane */}
       {hasSecondaryRail && (
         <aside
           aria-label="次選單"
-          className={`hidden shrink-0 flex-col border-r border-slate-200/80 bg-[#f8f9fb] transition-all duration-150 md:flex print:hidden ${
-            secondaryCollapsed ? 'w-12' : 'w-60'
+          className={`hidden shrink-0 flex-col border-r border-td-border bg-white transition-all duration-150 md:flex print:hidden ${
+            secondaryCollapsed ? 'w-12' : 'w-56'
           }`}
         >
-          {/* Top-left Brand Header inside Secondary Sidebar */}
-          <div className="flex h-14 items-center justify-between border-b border-slate-200/70 px-3.5">
+          <div className="flex h-12 items-center justify-between border-b border-td-border px-3">
             {!secondaryCollapsed && (
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate text-xs font-extrabold italic tracking-wide text-td-blue-dark">
+                  <span className="truncate text-xs font-semibold tracking-tight text-td-blue-dark">
                     TURING DRIVE
                   </span>
-                  <span className="rounded bg-td-blue/10 px-1.5 py-0.5 text-[10px] font-bold text-td-blue">
+                  <span className="rounded bg-td-blue-light px-1.5 py-0.5 font-mono text-xs font-semibold text-td-blue">
                     ACCSYS
                   </span>
                 </div>
-                <p className="truncate text-[11px] font-semibold text-slate-500">
+                <p className="truncate text-xs text-td-muted">
                   {activeSectionTitle}
                 </p>
               </div>
@@ -982,11 +939,30 @@ export function AppShell({
               type="button"
               onClick={() => setSecondaryCollapsed((v) => !v)}
               title={secondaryCollapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-td-blue-dark"
+              aria-label={secondaryCollapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
+              className="rounded-md p-1.5 text-td-muted transition-colors hover:bg-slate-100 hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35"
             >
-              {secondaryCollapsed ? '»' : '«'}
+              <IconSidebarCollapse collapsed={secondaryCollapsed} className="h-4 w-4" />
             </button>
           </div>
+
+          {!secondaryCollapsed && (
+            <div className="border-b border-slate-100 px-2.5 py-2">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-td-muted transition hover:border-[#94A3B8] hover:bg-white hover:text-td-blue-dark"
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                  <IconSearch className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{tr('搜尋表單或案號…')}</span>
+                </span>
+                <kbd className="shrink-0 rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[10px] text-td-muted">
+                  ⌘K
+                </kbd>
+              </button>
+            </div>
+          )}
 
           {!secondaryCollapsed && (
             <div className="flex-1 overflow-y-auto px-2.5 py-3">
@@ -999,27 +975,35 @@ export function AppShell({
       {/* Column 3: Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Mobile Top Bar */}
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 md:hidden print:hidden">
+        <header className="flex h-12 items-center justify-between border-b border-td-border bg-white px-4 md:hidden print:hidden">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-slate-200 p-1.5 text-td-blue-dark"
+              className="rounded-md border border-[#CBD5E1] p-1.5 text-td-blue-dark hover:bg-slate-50"
               aria-label={t.common.openMenu}
             >
-              ☰
+              <IconMenu className="h-4 w-4" />
             </button>
             <Link
               href={flags.company_info_hub ? '/announcements' : '/applications'}
               className="flex items-center gap-2"
             >
-              <Image src={mark} alt="" className="h-6 w-6 object-contain" />
-              <span className="text-sm font-bold text-td-blue-dark">
+              <Image src={mark} alt="" className="h-5 w-5 object-contain" />
+              <span className="text-sm font-semibold text-td-blue-dark">
                 TURING DRIVE · ACCSYS
               </span>
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label={tr('快速搜尋與跳轉')}
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50"
+            >
+              <IconSearch className="h-4 w-4" />
+            </button>
             <LanguageSwitcher variant="rail" />
             <EmployeeAccountPopover profile={profile} featureFlags={flags} />
           </div>
@@ -1030,16 +1014,16 @@ export function AppShell({
           <div className="fixed inset-0 z-50 flex md:hidden">
             <button
               type="button"
-              className="flex-1 bg-black/30"
+              className="flex-1 bg-td-blue-dark/40"
               onClick={() => setMobileMenuOpen(false)}
               aria-label={t.common.closeMenu}
             />
             <div className="flex h-full w-72 flex-col bg-white p-4 shadow-xl">
-              <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
                 <Link
                   href={flags.company_info_hub ? '/announcements' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 font-bold text-td-blue-dark hover:text-td-blue"
+                  className="flex items-center gap-2 text-sm font-semibold text-td-blue-dark hover:text-td-blue"
                 >
                   <Image src={mark} alt="" className="h-5 w-5 object-contain" />
                   <span>TURING DRIVE · ACCSYS</span>
@@ -1047,13 +1031,17 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="text-sm text-slate-500"
+                  className="rounded-md p-1 text-td-muted hover:bg-slate-100"
+                  aria-label={t.common.closeMenu}
                 >
-                  ✕
+                  <IconClose className="h-4 w-4" />
                 </button>
               </div>
               <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-                <span className="text-xs font-semibold text-td-muted">🌐 {t.common.language}</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-td-muted">
+                  <IconGlobe className="h-3.5 w-3.5" />
+                  {t.common.language}
+                </span>
                 <LanguageSwitcher variant="row" />
               </div>
               <div className="space-y-1 border-b border-slate-100 pb-3">
@@ -1064,15 +1052,16 @@ export function AppShell({
                       key={item.key}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold ${
+                      aria-current={activeSection === item.key ? 'page' : undefined}
+                      className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold ${
                         activeSection === item.key
-                          ? 'bg-td-blue text-white'
-                          : 'text-td-blue-dark hover:bg-slate-100'
+                          ? 'bg-td-blue-light text-td-blue'
+                          : 'text-td-blue-dark hover:bg-slate-50'
                       }`}
                     >
                       <span>{item.label}</span>
                       {item.badge != null && item.badge > 0 && (
-                        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs text-td-blue-dark">
+                        <span className="badge-pending">
                           {item.badge}
                         </span>
                       )}
@@ -1092,10 +1081,83 @@ export function AppShell({
         )}
 
         {/* Main Viewport */}
-        <div className="flex-1 overflow-y-auto print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
           {blockedGuardView ?? children}
         </div>
+
+        {/* M3 Canonical Mobile Bottom Navigation Bar (< 768px) */}
+        <nav
+          aria-label="行動底部導覽列"
+          className="z-30 flex shrink-0 items-stretch justify-around border-t border-td-border bg-white px-1 pb-[env(safe-area-inset-bottom)] pt-1 md:hidden print:hidden"
+        >
+          {mobileBottomItems.map((item) => {
+            const isActive = activeSection === item.key && !mobileMenuOpen;
+            return (
+              <Link
+                key={`mob-nav-${item.key}`}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 transition ${
+                  isActive ? 'text-td-blue' : 'text-td-muted active:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`relative flex h-6 w-11 items-center justify-center rounded-full transition-colors ${
+                    isActive ? 'bg-td-blue/12 text-td-blue' : ''
+                  }`}
+                >
+                  <NavRailIcon name={item.key} active={isActive} className="h-[18px] w-[18px]" />
+                  {item.badge != null && item.badge > 0 && (
+                    <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-white">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`text-[11px] leading-tight ${
+                    isActive ? 'font-semibold text-td-blue' : 'font-medium'
+                  }`}
+                >
+                  {item.shortLabel}
+                </span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            className={`flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 transition ${
+              mobileMenuOpen ? 'text-td-blue' : 'text-td-muted active:bg-slate-50'
+            }`}
+          >
+            <span
+              className={`flex h-6 w-11 items-center justify-center rounded-full ${
+                mobileMenuOpen ? 'bg-td-blue/12 text-td-blue' : ''
+              }`}
+            >
+              <IconMenu className="h-[18px] w-[18px]" />
+            </span>
+            <span
+              className={`text-[11px] leading-tight ${
+                mobileMenuOpen ? 'font-semibold text-td-blue' : 'font-medium'
+              }`}
+            >
+              {locale === 'en' ? 'Menu' : locale === 'ja' ? 'メニュー' : '選單'}
+            </span>
+          </button>
+        </nav>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        categories={categories}
+        featureFlags={flags}
+        showFinance={showFinance}
+        showAdmin={showAdmin}
+      />
     </div>
   );
 }
@@ -1120,21 +1182,22 @@ function SecondaryNavLink({
   return (
     <Link
       href={href}
-      className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-sm transition ${
+      aria-current={active ? 'page' : undefined}
+      className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition ${
         active
-          ? 'bg-white font-semibold text-td-blue shadow-2xs ring-1 ring-slate-200/80'
+          ? 'bg-td-blue-light font-semibold text-td-blue'
           : highlight
-            ? 'font-semibold text-td-blue hover:bg-white/80'
-            : 'text-slate-700 hover:bg-white/70 hover:text-td-blue-dark'
+            ? 'font-semibold text-td-blue hover:bg-slate-50'
+            : 'text-td-blue-dark hover:bg-slate-50'
       }`}
     >
       <span className="truncate">{label}</span>
       {shouldRenderBadge && (
         <span
-          className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+          className={`ml-2 rounded px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
             badge > 0
-              ? 'bg-amber-100 text-amber-900'
-              : 'bg-slate-200/80 text-slate-600'
+              ? 'bg-[#EFF6FF] text-[#1558B0] ring-1 ring-inset ring-[#BFDBFE]'
+              : 'bg-slate-100 text-td-muted'
           }`}
         >
           {badge}

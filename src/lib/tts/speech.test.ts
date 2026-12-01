@@ -39,7 +39,7 @@ describe('speech language resolution & female voice selection', () => {
 
     // Switching UI to 中 (zh-TW) converts the Japanese message to Traditional Chinese with zero Japanese Kana
     const zhAdapted = adaptTextForSpeechLocaleSync(japaneseScreenshotMsg, 'zh-TW');
-    expect(zhAdapted).toContain('目前等待您簽核的申請單據共有 6 件');
+    expect(zhAdapted).toContain('目前等待您簽核的申請單據共有 6 筆');
     expect(zhAdapted).toContain('用印申請單（合約類）');
     expect(/[\u3041-\u3096\u30A1-\u30FA]/.test(zhAdapted)).toBe(false);
 

@@ -26,7 +26,7 @@ export default async function EditExpenseRequestPage({ params }: { params: Promi
   const includedSourceItemIds = new Set(detail.items.map((i) => i.sourceItemId));
 
   return (
-    <main className="mx-auto max-w-4xl p-8">
+    <main className="page-shell-narrow">
       <h1 className="mb-6 text-2xl font-bold">修改費用申請單</h1>
       <ExpenseRequestForm
         purchaseOrderId=""

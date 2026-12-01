@@ -327,13 +327,13 @@ export default async function MyBudgetTasksPage() {
                           : '部門年度預算表'}
                       </span>
                       {hasDraft ? (
-                        <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                          💾 填寫中（已即時自動儲存 {task.draftRowsCount} 項科目 · 預估合計 NT${' '}
+                        <span className="badge-approved">
+                          填寫中（已即時自動儲存 {task.draftRowsCount} 項科目 · 預估合計 NT${' '}
                           {task.draftTotalAmount.toLocaleString('en-US')}）
                         </span>
                       ) : (
-                        <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                          ⏳ 財會新派發 · 待開始填寫
+                        <span className="badge-returned">
+                          財會新派發 · 待開始填寫
                         </span>
                       )}
                       <span className="text-[11px] text-slate-400">

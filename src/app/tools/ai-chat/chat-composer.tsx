@@ -900,15 +900,15 @@ export function ChatComposer({
         <div className="space-y-2 px-2 pb-2">
           {/* Expandable Quick Prompts Panel */}
           {quickPromptsOpen && (
-            <div className="rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-slate-50 to-white p-2.5 shadow-xs">
+            <div className="rounded-card border border-td-border bg-[#F8FAFC] p-2.5">
               <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-td-blue-dark">
+                <span className="text-xs font-semibold text-td-blue-dark">
                   {t.aiChat.quickPromptsHeader}
                 </span>
                 <button
                   type="button"
                   onClick={() => setQuickPromptsOpen(false)}
-                  className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-200/60 hover:text-td-blue-dark"
+                  className="rounded px-1.5 py-0.5 text-xs text-td-muted hover:bg-slate-200/60 hover:text-td-blue-dark"
                 >
                   ✕
                 </button>
@@ -923,7 +923,7 @@ export function ChatComposer({
                       setQuickPromptsOpen(false);
                       onSend(item.prompt);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-td-blue-dark shadow-2xs transition hover:-translate-y-0.5 hover:border-td-blue hover:bg-blue-50/60 hover:text-td-blue disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:bg-[#EFF6FF] hover:text-td-blue disabled:opacity-50"
                   >
                     <span>{item.label}</span>
                   </button>
@@ -936,7 +936,7 @@ export function ChatComposer({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/80 bg-slate-50/70 text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-td-blue-dark disabled:opacity-50"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-muted transition hover:border-td-blue hover:bg-[#F8FAFC] hover:text-td-blue-dark disabled:opacity-50"
                 aria-label={t.aiChat.attachFileTitle}
                 title={t.aiChat.attachFileTitle}
                 disabled={disabled}
@@ -958,7 +958,7 @@ export function ChatComposer({
                 }}
               />
 
-              {/* Quick Prompts Toggle Icon Button (AI Sparkles) */}
+              {/* Quick Prompts Toggle Icon Button (Structured Template List) */}
               <button
                 type="button"
                 aria-expanded={quickPromptsOpen}
@@ -966,28 +966,28 @@ export function ChatComposer({
                 title={t.aiChat.quickPromptsTitle}
                 disabled={disabled}
                 onClick={() => setQuickPromptsOpen((v) => !v)}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition disabled:opacity-50 ${
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition disabled:opacity-50 ${
                   quickPromptsOpen
-                    ? 'border-indigo-500 bg-gradient-to-br from-indigo-500 via-blue-500 to-sky-500 text-white shadow-sm'
-                    : 'border-indigo-200/80 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-sky-50/90 text-indigo-600 hover:border-indigo-300 hover:from-indigo-100/90 hover:to-sky-100/90 hover:text-indigo-700 hover:shadow-2xs'
+                    ? 'border-td-blue bg-td-blue text-white'
+                    : 'border-[#CBD5E1] bg-white text-td-muted hover:border-td-blue hover:bg-[#F8FAFC] hover:text-td-blue'
                 }`}
               >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
-                  <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h12M4 10h12M4 14h8" />
                 </svg>
               </button>
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="hidden rounded-full bg-slate-100 px-2 py-1 text-xs text-td-muted sm:inline">
+              <span className="hidden rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-medium text-td-muted sm:inline">
                 {modelLabel}
               </span>
               <button
                 type="button"
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
                   transcribing
                     ? 'bg-td-blue-light text-td-blue-dark'
-                    : 'text-td-blue-dark hover:bg-slate-100'
+                    : 'text-td-muted hover:bg-slate-100 hover:text-td-blue-dark'
                 } disabled:opacity-50`}
                 aria-label={t.aiChat.voiceStartTitle}
                 aria-pressed={false}
@@ -1001,7 +1001,7 @@ export function ChatComposer({
                     aria-hidden
                   />
                 ) : (
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
                     <path
                       fill="currentColor"
                       d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
@@ -1011,7 +1011,7 @@ export function ChatComposer({
               </button>
               <button
                 type="button"
-                className="inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-td-blue px-3 text-sm font-medium text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-50"
+                className="inline-flex h-8 min-w-9 items-center justify-center rounded-md bg-td-blue px-3.5 text-xs font-semibold text-white transition hover:bg-td-blue-hover disabled:cursor-wait disabled:opacity-50"
                 disabled={sendDisabled}
                 title={sendTitle}
                 onClick={() => onSend()}

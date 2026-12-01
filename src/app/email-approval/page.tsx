@@ -34,9 +34,8 @@ export default async function EmailApprovalPage({
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               TURING DRIVE · ACCSYS 系統授權守衛
             </div>
-            <h1 className="text-lg font-bold mt-0.5 flex items-center gap-2">
-              <span className="text-amber-400">🔒</span>
-              「郵件內快速簽核」功能目前未開放
+            <h1 className="text-base font-semibold mt-0.5">
+              郵件內快速簽核功能目前未開放
             </h1>
           </div>
           <div className="p-6 space-y-4 text-sm text-slate-600">
@@ -63,8 +62,7 @@ export default async function EmailApprovalPage({
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               TURING DRIVE · ACCSYS 郵件簽核驗證
             </div>
-            <h1 className="text-lg font-bold mt-0.5 flex items-center gap-2">
-              <span className="text-amber-400">⚠</span>
+            <h1 className="text-base font-semibold mt-0.5">
               簽核連結無效或已過期
             </h1>
           </div>

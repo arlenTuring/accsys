@@ -388,7 +388,7 @@ export function AnnouncementsExpandableGrid({
                 {isExpanded ? (
                   <>
                     {/* Top Banner */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-blue-50/80 via-slate-50 to-white px-6 py-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#F8FAFC] px-6 py-3.5">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.pinned && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
@@ -477,7 +477,7 @@ export function AnnouncementsExpandableGrid({
                                       href={`/api/announcements/${item.id}/attachments/${f.id}`}
                                       className="inline-flex items-center gap-2 rounded-lg border border-td-border bg-slate-50/70 px-3 py-2 text-xs font-semibold text-td-blue transition hover:border-td-blue hover:bg-blue-50/50"
                                     >
-                                      <span>📎 {f.fileName}</span>
+                                      <span>{f.fileName}</span>
                                       <span className="text-[11px] font-normal text-td-muted">
                                         ({formatBytesLabel(f.fileSizeBytes)})
                                       </span>

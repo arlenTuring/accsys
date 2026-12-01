@@ -35,8 +35,22 @@ export type ExcelSheet = {
   rows: string[][];
 };
 
+export type PptSlideElement = {
+  objectId: string;
+  text: string;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  minFontSizePt?: number;
+  maxFontSizePt?: number;
+  fontFamily?: string;
+  role?: 'title' | 'subtitle' | 'body' | 'table';
+};
+
 export type PptSlide = {
   id: string;
+  slideObjectId?: string;
   slideNumber: number;
   title: string;
   subtitle: string;
@@ -44,6 +58,7 @@ export type PptSlide = {
   speakerNotes: string;
   layout: 'title_content' | 'two_column' | 'visual_split';
   images: DocImageItem[];
+  elements?: PptSlideElement[];
 };
 
 export type WordDocumentFormat = {

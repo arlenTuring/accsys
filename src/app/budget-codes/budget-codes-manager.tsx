@@ -800,7 +800,7 @@ export function BudgetCodesManager({
                             {formatConfig.pattern === 'UNIT_YEAR_ITEM' &&
                               `[單位(${currentUnitCode})] ${formatConfig.separator} [年度(${activeFy})] ${formatConfig.separator} [科目代碼(SE01~SE99)]`}
                           </span>
-                          <span className="text-slate-500">➡️ 自動生成範例：</span>
+                          <span className="text-slate-500">自動生成範例：</span>
                           <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-sm font-bold text-td-blue-dark">
                             {examplePreviewCode}
                           </span>
@@ -817,7 +817,7 @@ export function BudgetCodesManager({
                       >
                         {formatEditMode
                           ? '✓ 完成格式設定'
-                          : '✏️ 更動編號組成格式／編輯項次'}
+                          : '更動編號組成格式／編輯項次'}
                       </button>
                     </div>
 
@@ -924,10 +924,10 @@ export function BudgetCodesManager({
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium"
                       >
                         <option value="ALL">
-                          🏢 全部部門平行展開（共 {departments.length} 個部門橫向展開）
+                          全部部門平行展開（共 {departments.length} 個部門橫向展開）
                         </option>
                         <option value="ALL_PROJ">
-                          🚀 全部專案平行展開（共 {projects.length} 個專案橫向展開）
+                          全部專案平行展開（共 {projects.length} 個專案橫向展開）
                         </option>
                         <optgroup label="單一部門展開">
                           {departments.map((d) => (
@@ -1064,7 +1064,7 @@ export function BudgetCodesManager({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    📋 已建檔編號定義清單
+                    已建檔編號定義清單
                   </button>
                 </div>
               </div>
@@ -1085,7 +1085,7 @@ export function BudgetCodesManager({
                         : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    🏢 全部部門平行展開（{departments.length} 部門）
+                    全部部門平行展開（{departments.length} 部門）
                   </button>
                   <button
                     type="button"
@@ -1096,7 +1096,7 @@ export function BudgetCodesManager({
                         : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    🚀 全部專案平行展開（{projects.length} 專案）
+                    全部專案平行展開（{projects.length} 專案）
                   </button>
                   {departments.map((d) => {
                     const val = `DEPT:${d.code}`;
@@ -1265,7 +1265,7 @@ export function BudgetCodesManager({
                                 className="min-w-[145px] border-r border-slate-200 bg-blue-50/60 px-3 py-2.5 font-mono text-td-blue-dark"
                               >
                                 <div className="text-[11px] font-bold">
-                                  {u.scope === 'project' ? '🚀' : '🏢'} {u.code}
+                                  {u.code}
                                 </div>
                                 <div className="font-sans text-[11px] font-normal text-slate-600">
                                   {u.name}
@@ -1434,7 +1434,7 @@ export function BudgetCodesManager({
                         </td>
                         <td className="px-3 py-2.5">{b.fiscalYear}</td>
                         <td className="px-3 py-2.5">
-                          {b.ownerName ?? <span className="text-amber-700">⚠️ 缺少負責人</span>}
+                          {b.ownerName ?? <span className="text-amber-700">缺少負責人</span>}
                         </td>
                         <td className="px-3 py-2.5">
                           {b.active ? (

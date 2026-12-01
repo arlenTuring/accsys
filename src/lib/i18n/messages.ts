@@ -238,6 +238,12 @@ export const PHRASE_TRANSLATIONS: Record<string, { en: string; ja: string }> = {
   '已報廢': { en: 'Scrapped', ja: '廃棄済' },
   '已出售': { en: 'Sold', ja: '売却済' },
   '已遺失': { en: 'Lost', ja: '紛失' },
+
+  // Chat message actions
+  '複製': { en: 'Copy', ja: 'コピー' },
+  '已複製': { en: 'Copied', ja: 'コピー済み' },
+  '再編輯': { en: 'Edit', ja: '再編集' },
+  '重送': { en: 'Resend', ja: '再送信' },
 };
 
 const REVERSE_PHRASE_TO_ZH: Record<string, string> = (() => {
@@ -322,12 +328,16 @@ export type TranslationShape = {
     mutedNotice: string;
     emptyNotice: string;
     remindersCount: (n: number) => string;
-    dismissAllLater: string;
+    viewAllNotifications: string;
     viewFullReason: string;
     caseNoPrefix: string;
     resubmit: string;
     view: string;
-    later: string;
+    viewAndApprove: string;
+    goFillBudget: string;
+    goAssetCheck: string;
+    viewReport: string;
+    viewDetail: string;
     inputPlaceholder: string;
     sendButton: string;
     continueInFull: string;
@@ -568,12 +578,16 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       mutedNotice: '已暫時靜音主動提醒。',
       emptyNotice: '沒有新的主動提醒。可問短問題，或進入完整助手。',
       remindersCount: (n) => `共 ${n} 則提醒`,
-      dismissAllLater: '全部稍後',
+      viewAllNotifications: '查看全部通知 →',
       viewFullReason: '看完整原因',
       caseNoPrefix: '單號',
-      resubmit: '補件',
-      view: '查看',
-      later: '稍後',
+      resubmit: '補件修改',
+      view: '查看詳情 →',
+      viewAndApprove: '查看並簽核 →',
+      goFillBudget: '前往填報預算表 →',
+      goAssetCheck: '前往確認盤點單 →',
+      viewReport: '查看分析報告 →',
+      viewDetail: '查看單據詳情 →',
       inputPlaceholder: '簡短提問…（按 Enter 傳送）',
       sendButton: '送出',
       continueInFull: '在完整助手繼續',
@@ -656,7 +670,7 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       returnReasonPrefix: '退回原因',
       defaultReturnHint: '請依審核意見修正後重新送出',
       editAndResubmit: '修改重送',
-      printShortcut: '🖨️ 列印',
+      printShortcut: '列印',
       printingShortcut: '列印準備中…',
     },
     announcementsPage: {
@@ -822,12 +836,16 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       mutedNotice: 'Proactive notifications are temporarily muted.',
       emptyNotice: 'No new reminders. Ask a quick question or open the full AI workspace.',
       remindersCount: (n) => `${n} Reminder${n === 1 ? '' : 's'}`,
-      dismissAllLater: 'Snooze All',
+      viewAllNotifications: 'View All Notifications →',
       viewFullReason: 'View full reason',
       caseNoPrefix: 'Case #',
       resubmit: 'Resubmit',
-      view: 'View',
-      later: 'Later',
+      view: 'View Details →',
+      viewAndApprove: 'Review & Approve →',
+      goFillBudget: 'Open Budget Sheet →',
+      goAssetCheck: 'Open Asset Check →',
+      viewReport: 'View Report →',
+      viewDetail: 'View Details →',
       inputPlaceholder: 'Ask a quick question… (Press Enter to send)',
       sendButton: 'Send',
       continueInFull: 'Continue in Full Assistant',
@@ -910,7 +928,7 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       returnReasonPrefix: 'Return Reason',
       defaultReturnHint: 'Please revise according to reviewer comments and resubmit',
       editAndResubmit: 'Edit & Resubmit',
-      printShortcut: '🖨️ Print',
+      printShortcut: 'Print',
       printingShortcut: 'Preparing…',
     },
     announcementsPage: {
@@ -1079,12 +1097,16 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       mutedNotice: '通知を一時ミュートしています。',
       emptyNotice: '新しい通知はありません。短い質問をするか、フル画面で続行できます。',
       remindersCount: (n) => `通知 ${n} 件`,
-      dismissAllLater: 'すべて後で',
+      viewAllNotifications: 'すべての通知を見る →',
       viewFullReason: '理由の全文を表示',
       caseNoPrefix: '申請番号',
       resubmit: '再提出・補正',
-      view: '表示',
-      later: '後で',
+      view: '詳細を見る →',
+      viewAndApprove: '確認・承認へ →',
+      goFillBudget: '予算入力へ →',
+      goAssetCheck: '資産棚卸へ →',
+      viewReport: 'レポートを見る →',
+      viewDetail: '詳細を見る →',
       inputPlaceholder: '簡単な質問を入力…（Enter で送信）',
       sendButton: '送信',
       continueInFull: 'AI アシスタント全画面で開く',
@@ -1167,7 +1189,7 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       returnReasonPrefix: '差戻し理由',
       defaultReturnHint: '審査コメントに従って修正し、再提出してください',
       editAndResubmit: '修正して再提出',
-      printShortcut: '🖨️ 印刷',
+      printShortcut: '印刷',
       printingShortcut: '印刷準備中…',
     },
     announcementsPage: {

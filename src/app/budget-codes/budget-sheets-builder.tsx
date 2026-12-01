@@ -838,7 +838,7 @@ export function BudgetSheetsBuilder({
 
     if (res.ok) {
       setSuccessMsg(
-        `✅ 已成功儲存《${sheetTitle}》：共儲存 ${res.savedCount} 筆唯一預算編號！`
+        `已成功儲存《${sheetTitle}》：共儲存 ${res.savedCount} 筆唯一預算編號！`
       );
       setViewMode('preview');
       router.refresh();
@@ -854,9 +854,9 @@ export function BudgetSheetsBuilder({
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
-              { id: 'department', label: '🏢 部門預算表' },
-              { id: 'project', label: '🚀 專案預算表' },
-              { id: 'variance', label: '📊 預算差異分析表' },
+              { id: 'department', label: '部門預算表' },
+              { id: 'project', label: '專案預算表' },
+              { id: 'variance', label: '預算差異分析表' },
             ] as const
           ).map((tab) => (
             <button
@@ -896,7 +896,7 @@ export function BudgetSheetsBuilder({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              👁️ 預覽模式
+              預覽模式
             </button>
             <button
               type="button"
@@ -907,7 +907,7 @@ export function BudgetSheetsBuilder({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              ✏️ 編輯模式（拖拉項次順序／新增科目）
+              編輯模式（拖拉項次順序／新增科目）
             </button>
           </div>
         </div>
@@ -967,7 +967,7 @@ export function BudgetSheetsBuilder({
                   : 'bg-blue-50 text-td-blue'
               }`}
             >
-              {viewMode === 'edit' ? '✏️ 目前為編輯模式（可拖拉項次順序／新增科目）' : '👁️ 目前為預覽模式（預設）'}
+              {viewMode === 'edit' ? '目前為編輯模式（可拖拉項次順序／新增科目）' : '目前為預覽模式'}
             </span>
             <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">
               編號範例：{examplePreviewCode}
@@ -1120,8 +1120,8 @@ export function BudgetSheetsBuilder({
               </h3>
               <p className="text-xs text-slate-500">
                 {viewMode === 'edit'
-                  ? '💡 編輯模式：可用滑鼠按住左側「⠿」上下拖拉調整項次順序，並可於表格底下新增科目或修改金額。'
-                  : '💡 預覽模式：檢視依上方格式自動生成之預算項次與唯一預算編號；如需新增科目或拖拉調整項次順序，請切換至「編輯模式」。'}
+                  ? '編輯模式：可用滑鼠按住左側「⠿」上下拖拉調整項次順序，並可於表格底下新增科目或修改金額。'
+                  : '預覽模式：檢視依上方格式自動生成之預算項次與唯一預算編號；如需新增科目或拖拉調整項次順序，請切換至「編輯模式」。'}
               </p>
             </div>
           </div>
@@ -1355,12 +1355,12 @@ export function BudgetSheetsBuilder({
                             />
                             {dupInTableIdx !== -1 && (
                               <p className="mt-1 text-[11px] font-medium text-red-600">
-                                ⚠️ 與第 {dupInTableIdx + 1} 項次重複（須為唯一值）
+                                與第 {dupInTableIdx + 1} 項次重複（須為唯一值）
                               </p>
                             )}
                             {conflictOtherUnit && (
                               <p className="mt-1 text-[11px] font-medium text-red-600">
-                                ⚠️ 已被「
+                                已被「
                                 {conflictOtherUnit.departmentName ||
                                   conflictOtherUnit.projectName}
                                 」使用
@@ -1686,7 +1686,7 @@ export function BudgetSheetsBuilder({
                             }
                             placeholder={
                               isSignificantDiff
-                                ? '⚠️ 差異達 ±10% 以上，請填寫差異原因'
+                                ? '差異達 ±10% 以上，請填寫差異原因'
                                 : '差異原因說明'
                             }
                             className={`w-full rounded border px-2 py-1 text-xs ${
@@ -1763,7 +1763,7 @@ export function BudgetSheetsBuilder({
                 onClick={() => setViewMode('preview')}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
-                👁️ 切換回預覽模式
+                切換回預覽模式
               </button>
               <button
                 type="button"
@@ -1784,7 +1784,7 @@ export function BudgetSheetsBuilder({
               onClick={() => setViewMode('edit')}
               className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
             >
-              ✏️ 進入編輯模式（新增科目／滑鼠拖拉調整項次／更動編號格式）
+              進入編輯模式（新增科目／滑鼠拖拉調整項次／更動編號格式）
             </button>
           </div>
         )}

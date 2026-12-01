@@ -179,7 +179,7 @@ export function TravelExpenseForm({
     <div className="card !p-0">
       <h1 className="border-b border-td-border px-5 py-4 text-xl font-bold text-td-blue-dark">出差報告暨旅費報支單</h1>
 
-      <div className="grid divide-y divide-dashed divide-td-border md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div className="grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
         <Field label="申請人" required>
           <input value={applicantName} readOnly className={readOnlyCls} />
         </Field>

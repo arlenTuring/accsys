@@ -488,7 +488,7 @@ export function ProjectManager({
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            🚀 專案主檔管理（{localProjects.length}）
+            專案主檔管理（{localProjects.length}）
           </button>
           <button
             type="button"
@@ -499,7 +499,7 @@ export function ProjectManager({
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            💰 預算編號主檔（{budgetCodes.length}）
+            預算編號主檔（{budgetCodes.length}）
           </button>
           <button
             type="button"
@@ -594,7 +594,7 @@ export function ProjectManager({
 
           {error && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              <span>⚠️ {error}</span>
+              <span>{error}</span>
               <button
                 type="button"
                 onClick={() => setError(null)}
@@ -607,7 +607,7 @@ export function ProjectManager({
 
           {successMsg && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-              <span>✅ {successMsg}</span>
+              <span>{successMsg}</span>
               <button
                 type="button"
                 onClick={() => setSuccessMsg(null)}
@@ -630,7 +630,7 @@ export function ProjectManager({
               <span className="text-xs font-semibold text-slate-700">
                 {editingTarget ? (
                   <span className="text-blue-800">
-                    ✏️ 正在修改專案：{editingTarget.code}（{editingTarget.name}）
+                    正在修改專案：{editingTarget.code}（{editingTarget.name}）
                   </span>
                 ) : (
                   '➕ 建立新專案（建立後自動排在清單最前面）'
@@ -723,7 +723,7 @@ export function ProjectManager({
                 type="search"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="🔍 搜尋專案代碼、專案名稱、部門或年度…"
+                placeholder="搜尋專案代碼、專案名稱、部門或年度…"
                 className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
               />
               <select
@@ -1013,7 +1013,7 @@ export function ProjectManager({
                               className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
                               title="此專案已有使用到（已建立預算單、預算科目或費用單據），不可刪除，可選擇停用"
                             >
-                              📋 已使用
+                              已使用
                               {(p.budgetCodeCount ?? 0) > 0
                                 ? `（${p.budgetCodeCount} 筆預算科目）`
                                 : ''}
@@ -1130,7 +1130,7 @@ export function ProjectManager({
               type="search"
               value={bcKeyword}
               onChange={(e) => setBcKeyword(e.target.value)}
-              placeholder="🔍 搜尋預算編號、部門／專案或科目…"
+              placeholder="搜尋預算編號、部門／專案或科目…"
               className="w-72 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
             />
           </div>
@@ -1201,7 +1201,7 @@ export function ProjectManager({
               type="search"
               value={supplierKeyword}
               onChange={(e) => setSupplierKeyword(e.target.value)}
-              placeholder="🔍 搜尋供應商名稱、統編或聯絡人…"
+              placeholder="搜尋供應商名稱、統編或聯絡人…"
               className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
             />
           </div>

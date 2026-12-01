@@ -783,7 +783,7 @@ export function BudgetPlanWorkspace({
     router.refresh();
   };
 
-  // ==================== 對話框 2：按下清單項次上的「🚀 發布」跳出發布對話框 ====================
+  // ==================== 對話框 2：按下清單項次上的「發布」跳出發布對話框 ====================
   const [publishPlan, setPublishPlan] = useState<BudgetPlanRecord | null>(null);
   const [pubDeadline, setPubDeadline] = useState('2026-12-15');
   const [pubTemplates, setPubTemplates] = useState<
@@ -987,7 +987,7 @@ export function BudgetPlanWorkspace({
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
-              📋 預算規劃清單（已製作完成之部門／專案／全公司統一預算規劃表）
+              預算規劃清單（部門／專案／全公司統一預算規劃表）
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
               清單顯示財會人員已製作好的預算規劃表及其適用對象（全公司統一的部門、指定部門、指定專案）。可直接於清單項次按下「寄送」派發予對應單位，或點擊右上角「＋ 新增預算規劃」依序完成（1）定義預算代碼格式 ➔（2）預算代碼組合編列。
@@ -1041,7 +1041,7 @@ export function BudgetPlanWorkspace({
                   : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
               }`}
             >
-              🏢 指定部門（
+              指定部門（
               {allPlans.filter((p) => p.targetType === 'department').length}）
             </button>
             <button
@@ -1053,7 +1053,7 @@ export function BudgetPlanWorkspace({
                   : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
               }`}
             >
-              🚀 指定專案（
+              指定專案（
               {allPlans.filter((p) => p.targetType === 'project').length}）
             </button>
           </div>
@@ -1127,7 +1127,7 @@ export function BudgetPlanWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-td-blue-dark">
-                  {editingPlanId ? '✏️ 編輯預算規劃表' : '✨ 新增預算規劃表（兩步驟順序製作）'}
+                  {editingPlanId ? '編輯預算規劃表' : '新增預算規劃表'}
                 </h3>
                 <p className="text-xs text-slate-500">
                   第一步先定義預算代碼格式與適用範圍，第二步進行預算代碼的組合編列與順序調整。
@@ -1230,7 +1230,7 @@ export function BudgetPlanWorkspace({
                         }`}
                       >
                         <span className="text-sm font-bold text-slate-900">
-                          🏢 指定單一部門
+                          指定單一部門
                         </span>
                         <span className="mt-1 text-xs text-slate-600">
                           針對特定部門（如 AD 管理部、RD01 研發部）製作，後續按下發布時將自動鎖定只發給該部門。
@@ -1255,7 +1255,7 @@ export function BudgetPlanWorkspace({
                         }`}
                       >
                         <span className="text-sm font-bold text-slate-900">
-                          🚀 指定專案
+                          指定專案
                         </span>
                         <span className="mt-1 text-xs text-slate-600">
                           針對特定研發或營收專案製作，後續按下發布時還可以在對話框重新挑選專案負責人。
@@ -1574,7 +1574,7 @@ export function BudgetPlanWorkspace({
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/50 px-4 py-3 text-xs">
                     <div>
                       <span className="font-bold text-td-blue-dark">
-                        💡 預算代碼的組合編列：
+                        預算代碼的組合編列：
                       </span>
                       <span className="ml-1 text-slate-700">
                         您可用滑鼠按住左側「<strong className="font-mono">⠿</strong>
@@ -1932,10 +1932,10 @@ export function BudgetPlanWorkspace({
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-td-blue-dark">
-                      🏢 發布目標部門：{publishPlan.unitName}（已鎖定指定部門）
+                      發布目標部門：{publishPlan.unitName}（已鎖定指定部門）
                     </span>
-                    <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                      🔒 僅限發給本部門人員
+                    <span className="badge-pending">
+                      僅限發給本部門人員
                     </span>
                   </div>
 
@@ -2078,7 +2078,7 @@ export function BudgetPlanWorkspace({
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-indigo-950">
-                      🚀 發布目標專案：{publishPlan.unitName}
+                      發布目標專案：{publishPlan.unitName}
                     </span>
                     <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                       可重新挑選專案負責人
@@ -2290,11 +2290,11 @@ function FragmentRow({
             </span>
           ) : plan.targetType === 'department' ? (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
-              🏢 指定部門：{plan.unitName}
+              指定部門：{plan.unitName}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-900 ring-1 ring-indigo-200">
-              🚀 指定專案：{plan.unitName}
+              指定專案：{plan.unitName}
             </span>
           )}
         </td>
@@ -2354,7 +2354,7 @@ function FragmentRow({
                   onClick={onEditPlan}
                   className="text-xs font-semibold text-blue-600 underline"
                 >
-                  ✏️ 修改格式或拖拉調整項次順序
+                  修改格式或拖拉調整項次順序
                 </button>
               </div>
               <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">

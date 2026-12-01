@@ -1,20 +1,50 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { markNotificationRead } from '@/lib/notifications/actions';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '@/lib/notifications/actions';
 
 export function MarkReadButton({ notificationId }: { notificationId: string }) {
   const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
   return (
     <button
       type="button"
+      disabled={busy}
       onClick={async () => {
+        setBusy(true);
         await markNotificationRead(notificationId);
         router.refresh();
       }}
-      className="shrink-0 rounded border border-td-border bg-white px-2.5 py-1 text-xs font-semibold text-td-blue hover:bg-td-blue-light"
+      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-[#94A3B8] hover:bg-slate-50 disabled:opacity-50"
     >
-      標示為已讀
+      {busy ? '處理中…' : '標示已讀'}
+    </button>
+  );
+}
+
+export function MarkAllReadButton({ unreadCount }: { unreadCount: number }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  if (unreadCount <= 0) return null;
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        await markAllNotificationsRead();
+        setBusy(false);
+        router.refresh();
+      }}
+      className="btn-secondary !min-h-8 !px-3 !py-1 text-xs"
+    >
+      {busy ? '標示中…' : `全部標示已讀 (${unreadCount})`}
     </button>
   );
 }

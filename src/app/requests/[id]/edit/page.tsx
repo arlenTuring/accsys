@@ -33,7 +33,7 @@ export default async function EditRequestPage({ params }: { params: Promise<{ id
   }));
 
   return (
-    <main className="mx-auto max-w-4xl p-8">
+    <main className="page-shell-narrow">
       <h1 className="mb-6 text-2xl font-bold">修改請購申請單</h1>
       <PurchaseRequestForm
         budgetCodes={budgetCodes}

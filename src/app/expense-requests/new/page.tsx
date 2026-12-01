@@ -27,7 +27,7 @@ export default async function NewExpenseRequestPage({
       supabase.from('suppliers').select('id, name').order('name'),
     ]);
     return (
-      <main className="mx-auto max-w-4xl p-8">
+      <main className="page-shell-narrow">
         <h1 className="mb-6 text-2xl font-bold">新增費用申請單（免走採購流程）</h1>
         <StandaloneExpenseRequestForm
           budgetCodes={budgetCodes}
@@ -63,7 +63,7 @@ export default async function NewExpenseRequestPage({
   const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name');
 
   return (
-    <main className="mx-auto max-w-4xl p-8">
+    <main className="page-shell-narrow">
       <h1 className="mb-2 text-2xl font-bold">新增費用申請單</h1>
       <p className="mb-6 font-mono text-gray-600">{selected.caseNumber}</p>
       <ExpenseRequestForm

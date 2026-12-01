@@ -6,44 +6,52 @@ import { getFormCatalog } from '@/lib/forms/catalog-server';
 export default async function FormsHubPage() {
   if (!(await getCurrentEmployee())) redirect('/login?returnTo=/forms');
   const categories = await getFormCatalog();
-  return (
-    <main className="page-shell space-y-6">
-      <section>
-        <p className="section-title">申請表單</p>
-        <h1 className="page-title">我要申請</h1>
-        <p className="page-subtitle">依用途選擇表單；已送出的表單可在各分類下方的「我的申請」查看進度。</p>
-      </section>
 
-      {categories.map((category) => (
-        <section key={category.id} id={category.id} className="card scroll-mt-24">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-td-blue-dark">{category.title}</h2>
-              <p className="mt-1 text-sm text-td-muted">{category.description}</p>
+  return (
+    <div className="min-h-full">
+      <header className="workspace-topbar">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-base font-semibold text-td-blue-dark">申請表單總覽</h1>
+          <span className="hidden text-xs text-td-muted sm:inline">
+            依業務類型選擇表單發起簽核；已送出單據可於「我的待辦」追蹤進度
+          </span>
+        </div>
+        <Link href="/applications" className="btn-secondary !min-h-8 !px-3 !py-1 text-xs">
+          前往我的單據
+        </Link>
+      </header>
+
+      <main className="page-shell space-y-5">
+        {categories.map((category) => (
+          <section key={category.id} id={category.id} className="card scroll-mt-20 space-y-3.5">
+            <div className="border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-td-blue-dark">{category.title}</h2>
+              <p className="mt-0.5 text-xs text-td-muted">{category.description}</p>
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {category.records.map((r) => (
-                <Link key={r.href} href={r.href} className="text-sm font-semibold text-td-blue hover:underline">
-                  {r.label} →
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {category.forms.map((f) => (
+                <Link
+                  key={f.href}
+                  href={f.href}
+                  className="group flex flex-col justify-between rounded-md border border-td-border bg-white p-3.5 transition hover:border-td-blue hover:bg-[#F8FAFC]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-td-blue-dark group-hover:text-td-blue">
+                        {f.title}
+                      </span>
+                      <span className="shrink-0 text-xs font-semibold text-td-blue opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                        建立 →
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-td-muted">{f.description}</p>
+                  </div>
                 </Link>
               ))}
             </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {category.forms.map((f) => (
-              <Link
-                key={f.href}
-                href={f.href}
-                className="group flex flex-col rounded-lg border border-td-border bg-white px-4 py-3 transition hover:border-td-blue/50 hover:bg-td-blue-light/30"
-              >
-                <span className="font-semibold text-td-blue-dark">{f.title}</span>
-                <span className="mt-1 flex-1 text-sm text-td-muted">{f.description}</span>
-                <span className="mt-2 text-sm font-semibold text-td-blue group-hover:underline">填寫 →</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-    </main>
+          </section>
+        ))}
+      </main>
+    </div>
   );
 }

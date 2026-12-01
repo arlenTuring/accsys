@@ -230,8 +230,8 @@ export function FeatureFlagsClient({
       </section>
 
       {errorMsg && (
-        <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span>⚠️ {errorMsg}</span>
+        <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{errorMsg}</span>
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
@@ -243,8 +243,8 @@ export function FeatureFlagsClient({
       )}
 
       {bannerMsg && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <span>✅ {bannerMsg}</span>
+        <div className="flex items-center justify-between rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm text-[#047857]">
+          <span>{bannerMsg}</span>
           <button
             type="button"
             onClick={() => setBannerMsg(null)}
@@ -257,39 +257,38 @@ export function FeatureFlagsClient({
 
       {/* Active License Certificate + License Input Box */}
       <section className="grid gap-4 lg:grid-cols-12">
-        {/* Left 7 cols: Simplified Current Active License Card */}
-        <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-900 via-slate-800 to-td-blue-dark p-5 text-white shadow-md space-y-4">
+        {/* Left 7 cols: Current Active License Card */}
+        <div className="lg:col-span-7 flex flex-col justify-between rounded-card border border-td-border bg-td-blue-dark p-5 text-white shadow-card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/40">
-                ✓ 授權生效中
+              <span className="rounded bg-emerald-400/20 px-2 py-0.5 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-400/40">
+                授權生效中
               </span>
-              <span className="text-sm font-bold text-white">
-                已授權開通 {stats.licensedCount} / {stats.total} 項模組
+              <span className="text-sm font-semibold text-white">
+                已開通 {stats.licensedCount} / {stats.total} 項模組
               </span>
             </div>
             {license.remainingDays !== null ? (
-              <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40">
+              <span className="rounded bg-amber-400/20 px-2 py-0.5 font-mono text-xs font-semibold text-amber-200 ring-1 ring-inset ring-amber-400/40">
                 剩餘 {license.remainingDays} 天
               </span>
             ) : (
-              <span className="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-xs font-bold text-sky-200 ring-1 ring-sky-400/40">
-                ∞ 永久授權
+              <span className="rounded bg-white/15 px-2 py-0.5 text-xs font-semibold text-white ring-1 ring-inset ring-white/25">
+                永久授權
               </span>
             )}
           </div>
 
-          {/* 授權有效期間：從什麼時候開始 ～ 可以使用到什麼時候 */}
-          <div className="grid gap-3 sm:grid-cols-2 rounded-xl bg-white/10 p-3.5 ring-1 ring-white/15">
+          <div className="grid gap-3 sm:grid-cols-2 rounded-md bg-white/8 p-3.5 ring-1 ring-white/15">
             <div>
               <div className="text-xs text-slate-300">生效開始日</div>
-              <div className="mt-1 font-mono text-base font-bold text-white">
+              <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-white">
                 {license.startsAt} 起
               </div>
             </div>
             <div>
-              <div className="text-xs text-amber-200">可使用至（到期日）</div>
-              <div className="mt-1 font-mono text-base font-extrabold text-amber-300">
+              <div className="text-xs text-amber-200">到期日</div>
+              <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-300">
                 {license.expiresAt === 'PERMANENT'
                   ? '永久有效 (PERMANENT)'
                   : `${license.expiresAt} 止`}
@@ -297,9 +296,9 @@ export function FeatureFlagsClient({
             </div>
           </div>
 
-          <div className="rounded-xl bg-black/30 px-3.5 py-3 ring-1 ring-white/10">
+          <div className="rounded-md bg-black/25 px-3.5 py-3 ring-1 ring-white/10">
             <div className="mb-1.5 flex items-center justify-between text-xs text-slate-300">
-              <span>目前授權碼（120-bit 混淆加密與防偽簽章）</span>
+              <span>系統授權金鑰</span>
               <button
                 type="button"
                 onClick={() => {
@@ -309,27 +308,27 @@ export function FeatureFlagsClient({
                 }}
                 className="rounded bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-white/25"
               >
-                {copiedKey ? '✓ 已複製' : '複製授權碼'}
+                {copiedKey ? '已複製' : '複製授權碼'}
               </button>
             </div>
-            <div className="break-all font-mono text-sm font-semibold tracking-wide text-emerald-300 select-all">
+            <div className="break-all font-mono text-xs font-semibold tracking-wide text-emerald-300 select-all">
               {license.licenseKey}
             </div>
           </div>
         </div>
 
         {/* Right 5 cols: Apply License Key Form */}
-        <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3">
+        <div className="lg:col-span-5 flex flex-col justify-between rounded-card border border-td-border bg-white p-5 shadow-card space-y-3">
           <div className="space-y-2">
-            <h3 className="text-base font-bold text-td-blue-dark">
-              📥 更換系統授權碼
+            <h3 className="text-sm font-semibold text-td-blue-dark">
+              更換系統授權碼
             </h3>
-            <p className="text-xs leading-relaxed text-slate-600">
-              貼上由本地授權網頁（
-              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+            <p className="text-xs leading-relaxed text-td-muted">
+              貼上由授權簽發工具（
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-td-blue-dark">
                 ACCSYS_LICENSE
               </code>
-              ）產生的加密授權碼，即可更新開放模組與可用期限。
+              ）產生的授權碼，即可更新開放模組與可用期限。
             </p>
             <input
               type="text"
@@ -340,7 +339,7 @@ export function FeatureFlagsClient({
               }}
               placeholder="例如：ACCSYS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
               aria-label="系統授權碼輸入框"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-td-blue focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 font-mono text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
             />
           </div>
 
@@ -349,7 +348,7 @@ export function FeatureFlagsClient({
               <button
                 type="button"
                 onClick={() => setLicenseInput('')}
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="btn-secondary text-xs"
               >
                 清除
               </button>
@@ -358,23 +357,23 @@ export function FeatureFlagsClient({
               type="button"
               disabled={applyingLicense || !licenseInput.trim()}
               onClick={() => void handleApplyLicenseKey()}
-              className="rounded-xl bg-td-blue px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-td-blue-dark disabled:opacity-50"
+              className="btn-primary text-xs"
             >
-              {applyingLicense ? '驗證中…' : '🔑 套用授權碼'}
+              {applyingLicense ? '驗證中…' : '套用授權碼'}
             </button>
           </div>
         </div>
       </section>
 
       {/* Search & Filters */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-td-border bg-white p-3.5 shadow-card">
         <div className="flex flex-wrap items-center gap-2.5 text-sm">
           <input
             type="search"
             value={searchKw}
             onChange={(e) => setSearchKw(e.target.value)}
-            placeholder="🔍 搜尋功能名稱、說明或受保護網址…"
-            className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            placeholder="搜尋功能名稱、說明或受保護路由…"
+            className="h-9 w-64 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
           />
           <select
             value={filterCategory}
@@ -411,7 +410,7 @@ export function FeatureFlagsClient({
               已關閉／含未授權（{stats.disabledCount}）
             </option>
             <option value="UNLICENSED">
-              🔒 未獲授權碼開通（{stats.unlicensedCount}）
+              未獲授權碼開通（{stats.unlicensedCount}）
             </option>
           </select>
         </div>
@@ -457,39 +456,33 @@ export function FeatureFlagsClient({
                           {def.title}
                         </span>
                         {isLicensed ? (
-                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                            🔑 授權碼已開通（可用至{' '}
+                          <span className="badge-approved">
+                            授權已開通（至{' '}
                             {license.expiresAt === 'PERMANENT'
                               ? '永久'
                               : license.expiresAt}
                             ）
                           </span>
                         ) : (
-                          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 ring-1 ring-rose-300">
-                            🔒 授權碼未開通・強制鎖定關閉
+                          <span className="badge-returned">
+                            未獲授權・鎖定關閉
                           </span>
                         )}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                            def.defaultEnabled
-                              ? 'bg-slate-100 text-slate-600'
-                              : 'bg-amber-100 text-amber-900'
-                          }`}
-                        >
-                          {def.defaultEnabled ? '系統預設開啟' : '系統預設關閉'}
+                        <span className="badge-withdrawn">
+                          {def.defaultEnabled ? '預設開啟' : '預設關閉'}
                         </span>
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-600">
+                      <p className="text-xs leading-relaxed text-td-muted">
                         {def.description}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <span className="text-[11px] font-semibold text-slate-500">
-                          🛡️ 網址直連攔截保護路由：
+                        <span className="text-xs font-semibold text-td-muted">
+                          受保護路由：
                         </span>
                         {def.affectedRoutes.map((route) => (
                           <code
                             key={route}
-                            className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700"
+                            className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-td-blue-dark"
                           >
                             {route}
                           </code>
@@ -500,8 +493,8 @@ export function FeatureFlagsClient({
                     {/* Right Side Switch Control */}
                     <div className="flex items-center gap-3">
                       {!isLicensed ? (
-                        <span className="rounded-full bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-800">
-                          🔒 未獲授權碼授權（需輸入新授權碼開通）
+                        <span className="badge-returned">
+                          需更新授權碼開通
                         </span>
                       ) : (
                         <>
@@ -594,8 +587,8 @@ export function FeatureFlagsClient({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {item.actionType === 'LICENSE_APPLIED' ? (
-                        <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-td-blue">
-                          🔑 套用授權碼
+                        <span className="badge-pending">
+                          套用授權碼
                         </span>
                       ) : item.enabled === null ? (
                         <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">

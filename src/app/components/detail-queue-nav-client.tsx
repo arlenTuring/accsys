@@ -107,12 +107,12 @@ export function DetailQueueNavClient({
             >
               <span>
                 {isToApprove
-                  ? `⏳ 待我簽核 · 第 ${nav.currentIndex} / ${nav.totalCount} 筆`
+                  ? `待我簽核 · 第 ${nav.currentIndex} / ${nav.totalCount} 筆`
                   : isJustProcessed
-                    ? `✅ 此單已處理 · 尚有 ${nav.totalCount} 筆待簽核`
+                    ? `此單已處理 · 尚有 ${nav.totalCount} 筆待簽核`
                     : nav.currentIndex !== null
-                      ? `📄 ${nav.queueTitle} · 第 ${nav.currentIndex} / ${nav.totalCount} 筆`
-                      : `📄 ${nav.queueTitle}（共 ${nav.totalCount} 筆）`}
+                      ? `${nav.queueTitle} · 第 ${nav.currentIndex} / ${nav.totalCount} 筆`
+                      : `${nav.queueTitle}（共 ${nav.totalCount} 筆）`}
               </span>
               <svg
                 className={`h-3.5 w-3.5 transition-transform ${openDropdown ? 'rotate-180' : ''}`}

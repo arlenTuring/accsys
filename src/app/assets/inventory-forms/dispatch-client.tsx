@@ -111,18 +111,18 @@ export function InventoryFormsDispatchClient({
     <div className="space-y-5">
       {/* 清點人派發系統表單面板（支援收合／展開） */}
       {canDispatch && (
-        <section className="card space-y-4 border-2 border-indigo-200 bg-gradient-to-r from-indigo-50/60 via-white to-sky-50/50">
+        <section className="card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               onClick={() => setDispatchOpen((v) => !v)}
               className="cursor-pointer select-none"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  發送清點通知
+                <span className="badge-pending">
+                  派發清點單
                 </span>
-                <h2 className="text-base font-bold text-slate-900">
-                  📨 發送財產清點單給保管人
+                <h2 className="text-base font-semibold text-td-blue-dark">
+                  發送財產清點單予保管人
                 </h2>
               </div>
               {dispatchOpen && (
@@ -306,7 +306,7 @@ export function InventoryFormsDispatchClient({
                   : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
             >
-              ⏳ 點交確認進行中 ({openCount})
+              點交確認進行中 ({openCount})
             </button>
             <button
               type="button"
@@ -317,7 +317,7 @@ export function InventoryFormsDispatchClient({
                   : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
             >
-              ✅ 雙方全數確認已結案 ({lockedCount})
+              雙方全數確認已結案 ({lockedCount})
             </button>
             <button
               type="button"
@@ -328,7 +328,7 @@ export function InventoryFormsDispatchClient({
                   : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
             >
-              👤 與我相關
+              與我相關
             </button>
           </div>
 
@@ -336,7 +336,7 @@ export function InventoryFormsDispatchClient({
             href="/api/assets/export?scope=company&includeLeft=false"
             className="btn-secondary inline-flex items-center gap-1.5 text-xs"
           >
-            📥 匯出盤點用 Excel（含雙階確認紀錄）
+            匯出盤點用 Excel（含雙階確認紀錄）
           </a>
         </div>
 
@@ -366,15 +366,15 @@ export function InventoryFormsDispatchClient({
                       <span className="mono-case font-bold text-slate-900">{f.formNumber}</span>
                       {isLocked ? (
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                          ✅ 雙方全數確認・已結束結案
+                          雙方全數確認・已結案
                         </span>
                       ) : f.allLinesConfirmedByBoth ? (
                         <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                          🎯 雙方每一條皆已確認・可立即結案
+                          雙方每一條皆已確認・可立即結案
                         </span>
                       ) : (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                          ⏳ 點交進行中（尚有 {f.totalLines - f.bothConfirmedLines} 條待雙方確認）
+                        <span className="badge-returned">
+                          點交進行中（尚有 {f.totalLines - f.bothConfirmedLines} 條待雙方確認）
                         </span>
                       )}
                       <span className="text-xs text-slate-500">
@@ -387,23 +387,23 @@ export function InventoryFormsDispatchClient({
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
                       <span>
-                        🏢 保管部門：<strong>{f.custodianDepartmentName || '—'}</strong>
+                        保管部門：<strong>{f.custodianDepartmentName || '—'}</strong>
                       </span>
                       <span>
                         👤 保管人：<strong>{f.custodianName}</strong>
                       </span>
                       <span>
-                        🔍 清點人：<strong>{f.inspectorName}</strong>
+                        清點人：<strong>{f.inspectorName}</strong>
                       </span>
                       {f.meetingLocation && <span>📍 點交地點：{f.meetingLocation}</span>}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
                       <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                        ✍️ 保管人點交確認：{f.custodianConfirmedLines} / {f.totalLines} 條
+                        保管人點交確認：{f.custodianConfirmedLines} / {f.totalLines} 條
                       </span>
                       <span className="rounded bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 ring-1 ring-indigo-200">
-                        🔍 清點人複核確認：{f.inspectorConfirmedLines} / {f.totalLines} 條
+                        清點人複核確認：{f.inspectorConfirmedLines} / {f.totalLines} 條
                       </span>
                       <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-800">
                         🤝 雙方共同完成：{f.bothConfirmedLines} / {f.totalLines} 條 ({pct}%)
@@ -420,7 +420,7 @@ export function InventoryFormsDispatchClient({
                           : 'bg-indigo-600 text-white hover:bg-indigo-700'
                       }`}
                     >
-                      {isLocked ? '📄 檢視已結案清點單' : '✍️ 開啟清點單複核／結案 →'}
+                      {isLocked ? '檢視已結案清點單' : '開啟清點單複核／結案 →'}
                     </Link>
                   </div>
                 </div>

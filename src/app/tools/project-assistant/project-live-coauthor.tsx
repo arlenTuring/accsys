@@ -42,22 +42,22 @@ const DOC_PARAGRAPHS_REFRESH_MS = 20_000;
 const PROJECT_QUICK_PROMPTS = [
   {
     id: 'review-doc',
-    label: '💡 檢視文件並提出優化建議',
+    label: '檢視文件並提出優化建議',
     prompt: '請幫我檢視目前這份專案文件的整體結構與內容，提出具體的優化建議與可以補強的方向。',
   },
   {
     id: 'toc-page-layout',
-    label: '📑 建立目錄索引、頁碼與標準排版',
+    label: '建立目錄索引、頁碼與標準排版',
     prompt: '請幫我為這份文件建立自動目錄索引（TOC）、正式工程頁首頁尾與頁碼，並重新整理章節編號與段落行距排版。',
   },
   {
     id: 'tech-spec',
-    label: '📐 強化技術規格與驗收標準',
+    label: '強化技術規格與驗收標準',
     prompt: '請協助擴充並細化目前的技術規格、系統介面規範與量化驗收指標。',
   },
   {
     id: 'gen-visual',
-    label: '🎨 生成專案架構示意配圖',
+    label: '生成專案架構示意配圖',
     prompt: '請依照目前的專案主題與內容，生成一張專業的專案系統架構與場域示意圖。',
   },
 ];
@@ -243,6 +243,8 @@ type QueuedPromptItem = {
   linkedSelectionSnapshot: {
     anchor?: import('@/lib/projects/doc-selection').DocAnchor;
     sectionId?: string;
+    slideObjectId?: string;
+    targetElementIds?: string[];
     label: string;
     snippetText: string;
     rawSelectedSnippetText?: string;
@@ -259,6 +261,8 @@ type QueuedPromptItem = {
     partial?: boolean;
   } | null;
   selectedRowIndexSnapshot?: number | null;
+  selectedSlideNumberSnapshot?: number;
+  selectedSlideObjectIdSnapshot?: string;
   targetIdSnapshot?: string;
   targetLabelSnapshot?: string;
 };
@@ -719,6 +723,7 @@ export function ProjectLiveCoAuthor({
   }
 
   const sharedDriveIdsRef = useRef<Set<string>>(new Set());
+  const [coauthorModelLabel, setCoauthorModelLabel] = useState<string>('gemini-4-carbon');
 
   useEffect(() => {
     let cancelled = false;
@@ -727,8 +732,11 @@ export function ProjectLiveCoAuthor({
     const docIdParam = driveId ? `&docId=${encodeURIComponent(driveId)}` : '';
     fetch(`/api/projects/coauthor?check=1${docIdParam}`, { cache: 'no-store' })
       .then((r) => r.json())
-      .then((res: { hasDriveWriteToken?: boolean; email?: string; sharedDocIds?: string[] }) => {
+      .then((res: { hasDriveWriteToken?: boolean; email?: string; sharedDocIds?: string[]; model?: string }) => {
         if (cancelled) return;
+        if (res?.model && res.model.trim()) {
+          setCoauthorModelLabel(res.model.trim());
+        }
         const ok = Boolean(res?.hasDriveWriteToken);
         setHasDriveWriteToken(ok);
         if (res?.email && res.email.includes('@')) {
@@ -889,6 +897,8 @@ export function ProjectLiveCoAuthor({
   const [aiThinkingStartedAt, setAiThinkingStartedAt] = useState<number | null>(null);
   const [aiThinkingElapsedMs, setAiThinkingElapsedMs] = useState<number>(0);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [editingUserMsgId, setEditingUserMsgId] = useState<string | null>(null);
+  const userMsgRefFilesMapRef = useRef<Map<string, StagedRefAttachment[]>>(new Map());
   const [pinnedMsgIds, setPinnedMsgIds] = useState<Set<string>>(() => new Set());
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const { locale: uiLocale } = useI18n();
@@ -970,6 +980,124 @@ export function ProjectLiveCoAuthor({
     window.setTimeout(() => composerTextareaRef.current?.focus(), 40);
   }
 
+  async function handleCopyUserMessage(msg: ChatMessage) {
+    const cleanText = (msg.text || '').trim();
+    if (!cleanText) return;
+    try {
+      await navigator.clipboard.writeText(cleanText);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = cleanText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        // ignore
+      }
+      document.body.removeChild(ta);
+    }
+    setCopiedMsgId(msg.id);
+    window.setTimeout(() => {
+      setCopiedMsgId((prev) => (prev === msg.id ? null : prev));
+    }, 2000);
+  }
+
+  function handleBeginEditUserMessage(msg: ChatMessage) {
+    if (msg.role !== 'user') return;
+    setEditingUserMsgId(msg.id);
+    setComposerInput(msg.text);
+    const savedRefs = userMsgRefFilesMapRef.current.get(msg.id);
+    if (savedRefs && savedRefs.length > 0) {
+      setStagedRefFiles((prev) => {
+        const existingNames = new Set(prev.map((p) => p.name));
+        const restored = savedRefs
+          .filter((r) => !existingNames.has(r.name))
+          .map((r) => ({ ...r, id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` }));
+        return [...prev, ...restored];
+      });
+    }
+    setSpriteMinimized(false);
+    window.setTimeout(() => {
+      const el = composerTextareaRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      try {
+        el.setSelectionRange(len, len);
+      } catch {
+        // ignore
+      }
+    }, 40);
+  }
+
+  function handleCancelEditUserMessage() {
+    setEditingUserMsgId(null);
+    setComposerInput('');
+  }
+
+  function renderUserActionBar(m: ChatMessage, variant: 'outside' | 'inside' = 'outside') {
+    const isCopied = copiedMsgId === m.id;
+    const isEditing = editingUserMsgId === m.id;
+    const containerClass =
+      variant === 'inside'
+        ? 'mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-slate-200/80 pt-1.5 text-slate-500'
+        : 'mt-1 flex flex-wrap items-center justify-end gap-1 px-1 text-slate-500';
+
+    return (
+      <div className={containerClass}>
+        <button
+          type="button"
+          disabled={!m.text.trim()}
+          onClick={() => void handleCopyUserMessage(m)}
+          title={isCopied ? '已複製到剪貼簿' : '複製此訊息'}
+          aria-label="複製此訊息"
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+            isCopied
+              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+              : 'hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-40'
+          }`}
+        >
+          {isCopied ? (
+            <>
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>已複製</span>
+            </>
+          ) : (
+            <>
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span>複製</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleBeginEditUserMessage(m)}
+          title="重新編輯此訊息並再次送出"
+          aria-label="再編輯"
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+            isEditing
+              ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-300'
+              : 'hover:bg-slate-200/70 hover:text-slate-800'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 3.487a2.1 2.1 0 1 1 2.97 2.97L7.5 18.79 3 20l1.21-4.5L16.862 3.487Z" />
+          </svg>
+          <span>再編輯</span>
+        </button>
+      </div>
+    );
+  }
+
   function formatThinkingTimerLabel(ms: number): string {
     const totalTenths = Math.max(1, Math.floor(ms / 100));
     const secs = (totalTenths / 10).toFixed(1);
@@ -984,22 +1112,22 @@ export function ProjectLiveCoAuthor({
     const stepIndex = sec < 2.2 ? 0 : sec < 5.0 ? 1 : sec < 8.5 ? 2 : 3;
     const steps = activeDoc
       ? [
-          `正在解析指令與鎖定「${aiWritingTargetLabel || activeDoc.title}」段落脈絡…`,
-          '正在檢索 Graphify 知識圖譜與比對歷年專案規範…',
-          '正在深度推理並撰寫結構化技術內容…',
-          '正在完成格式校對與同步更新文件畫布…',
+          `正在解析指令與讀取「${aiWritingTargetLabel || activeDoc.title}」文件脈絡…`,
+          '正在分析章節結構與目標內容…',
+          '正在深度推理並組織修改內容…',
+          '正在完成格式校對與同步更新雲端文件…',
         ]
       : [
-          '正在解析問題脈絡與檢索 Graphify 公司知識圖譜…',
-          '正在比對歷年專案歸檔目錄與技術規範文件…',
-          '正在深度思考分析並組織結構化技術細節…',
-          '正在彙整完整回覆與歷史文件導引路徑…',
+          '正在解析您的問題與參考資料脈絡…',
+          '正在分析內容架構與關鍵重點…',
+          '正在深度推理並組織完整回覆…',
+          '正在完成內容校對與排版整理…',
         ];
     const currentStepText = steps[stepIndex] ?? steps[0];
 
     return (
       <div
-        className={`flex flex-col gap-2 rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-white via-indigo-50/40 to-amber-50/30 shadow-xs ${
+        className={`flex flex-col gap-2 rounded-card border border-td-border bg-white shadow-card ${
           compact ? 'p-3' : 'max-w-2xl px-4 py-3.5'
         }`}
         role="status"
@@ -1007,49 +1135,32 @@ export function ProjectLiveCoAuthor({
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            {/* Animated Claude-style starburst + orbital ring */}
-            <div className="relative flex h-6 w-6 shrink-0 items-center justify-center">
-              <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/30" />
-              <span className="absolute inset-0 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600 border-r-amber-500" />
-              <svg
-                viewBox="0 0 24 24"
-                className="h-3.5 w-3.5 animate-pulse text-amber-600"
-                fill="currentColor"
-                aria-hidden
-              >
-                <path d="M12 2L14.2 8.8L21 11L14.2 13.2L12 20L9.8 13.2L3 11L9.8 8.8L12 2Z" />
-              </svg>
+            <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-xs font-bold text-slate-800 sm:text-sm">
+                <span className="truncate text-xs font-semibold text-td-blue-dark sm:text-sm">
                   {currentStepText}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                <span>AI 深度分析進行中</span>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-td-muted">
+                <span>正在執行文件分析與協作處理</span>
                 <span>·</span>
-                <span>步驟 {stepIndex + 1} / 4</span>
-                <span className="inline-flex items-center gap-0.5 pl-1">
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.25s]" />
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.12s]" />
-                  <span className="h-1 w-1 animate-bounce rounded-full bg-indigo-500" />
-                </span>
+                <span className="tabular-nums">步驟 {stepIndex + 1} / 4</span>
               </div>
             </div>
           </div>
 
-          {/* Live ticking stopwatch badge */}
-          <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-indigo-700 tabular-nums shadow-2xs">
-            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+          <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
+            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
             <span>{formatThinkingTimerLabel(aiThinkingElapsedMs)}</span>
           </div>
         </div>
 
-        {/* Animated progress bar */}
-        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-200/70">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-amber-500 transition-all duration-300"
+            className="h-full rounded-full bg-td-blue transition-all duration-300"
             style={{
               width: `${Math.min(95, Math.max(15, ((stepIndex + 1) / 4) * 85 + (sec % 3) * 4))}%`,
             }}
@@ -1165,6 +1276,8 @@ export function ProjectLiveCoAuthor({
   const [linkedSelection, setLinkedSelection] = useState<{
     anchor?: import('@/lib/projects/doc-selection').DocAnchor;
     sectionId?: string;
+    slideObjectId?: string;
+    targetElementIds?: string[];
     label: string;
     snippetText: string;
     rawSelectedSnippetText?: string;
@@ -1183,6 +1296,20 @@ export function ProjectLiveCoAuthor({
   const [isResolvingVisualSelection, setIsResolvingVisualSelection] = useState(false);
   const [linkedChipExpanded, setLinkedChipExpanded] = useState(false);
   const [spriteSignalFlash, setSpriteSignalFlash] = useState(false);
+  const [isSlideBoxSelectMode, setIsSlideBoxSelectMode] = useState(false);
+  const [slideMarqueeRect, setSlideMarqueeRect] = useState<{
+    xPct: number;
+    yPct: number;
+    wPct: number;
+    hPct: number;
+  } | null>(null);
+  const [pptSlideHashObjectId, setPptSlideHashObjectId] = useState<string | null>(null);
+  const pptStageOverlayRef = useRef<HTMLDivElement | null>(null);
+  const slideDragOriginRef = useRef<{ startXPct: number; startYPct: number } | null>(null);
+  const lastPptFilmstripHoverRef = useRef<{
+    slotIdx: number;
+    lastSeenAt: number;
+  } | null>(null);
 
   const inFlightVisualSelectionRef = useRef<{
     orbTopPx: number;
@@ -1737,17 +1864,34 @@ export function ProjectLiveCoAuthor({
     onClearExternalDoc?.();
   }, [externalDocToOpen, onClearExternalDoc]);
 
-  // Automatically resolve native Google Doc ID & real document chapters for any active document
+  // Automatically resolve native Google Doc / Slides ID & real chapters/slides for any active document
   useEffect(() => {
     if (!activeDoc) return;
+    setIsSlideBoxSelectMode(false);
+    setSlideMarqueeRect(null);
+    if (activeDoc.docType === 'ppt') {
+      setSelectionOrb((prev) => ({
+        ...prev,
+        visible: true,
+        topPx: prev.topPx || 250,
+        leftPercent: 93,
+      }));
+    }
+    const isPptFullyResolved =
+      activeDoc.docType === 'ppt' &&
+      Boolean(activeDoc.driveItemId && activeDoc.driveItemId.length >= 40) &&
+      Boolean(activeDoc.pptSlides?.some((s) => Boolean(s.slideObjectId)));
     const alreadyFullyResolved =
       resolvedDocIdsRef.current.has(activeDoc.id) &&
       Boolean(activeDoc.driveItemId) &&
-      (activeDoc.docType !== 'word' || (activeDoc.wordSections?.length ?? 0) > 1);
+      (activeDoc.docType === 'ppt'
+        ? isPptFullyResolved
+        : activeDoc.docType !== 'word' || (activeDoc.wordSections?.length ?? 0) > 1);
     if (alreadyFullyResolved) return;
 
-    // Starter documents already have resolved native IDs and real sections
+    // Starter Word documents already have resolved native IDs and real sections
     if (
+      activeDoc.docType === 'word' &&
       activeDoc.id.startsWith('starter-') &&
       activeDoc.driveItemId &&
       (activeDoc.wordSections?.length ?? 0) > 2
@@ -1774,6 +1918,16 @@ export function ProjectLiveCoAuthor({
           driveItemId?: string;
           driveUrl?: string;
           wordSections?: Array<{ id: string; code: string; title: string; content: string }>;
+          pptSlides?: Array<{
+            id: string;
+            slideObjectId: string;
+            slideNumber: number;
+            title: string;
+            subtitle: string;
+            bullets: string[];
+            speakerNotes: string;
+            elements: import('@/lib/projects/project-coauthor-seed').PptSlideElement[];
+          }>;
         }) => {
           if (cancelled || !res?.driveItemId) return;
           setDocuments((prev) =>
@@ -1784,6 +1938,21 @@ export function ProjectLiveCoAuthor({
                 res.wordSections && res.wordSections.length > 0
                   ? res.wordSections.map((s) => ({ ...s, images: [] }))
                   : d.wordSections;
+              const nextSlides =
+                res.pptSlides && res.pptSlides.length > 0
+                  ? res.pptSlides.map((sl) => ({
+                      id: sl.id,
+                      slideObjectId: sl.slideObjectId,
+                      slideNumber: sl.slideNumber,
+                      title: sl.title,
+                      subtitle: sl.subtitle,
+                      bullets: sl.bullets,
+                      speakerNotes: sl.speakerNotes,
+                      layout: 'title_content' as const,
+                      images: [],
+                      elements: sl.elements,
+                    }))
+                  : d.pptSlides;
               return {
                 ...d,
                 projectCode:
@@ -1793,11 +1962,18 @@ export function ProjectLiveCoAuthor({
                 driveItemId: res.driveItemId,
                 driveUrl: res.driveUrl ?? d.driveUrl,
                 wordSections: nextSections,
+                pptSlides: nextSlides,
               };
             })
           );
           if (res.wordSections?.[0]) {
             setSelectedSectionId(res.wordSections[0].id);
+          }
+          if (res.pptSlides && res.pptSlides.length > 0) {
+            setSelectedSlideId((prevId) => {
+              const matchedExisting = res.pptSlides!.find((s) => s.id === prevId);
+              return matchedExisting ? matchedExisting.id : res.pptSlides![0].id;
+            });
           }
           setLinkedSelection((prev) =>
             prev && prev.label.includes('1.1 通則') && !activeDoc.title.includes('02584K')
@@ -1812,6 +1988,39 @@ export function ProjectLiveCoAuthor({
       cancelled = true;
     };
   }, [activeDoc]);
+
+  // Escape exits presentation box-select mode; window blur detects clicking a slide thumbnail in Google Slides' left filmstrip
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isSlideBoxSelectMode) {
+        setIsSlideBoxSelectMode(false);
+        setSlideMarqueeRect(null);
+      }
+    };
+    const onWinBlur = () => {
+      if (activeDoc?.docType !== 'ppt') return;
+      const hover = lastPptFilmstripHoverRef.current;
+      if (hover && Date.now() - hover.lastSeenAt < 1200) {
+        const slides = activeDoc.pptSlides ?? [];
+        const target = slides[Math.max(0, Math.min(slides.length - 1, hover.slotIdx))];
+        if (target) {
+          setSelectedSlideId(target.id);
+          setLinkedSelection((prev) =>
+            prev && prev.sectionId && prev.sectionId !== target.id ? null : prev
+          );
+          setSelectionOrb((prev) =>
+            prev.sectionId && prev.sectionId !== target.id ? { ...prev, linked: false } : prev
+          );
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onWinBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onWinBlur);
+    };
+  }, [activeDoc, isSlideBoxSelectMode]);
 
   // Pre-warm Google Docs section heading IDs (`#heading=h.xxxx`) so double-clicking any item in "當前檔案內容索引" jumps immediately in 0ms
   useEffect(() => {
@@ -2582,6 +2791,7 @@ export function ProjectLiveCoAuthor({
     }
 
     const slide =
+      activeDoc.pptSlides?.find((s) => s.id === (linkedSelection?.sectionId ?? selectedSlideId)) ??
       activeDoc.pptSlides?.find((s) => s.id === selectedSlideId) ??
       activeDoc.pptSlides?.[0];
     const outline = (activeDoc.pptSlides ?? [])
@@ -2590,20 +2800,34 @@ export function ProjectLiveCoAuthor({
     const fullDocumentText = (activeDoc.pptSlides ?? [])
       .map(
         (sl) =>
-          `【第 ${sl.slideNumber} 頁：${sl.title}】（slideId: ${sl.id}）\n副標題：${
-            sl.subtitle
-          }\n重點：\n${sl.bullets.map((b) => `- ${b}`).join('\n')}`
+          `【第 ${sl.slideNumber} 頁：${sl.title}】（slideId: ${sl.id}${
+            sl.slideObjectId ? `, slideObjectId: ${sl.slideObjectId}` : ''
+          }）\n副標題：${sl.subtitle}\n重點：\n${sl.bullets.map((b) => `- ${b}`).join('\n')}`
       )
       .join('\n\n');
+    const slideElementSummary =
+      slide?.elements && slide.elements.length > 0
+        ? slide.elements
+            .map((el) => {
+              const ptInfo = el.maxFontSizePt ? `${el.maxFontSizePt}pt` : '';
+              const fontInfo = el.fontFamily ? `${el.fontFamily} ` : '';
+              return `[區塊 ${el.objectId}${fontInfo || ptInfo ? ` | ${fontInfo}${ptInfo}` : ''}] ${el.text.replace(/\s+/g, ' ').trim()}`;
+            })
+            .join('\n')
+        : slide
+        ? `${slide.title}\n${slide.bullets.join('\n')}`
+        : '';
     return {
       id: linkedSelection?.sectionId ?? slide?.id,
+      slideNumber: slide?.slideNumber,
+      slideObjectId: linkedSelection?.slideObjectId ?? slide?.slideObjectId,
       label:
         linkedSelection?.label ??
         (slide ? `第 ${slide.slideNumber} 頁：${slide.title}` : '投影片'),
       content:
         linkedSelection?.fullContextText ||
         linkedSelection?.snippetText ||
-        (slide ? `${slide.title}\n${slide.bullets.join('\n')}` : ''),
+        slideElementSummary,
       outline,
       fullDocumentText,
     };
@@ -2615,6 +2839,97 @@ export function ProjectLiveCoAuthor({
     selectedCell,
     linkedSelection,
   ]);
+
+  function formatPptSlideContextForSelection(
+    slide: NonNullable<CoAuthorDocument['pptSlides']>[number],
+    targetElementIds?: string[]
+  ): { snippetText: string; fullContextText: string; label: string } {
+    const allEls = slide.elements ?? [];
+    const chosenEls =
+      targetElementIds && targetElementIds.length > 0
+        ? allEls.filter((e) => targetElementIds.includes(e.objectId))
+        : allEls;
+    const snippetText =
+      chosenEls.length > 0
+        ? chosenEls
+            .map((e) => e.text.replace(/\s+/g, ' ').trim())
+            .filter(Boolean)
+            .join(' ｜ ')
+            .slice(0, 200)
+        : [slide.title, ...slide.bullets].filter(Boolean).join(' ｜ ').slice(0, 200);
+    const fullContextText =
+      chosenEls.length > 0
+        ? `【第 ${slide.slideNumber} 頁：${slide.title}】${
+            targetElementIds && targetElementIds.length > 0
+              ? `（已框選 ${chosenEls.length} 個文字區塊）`
+              : '（整頁內容）'
+          }\n` +
+          chosenEls
+            .map(
+              (el) =>
+                `- [objectId: ${el.objectId}${el.fontFamily ? `, 字型: ${el.fontFamily}` : ''}${
+                  el.maxFontSizePt ? `, 字級: ${el.maxFontSizePt}pt` : ''
+                }] ${el.text.replace(/\s+/g, ' ').trim()}`
+            )
+            .join('\n')
+        : `【第 ${slide.slideNumber} 頁：${slide.title}】（整頁內容）\n${[
+            slide.title,
+            slide.subtitle,
+            ...slide.bullets,
+          ]
+            .filter(Boolean)
+            .join('\n')}`;
+    const label =
+      targetElementIds && targetElementIds.length > 0
+        ? `第 ${slide.slideNumber} 頁（已框選 ${chosenEls.length} 個區塊）`
+        : `第 ${slide.slideNumber} 頁：${slide.title}`;
+    return { snippetText, fullContextText, label };
+  }
+
+  function jumpToPptSlideInEditor(
+    slide: NonNullable<CoAuthorDocument['pptSlides']>[number],
+    opts?: { lockSlide?: boolean }
+  ) {
+    setSelectedSlideId(slide.id);
+    if (slide.slideObjectId) {
+      setPptSlideHashObjectId(slide.slideObjectId);
+    }
+    if (opts?.lockSlide) {
+      const ctx = formatPptSlideContextForSelection(slide);
+      const nextLinked = {
+        sectionId: slide.id,
+        slideObjectId: slide.slideObjectId,
+        targetElementIds: undefined,
+        label: ctx.label,
+        snippetText: ctx.snippetText,
+        fullContextText: ctx.fullContextText,
+      };
+      latestLinkedSelectionRef.current = nextLinked;
+      setLinkedSelection(nextLinked);
+      setSelectionOrb((prev) => ({
+        ...prev,
+        visible: true,
+        linked: true,
+        sectionId: slide.id,
+        sectionLabel: ctx.label,
+        snippetText: ctx.snippetText,
+        fullContextText: ctx.fullContextText,
+      }));
+      setScopeMode('target_region');
+    } else {
+      // Clear linked selection if it belonged to a different slide
+      setLinkedSelection((prev) => {
+        if (prev && prev.sectionId && prev.sectionId !== slide.id) {
+          latestLinkedSelectionRef.current = null;
+          return null;
+        }
+        return prev;
+      });
+      setSelectionOrb((prev) =>
+        prev.sectionId && prev.sectionId !== slide.id ? { ...prev, linked: false } : prev
+      );
+    }
+  }
 
   function resolveParagraphAtPosition(_midY: number, _viewportHeight: number, explicitText?: string) {
     if (activeDoc && explicitText && explicitText.trim().length >= 4) {
@@ -3367,6 +3682,79 @@ export function ProjectLiveCoAuthor({
   }
 
   async function handleLinkSelectionOrbToSprite() {
+    if (activeDoc?.docType === 'ppt') {
+      const slide =
+        activeDoc.pptSlides?.find((s) => s.id === selectedSlideId) ??
+        activeDoc.pptSlides?.[0];
+      if (!slide) return;
+
+      // 1. If user already box-selected specific elements on this slide, confirm & focus composer
+      if (
+        linkedSelection &&
+        linkedSelection.sectionId === slide.id &&
+        linkedSelection.targetElementIds &&
+        linkedSelection.targetElementIds.length > 0
+      ) {
+        setSelectionOrb((prev) => ({ ...prev, visible: true, linked: true }));
+        setScopeMode('target_region');
+        setSpriteMinimized(false);
+        setSpriteSignalFlash(true);
+        setTimeout(() => setSpriteSignalFlash(false), 2600);
+        requestAnimationFrame(() => {
+          composerTextareaRef.current?.focus();
+        });
+        return;
+      }
+
+      // 2. Check if user copied text inside Google Slides (`⌘C` / `Ctrl+C`) matching an element on this slide
+      let matchedElementIds: string[] | undefined;
+      try {
+        const clipText = (await navigator.clipboard.readText())?.trim() ?? '';
+        if (clipText.length >= 2 && clipText.length <= 400 && slide.elements?.length) {
+          const normClip = clipText.replace(/\s+/g, '');
+          const matchedEls = slide.elements.filter((el) => {
+            const normEl = el.text.replace(/\s+/g, '');
+            return normEl && (normEl.includes(normClip) || normClip.includes(normEl));
+          });
+          if (matchedEls.length > 0 && matchedEls.length < slide.elements.length) {
+            matchedElementIds = matchedEls.map((e) => e.objectId);
+          }
+        }
+      } catch {
+        // clipboard permission unavailable — fall through to locking the entire active slide
+      }
+
+      // 3. Default (no selection): lock the ENTIRE currently viewed slide so the assistant targets this page!
+      const ctx = formatPptSlideContextForSelection(slide, matchedElementIds);
+      const nextLinked = {
+        sectionId: slide.id,
+        slideObjectId: slide.slideObjectId,
+        targetElementIds: matchedElementIds,
+        label: ctx.label,
+        snippetText: ctx.snippetText,
+        fullContextText: ctx.fullContextText,
+      };
+      latestLinkedSelectionRef.current = nextLinked;
+      setLinkedSelection(nextLinked);
+      setSelectionOrb((prev) => ({
+        ...prev,
+        visible: true,
+        linked: true,
+        sectionId: slide.id,
+        sectionLabel: ctx.label,
+        snippetText: ctx.snippetText,
+        fullContextText: ctx.fullContextText,
+      }));
+      setScopeMode('target_region');
+      setSpriteMinimized(false);
+      setSpriteSignalFlash(true);
+      setTimeout(() => setSpriteSignalFlash(false), 2600);
+      requestAnimationFrame(() => {
+        composerTextareaRef.current?.focus();
+      });
+      return;
+    }
+
     if (activeDoc?.driveItemId && activeDoc.docType === 'word') {
       await linkSelectionFromClipboard();
       return;
@@ -3495,8 +3883,11 @@ export function ProjectLiveCoAuthor({
   function openDocumentInWorkbench(doc: CoAuthorDocument, isNewSession = false) {
     setIsIframeLoading(true);
     setActiveDocId(doc.id);
-    setScopeMode('whole_doc');
+    setScopeMode(doc.docType === 'ppt' ? 'target_region' : 'whole_doc');
     setLinkedSelection(null);
+    setIsSlideBoxSelectMode(false);
+    setSlideMarqueeRect(null);
+    setPptSlideHashObjectId(null);
     iframeScrollTopRef.current = 0;
     userLockedSectionInSidebarRef.current = false;
     setSelectionOrb((prev) => ({ ...prev, visible: false, linked: false }));
@@ -3691,6 +4082,19 @@ export function ProjectLiveCoAuthor({
         }>
       | undefined;
 
+    let resolvedPptSlides:
+      | Array<{
+          id: string;
+          slideObjectId: string;
+          slideNumber: number;
+          title: string;
+          subtitle: string;
+          bullets: string[];
+          speakerNotes: string;
+          elements: import('@/lib/projects/project-coauthor-seed').PptSlideElement[];
+        }>
+      | undefined;
+
     droppedFilesByDocIdRef.current.set(id, file);
 
     try {
@@ -3710,9 +4114,13 @@ export function ProjectLiveCoAuthor({
             driveItemId?: string;
             driveUrl?: string;
             wordSections?: typeof resolvedSections;
+            pptSlides?: typeof resolvedPptSlides;
           };
           if (fastData.wordSections && fastData.wordSections.length > 0) {
             resolvedSections = fastData.wordSections;
+          }
+          if (fastData.pptSlides && fastData.pptSlides.length > 0) {
+            resolvedPptSlides = fastData.pptSlides;
           }
           if (fastData.driveItemId) {
             resolvedDriveId = fastData.driveItemId;
@@ -3721,12 +4129,19 @@ export function ProjectLiveCoAuthor({
         }
       }
 
-      // Stage 2: Stream binary File via FormData to parse local chapters (<20ms) and upload/convert to Google Docs
-      if ((!resolvedDriveId || !resolvedSections) && file.size > 0) {
+      // Stage 2: Stream binary File via FormData to parse local chapters (<20ms) and upload/convert to Google Docs / Slides
+      const needsUploadOrParse =
+        !resolvedDriveId ||
+        (docType === 'word' && !resolvedSections) ||
+        (docType === 'ppt' && !resolvedPptSlides);
+      if (needsUploadOrParse && file.size > 0) {
         setUploadingDocState({
           fileName: file.name,
           docType,
-          stepLabel: '正在解析文件章節並轉換為 Google Docs 原生編輯格式…',
+          stepLabel:
+            docType === 'ppt'
+              ? '正在轉換為 Google 簡報原生互動編輯格式並解析各頁區塊…'
+              : '正在解析文件章節並轉換為 Google Docs 原生編輯格式…',
           progressPercent: 68,
         });
         const form = new FormData();
@@ -3744,9 +4159,13 @@ export function ProjectLiveCoAuthor({
             driveItemId?: string;
             driveUrl?: string;
             wordSections?: typeof resolvedSections;
+            pptSlides?: typeof resolvedPptSlides;
           };
           if (upData.wordSections && upData.wordSections.length > 0) {
             resolvedSections = upData.wordSections;
+          }
+          if (upData.pptSlides && upData.pptSlides.length > 0) {
+            resolvedPptSlides = upData.pptSlides;
           }
           if (upData.driveItemId) {
             resolvedDriveId = upData.driveItemId;
@@ -3797,6 +4216,36 @@ export function ProjectLiveCoAuthor({
         ],
       };
     } else if (docType === 'ppt') {
+      const initialSlides =
+        resolvedPptSlides && resolvedPptSlides.length > 0
+          ? resolvedPptSlides.map((sl) => ({
+              id: sl.id,
+              slideObjectId: sl.slideObjectId,
+              slideNumber: sl.slideNumber,
+              title: sl.title,
+              subtitle: sl.subtitle,
+              bullets: sl.bullets,
+              speakerNotes: sl.speakerNotes,
+              layout: 'title_content' as const,
+              images: [],
+              elements: sl.elements,
+            }))
+          : [
+              {
+                id: 'slide-1',
+                slideNumber: 1,
+                title: file.name.replace(/\.(pptx|ppt)$/i, ''),
+                subtitle: `${projectCode} 專案簡報`,
+                bullets: [
+                  '專案階段目標與範圍',
+                  '系統技術規格與架構說明',
+                  '場域測試進度與後續規劃',
+                ],
+                speakerNotes: '',
+                layout: 'title_content' as const,
+                images: [],
+              },
+            ];
       newDoc = {
         id,
         projectId,
@@ -3807,22 +4256,7 @@ export function ProjectLiveCoAuthor({
         driveItemId: resolvedDriveId,
         driveUrl: resolvedDriveUrl,
         updatedAt: today,
-        pptSlides: [
-          {
-            id: 'slide-1',
-            slideNumber: 1,
-            title: file.name.replace(/\.(pptx|ppt)$/i, ''),
-            subtitle: `${projectCode} 專案簡報`,
-            bullets: [
-              '專案階段目標與範圍',
-              '系統技術規格與架構說明',
-              '場域測試進度與後續規劃',
-            ],
-            speakerNotes: '',
-            layout: 'title_content',
-            images: [],
-          },
-        ],
+        pptSlides: initialSlides,
       };
     } else {
       const initialWordSections =
@@ -4280,19 +4714,46 @@ export function ProjectLiveCoAuthor({
     if (!customPrompt) {
       setComposerInput('');
       setStagedRefFiles([]);
+      setEditingUserMsgId(null);
     }
+
+    const isExplicitWholeDeckPrompt =
+      activeDoc?.docType === 'ppt' &&
+      /(整份簡報|全部投影片|所有投影片|所有頁面|全部頁面|每一頁|全簡報|整份檔案|整個檔案|整體內容|所有字級|全部字級|所有字體|全部字體|所有文字|全部文字|(?:這份|本份)簡報.*(?:所有|全部|都))/u.test(
+        text
+      );
+    const isExplicitGlobalWordPrompt =
+      activeDoc?.docType === 'word' &&
+      !/(這段|這個段落|此段落|這一句|這個句子)/u.test(text) &&
+      /(整份檔案|整份文件|整個檔案|整份計畫書|整份計劃書|整篇文件|整篇檔案|整篇計畫|全部的文件|全部章節|所有章節|全文|整份報告|整份規範|整體內容|全文件|(?:這份|本份)(?:檔案|文件|計畫書|計劃書).*(?:所有|全部|都|目錄|標號|編號|格式|排版)|目錄|目次|圖片標號|圖片編號|圖片名稱|圖號|圖表標號|圖表編號|圖目錄|段落格式|全篇排版|整體排版|章節編號|重新編號|頁碼|頁首|頁尾|統一字體|統一字級|統一行距)/u.test(
+        text
+      );
+    const isGlobalPromptOverride = Boolean(
+      isExplicitWholeDeckPrompt || isExplicitGlobalWordPrompt
+    );
+
+    const effectiveInitialScope: 'whole_doc' | 'target_region' = isGlobalPromptOverride
+      ? 'whole_doc'
+      : activeDoc?.docType === 'ppt'
+      ? 'target_region'
+      : scopeMode;
 
     const queuedItem: QueuedPromptItem = {
       id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       text,
       timestamp: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
       attachedRefs,
-      scopeMode,
-      linkedSelectionSnapshot: linkedSelection ? { ...linkedSelection } : null,
+      scopeMode: effectiveInitialScope,
+      linkedSelectionSnapshot:
+        !isGlobalPromptOverride && linkedSelection ? { ...linkedSelection } : null,
       selectedRowIndexSnapshot: selectedCell?.row ?? null,
+      selectedSlideNumberSnapshot:
+        activeDoc?.docType === 'ppt' ? currentTargetInfo.slideNumber : undefined,
+      selectedSlideObjectIdSnapshot:
+        activeDoc?.docType === 'ppt' ? currentTargetInfo.slideObjectId : undefined,
       targetIdSnapshot: currentTargetInfo.id,
       targetLabelSnapshot:
-        scopeMode === 'whole_doc'
+        effectiveInitialScope === 'whole_doc'
           ? activeDoc?.title ?? '專案內容'
           : currentTargetInfo.label ?? '指定區域',
     };
@@ -4326,18 +4787,34 @@ export function ProjectLiveCoAuthor({
       ]);
     }
 
-    const currentLinked = latestLinkedSelectionRef.current ?? linkedSelection;
-    // If the queued item targeted the same paragraph that is still active (e.g. refined by the previous prompt),
-    // use the latest `linkedSelection` so the newly updated snippet is used; otherwise respect the snapshot.
-    const effectiveLinked =
-      item.linkedSelectionSnapshot &&
-      currentLinked &&
-      (item.linkedSelectionSnapshot.label === currentLinked.label ||
-        item.linkedSelectionSnapshot.sectionId === currentLinked.sectionId)
-        ? currentLinked
-        : item.linkedSelectionSnapshot ?? currentLinked;
+    const isGlobalTurnPrompt =
+      (activeDoc?.docType === 'ppt' &&
+        /(整份簡報|全部投影片|所有投影片|所有頁面|全部頁面|每一頁|全簡報|整份檔案|整個檔案|整體內容|所有字級|全部字級|所有字體|全部字體|所有文字|全部文字|(?:這份|本份)簡報.*(?:所有|全部|都))/u.test(
+          text
+        )) ||
+      (activeDoc?.docType === 'word' &&
+        !/(這段|這個段落|此段落|這一句|這個句子)/u.test(text) &&
+        /(整份檔案|整份文件|整個檔案|整份計畫書|整份計劃書|整篇文件|整篇檔案|整篇計畫|全部的文件|全部章節|所有章節|全文|整份報告|整份規範|整體內容|全文件|(?:這份|本份)(?:檔案|文件|計畫書|計劃書).*(?:所有|全部|都|目錄|標號|編號|格式|排版)|目錄|目次|圖片標號|圖片編號|圖片名稱|圖號|圖表標號|圖表編號|圖目錄|段落格式|全篇排版|整體排版|章節編號|重新編號|頁碼|頁首|頁尾|統一字體|統一字級|統一行距)/u.test(
+          text
+        ));
 
-    const effectiveScopeMode = effectiveLinked ? 'target_region' : item.scopeMode;
+    const currentLinked = latestLinkedSelectionRef.current ?? linkedSelection;
+    // When the user issues an explicit global / whole-document request, accept the global scope
+    // rather than restricting to a previously clicked blue-orb selection!
+    const effectiveLinked = isGlobalTurnPrompt
+      ? null
+      : item.linkedSelectionSnapshot &&
+        currentLinked &&
+        (item.linkedSelectionSnapshot.label === currentLinked.label ||
+          item.linkedSelectionSnapshot.sectionId === currentLinked.sectionId)
+      ? currentLinked
+      : item.linkedSelectionSnapshot ?? currentLinked;
+
+    const effectiveScopeMode = isGlobalTurnPrompt
+      ? 'whole_doc'
+      : effectiveLinked
+      ? 'target_region'
+      : item.scopeMode;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -4368,6 +4845,10 @@ export function ProjectLiveCoAuthor({
           }
         : undefined,
     };
+
+    if (attachedRefs.length > 0) {
+      userMsgRefFilesMapRef.current.set(userMsg.id, attachedRefs);
+    }
 
     const contextDoc = activeDoc ?? boundConversationDoc;
 
@@ -4415,6 +4896,20 @@ export function ProjectLiveCoAuthor({
       effectiveLinked?.snippetText ||
       currentTargetInfo.content;
 
+    const activePptSlide =
+      contextDoc?.docType === 'ppt'
+        ? contextDoc.pptSlides?.find((s) => s.id === effectiveTargetId) ??
+          contextDoc.pptSlides?.find((s) => s.id === selectedSlideId) ??
+          contextDoc.pptSlides?.[0]
+        : undefined;
+    const effectiveSlideNumber =
+      item.selectedSlideNumberSnapshot ?? activePptSlide?.slideNumber;
+    const effectiveSlideObjectId =
+      effectiveLinked?.slideObjectId ??
+      item.selectedSlideObjectIdSnapshot ??
+      activePptSlide?.slideObjectId;
+    const effectiveElementIds = effectiveLinked?.targetElementIds;
+
     try {
       const res = await fetch('/api/projects/coauthor', {
         method: 'POST',
@@ -4445,12 +4940,17 @@ export function ProjectLiveCoAuthor({
                 selectedTargetId: effectiveTargetId,
                 selectedTargetLabel: effectiveTargetLabel,
                 selectedRowIndex: item.selectedRowIndexSnapshot ?? selectedCell?.row ?? null,
+                selectedSlideNumber: effectiveSlideNumber,
+                selectedSlideObjectId: effectiveSlideObjectId,
+                selectedElementIds: effectiveElementIds,
                 currentTargetContent: effectiveTargetContent,
                 linkedSnippetText: effectiveLinked?.snippetText,
                 rawSelectedSnippetText: effectiveLinked?.rawSelectedSnippetText,
                 selectionAnchor: effectiveLinked?.anchor,
                 userExplicitlyLockedTarget: Boolean(
-                  effectiveLinked || userLockedSectionInSidebarRef.current
+                  effectiveLinked ||
+                    userLockedSectionInSidebarRef.current ||
+                    contextDoc.docType === 'ppt'
                 ),
                 insertMode: effectiveLinked?.insertMode,
                 cursorAnchorBefore: effectiveLinked?.cursorAnchorBefore,
@@ -4512,24 +5012,87 @@ export function ProjectLiveCoAuthor({
         );
       }
 
-      if (data.resolvedNativeDocId && activeDoc && activeDoc.driveItemId !== data.resolvedNativeDocId) {
-        const nextNativeId = data.resolvedNativeDocId;
+      const targetDoc = activeDoc ?? boundConversationDoc;
+
+      if (data.updatedWordSections && data.updatedWordSections.length > 0 && targetDoc) {
+        const freshWordSections = data.updatedWordSections;
         setDocuments((prev) =>
           prev.map((d) =>
-            d.id === activeDoc.id
+            d.id === targetDoc.id
               ? {
                   ...d,
-                  driveItemId: nextNativeId,
-                  driveUrl: `https://docs.google.com/document/d/${nextNativeId}/edit`,
+                  wordSections: freshWordSections.map((ws, idx) => ({
+                    ...ws,
+                    images: d.wordSections?.[idx]?.images ?? [],
+                  })),
                 }
               : d
           )
         );
+        docParagraphsRef.current = null;
+        const refreshDocId = data.resolvedNativeDocId ?? targetDoc.driveItemId;
+        if (refreshDocId) void loadDocParagraphs(refreshDocId, 0);
+      } else if (data.driveFileUpdated && targetDoc?.docType === 'word' && !data.selectionAnchor) {
+        docParagraphsRef.current = null;
+        const refreshDocId = data.resolvedNativeDocId ?? targetDoc.driveItemId;
+        if (refreshDocId) void loadDocParagraphs(refreshDocId, 0);
+      }
+
+      if (data.updatedPptSlides && data.updatedPptSlides.length > 0 && targetDoc) {
+        const freshSlides = data.updatedPptSlides;
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id === targetDoc.id
+              ? {
+                  ...d,
+                  pptSlides: freshSlides.map((sl) => ({
+                    id: sl.id,
+                    slideObjectId: sl.slideObjectId,
+                    slideNumber: sl.slideNumber,
+                    title: sl.title,
+                    subtitle: sl.subtitle,
+                    bullets: sl.bullets,
+                    speakerNotes: sl.speakerNotes,
+                    layout: 'title_content' as const,
+                    images: [],
+                    elements: sl.elements,
+                  })),
+                }
+              : d
+          )
+        );
+      }
+
+      if (data.targetSlideObjectId && targetDoc?.docType === 'ppt') {
+        setPptSlideHashObjectId(data.targetSlideObjectId);
+      }
+
+      if (data.resolvedNativeDocId && targetDoc && targetDoc.driveItemId !== data.resolvedNativeDocId) {
+        const nextNativeId = data.resolvedNativeDocId;
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id === targetDoc.id
+              ? {
+                  ...d,
+                  driveItemId: nextNativeId,
+                  driveUrl:
+                    d.docType === 'ppt'
+                      ? `https://docs.google.com/presentation/d/${nextNativeId}/edit`
+                      : d.docType === 'excel'
+                      ? `https://docs.google.com/spreadsheets/d/${nextNativeId}/edit`
+                      : `https://docs.google.com/document/d/${nextNativeId}/edit`,
+                }
+              : d
+          )
+        );
+        if (data.driveFileUpdated && !data.driveLiveStreaming) {
+          setIframeReloadSeq((s) => s + 1);
+        }
       } else if (data.driveFileUpdated && !data.driveLiveStreaming) {
         setIframeReloadSeq((s) => s + 1);
-      } else if (data.needsDriveOAuth && modifiedParagraphText && activeDoc?.driveItemId) {
+      } else if (data.needsDriveOAuth && modifiedParagraphText && targetDoc?.driveItemId) {
         pendingDrivePatchRef.current = {
-          driveFileId: activeDoc.driveItemId,
+          driveFileId: targetDoc.driveItemId,
           targetSnippet:
             linkedSelection?.snippetText || currentTargetInfo.content || '',
           newContent: modifiedParagraphText,
@@ -4538,11 +5101,14 @@ export function ProjectLiveCoAuthor({
         openDriveWriteAuthPopup();
       }
 
-      const displayReply = data.writeResult && data.writeResult.status !== 'applied'
-        ? `${data.writeResult.message}\n\n建議內容：\n${modifiedParagraphText ?? ''}`
-        : appliedEdit
-        ? data.changeSummary?.trim() || `已修改「${appliedEdit.label}」。`
-        : modifiedParagraphText && attachedRefs.length === 0
+      const displayReply =
+        data.writeResult && data.writeResult.status !== 'applied'
+          ? modifiedParagraphText
+            ? `${data.writeResult.message}\n\n建議內容：\n${modifiedParagraphText}`
+            : data.writeResult.message
+          : appliedEdit
+          ? data.changeSummary?.trim() || `已修改「${appliedEdit.label}」。`
+          : modifiedParagraphText && attachedRefs.length === 0
           ? modifiedParagraphText
           : stripClientAuxiliaryPhrases(data.reply || '已完成。');
 
@@ -4913,7 +5479,7 @@ export function ProjectLiveCoAuthor({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-td-blue to-indigo-600 transition-all duration-300"
+                    className="h-full rounded-full bg-td-blue transition-all duration-300"
                     style={{ width: `${uploadingDocState.progressPercent}%` }}
                   />
                 </div>
@@ -5269,12 +5835,14 @@ export function ProjectLiveCoAuthor({
               {messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
                     className={`max-w-2xl rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-2xs ${
                       m.role === 'user'
-                        ? 'bg-td-blue text-white'
+                        ? `bg-td-blue text-white ${
+                            editingUserMsgId === m.id ? 'ring-2 ring-indigo-300 ring-offset-2' : ''
+                          }`
                         : m.refusedCompanyAdmin
                         ? 'border border-amber-300 bg-amber-50/90 text-slate-800'
                         : 'border border-slate-200/90 bg-white text-slate-800'
@@ -5433,6 +6001,7 @@ export function ProjectLiveCoAuthor({
                     )}
                     {m.role === 'assistant' && renderAssistantActionBar(m)}
                   </div>
+                  {m.role === 'user' && renderUserActionBar(m, 'outside')}
                 </div>
               ))}
               {isAiWriting && (
@@ -5447,6 +6016,18 @@ export function ProjectLiveCoAuthor({
           {/* Bottom Composer (Aligned with AI 助手 ChatComposer) */}
           <div className="border-t border-td-border bg-white p-3">
             <div className="mx-auto max-w-4xl">
+              {editingUserMsgId && (
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-medium text-indigo-900">
+                  <span>正在重新編輯先前訊息，修改後送出將重新請專案助手處理</span>
+                  <button
+                    type="button"
+                    onClick={handleCancelEditUserMessage}
+                    className="font-semibold text-indigo-700 underline hover:text-rose-600"
+                  >
+                    取消編輯
+                  </button>
+                </div>
+              )}
               {stagedRefFiles.length > 0 && (
                 <div className="mb-2 flex flex-wrap items-center gap-1.5">
                   {stagedRefFiles.map((rf) => (
@@ -5530,7 +6111,7 @@ export function ProjectLiveCoAuthor({
                     : '輸入訊息，或把檔案拖進來…（按 Enter 傳送）'
                 }
                 sendLabel={isAiWriting ? '排入佇列' : '傳送'}
-                modelLabel="gemini-3.8-flash"
+                modelLabel={coauthorModelLabel}
                 quickPrompts={PROJECT_QUICK_PROMPTS}
               />
             </div>
@@ -5691,7 +6272,11 @@ export function ProjectLiveCoAuthor({
                     }`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="text-sm">📂</span>
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-[#B45309]">
+                        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M2 4.5A1.5 1.5 0 013.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0114 6v6a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 12V4.5z" />
+                        </svg>
+                      </span>
                       <span className="truncate">
                         目前所在層級：{browseFolderPath[browseFolderPath.length - 1]?.name || '我的雲端硬碟'}
                       </span>
@@ -5983,12 +6568,12 @@ export function ProjectLiveCoAuthor({
                       key={sl.id}
                       type="button"
                       onClick={() => {
-                        setSelectedSlideId(sl.id);
+                        jumpToPptSlideInEditor(sl);
                       }}
                       onDoubleClick={() => {
-                        setSelectedSlideId(sl.id);
+                        jumpToPptSlideInEditor(sl, { lockSlide: true });
                       }}
-                      title={`Slide ${sl.slideNumber}：${sl.title}（點兩下跳至該投影片）`}
+                      title={`Slide ${sl.slideNumber}：${sl.title}（點擊跳至該頁，點兩下鎖定改稿）`}
                       className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold transition ${
                         isLocked
                           ? 'bg-emerald-600 text-white'
@@ -6515,12 +7100,12 @@ export function ProjectLiveCoAuthor({
                       role="button"
                       tabIndex={0}
                       onClick={() => {
-                        setSelectedSlideId(sl.id);
+                        jumpToPptSlideInEditor(sl);
                       }}
                       onDoubleClick={() => {
-                        setSelectedSlideId(sl.id);
+                        jumpToPptSlideInEditor(sl, { lockSlide: true });
                       }}
-                      title={`點兩下切換至「Slide ${sl.slideNumber}：${sl.title}」`}
+                      title={`點擊切換至「第 ${sl.slideNumber} 頁：${sl.title}」，點兩下鎖定改稿`}
                       className={`group flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition select-none ${
                         active
                           ? 'bg-slate-200/55 text-slate-900'
@@ -6559,7 +7144,7 @@ export function ProjectLiveCoAuthor({
               findMatchingProjectAndDriveItem(activeDoc.title).driveItem?.id;
             const effectiveDriveId = matchedDriveId;
             const isNativeGoogleDocId = Boolean(effectiveDriveId && effectiveDriveId.length >= 40);
-            const nativeEditorUrl = effectiveDriveId
+            const baseNativeEditorUrl = effectiveDriveId
               ? buildDriveEmbedPreviewUrl(
                   {
                     id: effectiveDriveId,
@@ -6581,6 +7166,21 @@ export function ProjectLiveCoAuthor({
                   driveAuthUser ? `&authuser=${encodeURIComponent(driveAuthUser.trim())}` : ''
                 }`
               : null;
+            const nativeEditorUrl =
+              baseNativeEditorUrl &&
+              activeDoc.docType === 'ppt' &&
+              pptSlideHashObjectId &&
+              isNativeGoogleDocId
+                ? `${baseNativeEditorUrl.split('#')[0]}#slide=id.${encodeURIComponent(
+                    pptSlideHashObjectId
+                  )}`
+                : baseNativeEditorUrl;
+
+            const activePptSlideForStage =
+              activeDoc.docType === 'ppt'
+                ? activeDoc.pptSlides?.find((s) => s.id === selectedSlideId) ??
+                  activeDoc.pptSlides?.[0]
+                : undefined;
 
             return (
               <div
@@ -6722,12 +7322,321 @@ export function ProjectLiveCoAuthor({
                   />
                 )}
 
+                {/* 1.4 PRESENTATION SLIDE SYNC & INTERACTIVE BOX-SELECT OVERLAY */}
+                {activeDoc.docType === 'ppt' && activePptSlideForStage && (
+                  <>
+                    {/* Floating Top-Right Slide Target & Box-Select Bar (never blocks Google Slides menus) */}
+                    <div className="pointer-events-auto absolute right-3 top-2 z-30 flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200/95 bg-white/95 px-2.5 py-1 text-xs shadow-md backdrop-blur-xs">
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                        <span className="h-2 w-2 rounded-full bg-indigo-500" />
+                        <span>目前目標：</span>
+                      </span>
+                      <select
+                        value={activePptSlideForStage.id}
+                        onChange={(e) => {
+                          const target = (activeDoc.pptSlides ?? []).find(
+                            (s) => s.id === e.target.value
+                          );
+                          if (target) jumpToPptSlideInEditor(target);
+                        }}
+                        title="切換助手鎖定的簡報頁碼（同步跳轉投影片）"
+                        className="max-w-[180px] truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-semibold text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none"
+                      >
+                        {(activeDoc.pptSlides ?? []).map((sl) => (
+                          <option key={sl.id} value={sl.id}>
+                            第 {sl.slideNumber} 頁：{sl.title.slice(0, 16)}
+                          </option>
+                        ))}
+                      </select>
+                      {(activeDoc.pptSlides?.length ?? 0) > 1 &&
+                        (activeDoc.pptSlides?.length ?? 0) <= 10 && (
+                          <div className="hidden items-center gap-0.5 sm:flex">
+                            {(activeDoc.pptSlides ?? []).map((sl) => {
+                              const isCur = sl.id === activePptSlideForStage.id;
+                              return (
+                                <button
+                                  key={sl.id}
+                                  type="button"
+                                  onClick={() => jumpToPptSlideInEditor(sl)}
+                                  title={`跳至第 ${sl.slideNumber} 頁：${sl.title}`}
+                                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                                    isCur
+                                      ? 'bg-indigo-600 text-white shadow-2xs'
+                                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                                  }`}
+                                >
+                                  P{sl.slideNumber}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      <span className="h-3.5 w-px bg-slate-200" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSlideBoxSelectMode((v) => !v);
+                          setSlideMarqueeRect(null);
+                        }}
+                        title="開啟透明框選模式，直接在投影片上拖曳框選或點選要修改的文字區塊"
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          isSlideBoxSelectMode
+                            ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
+                            : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                        }`}
+                      >
+                        <span>{isSlideBoxSelectMode ? '✓ 結束框選' : '⬚ 框選此頁內容'}</span>
+                      </button>
+                    </div>
+
+                    {/* Interactive Transparent Slide Box-Select Stage (aligned to Google Slides 16:9 canvas) */}
+                    {isSlideBoxSelectMode && (
+                      <div
+                        className="pointer-events-auto absolute z-30 flex items-center justify-center bg-slate-900/10 backdrop-blur-[0.5px]"
+                        style={{ top: '92px', left: '176px', right: '66px', bottom: '68px' }}
+                      >
+                        <div
+                          ref={pptStageOverlayRef}
+                          onPointerDown={(e) => {
+                            if ((e.target as HTMLElement).dataset.elementChip === 'true') return;
+                            const st = pptStageOverlayRef.current;
+                            if (!st) return;
+                            const r = st.getBoundingClientRect();
+                            const startXPct = Math.max(
+                              0,
+                              Math.min(100, ((e.clientX - r.left) / Math.max(1, r.width)) * 100)
+                            );
+                            const startYPct = Math.max(
+                              0,
+                              Math.min(100, ((e.clientY - r.top) / Math.max(1, r.height)) * 100)
+                            );
+                            slideDragOriginRef.current = { startXPct, startYPct };
+                            setSlideMarqueeRect({
+                              xPct: startXPct,
+                              yPct: startYPct,
+                              wPct: 0,
+                              hPct: 0,
+                            });
+                          }}
+                          onPointerMove={(e) => {
+                            const orig = slideDragOriginRef.current;
+                            const st = pptStageOverlayRef.current;
+                            if (!orig || !st) return;
+                            const r = st.getBoundingClientRect();
+                            const curXPct = Math.max(
+                              0,
+                              Math.min(100, ((e.clientX - r.left) / Math.max(1, r.width)) * 100)
+                            );
+                            const curYPct = Math.max(
+                              0,
+                              Math.min(100, ((e.clientY - r.top) / Math.max(1, r.height)) * 100)
+                            );
+                            setSlideMarqueeRect({
+                              xPct: Math.min(orig.startXPct, curXPct),
+                              yPct: Math.min(orig.startYPct, curYPct),
+                              wPct: Math.abs(curXPct - orig.startXPct),
+                              hPct: Math.abs(curYPct - orig.startYPct),
+                            });
+                          }}
+                          onPointerUp={() => {
+                            const rect = slideMarqueeRect;
+                            slideDragOriginRef.current = null;
+                            setSlideMarqueeRect(null);
+                            if (!rect || (rect.wPct < 2 && rect.hPct < 2)) return;
+
+                            const els = activePptSlideForStage.elements ?? [];
+                            const hitIds = els
+                              .filter((el) => {
+                                const ex2 = el.xPct + el.wPct;
+                                const ey2 = el.yPct + el.hPct;
+                                const rx2 = rect.xPct + rect.wPct;
+                                const ry2 = rect.yPct + rect.hPct;
+                                return (
+                                  el.xPct < rx2 &&
+                                  ex2 > rect.xPct &&
+                                  el.yPct < ry2 &&
+                                  ey2 > rect.yPct
+                                );
+                              })
+                              .map((el) => el.objectId);
+
+                            const chosenIds = hitIds.length > 0 ? hitIds : undefined;
+                            const ctx = formatPptSlideContextForSelection(
+                              activePptSlideForStage,
+                              chosenIds
+                            );
+                            const nextLinked = {
+                              sectionId: activePptSlideForStage.id,
+                              slideObjectId: activePptSlideForStage.slideObjectId,
+                              targetElementIds: chosenIds,
+                              label: ctx.label,
+                              snippetText: ctx.snippetText,
+                              fullContextText: ctx.fullContextText,
+                            };
+                            latestLinkedSelectionRef.current = nextLinked;
+                            setLinkedSelection(nextLinked);
+                            setSelectionOrb((prev) => ({
+                              ...prev,
+                              visible: true,
+                              linked: true,
+                              sectionId: activePptSlideForStage.id,
+                              sectionLabel: ctx.label,
+                              snippetText: ctx.snippetText,
+                              fullContextText: ctx.fullContextText,
+                            }));
+                            setScopeMode('target_region');
+                            setIsSlideBoxSelectMode(false);
+                            setSpriteMinimized(false);
+                            setSpriteSignalFlash(true);
+                            setTimeout(() => setSpriteSignalFlash(false), 2600);
+                            requestAnimationFrame(() => {
+                              composerTextareaRef.current?.focus();
+                            });
+                          }}
+                          className="relative m-auto aspect-video max-h-full max-w-full w-full cursor-crosshair rounded-md border-2 border-dashed border-indigo-500/80 bg-indigo-500/[0.04] shadow-inner select-none"
+                        >
+                          {/* Top helper banner inside selection stage */}
+                          <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-center justify-between rounded-lg bg-slate-900/85 px-3 py-1.5 text-[11px] font-medium text-white shadow-md">
+                            <span>
+                              請拖曳滑鼠框選範圍，或直接點選下方虛線文字區塊（按 Esc 離開框選）
+                            </span>
+                            <button
+                              type="button"
+                              data-element-chip="true"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                jumpToPptSlideInEditor(activePptSlideForStage, { lockSlide: true });
+                                setIsSlideBoxSelectMode(false);
+                                setSpriteMinimized(false);
+                                requestAnimationFrame(() => {
+                                  composerTextareaRef.current?.focus();
+                                });
+                              }}
+                              className="pointer-events-auto shrink-0 rounded bg-indigo-500 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-indigo-400"
+                            >
+                              直接鎖定整頁
+                            </button>
+                          </div>
+
+                          {/* Render clickable bounding boxes for each extracted element on this slide */}
+                          {(activePptSlideForStage.elements ?? []).map((el) => {
+                            const isSelected = Boolean(
+                              linkedSelection?.sectionId === activePptSlideForStage.id &&
+                                linkedSelection?.targetElementIds?.includes(el.objectId)
+                            );
+                            return (
+                              <button
+                                key={el.objectId}
+                                type="button"
+                                data-element-chip="true"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  const prevIds =
+                                    linkedSelection?.sectionId === activePptSlideForStage.id
+                                      ? linkedSelection.targetElementIds ?? []
+                                      : [];
+                                  const nextIds = prevIds.includes(el.objectId)
+                                    ? prevIds.filter((id) => id !== el.objectId)
+                                    : [...prevIds, el.objectId];
+                                  const effectiveIds = nextIds.length > 0 ? nextIds : undefined;
+                                  const ctx = formatPptSlideContextForSelection(
+                                    activePptSlideForStage,
+                                    effectiveIds
+                                  );
+                                  const nextLinked = {
+                                    sectionId: activePptSlideForStage.id,
+                                    slideObjectId: activePptSlideForStage.slideObjectId,
+                                    targetElementIds: effectiveIds,
+                                    label: ctx.label,
+                                    snippetText: ctx.snippetText,
+                                    fullContextText: ctx.fullContextText,
+                                  };
+                                  latestLinkedSelectionRef.current = nextLinked;
+                                  setLinkedSelection(nextLinked);
+                                  setSelectionOrb((prev) => ({
+                                    ...prev,
+                                    visible: true,
+                                    linked: true,
+                                    sectionId: activePptSlideForStage.id,
+                                    sectionLabel: ctx.label,
+                                    snippetText: ctx.snippetText,
+                                    fullContextText: ctx.fullContextText,
+                                  }));
+                                  setScopeMode('target_region');
+                                  setSpriteMinimized(false);
+                                }}
+                                style={{
+                                  left: `${el.xPct}%`,
+                                  top: `${el.yPct}%`,
+                                  width: `${Math.max(6, el.wPct)}%`,
+                                  height: `${Math.max(6, el.hPct)}%`,
+                                }}
+                                title={`點擊選取：「${el.text.replace(/\s+/g, ' ').slice(0, 50)}」`}
+                                className={`absolute flex items-start justify-start overflow-hidden rounded border transition ${
+                                  isSelected
+                                    ? 'border-2 border-emerald-500 bg-emerald-500/20 ring-2 ring-emerald-400/40'
+                                    : 'border-dashed border-sky-500/85 bg-sky-500/10 hover:border-solid hover:border-indigo-600 hover:bg-indigo-500/20'
+                                }`}
+                              >
+                                <span
+                                  data-element-chip="true"
+                                  className={`truncate rounded-br px-1 py-0.5 text-[10px] font-bold leading-none ${
+                                    isSelected
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-sky-700/85 text-white'
+                                  }`}
+                                >
+                                  {isSelected ? '✓ ' : ''}
+                                  {el.text.replace(/\s+/g, ' ').slice(0, 14)}
+                                </span>
+                              </button>
+                            );
+                          })}
+
+                          {/* Active marquee drag rectangle */}
+                          {slideMarqueeRect &&
+                            (slideMarqueeRect.wPct > 0.5 || slideMarqueeRect.hPct > 0.5) && (
+                              <div
+                                style={{
+                                  left: `${slideMarqueeRect.xPct}%`,
+                                  top: `${slideMarqueeRect.yPct}%`,
+                                  width: `${slideMarqueeRect.wPct}%`,
+                                  height: `${slideMarqueeRect.hPct}%`,
+                                }}
+                                className="pointer-events-none absolute rounded border-2 border-indigo-600 bg-indigo-500/20 shadow-xs"
+                              />
+                            )}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
                 {/* 1.5A NON-BLOCKING MICRO-PROBE LAYER: Detects drag-selection ("框選一段文字") inside the native editor without blocking native clicks */}
                 <div
                   ref={probeLayerRef}
                   style={{ pointerEvents: 'none' }}
                   onPointerDown={(e) => {
                     e.currentTarget.style.pointerEvents = 'none';
+                    if (activeDoc.docType === 'ppt') {
+                      const vp = editorViewportRef.current;
+                      if (vp) {
+                        const rect = vp.getBoundingClientRect();
+                        const relX = e.clientX - rect.left;
+                        const relY = e.clientY - rect.top;
+                        if (relX <= 170 && relY >= 82) {
+                          const slotIdx = Math.max(0, Math.floor((relY - 82) / 84));
+                          const slides = activeDoc.pptSlides ?? [];
+                          const target = slides[Math.min(slides.length - 1, slotIdx)];
+                          if (target) {
+                            setSelectedSlideId(target.id);
+                            setLinkedSelection((prev) =>
+                              prev && prev.sectionId && prev.sectionId !== target.id ? null : prev
+                            );
+                          }
+                        }
+                      }
+                    }
                   }}
                   onWheel={(e) => {
                     e.currentTarget.style.pointerEvents = 'none';
@@ -6751,6 +7660,22 @@ export function ProjectLiveCoAuthor({
                     const relY = e.clientY - rect.top;
                     const xRatio = relX / Math.max(1, rect.width);
                     const now = Date.now();
+
+                    // Track Google Slides left filmstrip thumbnail hover & click
+                    if (activeDoc.docType === 'ppt' && relX <= 170 && relY >= 82) {
+                      const slotIdx = Math.max(0, Math.floor((relY - 82) / 84));
+                      lastPptFilmstripHoverRef.current = { slotIdx, lastSeenAt: now };
+                      if (e.buttons === 1) {
+                        const slides = activeDoc.pptSlides ?? [];
+                        const target = slides[Math.min(slides.length - 1, slotIdx)];
+                        if (target && target.id !== selectedSlideId) {
+                          setSelectedSlideId(target.id);
+                          setLinkedSelection((prev) =>
+                            prev && prev.sectionId && prev.sectionId !== target.id ? null : prev
+                          );
+                        }
+                      }
+                    }
 
                     // Right-edge scrollbar drag tracking
                     if (e.buttons === 1 && xRatio > 0.94) {
@@ -6915,7 +7840,11 @@ export function ProjectLiveCoAuthor({
                     }}
                     onClick={() => void handleLinkSelectionOrbToSprite()}
                     title={
-                      activeDoc?.driveItemId
+                      activeDoc?.docType === 'ppt'
+                        ? linkedSelection?.targetElementIds?.length
+                          ? `已連結此頁 ${linkedSelection.targetElementIds.length} 個框選區塊（點擊聚焦輸入框）`
+                          : `點擊鎖定目前投影片「${currentTargetInfo.label ?? '此頁內容'}」交由右側協作助手修改`
+                        : activeDoc?.driveItemId
                         ? `先在文件中選取文字並按 ${copyKeyLabel}，再點我`
                         : '連結協作助手修改此段落（包含前後文脈絡）'
                     }
@@ -6924,17 +7853,22 @@ export function ProjectLiveCoAuthor({
                       left: `${selectionOrb.leftPercent}%`,
                       transform: 'translate(-50%, -50%)',
                     }}
-                    className={`pointer-events-auto absolute z-40 flex h-9 w-9 items-center justify-center rounded-full text-white shadow-xl transition-all duration-200 hover:scale-110 active:scale-95 ${
+                    className={`pointer-events-auto absolute z-40 flex h-8 w-8 items-center justify-center rounded-full border border-white/80 text-white shadow-lg transition-all duration-150 hover:scale-105 active:scale-95 ${
                       selectionOrb.linked
-                        ? 'bg-gradient-to-br from-emerald-500 via-teal-500 to-indigo-600 ring-4 ring-emerald-400/40'
-                        : 'bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 ring-4 ring-indigo-400/45'
+                        ? 'bg-[#047857] ring-2 ring-[#047857]/25'
+                        : 'bg-td-blue ring-2 ring-td-blue/25'
                     }`}
                   >
-                    {!selectionOrb.linked && (
-                      <span className="absolute inset-0 animate-ping rounded-full bg-cyan-300/45" />
-                    )}
-                    <span className="relative text-sm leading-none">
-                      {selectionOrb.linked ? '✓' : '✨'}
+                    <span className="relative flex items-center justify-center">
+                      {selectionOrb.linked ? (
+                        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3.5 8.5l3 3 6-6.5" />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 9.5l3-3M5.5 7L4 8.5a2.12 2.12 0 003 3L8.5 10M10.5 9L12 7.5a2.12 2.12 0 00-3-3L7.5 6" />
+                        </svg>
+                      )}
                     </span>
                   </button>
                 )}
@@ -6946,11 +7880,10 @@ export function ProjectLiveCoAuthor({
           <div className="bg-[#f9fbfd] px-4 pb-2.5 pt-1.5">
             <div className="mx-auto max-w-3xl">
               {linkedSelection?.anchor && (
-                <div className="mb-2 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs shadow-2xs">
+                <div className="mb-2 rounded-card border border-td-border bg-white px-3 py-2 text-xs shadow-card">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                      <span>📎</span>
-                      <span>已連結</span>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-[11px] font-medium text-white">
+                      <span>已連結段落</span>
                     </span>
                     <button
                       type="button"
@@ -6968,7 +7901,7 @@ export function ProjectLiveCoAuthor({
                       <span className="shrink-0 text-slate-400">{linkedChipExpanded ? '▴' : '▾'}</span>
                     </button>
                     {isResolvingVisualSelection && (
-                      <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-indigo-500" />
+                      <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-td-blue" />
                     )}
                     <button
                       type="button"
@@ -6976,7 +7909,7 @@ export function ProjectLiveCoAuthor({
                         clearLinkedSelection();
                         setSelectionOrb((prev) => ({ ...prev, visible: false }));
                       }}
-                      className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                       title="解除段落連結"
                     >
                       取消連結 ×
@@ -6986,24 +7919,23 @@ export function ProjectLiveCoAuthor({
                     <p className="mt-1 text-[11px] text-slate-500">已選取部分文字，將改寫整段並保留未選取部分。</p>
                   )}
                   {linkedChipExpanded && (
-                    <p className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 px-2.5 py-2 text-sm leading-relaxed text-slate-700">
+                    <p className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md bg-[#F8FAFC] px-2.5 py-2 text-sm leading-relaxed text-slate-700">
                       {linkedSelection.snippetText}
                     </p>
                   )}
                 </div>
               )}
               {linkedSelection && !linkedSelection.anchor && (
-                <div className="mb-2 flex flex-col gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs shadow-2xs">
+                <div className="mb-2 flex flex-col gap-1.5 rounded-card border border-td-border bg-white px-3 py-2 text-xs shadow-card">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                        <span>✨</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-[11px] font-medium text-white">
                         <span>已連結段落與前後文</span>
                       </span>
                       {isResolvingVisualSelection && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-medium text-indigo-600">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
-                          <span>精準同步反白文字中…</span>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-blue-200 bg-[#EFF6FF] px-2 py-0.5 text-[10.5px] font-medium text-td-blue">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
+                          <span>同步選取文字中…</span>
                         </span>
                       )}
                       {typeof linkedSelection.blockIndex === 'number' &&
@@ -7170,6 +8102,19 @@ export function ProjectLiveCoAuthor({
                 </div>
               )}
 
+              {editingUserMsgId && (
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/85 px-3 py-1.5 text-xs font-medium text-indigo-900 shadow-2xs">
+                  <span>正在重新編輯先前訊息，修改後送出將重新請協作助手處理</span>
+                  <button
+                    type="button"
+                    onClick={handleCancelEditUserMessage}
+                    className="font-semibold text-indigo-700 underline hover:text-rose-600"
+                  >
+                    取消編輯
+                  </button>
+                </div>
+              )}
+
               {promptQueue.length > 0 && (
                 <div className="mb-2 space-y-1.5 rounded-xl border border-amber-200/90 bg-amber-50/75 px-3 py-2 text-xs text-slate-700 shadow-2xs">
                   <div className="flex items-center justify-between font-semibold text-amber-800">
@@ -7229,11 +8174,13 @@ export function ProjectLiveCoAuthor({
                       ? `正在分析中，可繼續針對「${linkedSelection.label}」輸入下一條指令（送出後自動排入佇列）…`
                       : '正在分析中，您可繼續輸入下一條指令（按 Enter 送出並排入佇列）…'
                     : linkedSelection
-                    ? `針對已連結的「${linkedSelection.label}」框選段落輸入修改需求…（按 Enter 傳送）`
+                    ? `針對已連結的「${linkedSelection.label}」輸入修改需求…（按 Enter 傳送）`
+                    : activeDoc.docType === 'ppt'
+                    ? `針對目前「${currentTargetInfo.label ?? '此頁投影片'}」輸入修改指令（如：把這頁字體跟字級放大），或點上方「框選此頁內容」…`
                     : '與協作助手討論，或把檔案拖進來…（按 Enter 傳送）'
                 }
                 sendLabel={isAiWriting ? '排入佇列' : '傳送'}
-                modelLabel="gemini-3.8-flash"
+                modelLabel={coauthorModelLabel}
                 quickPrompts={PROJECT_QUICK_PROMPTS}
               />
             </div>
@@ -7368,10 +8315,16 @@ export function ProjectLiveCoAuthor({
             </div>
 
             {/* Codex-style subtle metadata / status strip (like 圖一 syncdrive_t3 summary row) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-slate-100/90 bg-slate-50/50 px-4 py-2 text-sm text-slate-500">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100/90 bg-slate-50/50 px-4 py-2 text-sm text-slate-500">
               <span className="truncate font-semibold text-slate-600">{activeDoc.title}</span>
-              <span className="shrink-0 font-mono text-xs text-slate-400">
-                {scopeMode === 'target_region' ? '區段鎖定' : '全文件協作'}
+              <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700">
+                {activeDoc.docType === 'ppt'
+                  ? linkedSelection?.targetElementIds?.length
+                    ? `第 ${currentTargetInfo.slideNumber ?? 1} 頁（框選 ${linkedSelection.targetElementIds.length} 處）`
+                    : `鎖定第 ${currentTargetInfo.slideNumber ?? 1} 頁`
+                  : scopeMode === 'target_region'
+                  ? '區段鎖定'
+                  : '全文件協作'}
               </span>
             </div>
 
@@ -7381,7 +8334,9 @@ export function ProjectLiveCoAuthor({
                   key={m.id}
                   className={`rounded-xl p-3 leading-relaxed ${
                     m.role === 'user'
-                      ? 'ml-4 bg-slate-100 text-slate-800'
+                      ? `ml-4 bg-slate-100 text-slate-800 ${
+                          editingUserMsgId === m.id ? 'ring-2 ring-indigo-300' : ''
+                        }`
                       : m.refusedCompanyAdmin
                       ? 'border border-amber-200/80 bg-amber-50/70 text-slate-800'
                       : m.linkedSnippet
@@ -7409,10 +8364,10 @@ export function ProjectLiveCoAuthor({
                     </div>
                   {m.linkedSnippet && (
                     <div
-                      className="mb-1.5 flex min-w-0 items-center gap-1 text-xs text-slate-500"
+                      className="mb-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500"
                       title={m.linkedSnippet.text}
                     >
-                      <span className="shrink-0">📎</span>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">段落</span>
                       <span className="shrink-0 font-semibold text-slate-600">{m.linkedSnippet.label}</span>
                       <span className="truncate">「{previewSnippet(m.linkedSnippet.text, 24)}」</span>
                     </div>
@@ -7619,6 +8574,7 @@ export function ProjectLiveCoAuthor({
                     </div>
                   )}
                   {m.role === 'assistant' && renderAssistantActionBar(m)}
+                  {m.role === 'user' && renderUserActionBar(m, 'inside')}
                 </div>
               ))}
 
@@ -7651,9 +8607,9 @@ export function ProjectLiveCoAuthor({
                         </div>
                       </div>
                       {qItem.linkedSelectionSnapshot && (
-                        <div className="mb-2 rounded-lg border border-amber-200/80 bg-white/90 px-2.5 py-1.5 text-xs text-slate-600">
+                        <div className="mb-2 rounded-md border border-amber-200/80 bg-white/90 px-2.5 py-1.5 text-xs text-slate-600">
                           <span className="font-semibold text-slate-700">
-                            ✨ 鎖定段落：{qItem.linkedSelectionSnapshot.label}
+                            鎖定段落：{qItem.linkedSelectionSnapshot.label}
                           </span>
                         </div>
                       )}

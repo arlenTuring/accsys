@@ -20,45 +20,55 @@ import {
   ProjectLiveCoAuthor,
 } from './project-live-coauthor';
 import type { CoAuthorDocument } from '@/lib/projects/project-coauthor-seed';
+import {
+  IconFileDoc,
+  IconFileImage,
+  IconFileSheet,
+  IconFileSlide,
+  IconFolder,
+  IconGlobe,
+  IconLock,
+  IconShield,
+} from '@/app/components/ui-icons';
 
 function ItemIcon({ kind, isOpen }: { kind: DriveItemKind; isOpen?: boolean }) {
   switch (kind) {
     case 'folder':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-200/70">
-          {isOpen ? '📂' : '📁'}
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-amber-200 bg-[#FFFBEB] text-[#B45309]">
+          <IconFolder open={isOpen} className="h-4 w-4" />
         </span>
       );
     case 'spreadsheet':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70">
-          📊
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-200 bg-[#ECFDF5] text-[#047857]">
+          <IconFileSheet className="h-4 w-4" />
         </span>
       );
     case 'presentation':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-700 ring-1 ring-orange-200/70">
-          📽️
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-orange-200 bg-[#FFF7ED] text-[#C2410C]">
+          <IconFileSlide className="h-4 w-4" />
         </span>
       );
     case 'image':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700 ring-1 ring-purple-200/70">
-          🖼️
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-[#F8FAFC] text-td-blue-dark">
+          <IconFileImage className="h-4 w-4" />
         </span>
       );
     case 'archive':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700 ring-1 ring-rose-200/70">
-          🎬
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-[#F8FAFC] text-td-muted">
+          <IconFileDoc className="h-4 w-4" />
         </span>
       );
     case 'document':
     case 'pdf':
     default:
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-td-blue ring-1 ring-blue-200/70">
-          📄
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-blue-200 bg-[#EFF6FF] text-td-blue">
+          <IconFileDoc className="h-4 w-4" />
         </span>
       );
   }
@@ -70,15 +80,15 @@ const STATUS_META: Record<
 > = {
   active: {
     label: '執行中',
-    badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
+    badgeClass: 'badge-approved',
   },
   completed: {
     label: '已結案交付',
-    badgeClass: 'bg-blue-50 text-td-blue ring-1 ring-blue-200',
+    badgeClass: 'badge-pending',
   },
   archived: {
     label: '歷史歸檔',
-    badgeClass: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
+    badgeClass: 'badge-withdrawn',
   },
 };
 
@@ -87,19 +97,19 @@ const SCOPE_BADGE: Record<
   { label: string; shortLabel: string; badgeClass: string }
 > = {
   company_wide: {
-    label: '🌐 全公司可看',
-    shortLabel: '🌐 全公司可看',
-    badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80',
+    label: '全公司可看',
+    shortLabel: '全公司可看',
+    badgeClass: 'badge-approved',
   },
   department_only: {
-    label: '🔒 部門／專案群組限定',
-    shortLabel: '🔒 群組限定',
-    badgeClass: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80',
+    label: '部門／專案群組限定',
+    shortLabel: '群組限定',
+    badgeClass: 'badge-returned',
   },
   confidential: {
-    label: '🔐 商務／財務機密',
-    shortLabel: '🔐 機密權限',
-    badgeClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/80',
+    label: '商務／財務機密',
+    shortLabel: '機密權限',
+    badgeClass: 'border border-rose-200 bg-rose-50 text-rose-700',
   },
 };
 
@@ -674,8 +684,8 @@ export function ProjectAssistantClient({
                     </span>
                   )}
                   {!access.allowed ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 font-semibold text-slate-600">
-                      🔒 權限限定
+                    <span className="badge-withdrawn">
+                      權限限定
                     </span>
                   ) : isFolder ? (
                     <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 shadow-2xs">
@@ -913,35 +923,38 @@ export function ProjectAssistantClient({
           <button
             type="button"
             onClick={() => setScopeFilter('company_wide')}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
               scopeFilter === 'company_wide'
-                ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                ? 'bg-[#047857] text-white'
+                : 'border border-emerald-200 bg-[#ECFDF5] text-[#047857] hover:bg-emerald-100/70'
             }`}
           >
-            🌐 全公司可看
+            <IconGlobe className="h-3.5 w-3.5" />
+            全公司可看
           </button>
           <button
             type="button"
             onClick={() => setScopeFilter('department_only')}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
               scopeFilter === 'department_only'
-                ? 'bg-amber-600 text-white shadow-2xs'
-                : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                ? 'bg-[#B45309] text-white'
+                : 'border border-amber-200 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/70'
             }`}
           >
-            🔒 部門／群組限定
+            <IconLock className="h-3.5 w-3.5" />
+            部門／群組限定
           </button>
           <button
             type="button"
             onClick={() => setScopeFilter('confidential')}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
               scopeFilter === 'confidential'
-                ? 'bg-rose-600 text-white shadow-2xs'
-                : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                ? 'bg-rose-700 text-white'
+                : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70'
             }`}
           >
-            🔐 商務／報價機密
+            <IconShield className="h-3.5 w-3.5" />
+            商務／報價機密
           </button>
         </div>
 
@@ -957,7 +970,7 @@ export function ProjectAssistantClient({
               }
             }}
             placeholder="搜尋專案、子資料夾或檔案 (如 時程表、02584K、Invoice、API)…"
-            className="w-full rounded-lg border border-td-border bg-slate-50/70 px-3 py-1.5 text-xs text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:bg-white focus:outline-none sm:w-80"
+            className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/15 sm:w-80"
           />
         </div>
       </div>
@@ -971,19 +984,21 @@ export function ProjectAssistantClient({
             setSelectedProjectId(null);
             setActiveFile(null);
           }}
-          className={`flex flex-col items-start justify-between rounded-xl border p-3 text-left transition ${
+          className={`flex flex-col items-start justify-between rounded-card border p-3 text-left transition ${
             selectedYear === 'all' && !selectedProject
-              ? 'border-td-blue bg-td-blue-light/50 shadow-2xs ring-1 ring-td-blue/30'
+              ? 'border-td-blue bg-[#EFF6FF]/60 ring-1 ring-td-blue/25'
               : 'border-td-border bg-white hover:border-td-blue/40'
           }`}
         >
           <div className="flex w-full items-center justify-between">
-            <span className="text-base">🗂️</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-td-blue-dark">
-              {accessibleProjectsCount} 案可看
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 bg-[#F8FAFC] text-td-blue-dark">
+              <IconFolder open className="h-3.5 w-3.5" />
+            </span>
+            <span className="rounded border border-slate-200 bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-td-blue-dark tabular-nums">
+              {accessibleProjectsCount} 案
             </span>
           </div>
-          <p className="mt-2 text-xs font-bold text-td-blue-dark">全部起始年份</p>
+          <p className="mt-2 text-xs font-semibold text-td-blue-dark">全部起始年份</p>
           <p className="mt-0.5 text-[11px] text-td-muted">2019 – 2026 總覽</p>
         </button>
 
@@ -999,19 +1014,21 @@ export function ProjectAssistantClient({
                 setSelectedProjectId(null);
                 setActiveFile(null);
               }}
-              className={`flex flex-col items-start justify-between rounded-xl border p-3 text-left transition ${
+              className={`flex flex-col items-start justify-between rounded-card border p-3 text-left transition ${
                 isActive
-                  ? 'border-td-blue bg-td-blue-light/50 shadow-2xs ring-1 ring-td-blue/30'
+                  ? 'border-td-blue bg-[#EFF6FF]/60 ring-1 ring-td-blue/25'
                   : 'border-td-border bg-white hover:border-td-blue/40'
               }`}
             >
               <div className="flex w-full items-center justify-between">
-                <span className="text-base">📁</span>
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 ring-1 ring-amber-200/70">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-amber-200 bg-[#FFFBEB] text-[#B45309]">
+                  <IconFolder className="h-3.5 w-3.5" />
+                </span>
+                <span className="rounded border border-amber-200 bg-[#FFFBEB] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#B45309] tabular-nums">
                   {visibleCount} 案
                 </span>
               </div>
-              <p className="mt-2 text-xs font-bold text-td-blue-dark">{g.label}</p>
+              <p className="mt-2 text-xs font-semibold text-td-blue-dark">{g.label}</p>
               <p className="mt-0.5 line-clamp-1 text-[11px] text-td-muted">
                 {g.projects.map((p) => p.code).join(' · ')}
               </p>
@@ -1152,24 +1169,24 @@ export function ProjectAssistantClient({
         </section>
       ) : (
         /* Year Groups & Project Overview Cards */
-        <div className="space-y-6">
+        <div className="space-y-5">
           {filteredGroups.map((group) => (
             <section
               key={group.year}
-              className="overflow-hidden rounded-2xl border border-td-border bg-white shadow-2xs"
+              className="overflow-hidden rounded-card border border-td-border bg-white shadow-card"
             >
               {/* Year Group Banner */}
-              <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50 via-blue-50/40 to-white px-5 py-3.5">
+              <div className="border-b border-td-border bg-[#F8FAFC] px-5 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100/80 text-lg shadow-2xs">
-                      📁
+                    <span className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-200 bg-[#FFFBEB] text-[#B45309]">
+                      <IconFolder className="h-4 w-4" />
                     </span>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-base font-extrabold text-td-blue-dark">
+                      <h2 className="text-sm font-semibold text-td-blue-dark">
                         {group.label}
                       </h2>
-                      <span className="rounded-full bg-td-blue/10 px-2.5 py-0.5 text-xs font-bold text-td-blue">
+                      <span className="badge-pending">
                         {group.projects.length} 個專案
                       </span>
                     </div>
@@ -1204,34 +1221,34 @@ export function ProjectAssistantClient({
                           openProject(proj.id);
                         }
                       }}
-                      className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition ${
+                      className={`group flex flex-col justify-between rounded-card border p-4 text-left transition ${
                         access.allowed
-                          ? 'cursor-pointer border-slate-200/90 bg-white hover:border-td-blue hover:bg-blue-50/20 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-td-blue/40'
+                          ? 'cursor-pointer border-td-border bg-white hover:border-td-blue hover:bg-[#F8FAFC]/80 focus:outline-none focus:ring-2 focus:ring-td-blue/30'
                           : 'cursor-not-allowed border-slate-200 bg-slate-50/80 opacity-75'
                       }`}
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-td-blue-dark">
+                            <span className="rounded border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
                               {proj.code}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${scopeMeta.badgeClass}`}
+                              className={`rounded px-2 py-0.5 text-[10px] font-medium ${scopeMeta.badgeClass}`}
                             >
                               {scopeMeta.shortLabel}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                              className={`rounded px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
                             >
                               {statusMeta.label}
                             </span>
                           </div>
                         </div>
 
-                        <h3 className="mt-2 text-sm font-bold text-td-blue-dark group-hover:text-td-blue">
+                        <h3 className="mt-2 text-sm font-semibold text-td-blue-dark group-hover:text-td-blue">
                           {proj.name}
                         </h3>
 
@@ -1240,7 +1257,7 @@ export function ProjectAssistantClient({
                           {proj.highlights.slice(0, 3).map((h) => (
                             <span
                               key={h}
-                              className="rounded bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-200/70"
+                              className="rounded border border-slate-200/80 bg-[#F8FAFC] px-2 py-0.5 text-[11px] text-td-muted"
                             >
                               {h}
                             </span>
@@ -1249,12 +1266,13 @@ export function ProjectAssistantClient({
                       </div>
 
                       <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                        <span className="text-[11px] text-td-muted">
+                        <span className="text-[11px] text-td-muted tabular-nums">
                           共 {stats.folders} 個資料夾 · {stats.files} 個檔案
                         </span>
                         {!access.allowed && (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-600">
-                            🔒 無存取權限
+                          <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            <IconLock className="h-3 w-3" />
+                            無存取權限
                           </span>
                         )}
                       </div>

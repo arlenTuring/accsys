@@ -83,7 +83,7 @@ services:
       AI_CHAT_PROJECT_ID: ${AI_CHAT_PROJECT_ID:-integral-cell-498905-s0}
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-integral-cell-498905-s0}
       AI_CHAT_LOCATION: ${AI_CHAT_LOCATION:-global}
-      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-gemini-3.8-flash}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-gemini-4-carbon}
       AI_CHAT_IMPERSONATE_SA: ${AI_CHAT_IMPERSONATE_SA:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

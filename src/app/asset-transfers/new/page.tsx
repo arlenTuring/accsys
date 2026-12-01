@@ -88,7 +88,7 @@ export default async function NewAssetTransferPage({
       </nav>
       {matchedAssets.length > 0 && (
         <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">
-          ✅ 已從「<strong>我的資產管理</strong>」自動帶入{' '}
+          已從「<strong>我的資產管理</strong>」自動帶入{' '}
           <strong>
             {matchedAssets.map((a) => `${a.tag}（${a.name}）`).join('、')}
           </strong>{' '}

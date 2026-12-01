@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import '@fontsource/noto-sans-tc/400.css';
 import '@fontsource/noto-sans-tc/500.css';
@@ -15,6 +15,13 @@ import { I18nProvider } from '@/lib/i18n/context';
 import { getServerI18n } from '@/lib/i18n/server';
 import { AppShell } from '@/app/components/app-shell';
 import { DialogHost } from '@/app/components/dialog';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#FFFFFF',
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();

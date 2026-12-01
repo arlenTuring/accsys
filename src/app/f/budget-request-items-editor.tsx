@@ -586,8 +586,8 @@ export function BudgetRequestItemsEditor({
   return (
     <div className="space-y-4">
       {/* 年份標題與新增會計科目工具列 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-slate-50 px-4 py-3 text-xs">
-        <span className="rounded bg-td-blue px-2.5 py-1 text-sm font-bold text-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-td-border bg-[#F8FAFC] px-4 py-3 text-xs">
+        <span className="text-sm font-semibold text-td-blue-dark">
           {westYear} 年度（民國 {rocYear} 年）預算編列表
         </span>
 
@@ -595,9 +595,9 @@ export function BudgetRequestItemsEditor({
           <button
             type="button"
             onClick={addUserSubjectRow}
-            className="rounded-lg bg-td-blue px-3.5 py-2 font-semibold text-white shadow-sm hover:opacity-95"
+            className="btn-primary !min-h-8 !px-3 !py-1 text-xs"
           >
-            ＋ 新增會計科目
+            + 新增會計科目
           </button>
         )}
       </div>
@@ -626,7 +626,7 @@ export function BudgetRequestItemsEditor({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              📊 年度預算差異分析表（含 {prevWestYear} 歷年比較）
+              年度預算差異分析表（含 {prevWestYear} 歷年比較）
             </button>
             <button
               type="button"
@@ -637,7 +637,7 @@ export function BudgetRequestItemsEditor({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              🔍 展開全部欄位
+              展開全部欄位
             </button>
           </div>
 
@@ -653,7 +653,7 @@ export function BudgetRequestItemsEditor({
             title="在每一格內直接顯示去年填寫的數字，方便邊看邊抄寫修改；去年沒有的科目顯示「無」，去年比今年多出的科目則列於最下方"
           >
             <span>
-              {showPrevYearInCells ? '👁️ 已在各格顯示' : '👁️ 點擊顯示'}：
+              {showPrevYearInCells ? '已在各格顯示' : '點擊顯示'}：
             </span>
             <span>去年（{prevRocYear}年／{prevWestYear}）各格填寫資料對照</span>
           </button>
@@ -789,7 +789,7 @@ export function BudgetRequestItemsEditor({
               const codeErr =
                 errors[`${field.id}.${i}.code`] ||
                 (dupRowIdx !== -1
-                  ? `⚠️ 預算編號「${String(row.code ?? '').trim()}」與第 ${dupRowIdx + 1} 列重複（必須為唯一值）`
+                  ? `預算編號「${String(row.code ?? '').trim()}」與第 ${dupRowIdx + 1} 列重複（必須為唯一值）`
                   : undefined);
               const catErr = errors[`${field.id}.${i}.category`];
               const amtErr = errors[`${field.id}.${i}.annualBudgetAmount`];
@@ -836,7 +836,7 @@ export function BudgetRequestItemsEditor({
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
-                            ✨ 新增會計科目（可更改）
+                            新增會計科目（可更改）
                           </span>
                         </div>
                         <select

@@ -2,6 +2,7 @@ export type EditorTool =
   | 'select'
   | 'text'
   | 'image'
+  | 'draw'
   | 'rect'
   | 'highlight'
   | 'note'
@@ -39,6 +40,7 @@ export type TextAnnotation = AnnotationBase & {
 export type ImageAnnotation = AnnotationBase & {
   type: 'image';
   src: string;
+  isSignature?: boolean;
 };
 
 export type RectAnnotation = AnnotationBase & {
@@ -98,6 +100,7 @@ export const STAMP_PRESETS: StampPreset[] = [
 ];
 
 export const DEFAULT_TEXT_COLOR = '#000000';
+export const DEFAULT_INK_COLOR = '#111111';
 export const DEFAULT_HIGHLIGHT = '#E8A838';
 export const DEFAULT_RECT_STROKE = '#1B6FD1';
 export const DEFAULT_NOTE_COLOR = '#FEF6E8';

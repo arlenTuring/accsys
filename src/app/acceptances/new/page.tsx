@@ -39,7 +39,7 @@ export default async function NewAcceptancePage({
   const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name');
 
   return (
-    <main className="mx-auto max-w-4xl p-8">
+    <main className="page-shell-narrow">
       <h1 className="mb-2 text-2xl font-bold">新增驗收單</h1>
       <p className="mb-6 font-mono text-gray-600">{selected.caseNumber}</p>
       <AcceptanceForm

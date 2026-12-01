@@ -46,7 +46,7 @@ export default async function AcceptanceDetailPage({
     isApplicant && detail.status === 'pending_approval' && detail.currentStepOrder === 1;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 p-8">
+    <main className="page-shell-narrow space-y-4">
       <DetailQueueNav
         currentId={detail.id}
         currentCaseNumber={detail.caseNumber}
@@ -74,7 +74,8 @@ export default async function AcceptanceDetailPage({
         <p>總計：NT$ {detail.totalAmount.toLocaleString()}</p>
       </section>
 
-      <table className="w-full border text-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[36rem] border text-sm">
         <thead>
           <tr className="bg-gray-100">
             <th className="border p-2">項次</th>
@@ -105,7 +106,8 @@ export default async function AcceptanceDetailPage({
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
 
       <ApprovalTimeline formType="acceptance" formId={detail.id} />
 

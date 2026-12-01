@@ -43,7 +43,7 @@ async function translateViaGoogleGtx(text: string, targetLang: TargetLang): Prom
 }
 
 /**
- * Secondary fallback via Vertex AI Gemini with thinkingBudget: 0.
+ * Secondary fallback via Vertex AI Gemini with thinkingLevel: 'LOW'.
  */
 async function translateViaVertex(text: string, targetLang: TargetLang): Promise<string | null> {
   const cfg = loadAiChatConfig();
@@ -64,6 +64,7 @@ async function translateViaVertex(text: string, targetLang: TargetLang): Promise
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'x-goog-user-project': cfg.projectId,
     },
     body: JSON.stringify({
       contents: [
@@ -75,7 +76,7 @@ async function translateViaVertex(text: string, targetLang: TargetLang): Promise
       generationConfig: {
         temperature: 0.1,
         maxOutputTokens: 2048,
-        thinkingConfig: { thinkingBudget: 0 },
+        thinkingConfig: { thinkingLevel: 'LOW' },
       },
     }),
   });

@@ -168,8 +168,8 @@ export function BudgetHistoryListClient({
                     <span className="font-mono text-xs font-semibold text-slate-500">
                       單號：{rec.formNumber}
                     </span>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                      {rec.status === 'approved' ? '✅ 已核准結案' : '⏳ 簽核中'}
+                    <span className={rec.status === 'approved' ? 'badge-approved' : 'badge-pending'}>
+                      {rec.status === 'approved' ? '已核准結案' : '簽核中'}
                     </span>
                     <span className="text-xs text-slate-400">
                       填報日期：{rec.submittedDateLabel}
@@ -254,7 +254,7 @@ export function BudgetHistoryListClient({
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        📊 跨年度預算差異分析表（共 {rec.lines.length} 項科目）
+                        跨年度預算差異分析表（共 {rec.lines.length} 項科目）
                       </button>
                       <button
                         type="button"

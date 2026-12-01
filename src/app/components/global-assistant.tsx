@@ -283,10 +283,10 @@ export function GlobalAssistant({ enabled }: Props) {
       <button
         type="button"
         title={t.assistantWidget.hoverTooltip}
-        className={`relative flex h-10 w-10 items-center justify-center rounded-full border text-xs font-extrabold transition ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-lg border text-[11px] font-semibold transition ${
           open
-            ? 'border-td-blue bg-td-blue text-white shadow-md'
-            : 'border-slate-200/90 bg-white text-td-blue-dark shadow-xs hover:scale-105 hover:border-td-blue/60 hover:text-td-blue'
+            ? 'border-td-blue bg-td-blue text-white shadow-xs'
+            : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
         }`}
         aria-label={t.assistantWidget.title}
         aria-expanded={open}
@@ -297,7 +297,7 @@ export function GlobalAssistant({ enabled }: Props) {
       >
         AI
         {badgeCount > 0 && !open && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white shadow-2xs">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-[10px] font-semibold text-white tabular-nums">
             {badgeCount > 9 ? '9+' : badgeCount}
           </span>
         )}
@@ -310,7 +310,7 @@ export function GlobalAssistant({ enabled }: Props) {
           aria-labelledby={titleId}
           onMouseEnter={() => clearHoverClose()}
           onMouseLeave={() => scheduleHoverClose()}
-          className="fixed bottom-16 left-16 z-50 w-[min(100vw-5rem,22rem)] rounded-2xl border border-td-border bg-white text-td-blue-dark shadow-2xl"
+          className="fixed bottom-16 left-[78px] z-50 w-[min(100vw-5.5rem,22rem)] rounded-xl border border-td-border bg-white text-td-blue-dark shadow-drawer"
         >
           <div className="flex items-center justify-between border-b border-td-border px-3.5 py-2.5">
             <h2 id={titleId} className="text-sm font-bold text-td-blue-dark">
@@ -343,7 +343,7 @@ export function GlobalAssistant({ enabled }: Props) {
             </div>
           </div>
 
-          <div className="max-h-64 space-y-2 overflow-y-auto p-3 text-sm">
+          <div className="max-h-80 space-y-2.5 overflow-y-auto p-3 text-sm">
             {muted && <p className="text-xs text-td-muted">{t.assistantWidget.mutedNotice}</p>}
             {events.length === 0 && replies.length === 0 && (
               <p className="text-xs text-td-muted">{t.assistantWidget.emptyNotice}</p>
@@ -353,69 +353,88 @@ export function GlobalAssistant({ enabled }: Props) {
                 <p className="font-semibold text-td-blue-dark">
                   {t.assistantWidget.remindersCount(events.length)}
                 </p>
-                {events.length > 1 && (
-                  <button
-                    type="button"
-                    className="underline hover:text-td-blue"
-                    onClick={() => dismiss(events.map((e) => e.eventKey), 'dismissed')}
-                  >
-                    {t.assistantWidget.dismissAllLater}
-                  </button>
-                )}
+                <Link
+                  href="/notifications"
+                  className="font-medium text-td-blue underline hover:text-td-blue-dark"
+                  onClick={() => setOpen(false)}
+                >
+                  {t.assistantWidget.viewAllNotifications}
+                </Link>
               </div>
             )}
             {[...events]
               .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-              .map((ev) => (
-                <div key={ev.eventKey} className="rounded-xl border border-td-border px-3 py-2.5">
-                  <p className="font-semibold text-td-blue-dark">{ev.title}</p>
-                  <p className="mt-0.5 whitespace-pre-wrap text-xs text-td-muted">{ev.body}</p>
-                  {ev.reason && !ev.reason.missing && ev.reason.full !== ev.reason.short && (
-                    <details className="mt-1 text-xs">
-                      <summary className="cursor-pointer underline">
-                        {t.assistantWidget.viewFullReason}
-                      </summary>
-                      <p className="mt-1 whitespace-pre-wrap">{ev.reason.full}</p>
-                    </details>
-                  )}
-                  {ev.caseNumber && (
-                    <p className="mt-0.5 text-[11px] text-td-muted">
-                      {t.assistantWidget.caseNoPrefix} {ev.caseNumber}
-                    </p>
-                  )}
-                  <div className="mt-2 flex flex-wrap gap-2.5 text-xs">
-                    {ev.canResubmit && ev.formId && (
-                      <button
-                        type="button"
-                        className="font-semibold underline hover:text-td-blue"
-                        disabled={pending}
-                        onClick={() => resubmit(ev)}
-                      >
-                        {t.assistantWidget.resubmit}
-                      </button>
-                    )}
-                    {ev.href && (
-                      <Link
-                        href={ev.href}
-                        className="underline hover:text-td-blue"
-                        onClick={() => {
-                          dismiss([ev.eventKey], 'viewed');
-                          setOpen(false);
-                        }}
-                      >
-                        {t.assistantWidget.view}
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      className="underline hover:text-td-blue"
-                      onClick={() => dismiss([ev.eventKey], 'dismissed')}
+              .map((ev) => {
+                const targetHref = ev.href || '/notifications';
+                const primaryLabel =
+                  ev.formType === 'budget_dispatch'
+                    ? t.assistantWidget.goFillBudget
+                    : ev.formType === 'budget_analysis'
+                    ? t.assistantWidget.viewReport
+                    : ev.formType === 'asset_inventory_handover' || ev.formType === 'inventory_handover'
+                    ? t.assistantWidget.goAssetCheck
+                    : ev.kind === 'approval_requested' || ev.kind === 'nudge'
+                    ? t.assistantWidget.viewAndApprove
+                    : t.assistantWidget.viewDetail;
+
+                return (
+                  <div
+                    key={ev.eventKey}
+                    className="rounded-xl border border-td-border px-3 py-2.5 transition hover:border-td-blue/40 hover:bg-slate-50/60"
+                  >
+                    <Link
+                      href={targetHref}
+                      className="block font-semibold text-td-blue-dark hover:text-td-blue"
+                      onClick={() => {
+                        dismiss([ev.eventKey], 'viewed');
+                        setOpen(false);
+                      }}
                     >
-                      {t.assistantWidget.later}
-                    </button>
+                      {ev.title}
+                    </Link>
+                    <p className="mt-0.5 whitespace-pre-wrap text-xs text-td-muted">{ev.body}</p>
+                    {ev.reason && !ev.reason.missing && ev.reason.full !== ev.reason.short && (
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer underline">
+                          {t.assistantWidget.viewFullReason}
+                        </summary>
+                        <p className="mt-1 whitespace-pre-wrap">{ev.reason.full}</p>
+                      </details>
+                    )}
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      {ev.caseNumber ? (
+                        <span className="text-[11px] text-td-muted">
+                          {t.assistantWidget.caseNoPrefix} {ev.caseNumber}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ev.canResubmit && ev.formId && (
+                          <button
+                            type="button"
+                            className="rounded-lg border border-td-blue/30 px-2.5 py-1 font-semibold text-td-blue hover:bg-td-blue/10"
+                            disabled={pending}
+                            onClick={() => resubmit(ev)}
+                          >
+                            {t.assistantWidget.resubmit}
+                          </button>
+                        )}
+                        <Link
+                          href={targetHref}
+                          className="inline-flex items-center rounded-lg bg-td-blue/10 px-2.5 py-1 font-semibold text-td-blue transition hover:bg-td-blue hover:text-white"
+                          onClick={() => {
+                            dismiss([ev.eventKey], 'viewed');
+                            setOpen(false);
+                          }}
+                        >
+                          {primaryLabel}
+                        </Link>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             {replies.map((m) => (
               <div
                 key={m.id}

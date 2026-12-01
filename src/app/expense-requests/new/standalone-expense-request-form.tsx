@@ -231,7 +231,7 @@ export function StandaloneExpenseRequestForm({
           </div>
           {row.amount.trim() !== '' && Number(row.amount) < 0 && (
             <p className="text-xs text-red-600">
-              ⚠️ 第 {i + 1} 項的「金額」不可為負數（目前輸入：{row.amount}），請修改為正數
+              第 {i + 1} 項的「金額」不可為負數（目前輸入：{row.amount}），請修改為正數
             </p>
           )}
         </div>

@@ -149,7 +149,7 @@ export function HandoverFormClient({
       });
       setFeedback({
         ok: true,
-        text: `✅ 【${line.assetTag} ${line.state.assetName}】已由保管人（${currentEmployeeName}）確認無誤！`,
+        text: `【${line.assetTag} ${line.state.assetName}】已由保管人（${currentEmployeeName}）確認無誤！`,
       });
       router.refresh();
     });
@@ -188,7 +188,7 @@ export function HandoverFormClient({
       });
       setFeedback({
         ok: true,
-        text: `✏️ 【${line.assetTag} ${line.state.assetName}】已由保管人（${currentEmployeeName}）提交修改與說明！`,
+        text: `【${line.assetTag} ${line.state.assetName}】已由保管人（${currentEmployeeName}）提交修改與說明！`,
       });
       router.refresh();
     });
@@ -216,7 +216,7 @@ export function HandoverFormClient({
       });
       setFeedback({
         ok: true,
-        text: `✅ 【${line.assetTag} ${line.state.assetName}】已由清點人（${currentEmployeeName}）確認完成！`,
+        text: `【${line.assetTag} ${line.state.assetName}】已由清點人（${currentEmployeeName}）確認完成！`,
       });
       router.refresh();
     });
@@ -252,7 +252,7 @@ export function HandoverFormClient({
       });
       setFeedback({
         ok: true,
-        text: `⚠️ 【${line.assetTag} ${line.state.assetName}】已由清點人（${currentEmployeeName}）記錄異常說明並完成點交確認！`,
+        text: `【${line.assetTag} ${line.state.assetName}】已由清點人（${currentEmployeeName}）記錄異常說明並完成點交確認！`,
       });
       router.refresh();
     });
@@ -315,7 +315,7 @@ export function HandoverFormClient({
       const partyLabel = party === 'custodian' ? '保管人' : '清點人';
       setFeedback({
         ok: true,
-        text: `✅ 已由${partyLabel}（${currentEmployeeName}）批次確認 ${targetIds.length} 條財產明細！`,
+        text: `已由${partyLabel}（${currentEmployeeName}）批次確認 ${targetIds.length} 條財產明細！`,
       });
       setSelectedLineIds(new Set());
       router.refresh();
@@ -332,7 +332,7 @@ export function HandoverFormClient({
       }
       setFeedback({
         ok: true,
-        text: `🎉 清點單 ${res.formNumber} 已因雙方每一條皆確認完成而正式結束結案！並已同步更新 ${res.updatedAssetCount} 筆財產保管清冊紀錄。`,
+        text: `清點單 ${res.formNumber} 已因雙方每一條皆確認完成而正式結束結案，並已同步更新 ${res.updatedAssetCount} 筆財產保管清冊紀錄。`,
       });
       router.refresh();
     });
@@ -354,24 +354,24 @@ export function HandoverFormClient({
   return (
     <div className="space-y-6">
       {/* 1. 表單主資訊與進度總覽 */}
-      <section className="card space-y-4 border-2 border-indigo-200 bg-gradient-to-r from-indigo-50/50 via-white to-emerald-50/40">
+      <section className="card space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mono-case rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+              <span className="mono-case rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-td-blue-dark">
                 {detail.formNumber}
               </span>
               {isLocked ? (
-                <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
-                  ✅ 雙方每一條皆已確認 · 已正式結束結案
+                <span className="badge-approved">
+                  已雙向確認結案
                 </span>
               ) : detail.allLinesConfirmedByBoth ? (
-                <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold text-white">
-                  🎯 雙方每一條皆已確認 · 可點擊結束本單
+                <span className="badge-pending">
+                  雙方確認完畢 · 可辦理結案
                 </span>
               ) : (
-                <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
-                  ⏳ 點交確認進行中（須雙方每一條都確認後才可結束）
+                <span className="badge-returned">
+                  點交確認中
                 </span>
               )}
             </div>
@@ -380,13 +380,13 @@ export function HandoverFormClient({
 
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
-              <div className="text-[11px] text-emerald-800">✍️ 保管人已確認</div>
+              <div className="text-[11px] text-emerald-800">保管人已確認</div>
               <div className="text-base font-extrabold text-emerald-900">
                 {detail.custodianConfirmedLines} / {detail.totalLines}
               </div>
             </div>
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2">
-              <div className="text-[11px] text-indigo-800">🔍 清點人已確認</div>
+              <div className="text-[11px] text-indigo-800">清點人已確認</div>
               <div className="text-base font-extrabold text-indigo-900">
                 {detail.inspectorConfirmedLines} / {detail.totalLines}
               </div>
@@ -414,7 +414,7 @@ export function HandoverFormClient({
             </div>
           </div>
           <div>
-            <span className="text-slate-500">🔍 清點人：</span>
+            <span className="text-slate-500">清點人：</span>
             <div className="mt-0.5 font-bold text-slate-900">
               {detail.inspectorName}{' '}
               <span className="font-mono text-slate-500">
@@ -438,7 +438,7 @@ export function HandoverFormClient({
           </div>
           {detail.instructions && (
             <div className="sm:col-span-2 lg:col-span-4 border-t border-slate-100 pt-2 text-slate-700">
-              <span className="font-semibold text-slate-800">📋 清點說明：</span>
+              <span className="font-semibold text-slate-800">清點說明：</span>
               {detail.instructions}
             </div>
           )}
@@ -455,7 +455,7 @@ export function HandoverFormClient({
                   onClick={() => handleBatchConfirm('custodian')}
                   className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  ✅ 保管人一鍵確認
+                  保管人一鍵確認
                   {selectedLineIds.size > 0
                     ? `已勾選 (${selectedLineIds.size})`
                     : '全部未確認項目'}
@@ -469,7 +469,7 @@ export function HandoverFormClient({
                   onClick={() => handleBatchConfirm('inspector')}
                   className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  ✅ 清點人一鍵確認
+                  清點人一鍵確認
                   {selectedLineIds.size > 0
                     ? `已勾選 (${selectedLineIds.size})`
                     : '全部未確認項目'}
@@ -489,8 +489,8 @@ export function HandoverFormClient({
                 }`}
               >
                 {detail.allLinesConfirmedByBoth
-                  ? '🎉 雙方每一條皆已確認 — 正式結束此清點單（結案）'
-                  : `🔒 尚有 ${unconfirmedLines.length} 條未完成雙方確認`}
+                  ? '雙方每一條皆已確認 — 正式結束此清點單（結案）'
+                  : `尚有 ${unconfirmedLines.length} 條未完成雙方確認`}
               </button>
             </div>
           </div>
@@ -498,7 +498,7 @@ export function HandoverFormClient({
 
         {isLocked && (
           <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-950">
-            ✅ 此張財產清點單已於{' '}
+            此張財產清點單已於{' '}
             <strong>{fmtDateTime(detail.lockedAt)}</strong>{' '}
             完成雙方每一條明細確認並正式結束結案。
           </div>
@@ -521,7 +521,7 @@ export function HandoverFormClient({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900">
-            📦 財產清點明細（共 {detail.totalLines} 條）
+            財產清點明細（共 {detail.totalLines} 條）
           </h3>
           {!isLocked && (
             <div className="flex items-center gap-2 text-xs">
@@ -628,12 +628,12 @@ export function HandoverFormClient({
                             }`}
                           >
                             {custodianModified
-                              ? `✏️ 保管人已修改（${EXISTENCE_FACT_LABELS[line.state.existenceFact]}，實盤 ${line.physicalQuantity} ${line.state.unit || '台'}）`
-                              : '✅ 保管人已確認'}
+                              ? `保管人已修改（${EXISTENCE_FACT_LABELS[line.state.existenceFact]}，實盤 ${line.physicalQuantity} ${line.state.unit || '台'}）`
+                              : '保管人已確認'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">
-                            ⏳ 待保管人確認
+                          <span className="badge-withdrawn">
+                            待保管人確認
                           </span>
                         )}
 
@@ -646,12 +646,12 @@ export function HandoverFormClient({
                             }`}
                           >
                             {inspectorMarkedAbnormal
-                              ? '⚠️ 清點人標記異常'
-                              : '✅ 清點人已確認'}
+                              ? '清點人標記異常'
+                              : '清點人已確認'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">
-                            ⏳ 待清點人確認
+                          <span className="badge-withdrawn">
+                            待清點人確認
                           </span>
                         )}
                       </div>
@@ -678,7 +678,7 @@ export function HandoverFormClient({
                         line.state.inspectorNote && (
                           <div className="mt-1 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs text-rose-950">
                             <span className="font-bold">
-                              🔍 清點人（{detail.inspectorName}）異常說明：
+                              清點人（{detail.inspectorName}）異常說明：
                             </span>
                             <span>{line.state.inspectorNote}</span>
                           </div>
@@ -838,7 +838,7 @@ export function HandoverFormClient({
                             />
                           </label>
                           <label className="block text-[11px] font-semibold text-emerald-950">
-                            ✍️ 保管人（{detail.custodianName}）說明：
+                            保管人（{detail.custodianName}）說明：
                             <input
                               type="text"
                               value={d.custodianNote}
@@ -899,7 +899,7 @@ export function HandoverFormClient({
                           </div>
                         )}
                         <label className="block text-xs font-bold text-rose-950">
-                          🔍 清點人（{detail.inspectorName}）異常說明（保管人不會看到此說明）：
+                          清點人（{detail.inspectorName}）異常說明（保管人不會看到此說明）：
                           <input
                             type="text"
                             value={d.inspectorNote}
@@ -954,13 +954,13 @@ export function HandoverFormClient({
             </div>
             {detail.allLinesConfirmedByBoth ? (
               <p className="font-semibold text-emerald-700">
-                ✅ 本單全部 {detail.totalLines} 條財產皆已由「保管人（
+                本單全部 {detail.totalLines} 條財產皆已由「保管人（
                 {detail.custodianName}）」與「清點人（{detail.inspectorName}
                 ）」雙方處理完畢，現在可以正式結束本單！
               </p>
             ) : (
               <p className="text-amber-800">
-                ⚠️ 目前尚有 <strong>{unconfirmedLines.length}</strong>{' '}
+                目前尚有 <strong>{unconfirmedLines.length}</strong>{' '}
                 條財產未完成雙方確認（
                 {unconfirmedLines
                   .slice(0, 5)
@@ -982,8 +982,8 @@ export function HandoverFormClient({
             }`}
           >
             {detail.allLinesConfirmedByBoth
-              ? '🎉 正式結束此張財產清點單（結案並同步清冊）'
-              : '🔒 需雙方每一條都確認後才可結束'}
+              ? '正式結束此張財產清點單（結案並同步清冊）'
+              : '需雙方每一條都確認後才可結束'}
           </button>
         </section>
       )}

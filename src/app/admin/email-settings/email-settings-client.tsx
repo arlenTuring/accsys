@@ -342,27 +342,30 @@ export function EmailSettingsClient({
   return (
     <div className="space-y-6">
       {/* 測試期間嚴格白名單安全防線警示卡 */}
-      <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-4 shadow-2xs">
+      <div className="rounded-card border border-amber-200 bg-[#FFFBEB] p-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-sm font-bold text-white">
-              🔒
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-amber-300 bg-white text-[#B45309]">
+              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+                <path strokeLinecap="round" d="M5.5 7V5a2.5 2.5 0 015 0v2" />
+              </svg>
             </span>
             <div>
-              <h2 className="text-sm font-bold text-amber-950">
-                測試模式安全防線已啟動（僅限發送至指定測試信箱）
+              <h2 className="text-sm font-semibold text-amber-950">
+                測試模式白名單安全防線已啟動（僅限發送至指定測試信箱）
               </h2>
               <p className="mt-0.5 text-xs text-amber-900">
                 目前系統所有簽核、採購、預算派發與財產盤點通知信，<strong>只會實際發送給白名單信箱</strong>（預設鎖定為{' '}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-amber-950 ring-1 ring-amber-300">
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-amber-950 ring-1 ring-amber-200">
                   {config.allowedTestRecipients.join(', ')}
                 </code>
                 ）。任何寄往其他同仁的信件皆會在伺服器端自動攔截並記錄於發信日誌，<strong>絕不會寄給您以外的人</strong>。
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-2xs">
-            {config.hasServiceAccountKey ? '✓ Service Account 金鑰已就緒' : '尚未設定金鑰'}
+          <span className="badge-approved">
+            {config.hasServiceAccountKey ? 'Service Account 金鑰已就緒' : '尚未設定金鑰'}
           </span>
         </div>
       </div>
@@ -513,7 +516,7 @@ export function EmailSettingsClient({
                     onClick={() => fileInputRef.current?.click()}
                     className="rounded-lg border border-td-blue bg-white px-3 py-1.5 text-xs font-semibold text-td-blue transition hover:bg-td-blue-light"
                   >
-                    📂 選擇上傳 .json 金鑰檔案
+                    選擇上傳 .json 金鑰檔案
                   </button>
                   {uploadedFileName && (
                     <span className="text-xs font-medium text-emerald-700">
@@ -690,12 +693,12 @@ export function EmailSettingsClient({
                 disabled={isPending}
                 className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
               >
-                {isPending ? '發送測試信中...' : '🚀 發送測試信到我的信箱'}
+                {isPending ? '發送測試信中...' : '發送測試信到我的信箱'}
               </button>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1.5">
-              <p className="font-bold text-slate-800">💡 架構與資安說明</p>
+              <p className="font-bold text-slate-800">架構與資安說明</p>
               <p>
                 • 採用 Google 官方 <code>google-auth-library</code> JWT 委派（Impersonate）機制。
               </p>
@@ -849,7 +852,7 @@ export function EmailSettingsClient({
                 {/* 可用動態變數膠囊列 */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                   <p className="mb-2 text-xs font-bold text-slate-700">
-                    ✨ 點擊插入動態變數（點擊下方標籤可插入至信件內文）：
+                    點擊插入動態變數（點擊下方標籤可插入至信件內文）：
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {COMMON_EMAIL_VARIABLES.map((v) => (
@@ -929,7 +932,7 @@ export function EmailSettingsClient({
                   <div className="mb-3 flex items-center justify-between">
                     <div>
                       <span className="text-xs font-bold text-td-blue-dark">
-                        👁️ 信件即時預覽
+                        信件即時預覽
                       </span>
                       <p className="mt-0.5 text-xs font-semibold text-slate-700">
                         主旨：{renderedPreview.subject}
@@ -983,7 +986,7 @@ export function EmailSettingsClient({
                     disabled={isPending}
                     className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
                   >
-                    ✉️ 以此模板發送測試信至 {testRecipient}
+                    以此模板發送測試信至 {testRecipient}
                   </button>
                   <button
                     type="button"
@@ -1020,7 +1023,7 @@ export function EmailSettingsClient({
             >
               {isPending
                 ? '正在執行全系統情境與發信...'
-                : '🚀 一鍵執行全系統 12 大工作情境信箱實測'}
+                : '一鍵執行全系統 12 大工作情境信箱實測'}
             </button>
           </div>
 
@@ -1059,7 +1062,7 @@ export function EmailSettingsClient({
                           {execRes.actualStatus === 'sent'
                             ? `✓ 已寄出 (${execRes.gmailMessageId ?? 'OK'})`
                             : execRes.actualStatus === 'blocked_by_test_guard'
-                              ? '🛡️ 防線成功攔截'
+                              ? '防線成功攔截'
                               : `✕ ${execRes.actualStatus}`}
                         </span>
                       ) : (
@@ -1129,7 +1132,7 @@ export function EmailSettingsClient({
                       disabled={isPending}
                       className="rounded-xl border border-td-blue bg-white px-3.5 py-1.5 text-xs font-bold text-td-blue transition hover:bg-td-blue hover:text-white disabled:opacity-50"
                     >
-                      ✉️ 執行此情境並發信
+                      執行此情境並發信
                     </button>
                   </div>
                 </div>
@@ -1181,7 +1184,7 @@ export function EmailSettingsClient({
                         )}
                         {log.status === 'blocked_by_test_guard' && (
                           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
-                            🛡️ 測試防線攔截
+                            測試防線攔截
                           </span>
                         )}
                         {log.status === 'failed' && (

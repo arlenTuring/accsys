@@ -149,7 +149,7 @@ export function AssetRecordsClient({
               : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
           }`}
         >
-          📋 盤點的單子 ({counts.inventory})
+          盤點清點單 ({counts.inventory})
         </button>
         <button
           type="button"
@@ -160,7 +160,7 @@ export function AssetRecordsClient({
               : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
           }`}
         >
-          📥 別人轉移給我的單子 ({counts.transfer_in})
+          轉入交接單 ({counts.transfer_in})
         </button>
         <button
           type="button"
@@ -171,7 +171,7 @@ export function AssetRecordsClient({
               : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
           }`}
         >
-          📤 我轉移出去的單子 ({counts.transfer_out})
+          轉出異動單 ({counts.transfer_out})
         </button>
       </div>
 
@@ -179,7 +179,7 @@ export function AssetRecordsClient({
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900">
-            ⏳ 執行中／審核中（{activeRecords.length}）
+            執行中／審核中（{activeRecords.length}）
           </h2>
         </div>
         {renderRecordList(
@@ -192,7 +192,7 @@ export function AssetRecordsClient({
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900">
-            📦 歷史封存紀錄（{archivedRecords.length}）
+            歷史封存紀錄（{archivedRecords.length}）
           </h2>
         </div>
         {renderRecordList(archivedRecords, '目前尚無已封存的歷史財產單據紀錄。')}

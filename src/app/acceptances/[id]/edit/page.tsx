@@ -18,7 +18,7 @@ export default async function EditAcceptancePage({ params }: { params: Promise<{
   const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name');
 
   return (
-    <main className="mx-auto max-w-4xl p-8">
+    <main className="page-shell-narrow">
       <h1 className="mb-6 text-2xl font-bold">修改驗收單</h1>
       <AcceptanceForm
         purchaseOrderId=""

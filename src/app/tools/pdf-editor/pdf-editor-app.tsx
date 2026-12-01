@@ -1,8 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AnnotationLayer } from './annotation-layer';
+import {
+  HandwritingPadModal,
+  PAD_LOGICAL_WIDTH,
+  type CroppedHandwritingResult,
+} from './handwriting-pad';
 import {
   DEFAULT_HIGHLIGHT,
   DEFAULT_NOTE_COLOR,
@@ -29,6 +42,125 @@ function uid() {
   return `ann_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Compute normalized (0–1) width & height on a PDF page that preserve exact image aspect ratio.
+ */
+export function computeProportionalPageBox(options: {
+  imgWidthPx: number;
+  imgHeightPx: number;
+  pageWidthPx: number;
+  pageHeightPx: number;
+  isSignature: boolean;
+}): { width: number; height: number } {
+  const { imgWidthPx, imgHeightPx, pageWidthPx, pageHeightPx, isSignature } = options;
+  const safeImgW = Math.max(1, imgWidthPx);
+  const safeImgH = Math.max(1, imgHeightPx);
+  const safePageW = Math.max(1, pageWidthPx);
+  const safePageH = Math.max(1, pageHeightPx);
+
+  // Signatures scale proportionally to how wide the user wrote on the 640px pad (clamped 8%–24% of page width)
+  let widthFrac = isSignature
+    ? Math.min(0.24, Math.max(0.08, (safeImgW / PAD_LOGICAL_WIDTH) * 0.28))
+    : 0.3;
+
+  let heightFrac = (widthFrac * safePageW * (safeImgH / safeImgW)) / safePageH;
+
+  const maxHFrac = isSignature ? 0.18 : 0.45;
+  if (heightFrac > maxHFrac) {
+    const ratio = maxHFrac / heightFrac;
+    heightFrac = maxHFrac;
+    widthFrac *= ratio;
+  }
+
+  return {
+    width: Math.min(0.9, Math.max(0.02, Number(widthFrac.toFixed(4)))),
+    height: Math.min(0.9, Math.max(0.015, Number(heightFrac.toFixed(4)))),
+  };
+}
+
+export type PageScreenRect = {
+  pageIndex: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+/**
+ * Compute target page index and normalized (x, y, width, height) during a drag gesture,
+ * allowing seamless dragging across any page in a multi-page PDF.
+ */
+export function resolveCrossPageDragUpdate(options: {
+  clientX: number;
+  clientY: number;
+  offsetX: number;
+  offsetY: number;
+  annWidthPx: number;
+  annHeightPx: number;
+  isImage: boolean;
+  pageRects: readonly PageScreenRect[];
+}): {
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} | null {
+  const {
+    clientX,
+    clientY,
+    offsetX,
+    offsetY,
+    annWidthPx,
+    annHeightPx,
+    isImage,
+    pageRects,
+  } = options;
+
+  const validPages = pageRects.filter((r) => r.width > 0 && r.height > 0);
+  if (validPages.length === 0) return null;
+
+  const boxLeftPx = clientX - offsetX;
+  const boxTopPx = clientY - offsetY;
+  const boxCenterY = boxTopPx + annHeightPx / 2;
+
+  let targetPage = validPages[0];
+  let bestDistY = Infinity;
+
+  for (const rect of validPages) {
+    const bottom = rect.top + rect.height;
+    const distY =
+      boxCenterY < rect.top
+        ? rect.top - boxCenterY
+        : boxCenterY > bottom
+          ? boxCenterY - bottom
+          : 0;
+
+    if (distY < bestDistY) {
+      bestDistY = distY;
+      targetPage = rect;
+      if (distY === 0) break;
+    }
+  }
+
+  const minWFrac = isImage ? 0.015 : 0.04;
+  const minHFrac = isImage ? 0.012 : 0.03;
+
+  const width = Math.min(0.95, Math.max(minWFrac, annWidthPx / targetPage.width));
+  const height = Math.min(0.95, Math.max(minHFrac, annHeightPx / targetPage.height));
+
+  const rawX = (boxLeftPx - targetPage.left) / targetPage.width;
+  const rawY = (boxTopPx - targetPage.top) / targetPage.height;
+
+  return {
+    pageIndex: targetPage.pageIndex,
+    x: Math.min(1 - width, Math.max(0, rawX)),
+    y: Math.min(1 - height, Math.max(0, rawY)),
+    width,
+    height,
+  };
+}
+
 export function PdfEditorApp() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
@@ -36,8 +168,10 @@ export function PdfEditorApp() {
   const [pageSizes, setPageSizes] = useState<PageSize[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [placementHint, setPlacementHint] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [tool, setTool] = useState<EditorTool>('select');
+  const [showHandwritingPad, setShowHandwritingPad] = useState(false);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR);
@@ -64,11 +198,24 @@ export function PdfEditorApp() {
     height: number;
   } | null>(null);
 
+  const movePageSelectId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const pagesStageRef = useRef<HTMLDivElement>(null);
+  const annotationsRef = useRef<Annotation[]>(annotations);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const [viewZoom, setViewZoom] = useState(1);
+
+  useLayoutEffect(() => {
+    annotationsRef.current = annotations;
+  });
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     const el = pagesStageRef.current;
@@ -109,6 +256,12 @@ export function PdfEditorApp() {
     };
   }, [pdfBytes]);
 
+  useEffect(() => {
+    if (!placementHint) return;
+    const timer = window.setTimeout(() => setPlacementHint(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [placementHint]);
+
   const selected = useMemo(
     () => annotations.find((a) => a.id === selectedId) ?? null,
     [annotations, selectedId]
@@ -128,6 +281,89 @@ export function PdfEditorApp() {
     }
   }
 
+  /**
+   * Find the PDF page currently most visible in the viewport and its visible center point (0–1).
+   */
+  const resolveVisiblePagePlacement = useCallback((): {
+    pageIndex: number;
+    centerX: number;
+    centerY: number;
+  } => {
+    if (typeof window === 'undefined' || pages.length === 0) {
+      return { pageIndex: selected?.pageIndex ?? 0, centerX: 0.5, centerY: 0.35 };
+    }
+
+    const viewportTop = 110; // below sticky toolbar
+    const viewportBottom = window.innerHeight;
+    const viewportCenterY = (viewportTop + viewportBottom) / 2;
+
+    let bestPageIndex = selected?.pageIndex ?? 0;
+    let bestVisibleOverlap = -1;
+    let bestCenterY = 0.35;
+
+    for (const [idx, el] of pageRefs.current.entries()) {
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0 || rect.width <= 0) continue;
+      const visibleTop = Math.max(rect.top, viewportTop);
+      const visibleBottom = Math.min(rect.bottom, viewportBottom);
+      const overlap = Math.max(0, visibleBottom - visibleTop);
+
+      if (overlap > bestVisibleOverlap) {
+        bestVisibleOverlap = overlap;
+        bestPageIndex = idx;
+        const rawY = (viewportCenterY - rect.top) / rect.height;
+        bestCenterY = Math.min(0.85, Math.max(0.15, rawY));
+      }
+    }
+
+    return { pageIndex: bestPageIndex, centerX: 0.5, centerY: bestCenterY };
+  }, [pages.length, selected?.pageIndex]);
+
+  const insertMovableImage = useCallback(
+    (input: {
+      src: string;
+      widthPx: number;
+      heightPx: number;
+      isSignature: boolean;
+    }) => {
+      const { pageIndex, centerX, centerY } = resolveVisiblePagePlacement();
+      const pageMeta = pages[pageIndex] ?? pages[0];
+      const { width, height } = computeProportionalPageBox({
+        imgWidthPx: input.widthPx,
+        imgHeightPx: input.heightPx,
+        pageWidthPx: pageMeta?.width ?? 800,
+        pageHeightPx: pageMeta?.height ?? 1100,
+        isSignature: input.isSignature,
+      });
+
+      const x = Math.min(1 - width, Math.max(0, centerX - width / 2));
+      const y = Math.min(1 - height, Math.max(0, centerY - height / 2));
+
+      const ann: Annotation = {
+        id: uid(),
+        type: 'image',
+        pageIndex,
+        x,
+        y,
+        width,
+        height,
+        src: input.src,
+        isSignature: input.isSignature,
+      };
+
+      setAnnotations((prev) => [...prev, ann]);
+      setEditMode(true);
+      setTool('select');
+      setSelectedId(ann.id);
+      if (input.isSignature) {
+        setPlacementHint(
+          '已將手寫塗鴉轉為可移動圖片！請直接按住圖片拖曳至想貼上的位置（右下角可縮放大小，方向鍵可微調）。'
+        );
+      }
+    },
+    [pages, resolveVisiblePagePlacement]
+  );
+
   const loadPdf = useCallback(async (file: File) => {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setError('請上傳 PDF 檔案');
@@ -135,6 +371,7 @@ export function PdfEditorApp() {
     }
     setLoading(true);
     setError(null);
+    setPlacementHint(null);
     setAnnotations([]);
     setSelectedId(null);
     setEditMode(false);
@@ -169,6 +406,115 @@ export function PdfEditorApp() {
   const updateAnnotation = useCallback((next: Annotation) => {
     setAnnotations((prev) => prev.map((a) => (a.id === next.id ? next : a)));
   }, []);
+
+  const startAnnotationDrag = useCallback(
+    (annotationId: string, e: React.PointerEvent) => {
+      if (!editMode || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      dragCleanupRef.current?.();
+      setSelectedId(annotationId);
+
+      const initialAnn = annotationsRef.current.find((a) => a.id === annotationId);
+      if (!initialAnn) return;
+
+      const startPageEl = pageRefs.current.get(initialAnn.pageIndex);
+      if (!startPageEl) return;
+
+      const startPageRect = startPageEl.getBoundingClientRect();
+      const annWidthPx = Math.max(12, initialAnn.width * startPageRect.width);
+      const annHeightPx = Math.max(10, initialAnn.height * startPageRect.height);
+      const annLeftPx = startPageRect.left + initialAnn.x * startPageRect.width;
+      const annTopPx = startPageRect.top + initialAnn.y * startPageRect.height;
+
+      const offsetX = e.clientX - annLeftPx;
+      const offsetY = e.clientY - annTopPx;
+      const isImage = initialAnn.type === 'image';
+
+      let lastClientX = e.clientX;
+      let lastClientY = e.clientY;
+      let autoScrollRaf = 0;
+
+      const applyAtPointer = (cx: number, cy: number) => {
+        const pageRects: PageScreenRect[] = [];
+        for (const [idx, el] of pageRefs.current.entries()) {
+          const r = el.getBoundingClientRect();
+          pageRects.push({
+            pageIndex: idx,
+            left: r.left,
+            top: r.top,
+            width: r.width,
+            height: r.height,
+          });
+        }
+        pageRects.sort((a, b) => a.pageIndex - b.pageIndex);
+
+        const nextPos = resolveCrossPageDragUpdate({
+          clientX: cx,
+          clientY: cy,
+          offsetX,
+          offsetY,
+          annWidthPx,
+          annHeightPx,
+          isImage,
+          pageRects,
+        });
+        if (!nextPos) return;
+
+        setAnnotations((prev) =>
+          prev.map((a) => (a.id === annotationId ? { ...a, ...nextPos } : a))
+        );
+      };
+
+      const stepAutoScroll = () => {
+        const topEdge = 128; // below sticky toolbar
+        const bottomEdge = window.innerHeight - 64;
+        let scrollDeltaY = 0;
+
+        if (lastClientY > bottomEdge) {
+          scrollDeltaY = Math.min(22, Math.ceil((lastClientY - bottomEdge) * 0.28));
+        } else if (lastClientY < topEdge) {
+          scrollDeltaY = -Math.min(22, Math.ceil((topEdge - lastClientY) * 0.28));
+        }
+
+        if (scrollDeltaY !== 0) {
+          window.scrollBy(0, scrollDeltaY);
+          applyAtPointer(lastClientX, lastClientY);
+        }
+        autoScrollRaf = window.requestAnimationFrame(stepAutoScroll);
+      };
+
+      const onMove = (ev: PointerEvent) => {
+        lastClientX = ev.clientX;
+        lastClientY = ev.clientY;
+        applyAtPointer(ev.clientX, ev.clientY);
+      };
+
+      const onWindowScroll = () => {
+        applyAtPointer(lastClientX, lastClientY);
+      };
+
+      const cleanup = () => {
+        if (autoScrollRaf) window.cancelAnimationFrame(autoScrollRaf);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        window.removeEventListener('scroll', onWindowScroll);
+        if (dragCleanupRef.current === cleanup) {
+          dragCleanupRef.current = null;
+        }
+      };
+
+      dragCleanupRef.current = cleanup;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
+      window.addEventListener('scroll', onWindowScroll, { passive: true });
+      autoScrollRaf = window.requestAnimationFrame(stepAutoScroll);
+    },
+    [editMode]
+  );
 
   const deleteAnnotation = useCallback((id: string) => {
     setAnnotations((prev) => prev.filter((a) => a.id !== id));
@@ -359,23 +705,43 @@ export function PdfEditorApp() {
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result);
-      const pageIndex = selected?.pageIndex ?? 0;
-      const ann: Annotation = {
-        id: uid(),
-        type: 'image',
-        pageIndex,
-        x: 0.1,
-        y: 0.1,
-        width: 0.35,
-        height: 0.25,
-        src,
+      const probe = new window.Image();
+      probe.onload = () => {
+        insertMovableImage({
+          src,
+          widthPx: probe.naturalWidth || 320,
+          heightPx: probe.naturalHeight || 200,
+          isSignature: false,
+        });
       };
-      setAnnotations((prev) => [...prev, ann]);
-      setSelectedId(ann.id);
-      setTool('select');
-      setEditMode(true);
+      probe.onerror = () => {
+        insertMovableImage({
+          src,
+          widthPx: 320,
+          heightPx: 200,
+          isSignature: false,
+        });
+      };
+      probe.src = src;
     };
     reader.readAsDataURL(file);
+  };
+
+  const openHandwritingModal = () => {
+    setError(null);
+    setEditMode(true);
+    setTool('draw');
+    setShowHandwritingPad(true);
+  };
+
+  const handleConfirmHandwriting = (cropped: CroppedHandwritingResult) => {
+    setShowHandwritingPad(false);
+    insertMovableImage({
+      src: cropped.dataUrl,
+      widthPx: cropped.widthPx,
+      heightPx: cropped.heightPx,
+      isSignature: true,
+    });
   };
 
   const patchSelectedText = (patch: Partial<Pick<TextAnnotation, 'color' | 'fontSize' | 'bold'>>) => {
@@ -453,7 +819,9 @@ export function PdfEditorApp() {
     setFileName(null);
     setEditMode(false);
     setTool('select');
+    setShowHandwritingPad(false);
     setError(null);
+    setPlacementHint(null);
     setShowExportDialog(false);
   };
 
@@ -470,7 +838,7 @@ export function PdfEditorApp() {
           </p>
           <h1 className="page-title">PDF 編輯器</h1>
           <p className="page-subtitle">
-            瀏覽器無法像 Word 一樣直接改 PDF 內文；此處以「疊加註解」方式加入文字、圖片、框線與螢光筆，再匯出新檔。
+            瀏覽器無法像 Word 一樣直接改 PDF 內文；此處以「疊加註解」方式加入手寫簽名塗鴉、文字、圖片、框線與螢光筆，再匯出新檔。
           </p>
         </div>
         <Link href="/tools" className="btn-ghost text-sm">
@@ -526,13 +894,24 @@ export function PdfEditorApp() {
               {error}
             </p>
           )}
+          {placementHint && !error && (
+            <p
+              role="status"
+              className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+            >
+              {placementHint}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               className={editMode ? 'btn-primary' : 'btn-secondary'}
               onClick={() => {
                 setEditMode((v) => !v);
-                if (editMode) setTool('select');
+                if (editMode) {
+                  setTool('select');
+                  setShowHandwritingPad(false);
+                }
               }}
             >
               {editMode ? '結束編輯' : '編輯'}
@@ -569,6 +948,11 @@ export function PdfEditorApp() {
                   imageInputRef.current?.click();
                 }}
                 label="圖片"
+              />
+              <ToolButton
+                active={tool === 'draw' || showHandwritingPad}
+                onClick={openHandwritingModal}
+                label="手寫塗鴉"
               />
               <ToolButton active={tool === 'rect'} onClick={() => setTool('rect')} label="框線" />
               <ToolButton
@@ -686,6 +1070,31 @@ export function PdfEditorApp() {
 
               {selected && (
                 <>
+                  {pages.length > 1 && (
+                    <div className="flex items-center gap-1.5 text-xs text-td-muted">
+                      <label htmlFor={movePageSelectId}>移至</label>
+                      <select
+                        id={movePageSelectId}
+                        value={selected.pageIndex}
+                        onChange={(e) => {
+                          const targetIdx = Number(e.target.value);
+                          if (!Number.isNaN(targetIdx)) {
+                            updateAnnotation({ ...selected, pageIndex: targetIdx });
+                            pageRefs.current
+                              .get(targetIdx)
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }
+                        }}
+                        className="rounded-md border border-td-border bg-white py-1 pl-2 pr-7 text-xs text-td-blue-dark"
+                      >
+                        {pages.map((p) => (
+                          <option key={p.pageIndex} value={p.pageIndex}>
+                            第 {p.pageIndex + 1} 頁
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="btn-secondary !py-1.5"
@@ -727,7 +1136,11 @@ export function PdfEditorApp() {
               {editMode && tool === 'note' && '點擊頁面放置便利貼；用上方把手拖曳'}
               {editMode && tool === 'stamp' && '選圖章後點頁面放置；可拖曳縮放'}
               {editMode && (tool === 'rect' || tool === 'highlight') && '在頁面上拖曳繪製'}
-              {editMode && selectedId && ' · 按「完成」或點空白處／Esc 結束編輯'}
+              {editMode &&
+                tool === 'select' &&
+                selected?.type === 'image' &&
+                '按住手寫簽名或圖片可直接拖曳至想貼上的位置；拖拉右下角等比例縮放（方向鍵可微調）'}
+              {editMode && selectedId && ' · 點空白處或按 Esc 取消選取'}
               {!editMode && '往下滑瀏覽各頁；支援觸控板雙指縮放與 Ctrl/Cmd + 滑鼠滾輪縮放'}
             </p>
             <div className="flex items-center gap-1 rounded-lg border border-td-border bg-white px-2 py-1 text-xs">
@@ -759,7 +1172,10 @@ export function PdfEditorApp() {
           </div>
 
           {pages.map((page) => (
-            <div key={page.pageIndex} className="card overflow-x-auto !p-3">
+            <div
+              key={page.pageIndex}
+              className={`card !p-3 ${viewZoom > 1 ? 'overflow-x-auto pt-7' : 'overflow-visible'}`}
+            >
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-td-muted">
                 第 {page.pageIndex + 1} 頁
               </p>
@@ -769,7 +1185,7 @@ export function PdfEditorApp() {
                   else pageRefs.current.delete(page.pageIndex);
                 }}
                 data-annotation-page
-                className="relative mx-auto overflow-hidden rounded-md border border-td-border bg-white shadow-sm transition-[width] duration-75"
+                className="relative mx-auto overflow-visible rounded-md border border-td-border bg-white shadow-sm transition-[width] duration-75"
                 style={{ width: page.width * viewZoom, maxWidth: viewZoom > 1 ? 'none' : '100%' }}
                 onClick={(e) => onPageClick(page.pageIndex, e)}
                 onPointerDown={(e) => onPagePointerDown(page.pageIndex, e)}
@@ -780,7 +1196,7 @@ export function PdfEditorApp() {
                 <img
                   src={page.imageUrl}
                   alt={`第 ${page.pageIndex + 1} 頁`}
-                  className="block h-auto w-full select-none"
+                  className="block h-auto w-full rounded-md select-none"
                   style={{ aspectRatio: `${page.width} / ${page.height}` }}
                   draggable={false}
                 />
@@ -797,6 +1213,7 @@ export function PdfEditorApp() {
                         pageHeight={page.height * viewZoom}
                         onSelect={setSelectedId}
                         onDeselect={() => setSelectedId(null)}
+                        onStartDrag={startAnnotationDrag}
                         onChange={updateAnnotation}
                         onDelete={deleteAnnotation}
                         onDuplicate={duplicateAnnotation}
@@ -820,6 +1237,16 @@ export function PdfEditorApp() {
           ))}
         </div>
       )}
+
+      <HandwritingPadModal
+        open={showHandwritingPad}
+        onClose={() => {
+          setShowHandwritingPad(false);
+          if (tool === 'draw') setTool('select');
+        }}
+        onConfirm={handleConfirmHandwriting}
+      />
+
       {showExportDialog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-td-blue-dark/40 p-4"

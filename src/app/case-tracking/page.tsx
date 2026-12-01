@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CaseTrackingClientList } from '@/app/case-tracking/case-tracking-client';
+import { inputCls } from '@/app/components/form-fields';
 import {
   APPLICATION_CATEGORY_LABELS,
   type MyApplicationCategoryKey,
@@ -66,7 +67,6 @@ export default async function CaseTrackingPage({
     getDepartmentFilterOptions(),
   ]);
 
-  // Normalize tab parameter (support both new and legacy tab query names)
   const rawTab = params.tab?.trim() || 'all';
   const activeTab =
     rawTab === 'in_progress' || rawTab === 'pending_approval'
@@ -90,7 +90,6 @@ export default async function CaseTrackingPage({
   const dateTo = params.dateTo?.trim() || '';
   const keyword = params.q?.trim() || '';
 
-  // Available form labels for dropdown filter
   const formLabelSet = new Set<string>();
   for (const doc of allDocuments) {
     formLabelSet.add(doc.formLabel);
@@ -99,7 +98,6 @@ export default async function CaseTrackingPage({
     a.localeCompare(b, 'zh-Hant')
   );
 
-  // Filter by department, formLabel, date range, and keyword first so tab/category counts reflect current filter
   const baseFiltered = allDocuments.filter((doc) => {
     if (activeDepartment && doc.departmentCode !== activeDepartment) return false;
     if (activeFormLabel && doc.formLabel !== activeFormLabel) return false;
@@ -128,7 +126,6 @@ export default async function CaseTrackingPage({
     return true;
   });
 
-  // Counts by status (respecting activeCat)
   const catFilteredForStatus = baseFiltered.filter(
     (doc) => activeCat === 'all' || doc.categoryKey === activeCat
   );
@@ -142,7 +139,6 @@ export default async function CaseTrackingPage({
     (d) => d.status === 'withdrawn'
   ).length;
 
-  // Counts by category (respecting activeTab)
   const tabFilteredForCat = baseFiltered.filter(
     (doc) => activeTab === 'all' || doc.status === activeTab
   );
@@ -151,7 +147,6 @@ export default async function CaseTrackingPage({
     countByCat.set(doc.categoryKey, (countByCat.get(doc.categoryKey) ?? 0) + 1);
   }
 
-  // Final visible items
   const visibleItems = baseFiltered.filter((doc) => {
     if (activeTab !== 'all' && doc.status !== activeTab) return false;
     if (activeCat !== 'all' && doc.categoryKey !== activeCat) return false;
@@ -174,180 +169,164 @@ export default async function CaseTrackingPage({
   };
 
   const statusTabs = [
-    { key: 'all', label: `全部單據（${totalCount}）` },
-    { key: 'pending_approval', label: `簽核中（${pendingCount}）` },
-    { key: 'returned', label: `已退回（待修改）（${returnedCount}）` },
-    { key: 'approved', label: `已核准（已完成）（${approvedCount}）` },
-    { key: 'withdrawn', label: `已撤回／作廢（${withdrawnCount}）` },
+    { key: 'all', title: '全部單據', count: totalCount },
+    { key: 'pending_approval', title: '簽核中', count: pendingCount },
+    { key: 'returned', title: '已退回', count: returnedCount },
+    { key: 'approved', title: '已核准', count: approvedCount },
+    { key: 'withdrawn', title: '已作廢', count: withdrawnCount },
   ] as const;
 
   return (
-    <main className="page-shell space-y-5">
-      {/* Header */}
-      <section className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="section-title">系統管理</p>
-          <h1 className="page-title">簽核追蹤（全公司單據紀錄追蹤）</h1>
-          <p className="mt-1 text-sm text-td-muted">
-            涵蓋全公司所有簽核表單（採購流程、費用與差旅報支、用印申請、資產異動、預算與其他表單），可展開檢視單據完整內文與各關卡簽核狀況紀錄（僅供系統追蹤查閱，不於此處執行簽核）。
-          </p>
+    <div className="min-h-full">
+      <header className="workspace-topbar">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-base font-semibold text-td-blue-dark">全公司簽核單據追蹤</h1>
+          <span className="hidden text-xs text-td-muted sm:inline">
+            跨部門採購、報支、用印與資產單據稽核總表（唯讀查閱）
+          </span>
         </div>
-      </section>
+      </header>
 
-      {/* Filter Card: Status Tabs + Category Pills + Search & Filters */}
-      <div className="card space-y-3.5 !p-4">
-        {/* Row 1: Status Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
-          {statusTabs.map((tItem) => {
-            const isActive = activeTab === tItem.key;
-            return (
-              <Link
-                key={tItem.key}
-                href={buildQuery({ ...filterParams, tab: tItem.key })}
-                className={
-                  isActive
-                    ? 'rounded-lg bg-td-blue px-3 py-1.5 text-xs font-semibold text-white shadow-2xs'
-                    : 'rounded-lg bg-slate-50 px-3 py-1.5 text-xs font-medium text-td-text hover:bg-td-blue-light'
-                }
-              >
-                {tItem.label}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Row 2: Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
-          <span className="mr-1 text-xs font-semibold text-td-muted">單據大類：</span>
-          <Link
-            href={buildQuery({ ...filterParams, tab: activeTab, cat: 'all' })}
-            className={
-              activeCat === 'all'
-                ? 'rounded-full border border-td-blue bg-td-blue-light/50 px-3 py-1 text-xs font-semibold text-td-blue-dark'
-                : 'rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:border-slate-300'
-            }
-          >
-            全部分類 ({tabFilteredForCat.length})
-          </Link>
-          {CATEGORY_KEYS.map((ck) => {
-            const c = countByCat.get(ck) ?? 0;
-            const isActive = activeCat === ck;
-            return (
-              <Link
-                key={ck}
-                href={buildQuery({ ...filterParams, tab: activeTab, cat: ck })}
-                className={
-                  isActive
-                    ? 'rounded-full border border-td-blue bg-td-blue-light/50 px-3 py-1 text-xs font-semibold text-td-blue-dark'
-                    : 'rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:border-slate-300'
-                }
-              >
-                {APPLICATION_CATEGORY_LABELS[ck]} ({c})
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Row 3: Form Filter Bar */}
-        <form method="get" action="/case-tracking" className="flex flex-wrap items-end gap-3 text-xs">
-          {activeTab !== 'all' && <input type="hidden" name="tab" value={activeTab} />}
-          {activeCat !== 'all' && <input type="hidden" name="cat" value={activeCat} />}
-
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-td-muted">部門</span>
-            <select
-              name="department"
-              defaultValue={activeDepartment}
-              className="rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs"
+      <main className="page-shell space-y-4">
+        <section className="overflow-hidden rounded-card border border-td-border bg-white shadow-card">
+          {/* Underline Status Tabs */}
+          <div className="border-b border-td-border px-3 sm:px-4">
+            <nav
+              aria-label="單據狀態篩選"
+              className="no-scrollbar -mb-px flex flex-nowrap items-center gap-1 overflow-x-auto"
             >
-              <option value="">全部部門</option>
-              {departmentOptions.map((d) => (
-                <option key={d.code} value={d.code}>
-                  {d.name} ({d.code})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-td-muted">表單種類</span>
-            <select
-              name="formLabel"
-              defaultValue={activeFormLabel}
-              className="rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs"
-            >
-              <option value="">全部表單種類</option>
-              {formLabelOptions.map((fl) => (
-                <option key={fl} value={fl}>
-                  {fl}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-td-muted">申請日期（起）</span>
-            <input
-              type="date"
-              name="dateFrom"
-              defaultValue={dateFrom}
-              className="rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-td-muted">申請日期（迄）</span>
-            <input
-              type="date"
-              name="dateTo"
-              defaultValue={dateTo}
-              className="rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs"
-            />
-          </label>
-
-          <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
-            <span className="font-semibold text-td-muted">
-              關鍵字（單號／案號／表單名稱／申請人／簽核人／事由）
-            </span>
-            <input
-              type="text"
-              name="q"
-              defaultValue={keyword}
-              placeholder="輸入單號、申請人、簽核人或內文關鍵字…"
-              className="rounded-lg border border-td-border bg-white px-3 py-1.5 text-xs focus:border-td-blue focus:outline-none"
-            />
-          </label>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="rounded-lg bg-td-blue px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-td-blue-dark"
-            >
-              套用篩選
-            </button>
-            {(activeDepartment || activeFormLabel || dateFrom || dateTo || keyword || activeCat !== 'all') && (
-              <Link
-                href={buildQuery({ tab: activeTab })}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-              >
-                清除條件
-              </Link>
-            )}
+              {statusTabs.map((tItem) => {
+                const isActive = activeTab === tItem.key;
+                return (
+                  <Link
+                    key={tItem.key}
+                    href={buildQuery({ ...filterParams, tab: tItem.key })}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+                      isActive
+                        ? 'border-td-blue text-td-blue'
+                        : 'border-transparent text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+                    }`}
+                  >
+                    <span>{tItem.title}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-xs tabular-nums ${
+                        isActive ? 'bg-td-blue-light text-td-blue' : 'bg-slate-100 text-td-muted'
+                      }`}
+                    >
+                      {tItem.count}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
-        </form>
-      </div>
 
-      {/* Results List */}
-      {visibleItems.length === 0 ? (
-        <div className="card py-10 text-center text-sm text-td-muted">
-          目前沒有符合篩選條件的簽核單據
-        </div>
-      ) : (
-        <CaseTrackingClientList
-          items={visibleItems as CompanyApprovalTrackingItem[]}
-          groupedByCategory={groupedByCategory}
-        />
-      )}
-    </main>
+          {/* Segmented Category Filter */}
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-100 bg-[#F8FAFC] px-3.5 py-2 sm:flex-wrap sm:px-4">
+            <span className="mr-1 shrink-0 text-xs font-semibold text-td-muted">單據大類</span>
+            <Link
+              href={buildQuery({ ...filterParams, tab: activeTab, cat: 'all' })}
+              className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
+                activeCat === 'all'
+                  ? 'border-td-blue bg-td-blue-light text-td-blue'
+                  : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+              }`}
+            >
+              全部分類 ({tabFilteredForCat.length})
+            </Link>
+            {CATEGORY_KEYS.map((ck) => {
+              const c = countByCat.get(ck) ?? 0;
+              const isActive = activeCat === ck;
+              return (
+                <Link
+                  key={ck}
+                  href={buildQuery({ ...filterParams, tab: activeTab, cat: ck })}
+                  className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
+                    isActive
+                      ? 'border-td-blue bg-td-blue-light text-td-blue'
+                      : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                  }`}
+                >
+                  {APPLICATION_CATEGORY_LABELS[ck]} ({c})
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Multi-criteria Filter Form (2-col compact grid on mobile, 6-col on desktop) */}
+          <form method="get" action="/case-tracking" className="grid grid-cols-2 gap-2.5 p-3.5 text-xs sm:gap-3 sm:p-4 lg:grid-cols-6">
+            {activeTab !== 'all' && <input type="hidden" name="tab" value={activeTab} />}
+            {activeCat !== 'all' && <input type="hidden" name="cat" value={activeCat} />}
+
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-td-muted">部門</span>
+              <select name="department" defaultValue={activeDepartment} className={`${inputCls} md:!text-xs`}>
+                <option value="">全部部門</option>
+                {departmentOptions.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-td-muted">表單種類</span>
+              <select name="formLabel" defaultValue={activeFormLabel} className={`${inputCls} md:!text-xs`}>
+                <option value="">全部表單種類</option>
+                {formLabelOptions.map((fl) => (
+                  <option key={fl} value={fl}>
+                    {fl}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-td-muted">申請日期（起）</span>
+              <input type="date" name="dateFrom" defaultValue={dateFrom} className={`${inputCls} md:!text-xs`} />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-td-muted">申請日期（迄）</span>
+              <input type="date" name="dateTo" defaultValue={dateTo} className={`${inputCls} md:!text-xs`} />
+            </label>
+
+            <label className="col-span-2 flex flex-col gap-1 lg:col-span-2">
+              <span className="font-semibold text-td-muted">關鍵字檢索</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  name="q"
+                  defaultValue={keyword}
+                  placeholder="單號、申請人、簽核人或事由關鍵字…"
+                  className={`${inputCls} min-w-0 flex-1 md:!text-xs`}
+                />
+                <button type="submit" className="btn-primary !px-3.5 text-xs shrink-0">
+                  套用篩選
+                </button>
+                {(activeDepartment || activeFormLabel || dateFrom || dateTo || keyword || activeCat !== 'all') && (
+                  <Link href={buildQuery({ tab: activeTab })} className="btn-secondary !px-3 text-xs shrink-0">
+                    重設
+                  </Link>
+                )}
+              </div>
+            </label>
+          </form>
+        </section>
+
+        {visibleItems.length === 0 ? (
+          <div className="card py-10 text-center text-sm text-td-muted">
+            目前沒有符合篩選條件的簽核單據
+          </div>
+        ) : (
+          <CaseTrackingClientList
+            items={visibleItems as CompanyApprovalTrackingItem[]}
+            groupedByCategory={groupedByCategory}
+          />
+        )}
+      </main>
+    </div>
   );
 }

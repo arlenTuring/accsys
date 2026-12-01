@@ -490,9 +490,2262 @@ export const HISTORICAL_YEAR_GROUPS: HistoricalYearGroup[] = [
   {
     "year": 2026,
     "label": "2026 年起始專案",
-    "tagline": "T3 桃園機場三航廈專案執行、TIER IV 短期合作案、PJ-389 NSC 遠端控制、經濟部國貿署海外拓銷補助案",
-    "projectOverview": "涵蓋桃園機場第三航廈自駕運輸系統 2026 年度開發與介面設計、日本 TIER IV 短期技術專案、PJ-389 NSC Remote 遠端監控開發，以及經濟部國貿署日本市場拓展補助計畫。",
+    "tagline": "2026_08_NAVYA信義路POC、T3 桃園機場三航廈專案執行、TIER IV 短期合作案、PJ-389 NSC 遠端控制、經濟部國貿署海外拓銷補助案",
+    "projectOverview": "涵蓋 2026 台北市信義路自動駕駛公車實驗計畫（NAVYA EVO3 沙盒申請與北市審查）、桃園機場第三航廈自駕運輸系統 2026 年度開發與介面設計、日本 TIER IV 短期技術專案、PJ-389 NSC Remote 遠端監控開發，以及經濟部國貿署日本市場拓展補助計畫。",
     "projects": [
+      {
+        "id": "2026-xinyi-sandbox",
+        "code": "XINYI-2026",
+        "name": "2026_08_NAVYA信義路POC（台北市信義路自駕公車實驗計畫）",
+        "startYear": 2026,
+        "period": "2026 Q3 – 執行中",
+        "department": "交通行動服務 MaaS / 專案執行 / 系統工程",
+        "sharedDriveName": "信義路 POC 專案區",
+        "status": "active",
+        "accessScope": "company_wide",
+        "accessGroupLabel": "turing-drive.com · 全公司可讀",
+        "summary": "2026 台北市信義路公車專用道自動駕駛公車Ａ階段 POC 與經濟部無人載具科技創新實驗（沙盒）申請專案，完整收錄 NAVYA Autonom Shuttle EVO3 車輛技術文件、JARI 與瑞其 CAE 安全評估報告、北市交通局審查委員意見回覆、北市場域同意函、經濟部無人辦修正版計畫書、收發公文紀錄及路線實勘影音。",
+        "highlights": [
+          "04無人載具科技創新實驗計畫書（送北市 v4.0 追蹤修訂版 & 送經濟部無人辦 1151111 彙整 v3 正式版）",
+          "05申請北市實驗計畫彙整區（含 1001 北市審查委員意見回覆、修正對照表、1151027 北市場域同意函）",
+          "06申請經濟部沙盒版本計畫彙整區 & 對外交付區（附件一～附件十一完整電子檔）",
+          "07取得 Navya EVO3 原廠手冊、JARI 第三方測試報告、CV2X OBU 與信義路公車專用道東西向實勘影像"
+        ],
+        "driveFolderId": "1QJtRY9h9E29MWOP50cz-f922M0Y-BVd4",
+        "driveFolderUrl": "https://drive.google.com/drive/folders/1QJtRY9h9E29MWOP50cz-f922M0Y-BVd4",
+        "files": [
+          {
+            "id": "1EYZ91s2mg_dBNthSOxIkuUMdd0rktz-9",
+            "name": "01無人載具創新實驗計畫申請文件",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1EYZ91s2mg_dBNthSOxIkuUMdd0rktz-9",
+            "updatedAt": "2026-09-16",
+            "sizeOrNote": "含 5 個項目",
+            "children": [
+              {
+                "id": "1K3szrBROrEHYE_QuYUn085nWtt4v0WT3",
+                "name": "02無人載具科技創新實驗計畫申請須知＿109年.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1K3szrBROrEHYE_QuYUn085nWtt4v0WT3/view?usp=drivesdk",
+                "updatedAt": "2026-08-03",
+                "sizeOrNote": "PDF · 437 KB"
+              },
+              {
+                "id": "1oily-6yKmi8BJABVG4nAF1lxvY0STALr",
+                "name": "03無人載具科技創新實驗計畫申請文件11310.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1oily-6yKmi8BJABVG4nAF1lxvY0STALr/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-08-03",
+                "sizeOrNote": "Word · 128 KB"
+              },
+              {
+                "id": "1Vzr3iCWBynliANHut3xFPG46OJoKjOKT",
+                "name": "04無人載具科技創新實驗計畫書(格式)11403.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1Vzr3iCWBynliANHut3xFPG46OJoKjOKT/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-08-03",
+                "sizeOrNote": "Word · 348 KB"
+              },
+              {
+                "id": "1hkAsNvw43I3Yz3VhU8dl_qjgTZntyWVk",
+                "name": "05經濟部經科字第11103454900號公告「無人載具科技創新實驗計畫」之載具(車)審查原則1110502.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1hkAsNvw43I3Yz3VhU8dl_qjgTZntyWVk/view?usp=drivesdk",
+                "updatedAt": "2026-08-03",
+                "sizeOrNote": "PDF · 77 KB"
+              },
+              {
+                "id": "1BHfY63vwYuQr4YWI7DIfdfP1yxAk9W61",
+                "name": "06無人載具附加價值估算計算用調查表11308＿OO公司.xlsx",
+                "kind": "spreadsheet",
+                "driveUrl": "https://docs.google.com/spreadsheets/d/1BHfY63vwYuQr4YWI7DIfdfP1yxAk9W61/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-08-03",
+                "sizeOrNote": "試算表 · 83 KB"
+              }
+            ]
+          },
+          {
+            "id": "14maVnL818r2qIxPLVWmkckCTtGwL6y8A",
+            "name": "02沙盒申請應備附件及格式",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/14maVnL818r2qIxPLVWmkckCTtGwL6y8A",
+            "updatedAt": "2026-09-02",
+            "sizeOrNote": "含 2 個項目",
+            "children": [
+              {
+                "id": "1AS6bLBCptmOGflrxeZBDG56TIKdwgq_Z",
+                "name": "附件電子檔",
+                "kind": "document",
+                "driveUrl": "https://drive.google.com/file/d/1AS6bLBCptmOGflrxeZBDG56TIKdwgq_Z/view?usp=drivesdk",
+                "updatedAt": "2026-11-16",
+                "sizeOrNote": "捷徑／文件"
+              },
+              {
+                "id": "1IoPxeWfVQVUrnYA7F33v2vtxK6hbdthK",
+                "name": "06無人載具自主能量說明資料＿車輛類.odt",
+                "kind": "document",
+                "driveUrl": "https://drive.google.com/file/d/1IoPxeWfVQVUrnYA7F33v2vtxK6hbdthK/view?usp=drivesdk",
+                "updatedAt": "2026-09-01",
+                "sizeOrNote": "文件 · 129 KB"
+              }
+            ]
+          },
+          {
+            "id": "1BZL2OHJFVEwfVdbmPQqPHIYq4HYe0R8c",
+            "name": "03參考2019信義路自駕巴士計畫書及成果報告",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1BZL2OHJFVEwfVdbmPQqPHIYq4HYe0R8c",
+            "updatedAt": "2026-11-05",
+            "sizeOrNote": "含 3 個項目",
+            "children": [
+              {
+                "id": "1qQVxkSpvDUwSj_1B5QCJ_9HoCkqsw_lk",
+                "name": "108年無人載具科技創新實驗計畫書-信義路公車專用道自駕巴士創新實驗計畫-v7.1.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1qQVxkSpvDUwSj_1B5QCJ_9HoCkqsw_lk/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-08-28",
+                "sizeOrNote": "Word · 47.3 MB"
+              },
+              {
+                "id": "1ISKbbf0bQBZKwtKVyHhIrQGCqUS6pU7W",
+                "name": "2019信義路自駕巴士計畫_回顧總結_v6.pptx",
+                "kind": "presentation",
+                "driveUrl": "https://docs.google.com/presentation/d/1ISKbbf0bQBZKwtKVyHhIrQGCqUS6pU7W/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-10-14",
+                "sizeOrNote": "簡報 · 10.4 MB"
+              },
+              {
+                "id": "1reT0WJhK_rzOMKouGIx2x6PAI11pfpAw",
+                "name": "2019台北市信義路公車專用道自駕巴士創新實驗計畫＿創新實驗報告＿20220315.pdf 的副本.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1reT0WJhK_rzOMKouGIx2x6PAI11pfpAw/view?usp=drivesdk",
+                "updatedAt": "2026-08-25",
+                "sizeOrNote": "PDF · 2.7 MB"
+              }
+            ]
+          },
+          {
+            "id": "1q_uFHvSogKd2dtJymugaH8YpnldVV08K",
+            "name": "04給大家上傳資料區",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1q_uFHvSogKd2dtJymugaH8YpnldVV08K",
+            "updatedAt": "2026-09-11",
+            "sizeOrNote": "含 10 個項目 · Navya EVO3 車輛資料、OBU、SyncDrive 與信義路路線實勘",
+            "children": [
+              {
+                "id": "1Bz0vmDONd9v6xslotW7y3rpunHAYL2c5",
+                "name": "Navya自駕資料放置處",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1Bz0vmDONd9v6xslotW7y3rpunHAYL2c5",
+                "updatedAt": "2026-09-02",
+                "sizeOrNote": "含 20 個項目 · EVO3 原廠手冊、合規證明、操作員訓練與架構",
+                "children": [
+                  {
+                    "id": "1fok1NM_sjr9cW5pdzukNXb033P-9t5HF",
+                    "name": "1.3 ",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1fok1NM_sjr9cW5pdzukNXb033P-9t5HF",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1cblEy-j2d0VQ3lk_FgwM2UsoqJxeUik0onL7ai2g4-0",
+                        "name": "1.3回覆",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1cblEy-j2d0VQ3lk_FgwM2UsoqJxeUik0onL7ai2g4-0/edit?usp=drivesdk",
+                        "updatedAt": "2026-09-14",
+                        "sizeOrNote": "文件 · 2 KB"
+                      },
+                      {
+                        "id": "1oLr4kLKKot1bpRJgqM2aCF7N8tWMlDnG5I5PlSuK328",
+                        "name": "資安問題回覆",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1oLr4kLKKot1bpRJgqM2aCF7N8tWMlDnG5I5PlSuK328/edit?usp=drivesdk",
+                        "updatedAt": "2026-09-30",
+                        "sizeOrNote": "文件 · 2 KB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1Rde8usmukpamA4D4l3tizMO6fTWGliV4",
+                    "name": "5.1 Navya 開機畫面跟版本畫面",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1Rde8usmukpamA4D4l3tizMO6fTWGliV4",
+                    "updatedAt": "2026-09-10",
+                    "sizeOrNote": "含 3 個項目",
+                    "children": [
+                      {
+                        "id": "1PkrlIqFn1yFS3eXiihpSSww_2NMYJvio",
+                        "name": "版本畫面-1.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1PkrlIqFn1yFS3eXiihpSSww_2NMYJvio/view?usp=drivesdk",
+                        "updatedAt": "2026-09-10",
+                        "sizeOrNote": "圖檔 · 2.5 MB"
+                      },
+                      {
+                        "id": "18zEetRkAxOIRnpKAQgDF28MiAB2UCKeq",
+                        "name": "版本畫面-2.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/18zEetRkAxOIRnpKAQgDF28MiAB2UCKeq/view?usp=drivesdk",
+                        "updatedAt": "2026-09-10",
+                        "sizeOrNote": "圖檔 · 1.8 MB"
+                      },
+                      {
+                        "id": "1fhenOUwvS4rYGmQVjGRNdkLZV01OUX15",
+                        "name": "開機畫面.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1fhenOUwvS4rYGmQVjGRNdkLZV01OUX15/view?usp=drivesdk",
+                        "updatedAt": "2026-09-10",
+                        "sizeOrNote": "圖檔 · 2.2 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1cWbE-P-WF2oB-mTxSj2c9IJsxzmRRIes",
+                    "name": "5.3 Navya 定位及路徑規劃畫面",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1cWbE-P-WF2oB-mTxSj2c9IJsxzmRRIes",
+                    "updatedAt": "2026-09-10",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1qUM3q0MSft6pQzfdNrqqAPZA_KfKGVz5",
+                        "name": "定位照片.jpg",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1qUM3q0MSft6pQzfdNrqqAPZA_KfKGVz5/view?usp=drivesdk",
+                        "updatedAt": "2026-09-10",
+                        "sizeOrNote": "圖檔 · 145 KB"
+                      },
+                      {
+                        "id": "1tLoQ7DCHPxL5eMwkti-aJYpXp-xgxq_m",
+                        "name": "路徑規劃照片.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1tLoQ7DCHPxL5eMwkti-aJYpXp-xgxq_m/view?usp=drivesdk",
+                        "updatedAt": "2026-09-10",
+                        "sizeOrNote": "圖檔 · 1.5 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1bGV_ZFgQS_iKszIlPlexZ2v9irPY6Xs-",
+                    "name": "Evo3_Operator_Training",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1bGV_ZFgQS_iKszIlPlexZ2v9irPY6Xs-",
+                    "updatedAt": "2026-09-15",
+                    "sizeOrNote": "含 6 個項目 · 原廠安全操作員訓練教材與評核表",
+                    "children": [
+                      {
+                        "id": "1vfhFOgCV7T8uy_Eby_IKitV5HF9LdxIm",
+                        "name": "0-Training Program",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1vfhFOgCV7T8uy_Eby_IKitV5HF9LdxIm",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "含 3 個項目",
+                        "children": [
+                          {
+                            "id": "1nZgA_dJ8-TQo3iHG9Ff65O5B2ZTULOtn",
+                            "name": "90631000655_Operator_Training_Programs.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1nZgA_dJ8-TQo3iHG9Ff65O5B2ZTULOtn/view?usp=drivesdk",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "PDF · 270 KB"
+                          },
+                          {
+                            "id": "1wyL9b7tPqpxJgRKacdv90ilHDB_XmO8A",
+                            "name": "90631000655_Operator_Training_Programs_eng.docx",
+                            "kind": "document",
+                            "driveUrl": "https://docs.google.com/document/d/1wyL9b7tPqpxJgRKacdv90ilHDB_XmO8A/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "Word · 1.3 MB"
+                          },
+                          {
+                            "id": "1y-X9TCuxyNYvBO5s7CLzxauXMkgfI-UD",
+                            "name": "90631000655_Operator_Training_Programs_fr.docx",
+                            "kind": "document",
+                            "driveUrl": "https://docs.google.com/document/d/1y-X9TCuxyNYvBO5s7CLzxauXMkgfI-UD/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "Word · 1.3 MB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1CQnolgHtpuUDrCpL8l0dI4lgDoGzROfD",
+                        "name": "1- Training Support - Presentation",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1CQnolgHtpuUDrCpL8l0dI4lgDoGzROfD",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "15Wa_y0G_vc6HaMuAlBQsy_UKFkrIt3sv",
+                            "name": "XXXXXXX_NAVYA_EVO -3 Operators training EN (3) (1).pptx",
+                            "kind": "presentation",
+                            "driveUrl": "https://docs.google.com/presentation/d/15Wa_y0G_vc6HaMuAlBQsy_UKFkrIt3sv/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "簡報 · 106.4 MB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1kbo8C49R2PVZ2OkB8Y5oQiOngKChnKVo",
+                        "name": "2 - Exercise ( trainer support)",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1kbo8C49R2PVZ2OkB8Y5oQiOngKChnKVo",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "15DfIdh8Ztgu9eJL0YIcvgc_G4Ogwtmwf",
+                            "name": "90311000670 - Exercise process training operator EN - REV A.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/15DfIdh8Ztgu9eJL0YIcvgc_G4Ogwtmwf/view?usp=drivesdk",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "PDF · 267 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1lrhP1vZUROY9vdhaQZtseKy7nDVEqjaH",
+                        "name": "3 -Trainer évaluation sheet",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1lrhP1vZUROY9vdhaQZtseKy7nDVEqjaH",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "含 4 個項目",
+                        "children": [
+                          {
+                            "id": "1VNSz0FNsJOR5V9UqjWqYh0CHLRZpXHm3",
+                            "name": "Draft",
+                            "kind": "folder",
+                            "driveUrl": "https://drive.google.com/drive/folders/1VNSz0FNsJOR5V9UqjWqYh0CHLRZpXHm3",
+                            "updatedAt": "2026-09-15"
+                          },
+                          {
+                            "id": "1xJVAzfFWaMu-P1lDWL33ehRxXzKsgduD",
+                            "name": "90631000654_Evaluation Form_Operator Training .docx",
+                            "kind": "document",
+                            "driveUrl": "https://docs.google.com/document/d/1xJVAzfFWaMu-P1lDWL33ehRxXzKsgduD/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "Word · 1.2 MB"
+                          },
+                          {
+                            "id": "1XgBr2CPLrfCymDJQ6rCDFkJ_X1IF68u0",
+                            "name": "90631000654_Evaluation Form_Operator Training_FR.docx",
+                            "kind": "document",
+                            "driveUrl": "https://docs.google.com/document/d/1XgBr2CPLrfCymDJQ6rCDFkJ_X1IF68u0/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "Word · 1.2 MB"
+                          },
+                          {
+                            "id": "1_qqnORdqO-xPF0bAknDoA6GO6-u3gGDY",
+                            "name": "Template evaluation sheet.xlsx",
+                            "kind": "spreadsheet",
+                            "driveUrl": "https://docs.google.com/spreadsheets/d/1_qqnORdqO-xPF0bAknDoA6GO6-u3gGDY/edit?usp=drivesdk&rtpof=true&sd=true",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "試算表 · 11 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1bfkcMwxNgYlJQc3cre-FVpHnUNBoC_wn",
+                        "name": "4-Final_Evaluation",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1bfkcMwxNgYlJQc3cre-FVpHnUNBoC_wn",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1wfqg7LGs3arxwGL2BOBCMhrkgVXccEBw",
+                            "name": "Evaluation_Evo_operator.url",
+                            "kind": "document",
+                            "driveUrl": "https://drive.google.com/file/d/1wfqg7LGs3arxwGL2BOBCMhrkgVXccEBw/view?usp=drivesdk",
+                            "updatedAt": "2026-09-09",
+                            "sizeOrNote": "文件 · 156 B"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1GvfAJ43HVX8-xJo9Iw42aoP5uhdiwe7s",
+                        "name": "Operator_Training_Programs_20260902.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1GvfAJ43HVX8-xJo9Iw42aoP5uhdiwe7s/view?usp=drivesdk",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "PDF"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1APwLsUIq_9wuKfCAm-r2R8q8HWWRyL1r",
+                    "name": "Navya Router資料",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1APwLsUIq_9wuKfCAm-r2R8q8HWWRyL1r",
+                    "updatedAt": "2026-09-04",
+                    "sizeOrNote": "含 1 個項目",
+                    "children": [
+                      {
+                        "id": "1ikiXx7clcsFEhmg5ADjjvKqBk3TABvXN",
+                        "name": "rutm50-jp-datasheet-v13.1 1.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1ikiXx7clcsFEhmg5ADjjvKqBk3TABvXN/view?usp=drivesdk",
+                        "updatedAt": "2026-09-04",
+                        "sizeOrNote": "PDF · 4.6 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "14ImcULf3-aucpliiZYmoExwoMkH8iESm",
+                    "name": "1.1資訊系統架構.pptx",
+                    "kind": "presentation",
+                    "driveUrl": "https://docs.google.com/presentation/d/14ImcULf3-aucpliiZYmoExwoMkH8iESm/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-13",
+                    "sizeOrNote": "簡報 · 450 KB"
+                  },
+                  {
+                    "id": "1is5ItHcopHsd49bGjgMVJ__6ZKGSl-QJ",
+                    "name": "1150811郵船Navya進口報單.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1is5ItHcopHsd49bGjgMVJ__6ZKGSl-QJ/view?usp=drivesdk",
+                    "updatedAt": "2026-09-11",
+                    "sizeOrNote": "PDF · 742 KB"
+                  },
+                  {
+                    "id": "1dudMt3AHg5DiNlcGu988xfSaO9FDWJty",
+                    "name": "2026信義路自駕公車計畫書_第17條通訊與控制權限說明_核實版.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1dudMt3AHg5DiNlcGu988xfSaO9FDWJty/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-11",
+                    "sizeOrNote": "Word · 14 KB"
+                  },
+                  {
+                    "id": "10Cp17uf7D4Sze_dR2r-su9lg3kB4FGGH",
+                    "name": "9012010001 EVO Preventive maintenance Manual.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/10Cp17uf7D4Sze_dR2r-su9lg3kB4FGGH/view?usp=drivesdk",
+                    "updatedAt": "2026-10-08",
+                    "sizeOrNote": "PDF · 6.4 MB"
+                  },
+                  {
+                    "id": "1TRIz8P2ljUb1E846gfLplVZTs2cJ5Wtd",
+                    "name": "90351400703 - User Manual Autonom Shuttle EVO3 10.X_20260915.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1TRIz8P2ljUb1E846gfLplVZTs2cJ5Wtd/view?usp=drivesdk",
+                    "updatedAt": "2026-09-15",
+                    "sizeOrNote": "PDF · 8.0 MB"
+                  },
+                  {
+                    "id": "1UlUy4UaP-XiDOfv5zbyMqmDRhDsFSNWI",
+                    "name": "EVO3_Certificate-of-conformity-to-Technical-Strandards_VG9BH2B50SS019014.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1UlUy4UaP-XiDOfv5zbyMqmDRhDsFSNWI/view?usp=drivesdk",
+                    "updatedAt": "2026-09-11",
+                    "sizeOrNote": "PDF · 234 KB"
+                  },
+                  {
+                    "id": "1Ets9X0eXx1cHWy0-nJd0G1kJ92yFNSJ3",
+                    "name": "Navya EVO3_車輛檢查程序與執行體制 .docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1Ets9X0eXx1cHWy0-nJd0G1kJ92yFNSJ3/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "Word · 727 KB"
+                  },
+                  {
+                    "id": "1DGiFbhnCLzhejC0_MClsvxQCNSL5IRo9",
+                    "name": "Navya EVO3_車輛檢查程序與執行體制.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1DGiFbhnCLzhejC0_MClsvxQCNSL5IRo9/view?usp=drivesdk",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "PDF · 1.0 MB"
+                  },
+                  {
+                    "id": "1WPCURm6d-72mGR180AJreWWVIEDchu-z",
+                    "name": "NAVYA_Manufacturer_Certificate_VG9BH2B50SS019014_signed.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1WPCURm6d-72mGR180AJreWWVIEDchu-z/view?usp=drivesdk",
+                    "updatedAt": "2026-09-11",
+                    "sizeOrNote": "PDF · 297 KB"
+                  },
+                  {
+                    "id": "1SLtbm10IaGd99l0BMXV-6phe5IbmxIr7",
+                    "name": "Navya_Operator_Training_中文摘要.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1SLtbm10IaGd99l0BMXV-6phe5IbmxIr7/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "Word · 31 KB"
+                  },
+                  {
+                    "id": "1CSDUMCkpOblF7BNh0h4XFswcS59GzImZ",
+                    "name": "Navya_Operator_Training_中文摘要.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1CSDUMCkpOblF7BNh0h4XFswcS59GzImZ/view?usp=drivesdk",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "PDF · 565 KB"
+                  },
+                  {
+                    "id": "1AjcS3aLDRa2vye6YERqMyEVK0wl82imf",
+                    "name": "Operator_Training_Programs_20260902.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1AjcS3aLDRa2vye6YERqMyEVK0wl82imf/view?usp=drivesdk",
+                    "updatedAt": "2026-09-11",
+                    "sizeOrNote": "PDF · 270 KB"
+                  },
+                  {
+                    "id": "1IoZs0Vc4iLqBnIrh-6kukOHu0sXdU_G5",
+                    "name": "QA_VD_20261007.xlsx",
+                    "kind": "spreadsheet",
+                    "driveUrl": "https://docs.google.com/spreadsheets/d/1IoZs0Vc4iLqBnIrh-6kukOHu0sXdU_G5/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "試算表 · 15 KB"
+                  },
+                  {
+                    "id": "1H0lQ75ZR0IEXJHao5xFx79Tjen4WPZ7B",
+                    "name": "二.行車資料蒐集與黑盒子.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1H0lQ75ZR0IEXJHao5xFx79Tjen4WPZ7B/view?usp=drivesdk",
+                    "updatedAt": "2026-09-10",
+                    "sizeOrNote": "PDF · 658 KB"
+                  },
+                  {
+                    "id": "1QYi9MtQXkI7df6UxoGybK9InEqFXP5cP",
+                    "name": "自駕車創新實驗_內部團隊交付檢核表_最新版.xlsx",
+                    "kind": "spreadsheet",
+                    "driveUrl": "https://docs.google.com/spreadsheets/d/1QYi9MtQXkI7df6UxoGybK9InEqFXP5cP/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "試算表 · 22 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1EYCJPqQ5VCpmDqvZ3N8ajjkpyzKl4YBQ",
+                "name": "OBU資料存放處",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1EYCJPqQ5VCpmDqvZ3N8ajjkpyzKl4YBQ",
+                "updatedAt": "2026-09-02",
+                "sizeOrNote": "含 6 個項目 · CV2X 車載單元與 MAP/SPaT 規格",
+                "children": [
+                  {
+                    "id": "1RaGEPSGF9AGPawrUIw1NttH9x0nfV4sS",
+                    "name": "map.json",
+                    "kind": "document",
+                    "driveUrl": "https://drive.google.com/file/d/1RaGEPSGF9AGPawrUIw1NttH9x0nfV4sS/view?usp=drivesdk",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "文件 · 2 KB"
+                  },
+                  {
+                    "id": "1qk7aoDhUazjKlhRYv0l4LC6UZ24mS-HN",
+                    "name": "psm.json",
+                    "kind": "document",
+                    "driveUrl": "https://drive.google.com/file/d/1qk7aoDhUazjKlhRYv0l4LC6UZ24mS-HN/view?usp=drivesdk",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "文件 · 786 B"
+                  },
+                  {
+                    "id": "1MaPf451WRVIVwlO2V9h_nDfjZ4QPyM13",
+                    "name": "SOM-352.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1MaPf451WRVIVwlO2V9h_nDfjZ4QPyM13/view?usp=drivesdk",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "PDF · 1.4 MB"
+                  },
+                  {
+                    "id": "1ecMyNVUdYl2x23aS9ABnKp9PHjbnronB",
+                    "name": "spat.json",
+                    "kind": "document",
+                    "driveUrl": "https://drive.google.com/file/d/1ecMyNVUdYl2x23aS9ABnKp9PHjbnronB/view?usp=drivesdk",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "文件 · 768 B"
+                  },
+                  {
+                    "id": "1s_FYK985-J7oO9nRL1f37pwBwb4V57ju",
+                    "name": "UMK-352.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1s_FYK985-J7oO9nRL1f37pwBwb4V57ju/view?usp=drivesdk",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "PDF · 494 KB"
+                  },
+                  {
+                    "id": "18391MseeqmR5wYr1Xv53DQAZrD9tPVfu",
+                    "name": "自駕車專案_CV2X廠商需求與交付檢核表.xlsx",
+                    "kind": "spreadsheet",
+                    "driveUrl": "https://docs.google.com/spreadsheets/d/18391MseeqmR5wYr1Xv53DQAZrD9tPVfu/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-08",
+                    "sizeOrNote": "試算表 · 14 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1ltgX1ois_pKzsIqPRdY-yo6Y9tbba8gS",
+                "name": "SyncDrive 相關",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1ltgX1ois_pKzsIqPRdY-yo6Y9tbba8gS",
+                "updatedAt": "2026-09-04",
+                "sizeOrNote": "含 1 個項目",
+                "children": [
+                  {
+                    "id": "1iSqDJoZihtdmvYNh7HWQMK7aKYTv72h3I-OESK4XZ54",
+                    "name": "十四、設置無人載具運行紀錄器及提供紀錄資料之說明",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1iSqDJoZihtdmvYNh7HWQMK7aKYTv72h3I-OESK4XZ54/edit?usp=drivesdk",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "文件 · 451 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1u9Ov6jOEGFnUUzl3Alkf73GwGNqnNduX",
+                "name": "信義路公車專用道_261109",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1u9Ov6jOEGFnUUzl3Alkf73GwGNqnNduX",
+                "updatedAt": "2026-11-09",
+                "sizeOrNote": "含 5 個子資料夾 · 東向／西向（博愛路–松德站）路口實勘照片與行車影片",
+                "children": [
+                  {
+                    "id": "1LQ_HO3VENR_FSHVBGKCzh6hFL1vv3cJ6",
+                    "name": "General",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1LQ_HO3VENR_FSHVBGKCzh6hFL1vv3cJ6",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "含 8 張路口實勘照片"
+                  },
+                  {
+                    "id": "1Y7xCuH_DaFjmlMe0fWK2XvEkBoGJPUYM",
+                    "name": "東向_博愛路-松德站_stills",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1Y7xCuH_DaFjmlMe0fWK2XvEkBoGJPUYM",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "含 20 張東向各路口截圖"
+                  },
+                  {
+                    "id": "16EKEItCEGZBbFsMSsrZx0eBEudWHUSV5",
+                    "name": "東向_博愛路-松德站_videos",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/16EKEItCEGZBbFsMSsrZx0eBEudWHUSV5",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "含 14 部東向各站點行車實勘影片與 misc"
+                  },
+                  {
+                    "id": "1KtI4-D-FwbQ7B8z6FppvhgGscKDL6fXV",
+                    "name": "西向_松德站-博愛路_stills",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1KtI4-D-FwbQ7B8z6FppvhgGscKDL6fXV",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "含 16 張西向各路口截圖"
+                  },
+                  {
+                    "id": "130I7Vb8oMX2yg1hBeDW-4jR_K-Qfw3Tv",
+                    "name": "西向_松德站-博愛路_videos",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/130I7Vb8oMX2yg1hBeDW-4jR_K-Qfw3Tv",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "含 11 部西向各站點行車與空拍實勘影片"
+                  }
+                ]
+              },
+              {
+                "id": "1cYYnru_9fpsYWDuoWUtWq0laTQBkUj5D",
+                "name": "04無人載具科技創新實驗計畫書(台智駕)1150911_Arlen.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1cYYnru_9fpsYWDuoWUtWq0laTQBkUj5D/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 11.4 MB"
+              },
+              {
+                "id": "1KLuirugb0OvoL-f4y6I5Z1CXf3UxZRBv",
+                "name": "04無人載具科技創新實驗計畫書(格式)_Henry_20260909.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1KLuirugb0OvoL-f4y6I5Z1CXf3UxZRBv/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-09",
+                "sizeOrNote": "Word · 1.9 MB"
+              },
+              {
+                "id": "1SCEplCK2e1OJtaFYQQ9cKUCRZNTnjKsu",
+                "name": "06無人載具自主能量說明資料＿車輛類_Arlen_20260911.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1SCEplCK2e1OJtaFYQQ9cKUCRZNTnjKsu/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 8.7 MB"
+              },
+              {
+                "id": "1Ma-PLpuvt_CUKOKxCB1Ugo6xuv509_Mx",
+                "name": "06無人載具自主能量說明資料＿車輛類_Henry_20260909.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1Ma-PLpuvt_CUKOKxCB1Ugo6xuv509_Mx/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-09",
+                "sizeOrNote": "Word · 731 KB"
+              },
+              {
+                "id": "1mztC-MNg6Z78AmOnx7T83x7GT2G__GRl",
+                "name": "安全操作員教育訓練簽到表_20260914.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1mztC-MNg6Z78AmOnx7T83x7GT2G__GRl/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 16 KB"
+              },
+              {
+                "id": "10wksoM7Cm2p-n42dE0dVfh9MLDy-u4UA",
+                "name": "效益1150911.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/10wksoM7Cm2p-n42dE0dVfh9MLDy-u4UA/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-11",
+                "sizeOrNote": "Word · 24 KB"
+              }
+            ]
+          },
+          {
+            "id": "1h-jXbKv3GuEE2gvJ7AVMB1_fZK1DuhKX",
+            "name": "05申請北市實驗計畫彙整區",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1h-jXbKv3GuEE2gvJ7AVMB1_fZK1DuhKX",
+            "updatedAt": "2026-09-14",
+            "sizeOrNote": "含 11 個項目 · 北市送件定稿、1001 審查委員意見回覆與場域同意函",
+            "children": [
+              {
+                "id": "1PZX5GiIC_dWMuSCcsdHMkesoC3HZ5VJX",
+                "name": "(附件)車輛自主能量表",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1PZX5GiIC_dWMuSCcsdHMkesoC3HZ5VJX",
+                "updatedAt": "2026-09-16",
+                "sizeOrNote": "含 3 個項目",
+                "children": [
+                  {
+                    "id": "1aPFF-upjTaYtTj6MGv1hnAJH4UK9E0cA",
+                    "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1aPFF-upjTaYtTj6MGv1hnAJH4UK9E0cA/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "Word · 13.0 MB"
+                  },
+                  {
+                    "id": "1i8gtFXn7hdCTJatANjvktes3pYprxMTK",
+                    "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914_v2.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1i8gtFXn7hdCTJatANjvktes3pYprxMTK/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "Word · 13.0 MB"
+                  },
+                  {
+                    "id": "1pQdSoDIdwcdHar08dDpDkKgYWfI_VGhU",
+                    "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914_v3.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1pQdSoDIdwcdHar08dDpDkKgYWfI_VGhU/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "Word · 13.0 MB"
+                  }
+                ]
+              },
+              {
+                "id": "1qIlfOiYmjhq0z_RJYfHNh6RWjtlzknJ_",
+                "name": "0915交付北市定稿版本",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1qIlfOiYmjhq0z_RJYfHNh6RWjtlzknJ_",
+                "updatedAt": "2026-09-21",
+                "sizeOrNote": "含 5 個項目",
+                "children": [
+                  {
+                    "id": "13cLYWwIerUhnUPP34PbKsWSXSOMaCeRp",
+                    "name": "附件資料",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/13cLYWwIerUhnUPP34PbKsWSXSOMaCeRp",
+                    "updatedAt": "2026-09-21",
+                    "sizeOrNote": "含 4 個項目",
+                    "children": [
+                      {
+                        "id": "1ceI53_bWycnwwOT_kI4q1n-QrgqT8Rkw",
+                        "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914_v3.docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1ceI53_bWycnwwOT_kI4q1n-QrgqT8Rkw/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "Word · 13.0 MB"
+                      },
+                      {
+                        "id": "1fg5-vzrsxiv2nt5VvWRPtxmNpNZDyBIC",
+                        "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914_v3.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1fg5-vzrsxiv2nt5VvWRPtxmNpNZDyBIC/view?usp=drivesdk",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "PDF · 11.0 MB"
+                      },
+                      {
+                        "id": "1tXMfnH-pU_2IGwrMsLrVOvEWQuRy9foB",
+                        "name": "Memorandum_of_Understanding_(MOU).pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1tXMfnH-pU_2IGwrMsLrVOvEWQuRy9foB/view?usp=drivesdk",
+                        "updatedAt": "2026-09-04",
+                        "sizeOrNote": "PDF · 344 KB"
+                      },
+                      {
+                        "id": "1u0ssrGlX5hDJM65d4rB-REMSRrgb7u7X",
+                        "name": "北市poc應備文件.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1u0ssrGlX5hDJM65d4rB-REMSRrgb7u7X/view?usp=drivesdk",
+                        "updatedAt": "2026-09-21",
+                        "sizeOrNote": "PDF · 5.2 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1-e4rZNInzIu_2T5L8QjsIqdrGrrt-fJu",
+                    "name": "04無人載具科技創新實驗計畫書(送北市版本v5)1150915.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1-e4rZNInzIu_2T5L8QjsIqdrGrrt-fJu/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-16",
+                    "sizeOrNote": "Word · 23.5 MB"
+                  },
+                  {
+                    "id": "1I_D1o22h-kyHzLnWWsOTyqU2BGlJp3HZ",
+                    "name": "04無人載具科技創新實驗計畫書(送北市版本v5)1150915.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1I_D1o22h-kyHzLnWWsOTyqU2BGlJp3HZ/view?usp=drivesdk",
+                    "updatedAt": "2026-09-16",
+                    "sizeOrNote": "PDF · 25.5 MB"
+                  },
+                  {
+                    "id": "1xsCzvsb_3ZDhkIl-pD19NjlGMDdnCPYn",
+                    "name": "1150915發函北市交通局申請信義路poc.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1xsCzvsb_3ZDhkIl-pD19NjlGMDdnCPYn/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-10",
+                    "sizeOrNote": "Word · 66 KB"
+                  },
+                  {
+                    "id": "1cw9Jv-YOmrvly5koS5_kBahgEvEhQgtE",
+                    "name": "1150915發函北市交通局申請信義路poc.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1cw9Jv-YOmrvly5koS5_kBahgEvEhQgtE/view?usp=drivesdk",
+                    "updatedAt": "2026-09-14",
+                    "sizeOrNote": "PDF · 194 KB"
+                  }
+                ]
+              },
+              {
+                "id": "14GmQIb8K3DGU6a-6WogdaSFF9rs00sxy",
+                "name": "1001北市審查委員意見回覆(資料放此)",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/14GmQIb8K3DGU6a-6WogdaSFF9rs00sxy",
+                "updatedAt": "2026-10-15",
+                "sizeOrNote": "含 11 個項目 · 審查委員問題逐項回覆、實驗計畫書 v3 與用印附件",
+                "children": [
+                  {
+                    "id": "1rmm4p5E-kaycOgJAGXGGRPzJpzYR5F2J",
+                    "name": "1151001北市交通局審查會議",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1rmm4p5E-kaycOgJAGXGGRPzJpzYR5F2J",
+                    "updatedAt": "2026-11-18",
+                    "sizeOrNote": "含 6 個項目",
+                    "children": [
+                      {
+                        "id": "1OdlOrWU3w-6Z8AV9fFqTLm-675iX9Rfi",
+                        "name": "115-09-29臺北市政府交通局-開會通知.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1OdlOrWU3w-6Z8AV9fFqTLm-675iX9Rfi/view?usp=drivesdk",
+                        "updatedAt": "2026-09-29",
+                        "sizeOrNote": "PDF · 1.7 MB"
+                      },
+                      {
+                        "id": "1zYeMjXEGZv07xjTMN4fKvuOfuXIqFgyS",
+                        "name": "Turing Drive北市信義路poc簡報 0929.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1zYeMjXEGZv07xjTMN4fKvuOfuXIqFgyS/view?usp=drivesdk",
+                        "updatedAt": "2026-09-29",
+                        "sizeOrNote": "PDF · 4.2 MB"
+                      },
+                      {
+                        "id": "1zy2MIzng2bCxEc1lMdCKv6IVxotf57PJ",
+                        "name": "Turing Drive北市信義路poc簡報 0929修.pptx",
+                        "kind": "presentation",
+                        "driveUrl": "https://docs.google.com/presentation/d/1zy2MIzng2bCxEc1lMdCKv6IVxotf57PJ/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-10-12",
+                        "sizeOrNote": "簡報 · 33.6 MB"
+                      },
+                      {
+                        "id": "1U5NSC0zouIy1SUxv4i_M8OieHWfzmAKJ",
+                        "name": "審查意見.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1U5NSC0zouIy1SUxv4i_M8OieHWfzmAKJ/view?usp=drivesdk",
+                        "updatedAt": "2026-09-30",
+                        "sizeOrNote": "PDF · 162 KB"
+                      },
+                      {
+                        "id": "1cnkzhPxhYWKqSqsKU2-IQz1OpPRGxo_A",
+                        "name": "臺北市政府pic審查會20261001.m4a",
+                        "kind": "document",
+                        "driveUrl": "https://drive.google.com/file/d/1cnkzhPxhYWKqSqsKU2-IQz1OpPRGxo_A/view?usp=drivesdk",
+                        "updatedAt": "2026-10-05",
+                        "sizeOrNote": "音訊 · 102.0 MB"
+                      },
+                      {
+                        "id": "1s-N34rjmMzq1KmVWz4bS3a8n85IVPtgz",
+                        "name": "附件1_台灣智慧駕駛股份有限公司申請「2026台北市信義路自動駕駛公車實驗計畫」審查會議紀錄V2.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1s-N34rjmMzq1KmVWz4bS3a8n85IVPtgz/view?usp=drivesdk",
+                        "updatedAt": "2026-10-12",
+                        "sizeOrNote": "PDF · 390 KB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "14ZpGbMxYwd5hKLRvbTxyEFssf6pkkZ-k",
+                    "name": "補件資料(初估保險報價單)",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/14ZpGbMxYwd5hKLRvbTxyEFssf6pkkZ-k",
+                    "updatedAt": "2026-10-07",
+                    "sizeOrNote": "含 1 個項目 · 創新實驗責任險與場域保險報價補件",
+                    "accessScope": "confidential",
+                    "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                    "allowedRoles": ["admin", "finance"],
+                    "children": [
+                      {
+                        "id": "13ojdF-uvO_7EjxSIdhsk7UX52QhLiuJr",
+                        "name": "國泰產險信義路poc報價單.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/13ojdF-uvO_7EjxSIdhsk7UX52QhLiuJr/view?usp=drivesdk",
+                        "updatedAt": "2026-10-06",
+                        "sizeOrNote": "PDF · 831 KB · 國泰產險信義路 POC 保險報價單",
+                        "accessScope": "confidential",
+                        "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                        "allowedRoles": ["admin", "finance"]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1bnIRLdd0gJ9Q0OEm3lJSSLoD2wFLieUt",
+                    "name": "補件資料(第三方瑞其報告）",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1bnIRLdd0gJ9Q0OEm3lJSSLoD2wFLieUt",
+                    "updatedAt": "2026-10-07",
+                    "sizeOrNote": "含 1 個項目 · 第三方安全評估驗證報告補件",
+                    "children": [
+                      {
+                        "id": "116LCyiSt_hrbG4dRQ-tYI1WFgTL_NZnA",
+                        "name": "C26-172_台灣智駕_Navya之整車結構CAE靜態分析文件-2026-1007.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/116LCyiSt_hrbG4dRQ-tYI1WFgTL_NZnA/view?usp=drivesdk",
+                        "updatedAt": "2026-10-07",
+                        "sizeOrNote": "PDF · 3.0 MB · Navya 自駕巴士整車結構 CAE 靜態分析報告"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1Pycl2Ft-FQB7KusTyiJB5kB_OMA2x1DU",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151007.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1Pycl2Ft-FQB7KusTyiJB5kB_OMA2x1DU/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-13",
+                    "sizeOrNote": "Word · 21.5 MB"
+                  },
+                  {
+                    "id": "1bD0KBCrQnoNTnwP57YEgd8-46YpIdPFx",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151011更新彙整.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1bD0KBCrQnoNTnwP57YEgd8-46YpIdPFx/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-14",
+                    "sizeOrNote": "Word · 21.1 MB"
+                  },
+                  {
+                    "id": "1HegKgqoI8AemWfOjX7A8pQyr1I8Lgg5x",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151014更新彙整v2.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1HegKgqoI8AemWfOjX7A8pQyr1I8Lgg5x/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-14",
+                    "sizeOrNote": "Word · 25.0 MB"
+                  },
+                  {
+                    "id": "12PaiVDBFRdxO5NRBhDa95cXt506nSZ_j",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151015更新彙整v3.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/12PaiVDBFRdxO5NRBhDa95cXt506nSZ_j/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "Word · 25.0 MB · v3 追蹤修訂可編輯版"
+                  },
+                  {
+                    "id": "1HXZfQq3S--oqyn-gHuji9FZ4XEHb3JON",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151015更新彙整v3無標註版.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1HXZfQq3S--oqyn-gHuji9FZ4XEHb3JON/view?usp=drivesdk",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "PDF · 30.9 MB · 創新實驗計畫書 v3 無標註正式版",
+                    "keyTakeaways": ["送交台北市政府審查之無人載具科技創新實驗計畫書 v3 定稿 PDF"]
+                  },
+                  {
+                    "id": "1Iu8dmTozajjq6E4agsBXVDSf57eaU2VE",
+                    "name": "信義路自駕公車Ａ階段POC委員意見修正對照表1151015.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1Iu8dmTozajjq6E4agsBXVDSf57eaU2VE/view?usp=drivesdk",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "PDF · 862 KB"
+                  },
+                  {
+                    "id": "1l0GXiBsMyT7q3Tm4XE3NqXyADFPuTWM8",
+                    "name": "信義路自駕公車Ａ階段POC委員意見修正對照表1151015.xlsx",
+                    "kind": "spreadsheet",
+                    "driveUrl": "https://docs.google.com/spreadsheets/d/1l0GXiBsMyT7q3Tm4XE3NqXyADFPuTWM8/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "試算表 · 748 KB · 審查委員意見逐條修正對照表",
+                    "keyTakeaways": ["彙整各審查委員提問、回覆說明與對應計畫書修訂頁碼"]
+                  },
+                  {
+                    "id": "1HAgnLBovq3cHuxx5Z3RIPbfTawYgdrjZ",
+                    "name": "台灣智慧駕駛公司發函及用印附件檔.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1HAgnLBovq3cHuxx5Z3RIPbfTawYgdrjZ/view?usp=drivesdk",
+                    "updatedAt": "2026-10-15",
+                    "sizeOrNote": "PDF · 8.8 MB · 正式發函公文與公司大小章用印附件"
+                  }
+                ]
+              },
+              {
+                "id": "1L2_ACz4uikpXJhIr8GVlc6Y5Ar7NcpLI",
+                "name": "20261020送件修正計畫書",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1L2_ACz4uikpXJhIr8GVlc6Y5Ar7NcpLI",
+                "updatedAt": "2026-11-05",
+                "sizeOrNote": "含 4 個項目",
+                "children": [
+                  {
+                    "id": "1gY98p8tr8qJF1m9TFtHBzWIU_2b2JQ7P",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151020更新彙整v3.3無標註版.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1gY98p8tr8qJF1m9TFtHBzWIU_2b2JQ7P/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-30",
+                    "sizeOrNote": "Word · 24.9 MB"
+                  },
+                  {
+                    "id": "1cXZKi1eY6YWeXlwCusZoV8-3l6Tz5hFv",
+                    "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151020更新彙整v3.3無標註版.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1cXZKi1eY6YWeXlwCusZoV8-3l6Tz5hFv/view?usp=drivesdk",
+                    "updatedAt": "2026-10-21",
+                    "sizeOrNote": "PDF · 32.3 MB"
+                  },
+                  {
+                    "id": "1TOy9xwNKWQG8c075hqXX9PG8eXayRvza",
+                    "name": "1151020發函回覆北市交通局申請信義路poc(附修正計畫書).docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1TOy9xwNKWQG8c075hqXX9PG8eXayRvza/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-20",
+                    "sizeOrNote": "Word · 65 KB"
+                  },
+                  {
+                    "id": "13Yiv1L7J3aT4vyC07-aSeEKNQLKDfbJx",
+                    "name": "1151020發函回覆北市公運處申請信義路poc(附修正計畫書)用印.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/13Yiv1L7J3aT4vyC07-aSeEKNQLKDfbJx/view?usp=drivesdk",
+                    "updatedAt": "2026-10-20",
+                    "sizeOrNote": "PDF · 352 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1RmCN0q-bHoez_v7sB94Ly6U8wRBuucW3",
+                "name": "提案素材",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1RmCN0q-bHoez_v7sB94Ly6U8wRBuucW3",
+                "updatedAt": "2026-11-04",
+                "sizeOrNote": "含 1 個項目",
+                "children": [
+                  {
+                    "id": "19cOSk2LKl_uuF0KiczyMMnu7yAeUYw0K",
+                    "name": "_交通影響分析-緊急應變措施暨自駕系統退出機制說明_260911.docx 的副本.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/19cOSk2LKl_uuF0KiczyMMnu7yAeUYw0K/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-11-04",
+                    "sizeOrNote": "Word · 586 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1bVSbEuPPH638cL3TiwXqhbPw24xk1wIL",
+                "name": "附件電子檔（彙整）",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1bVSbEuPPH638cL3TiwXqhbPw24xk1wIL",
+                "updatedAt": "2026-11-04",
+                "sizeOrNote": "含 1 個項目",
+                "children": [
+                  {
+                    "id": "1yEDU1vgzBASyfyBLQQzQHFjjnAFe1yD1",
+                    "name": "附件電子檔-20261104T015950Z-1-001.zip",
+                    "kind": "archive",
+                    "driveUrl": "https://drive.google.com/file/d/1yEDU1vgzBASyfyBLQQzQHFjjnAFe1yD1/view?usp=drivesdk",
+                    "updatedAt": "2026-11-04",
+                    "sizeOrNote": "封存檔 · 46.2 MB"
+                  }
+                ]
+              },
+              {
+                "id": "1U4mQf_7YKk4-JARY5xPBSTWk5f0Lw3te",
+                "name": "04無人載具科技創新實驗計畫書(台智駕)1150909.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1U4mQf_7YKk4-JARY5xPBSTWk5f0Lw3te/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-09",
+                "sizeOrNote": "Word · 10.1 MB"
+              },
+              {
+                "id": "1EZqqqPQhQFPM3diH2blbcaVIKt7B22If",
+                "name": "04無人載具科技創新實驗計畫書(台智駕)1150909.docx 的副本.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1EZqqqPQhQFPM3diH2blbcaVIKt7B22If/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 14.5 MB"
+              },
+              {
+                "id": "1TjDeth5bK75P1OVdaLrlCe0BL2pwljag",
+                "name": "04無人載具科技創新實驗計畫書(送北市版本v2)1150911.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1TjDeth5bK75P1OVdaLrlCe0BL2pwljag/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 19.4 MB"
+              },
+              {
+                "id": "1Sn0a4fIph8u_fNfXglc115s8se4GO2RI",
+                "name": "04無人載具科技創新實驗計畫書(送北市版本v3)1150912.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1Sn0a4fIph8u_fNfXglc115s8se4GO2RI/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "Word · 20.0 MB"
+              },
+              {
+                "id": "1TVpzG6AcTSdCinKnmxDtOmD6XWkSFBj_",
+                "name": "1151027北市場域同意函.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1TVpzG6AcTSdCinKnmxDtOmD6XWkSFBj_/view?usp=drivesdk",
+                "updatedAt": "2026-10-30",
+                "sizeOrNote": "PDF · 442 KB · 台北市政府核發場域同意函",
+                "keyTakeaways": ["台北市政府正式核發信義路公車專用道自駕公車創新實驗場域同意函"]
+              }
+            ]
+          },
+          {
+            "id": "16cV-0SGf4uDYeZ_12lMdN-Du9TIui8K9",
+            "name": "06申請經濟部沙盒版本計畫彙整區",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/16cV-0SGf4uDYeZ_12lMdN-Du9TIui8K9",
+            "updatedAt": "2026-11-23",
+            "sizeOrNote": "含 4 個項目 · 經濟部無人辦沙盒送審版與辦公室檢視回覆",
+            "children": [
+              {
+                "id": "1y8gP12RuW5U_XLkMOpXxYpDV6kgmqlbR",
+                "name": "20261030給無人辦電子檔",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1y8gP12RuW5U_XLkMOpXxYpDV6kgmqlbR",
+                "updatedAt": "2026-11-04",
+                "sizeOrNote": "含 2 個項目",
+                "children": [
+                  {
+                    "id": "1IpJHJUFU6uZ-68uroTtZPrhnZdUooWo1",
+                    "name": "04無人載具科技創新實驗計畫書1151030.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1IpJHJUFU6uZ-68uroTtZPrhnZdUooWo1/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-30",
+                    "sizeOrNote": "Word · 24.9 MB"
+                  },
+                  {
+                    "id": "1bbVDwZM6V2JSDM0tCN_JtQcktlZm-yd4",
+                    "name": "04無人載具科技創新實驗計畫書1151030.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1bbVDwZM6V2JSDM0tCN_JtQcktlZm-yd4/view?usp=drivesdk",
+                    "updatedAt": "2026-10-30",
+                    "sizeOrNote": "PDF · 34.5 MB"
+                  }
+                ]
+              },
+              {
+                "id": "13sec-ewBi-tdaK7T71EuReyF0GT7JPxZ",
+                "name": "20261111給無人辦修正版計畫書(彙整中)",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/13sec-ewBi-tdaK7T71EuReyF0GT7JPxZ",
+                "updatedAt": "2026-11-23",
+                "sizeOrNote": "含 11 個項目",
+                "children": [
+                  {
+                    "id": "1MLofpp_8h-6_uJ4UC-7tl-MIgmXsf7n8",
+                    "name": "20261111寄無人辦計畫書電子檔",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1MLofpp_8h-6_uJ4UC-7tl-MIgmXsf7n8",
+                    "updatedAt": "2026-11-23",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1z4N_qsJjm5izWVAs9DI3wKRp8aumH48Z",
+                        "name": "04無人載具科技創新實驗計畫書(送經濟部修正版本)1151111彙整v3正式版.docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1z4N_qsJjm5izWVAs9DI3wKRp8aumH48Z/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-11",
+                        "sizeOrNote": "Word · 104.6 MB · 送經濟部無人辦修正彙整 v3 正式版",
+                        "keyTakeaways": ["送交經濟部無人載具科技創新實驗計畫辦公室之 115/11/11 彙整 v3 正式版 Word 原稿"]
+                      },
+                      {
+                        "id": "1Ft4tnoG0AzCaYsxCSoN1g16oGey24e8p",
+                        "name": "04無人載具科技創新實驗計畫書(送經濟部修正版本)1151111彙整v3正式版.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1Ft4tnoG0AzCaYsxCSoN1g16oGey24e8p/view?usp=drivesdk",
+                        "updatedAt": "2026-11-11",
+                        "sizeOrNote": "PDF · 139.4 MB · 送經濟部無人辦修正彙整 v3 正式版 PDF"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1ycI4ec_O_3k-dkVDGy2jyZWwUceatZnZ",
+                    "name": "20261118路線圖放大字體修改",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1ycI4ec_O_3k-dkVDGy2jyZWwUceatZnZ",
+                    "updatedAt": "2026-11-18",
+                    "sizeOrNote": "含 3 個項目",
+                    "children": [
+                      {
+                        "id": "1GxaAN6uUZB5xrlD4En1tdt6P81Xl-VAh",
+                        "name": "修正示意圖image (3).png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1GxaAN6uUZB5xrlD4En1tdt6P81Xl-VAh/view?usp=drivesdk",
+                        "updatedAt": "2026-11-17",
+                        "sizeOrNote": "圖檔 · 712 KB"
+                      },
+                      {
+                        "id": "17nszKlrGsTIBbEUC_1_vBl-_xkTdNLwJ",
+                        "name": "修正示意圖image (4).png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/17nszKlrGsTIBbEUC_1_vBl-_xkTdNLwJ/view?usp=drivesdk",
+                        "updatedAt": "2026-11-17",
+                        "sizeOrNote": "圖檔 · 720 KB"
+                      },
+                      {
+                        "id": "1y7hZmewPbIhTNhejwBTPaVfnvrxuPtgc",
+                        "name": "待更新圖檔.jpg",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1y7hZmewPbIhTNhejwBTPaVfnvrxuPtgc/view?usp=drivesdk",
+                        "updatedAt": "2026-11-17",
+                        "sizeOrNote": "圖檔 · 51 KB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1KTLmFHSDipnGoprFesXKc3XvQEPN9rme",
+                    "name": "Arlen補提供",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1KTLmFHSDipnGoprFesXKc3XvQEPN9rme",
+                    "updatedAt": "2026-11-16",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1ZzxHer2rdULWqB61UZ-Mvq7HmACXSCAy",
+                        "name": "router (1).docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1ZzxHer2rdULWqB61UZ-Mvq7HmACXSCAy/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-10",
+                        "sizeOrNote": "Word · 381 KB"
+                      },
+                      {
+                        "id": "1OSNZzgsUbJtvBcUQQHl6vib0QIFv3355",
+                        "name": "router (2).docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1OSNZzgsUbJtvBcUQQHl6vib0QIFv3355/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-11",
+                        "sizeOrNote": "Word · 1.7 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1F_dvC4qb4JibqprZPJxCihd-PMeOyPAI",
+                    "name": "Henry補提供",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1F_dvC4qb4JibqprZPJxCihd-PMeOyPAI",
+                    "updatedAt": "2026-11-16",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1WqAMVnHwmrkKCK6Wu9PGSEXMkUS-01hi",
+                        "name": "Navya_教育訓練過程紀實.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1WqAMVnHwmrkKCK6Wu9PGSEXMkUS-01hi/view?usp=drivesdk",
+                        "updatedAt": "2026-11-16",
+                        "sizeOrNote": "PDF · 2.5 MB"
+                      },
+                      {
+                        "id": "1kAkZXHnqmidFo2fjy8MB4sulQppCHbk9",
+                        "name": "Navya_自駕退回機制.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1kAkZXHnqmidFo2fjy8MB4sulQppCHbk9/view?usp=drivesdk",
+                        "updatedAt": "2026-11-10",
+                        "sizeOrNote": "PDF · 825 KB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1mp-88g5PbpDNJOyaOiH11KcHRqWmk1oi",
+                    "name": "Richard協助AI產出",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1mp-88g5PbpDNJOyaOiH11KcHRqWmk1oi",
+                    "updatedAt": "2026-11-16",
+                    "sizeOrNote": "含 4 個項目",
+                    "children": [
+                      {
+                        "id": "1BLcBwhYrR1R_JlBZg2tcEVMueJWk4eC1",
+                        "name": "_交通影響分析-緊急應變措施暨自駕系統退出機制說明_260911.docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1BLcBwhYrR1R_JlBZg2tcEVMueJWk4eC1/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-16",
+                        "sizeOrNote": "Word · 586 KB"
+                      },
+                      {
+                        "id": "11CGXZ4A-HF7KTJl56Hk31lYOWMLOKMyL",
+                        "name": "EVO3_【マクニカ様】評価試験成績書一式_ENG.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/11CGXZ4A-HF7KTJl56Hk31lYOWMLOKMyL/view?usp=drivesdk",
+                        "updatedAt": "2026-11-05",
+                        "sizeOrNote": "PDF · 23.5 MB"
+                      },
+                      {
+                        "id": "1q5onN8T-_j1Q_7qk50fxSwNRoCjCW8An",
+                        "name": "無人載具科技創新實驗計畫書_實驗運行場景說明(信義路公專道)_261109 (1).docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1q5onN8T-_j1Q_7qk50fxSwNRoCjCW8An/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-10",
+                        "sizeOrNote": "Word · 84.4 MB"
+                      },
+                      {
+                        "id": "1-hbcpojLxjo0GUTgekwc_DQyolRU3xzk",
+                        "name": "緊急應變措施參考素材及填寫需求.docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1-hbcpojLxjo0GUTgekwc_DQyolRU3xzk/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-10-11",
+                        "sizeOrNote": "Word · 4.5 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1TKShsQ0JHeBav1Pnsrc54UzXpZW2S3PF",
+                    "name": "標示路線地圖（使用圖片）",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1TKShsQ0JHeBav1Pnsrc54UzXpZW2S3PF",
+                    "updatedAt": "2026-11-23",
+                    "sizeOrNote": "含 9 個項目 · ODD 運行範圍、智慧號誌與分工圖",
+                    "children": [
+                      {
+                        "id": "12Uf7hWSQ1TyKyJ0Qc2SXqNFcbge7_0-F",
+                        "name": "0914更新ODD.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/12Uf7hWSQ1TyKyJ0Qc2SXqNFcbge7_0-F/view?usp=drivesdk",
+                        "updatedAt": "2026-09-14",
+                        "sizeOrNote": "圖檔 · 534 KB"
+                      },
+                      {
+                        "id": "1hyYL7Y-AnOHU9ego5LWfJ-I5w6zjxPlj",
+                        "name": "2026-09-11 更新地圖.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1hyYL7Y-AnOHU9ego5LWfJ-I5w6zjxPlj/view?usp=drivesdk",
+                        "updatedAt": "2026-09-11",
+                        "sizeOrNote": "圖檔 · 1.3 MB"
+                      },
+                      {
+                        "id": "1-Akzqsbw4JAGGCohw3Llvz1IjGrygaDm",
+                        "name": "使用地圖.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1-Akzqsbw4JAGGCohw3Llvz1IjGrygaDm/view?usp=drivesdk",
+                        "updatedAt": "2026-09-02",
+                        "sizeOrNote": "圖檔 · 2.8 MB"
+                      },
+                      {
+                        "id": "140DVuottpCVR65if4eO0ehJs1wP2ABVo",
+                        "name": "告示牌示意圖.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/140DVuottpCVR65if4eO0ehJs1wP2ABVo/view?usp=drivesdk",
+                        "updatedAt": "2026-10-14",
+                        "sizeOrNote": "圖檔 · 113 KB"
+                      },
+                      {
+                        "id": "1ox8le7MjyhbLYD2PnqJUkcDu_Ybwrf2B",
+                        "name": "截圖 2026-09-29 新增ODD.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1ox8le7MjyhbLYD2PnqJUkcDu_Ybwrf2B/view?usp=drivesdk",
+                        "updatedAt": "2026-09-29",
+                        "sizeOrNote": "圖檔 · 466 KB"
+                      },
+                      {
+                        "id": "10ACsfA3Co--SCWXi1Ck_09so5sJEl8pC",
+                        "name": "標示智慧號誌.jpg",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/10ACsfA3Co--SCWXi1Ck_09so5sJEl8pC/view?usp=drivesdk",
+                        "updatedAt": "2026-09-04",
+                        "sizeOrNote": "圖檔 · 802 KB"
+                      },
+                      {
+                        "id": "1WNpw-EnyJmj5J58if_i7yygAyn5kWWVF",
+                        "name": "計畫角色分工圖.png",
+                        "kind": "image",
+                        "driveUrl": "https://drive.google.com/file/d/1WNpw-EnyJmj5J58if_i7yygAyn5kWWVF/view?usp=drivesdk",
+                        "updatedAt": "2026-09-11",
+                        "sizeOrNote": "圖檔 · 316 KB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1k2BuRKbyx21BeKLmgojLctWgr-iwCFp4",
+                    "name": "04無人載具科技創新實驗計畫書(送經濟部修正版本)1151111彙整v3.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1k2BuRKbyx21BeKLmgojLctWgr-iwCFp4/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-11-11",
+                    "sizeOrNote": "Word · 104.6 MB"
+                  },
+                  {
+                    "id": "1I0VD-E12iKx7c0bFmWupU3vdxsrclGMb",
+                    "name": "1151109送經濟部無人辦應備文件附公文掃描檔.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1I0VD-E12iKx7c0bFmWupU3vdxsrclGMb/view?usp=drivesdk",
+                    "updatedAt": "2026-11-09",
+                    "sizeOrNote": "PDF · 9.2 MB"
+                  },
+                  {
+                    "id": "1j57kiiJKLATjnzui9h-ujIp8FZNILN5G",
+                    "name": "信義路自駕公車計畫書1151110v2_意見修改建議(回覆標注）.docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1j57kiiJKLATjnzui9h-ujIp8FZNILN5G/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-11-11",
+                    "sizeOrNote": "Word · 28 KB"
+                  },
+                  {
+                    "id": "1eg3C98m3usHkSZfagrDGRlkCx7PBKpby",
+                    "name": "信義路自駕巴士摘要.pptx 的副本.pptx",
+                    "kind": "presentation",
+                    "driveUrl": "https://docs.google.com/presentation/d/1eg3C98m3usHkSZfagrDGRlkCx7PBKpby/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-09-23",
+                    "sizeOrNote": "簡報 · 11.5 MB"
+                  },
+                  {
+                    "id": "16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H",
+                    "name": "素材簡報1151021.pptx",
+                    "kind": "presentation",
+                    "driveUrl": "https://docs.google.com/presentation/d/16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-10-21",
+                    "sizeOrNote": "簡報 · 6.2 MB"
+                  }
+                ]
+              },
+              {
+                "id": "1v3p_MUP59wL1ehT_RwUE0E660W5xKsUs",
+                "name": "新增應備文件",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1v3p_MUP59wL1ehT_RwUE0E660W5xKsUs",
+                "updatedAt": "2026-11-04",
+                "sizeOrNote": "含 4 個項目",
+                "children": [
+                  {
+                    "id": "1VVvqZ4x6rT8vn1ne8Lg-MmRZBbnIxYEf",
+                    "name": "附件十一 實驗路線總覽及自駕車運行視角示意圖（新增）",
+                    "kind": "document",
+                    "driveUrl": "https://drive.google.com/file/d/1VVvqZ4x6rT8vn1ne8Lg-MmRZBbnIxYEf/view?usp=drivesdk",
+                    "updatedAt": "2026-11-10",
+                    "sizeOrNote": "文件"
+                  },
+                  {
+                    "id": "1Igm6TH0xHJdKkE79TvMhu0VAG04eN7Ad",
+                    "name": "C26-172_台灣智駕_Navya之整車結構CAE靜態分析文件-2026-1007.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1Igm6TH0xHJdKkE79TvMhu0VAG04eN7Ad/view?usp=drivesdk",
+                    "updatedAt": "2026-10-07",
+                    "sizeOrNote": "PDF · 3.0 MB"
+                  },
+                  {
+                    "id": "1P8RVoUzCjy8SZEWuVYTo6piSGZQp7LnF",
+                    "name": "C26-172_台灣智駕_Navya之整車結構CAE靜態分析文件-2026-1008(用印).pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1P8RVoUzCjy8SZEWuVYTo6piSGZQp7LnF/view?usp=drivesdk",
+                    "updatedAt": "2026-10-08",
+                    "sizeOrNote": "PDF · 16.4 MB"
+                  },
+                  {
+                    "id": "10ISJM_VBjYMOd-WtFMLxUXv1JKHR8cfW",
+                    "name": "國泰產險信義路poc報價單.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/10ISJM_VBjYMOd-WtFMLxUXv1JKHR8cfW/view?usp=drivesdk",
+                    "updatedAt": "2026-10-06",
+                    "sizeOrNote": "PDF · 831 KB",
+                    "accessScope": "confidential",
+                    "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                    "allowedRoles": ["admin", "finance"]
+                  }
+                ]
+              },
+              {
+                "id": "1q2ilVneZvO7xPSHqxpa1hoeCHYEWa2u1",
+                "name": "無人載具辦公室意見",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1q2ilVneZvO7xPSHqxpa1hoeCHYEWa2u1",
+                "updatedAt": "2026-11-23",
+                "sizeOrNote": "含 3 個項目",
+                "children": [
+                  {
+                    "id": "1pwrUsyvgLKlfnnCAEWYbR6BLP3n-l34Z",
+                    "name": "04無人載具科技創新實驗計畫書(送經濟部修正版本)-辦公室檢視.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1pwrUsyvgLKlfnnCAEWYbR6BLP3n-l34Z/view?usp=drivesdk",
+                    "updatedAt": "2026-11-23",
+                    "sizeOrNote": "PDF · 139.5 MB"
+                  },
+                  {
+                    "id": "1IuJ4scBwBVtqAIwewgqGyckIUtpkPvSJ",
+                    "name": "「無人載具科技創新實驗計畫」申請人計畫書第一次文件檢查修正對照說明(台灣智駕信義路案).docx",
+                    "kind": "document",
+                    "driveUrl": "https://docs.google.com/document/d/1IuJ4scBwBVtqAIwewgqGyckIUtpkPvSJ/edit?usp=drivesdk&rtpof=true&sd=true",
+                    "updatedAt": "2026-11-23",
+                    "sizeOrNote": "Word · 143 KB"
+                  },
+                  {
+                    "id": "1Dukflu7rSOXYlS1CDdNKn08ykbJqMEly",
+                    "name": "台灣智駕信義公車專用道案手稿版.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1Dukflu7rSOXYlS1CDdNKn08ykbJqMEly/view?usp=drivesdk",
+                    "updatedAt": "2026-11-23",
+                    "sizeOrNote": "PDF · 49.4 MB"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "1QAWlN-BzMYbqkZrLTPrU4bOxEJO-P5eY",
+            "name": "07取得Nayva資料參考",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1QAWlN-BzMYbqkZrLTPrU4bOxEJO-P5eY",
+            "updatedAt": "2026-09-04",
+            "sizeOrNote": "含 6 個項目 · EVO3 使用手冊、JARI 測試報告與手駕訓練教材",
+            "children": [
+              {
+                "id": "1R5Nd0R7CH_bwh0eLHMBZnqtZcKSnW3SJ",
+                "name": "EVO3 使用手冊參考",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1R5Nd0R7CH_bwh0eLHMBZnqtZcKSnW3SJ",
+                "updatedAt": "2026-09-04",
+                "sizeOrNote": "含 1 個項目",
+                "children": [
+                  {
+                    "id": "1hMHzZ3vSdavuYHGpTdwdd5jMV2jUGMSf",
+                    "name": "90351400703 - User Manual Autonom Shuttle EVO3 10.X 2 (1).pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1hMHzZ3vSdavuYHGpTdwdd5jMV2jUGMSf/view?usp=drivesdk",
+                    "updatedAt": "2026-09-04",
+                    "sizeOrNote": "PDF · 7.6 MB · Navya Autonom Shuttle EVO3 官方操作手冊"
+                  }
+                ]
+              },
+              {
+                "id": "17LMOVyRHZc6UobJ4vXUsFqNgYWU6OanJ",
+                "name": "JARI第三方測試分析報告(Navya)",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/17LMOVyRHZc6UobJ4vXUsFqNgYWU6OanJ",
+                "updatedAt": "2026-09-10",
+                "sizeOrNote": "含 2 個項目",
+                "children": [
+                  {
+                    "id": "1o7_qoWrNsNtFzoXGFh8gfErqOCsc9Q6c",
+                    "name": "EVO3_【マクニカ様】評価試験成績書一式.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1o7_qoWrNsNtFzoXGFh8gfErqOCsc9Q6c/view?usp=drivesdk",
+                    "updatedAt": "2026-08-03",
+                    "sizeOrNote": "PDF · 18.0 MB · JARI 第三方評價試驗成績書（日文原版）"
+                  },
+                  {
+                    "id": "1xgcgVZ6jIA8XE-R1dVT3LVILHlJzv9gn",
+                    "name": "EVO3_【マクニカ様】評価試験成績書一式_ENG.pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1xgcgVZ6jIA8XE-R1dVT3LVILHlJzv9gn/view?usp=drivesdk",
+                    "updatedAt": "2026-11-04",
+                    "sizeOrNote": "PDF · 23.5 MB · JARI 第三方評價試驗成績書（英文版）"
+                  }
+                ]
+              },
+              {
+                "id": "1AAXeTZlVVkCPGSl_Hlzrw63anA2rtvge",
+                "name": "Navya的手駕訓練說明文件",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1AAXeTZlVVkCPGSl_Hlzrw63anA2rtvge",
+                "updatedAt": "2026-09-04",
+                "sizeOrNote": "含 1 個項目",
+                "children": [
+                  {
+                    "id": "1WLEazywdUnnm_hu7Jk74IqdQ4gmukAcT",
+                    "name": "Operator_Training_Programs_20260902 (1).pdf",
+                    "kind": "pdf",
+                    "driveUrl": "https://drive.google.com/file/d/1WLEazywdUnnm_hu7Jk74IqdQ4gmukAcT/view?usp=drivesdk",
+                    "updatedAt": "2026-09-04",
+                    "sizeOrNote": "PDF · 270 KB"
+                  }
+                ]
+              },
+              {
+                "id": "1lCgVtTH9pL1cxBT4YJHaA3C-gcGKEok0",
+                "name": "1788504375797_0.jpg",
+                "kind": "image",
+                "driveUrl": "https://drive.google.com/file/d/1lCgVtTH9pL1cxBT4YJHaA3C-gcGKEok0/view?usp=drivesdk",
+                "updatedAt": "2026-09-04",
+                "sizeOrNote": "圖檔 · 214 KB"
+              },
+              {
+                "id": "12NxCsXvc4UiFSoD0Lusu2iIVly2AgC7T",
+                "name": "1788504398572_0.jpg",
+                "kind": "image",
+                "driveUrl": "https://drive.google.com/file/d/12NxCsXvc4UiFSoD0Lusu2iIVly2AgC7T/view?usp=drivesdk",
+                "updatedAt": "2026-09-04",
+                "sizeOrNote": "圖檔 · 393 KB"
+              },
+              {
+                "id": "1vip87qTWTIa0OvQAJ8EzhRYOse7_l1mQo16eLvPR5ns",
+                "name": "信義路自駕公車Ａ階段POC(給Ｍacnica)",
+                "kind": "spreadsheet",
+                "driveUrl": "https://docs.google.com/spreadsheets/d/1vip87qTWTIa0OvQAJ8EzhRYOse7_l1mQo16eLvPR5ns/edit?usp=drivesdk",
+                "updatedAt": "2026-10-13",
+                "sizeOrNote": "試算表 · 2.1 MB · 對 Macnica 技術協調表"
+              }
+            ]
+          },
+          {
+            "id": "1mBjICceJpzGLlTbjcxCaLNqwZk4NOhYh",
+            "name": "08發公文紀錄",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1mBjICceJpzGLlTbjcxCaLNqwZk4NOhYh",
+            "updatedAt": "2026-11-23",
+            "sizeOrNote": "含 14 個項目 · 北市交通局、公運處與經濟部無人辦往來公文",
+            "children": [
+              {
+                "id": "1_2GghZdvDI8PoYylSJYbiLZ_b80HnKFr",
+                "name": "115-09-29臺北市政府交通局-開會通知.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1_2GghZdvDI8PoYylSJYbiLZ_b80HnKFr/view?usp=drivesdk",
+                "updatedAt": "2026-09-29",
+                "sizeOrNote": "PDF · 1.7 MB"
+              },
+              {
+                "id": "1rOPaUFEpw_ahBqLh8wwEJ68w2OPSzgjE",
+                "name": "1150915發函北市交通局申請信義路poc.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1rOPaUFEpw_ahBqLh8wwEJ68w2OPSzgjE/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-09-10",
+                "sizeOrNote": "Word · 66 KB"
+              },
+              {
+                "id": "13xwi0F2ubhUaC3gWATbh-6WV3kmje45c",
+                "name": "1150915發函北市交通局申請信義路poc.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/13xwi0F2ubhUaC3gWATbh-6WV3kmje45c/view?usp=drivesdk",
+                "updatedAt": "2026-09-14",
+                "sizeOrNote": "PDF · 194 KB"
+              },
+              {
+                "id": "1h6hiDLSCwmo9shql8d0wmxdZ6S39e3tJ",
+                "name": "1151015台灣智慧駕駛公司發函及用印附件檔.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1h6hiDLSCwmo9shql8d0wmxdZ6S39e3tJ/view?usp=drivesdk",
+                "updatedAt": "2026-10-15",
+                "sizeOrNote": "PDF · 8.8 MB"
+              },
+              {
+                "id": "19MDjBxbWiKFen1bG8FbuePzBMS8sLID7",
+                "name": "1151015發函回覆北市交通局申請信義路poc(修).docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/19MDjBxbWiKFen1bG8FbuePzBMS8sLID7/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-10-13",
+                "sizeOrNote": "Word · 66 KB"
+              },
+              {
+                "id": "1gK1u-YbJtd8WfVDB7FtlSPKMO9Age44E",
+                "name": "1151015發函回覆北市交通局申請信義路poc(修).pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1gK1u-YbJtd8WfVDB7FtlSPKMO9Age44E/view?usp=drivesdk",
+                "updatedAt": "2026-10-13",
+                "sizeOrNote": "PDF · 207 KB"
+              },
+              {
+                "id": "1QWp6a9tzO5opc_3uAPFBmpLF1RekGbC8",
+                "name": "1151016交通局來函改錯字.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1QWp6a9tzO5opc_3uAPFBmpLF1RekGbC8/view?usp=drivesdk",
+                "updatedAt": "2026-10-21",
+                "sizeOrNote": "PDF · 439 KB"
+              },
+              {
+                "id": "15J0FMJzhWb67Z1n1v4WI0sjcGqGlPdZ4",
+                "name": "1151020發函回覆北市交通局申請信義路poc(附修正計畫書).docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/15J0FMJzhWb67Z1n1v4WI0sjcGqGlPdZ4/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-10-20",
+                "sizeOrNote": "Word · 65 KB"
+              },
+              {
+                "id": "1vhJ1RoTcRvm2jdFc2BxIFjPb6RaAAjHD",
+                "name": "1151020發函回覆北市公運處申請信義路poc(附修正計畫書).pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1vhJ1RoTcRvm2jdFc2BxIFjPb6RaAAjHD/view?usp=drivesdk",
+                "updatedAt": "2026-10-20",
+                "sizeOrNote": "PDF · 116 KB"
+              },
+              {
+                "id": "1hpOMC7wtJxfaLOu29R2mWABLUZyGEIia",
+                "name": "1151020發函回覆北市公運處申請信義路poc(附修正計畫書)用印.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1hpOMC7wtJxfaLOu29R2mWABLUZyGEIia/view?usp=drivesdk",
+                "updatedAt": "2026-10-20",
+                "sizeOrNote": "PDF · 352 KB"
+              },
+              {
+                "id": "1NbV4QkkVXmuYkGZ28xzz3ZEFFShjJ_ls",
+                "name": "1151027北市場域同意函.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1NbV4QkkVXmuYkGZ28xzz3ZEFFShjJ_ls/view?usp=drivesdk",
+                "updatedAt": "2026-10-30",
+                "sizeOrNote": "PDF · 442 KB"
+              },
+              {
+                "id": "1KDXTJVZ2n9hMeQm6dFkb3yZE6Ed509oE",
+                "name": "1151109發函經濟部無人載具科技創新實驗計畫辦公室申請信義路poc.docx",
+                "kind": "document",
+                "driveUrl": "https://docs.google.com/document/d/1KDXTJVZ2n9hMeQm6dFkb3yZE6Ed509oE/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-11-05",
+                "sizeOrNote": "Word · 65 KB"
+              },
+              {
+                "id": "16xgploIaNCmcOKQ-Guss0YL1cUT3Qgvm",
+                "name": "1151109發函經濟部無人載具科技創新實驗計畫辦公室申請信義路poc.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/16xgploIaNCmcOKQ-Guss0YL1cUT3Qgvm/view?usp=drivesdk",
+                "updatedAt": "2026-11-05",
+                "sizeOrNote": "PDF · 168 KB"
+              },
+              {
+                "id": "1HGZ_hzUYnM7WAAEJ8M77mdlOFmRWZ1Jt",
+                "name": "無人科傳第115011號_函復台灣智駕信義公車專用道案申請文件檢視回復1151123＿筱婷.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1HGZ_hzUYnM7WAAEJ8M77mdlOFmRWZ1Jt/view?usp=drivesdk",
+                "updatedAt": "2026-11-23",
+                "sizeOrNote": "PDF · 980 KB · 無人科傳第115011號正式回函"
+              }
+            ]
+          },
+          {
+            "id": "1xR_P9pgOqE547eQnnDwFEwKJ34A4B0vw",
+            "name": "09保險資料區",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1xR_P9pgOqE547eQnnDwFEwKJ34A4B0vw",
+            "updatedAt": "2026-11-18",
+            "sizeOrNote": "含 1 個項目 · 商業機密（國泰產險信義路 POC 保險報價）",
+            "accessScope": "confidential",
+            "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+            "allowedRoles": ["admin", "finance"],
+            "children": [
+              {
+                "id": "1b4uFoyzqBRIZGxHE2k__YIsVQ7iRMN2c",
+                "name": "國泰產險信義路poc報價單.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1b4uFoyzqBRIZGxHE2k__YIsVQ7iRMN2c/view?usp=drivesdk",
+                "updatedAt": "2026-10-06",
+                "sizeOrNote": "PDF · 831 KB",
+                "accessScope": "confidential",
+                "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                "allowedRoles": ["admin", "finance"]
+              }
+            ]
+          },
+          {
+            "id": "18cdK6naSUbwskY4-FgQfNoUDr46flxxP",
+            "name": "10專案預算",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/18cdK6naSUbwskY4-FgQfNoUDr46flxxP",
+            "updatedAt": "2026-11-18",
+            "sizeOrNote": "含 3 個項目 · 商業機密（2026 產品專案預算表_信義路 A 案）",
+            "accessScope": "confidential",
+            "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+            "allowedRoles": ["admin", "finance"],
+            "children": [
+              {
+                "id": "1H-i3MZH4OLpwGOjlkVoJ_11oCtPPftKE",
+                "name": "2026-0827-台灣智駕Navya-底盤結構強度分析.pdf",
+                "kind": "pdf",
+                "driveUrl": "https://drive.google.com/file/d/1H-i3MZH4OLpwGOjlkVoJ_11oCtPPftKE/view?usp=drivesdk",
+                "updatedAt": "2026-08-28",
+                "sizeOrNote": "PDF · 332 KB",
+                "accessScope": "confidential",
+                "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                "allowedRoles": ["admin", "finance"]
+              },
+              {
+                "id": "1ytAsl3ygJaJNaAX0RGyXNUyOAb15QKog",
+                "name": "2026年度營收.產品專案預算表_信義路Ａ案.xlsx",
+                "kind": "spreadsheet",
+                "driveUrl": "https://docs.google.com/spreadsheets/d/1ytAsl3ygJaJNaAX0RGyXNUyOAb15QKog/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-11-16",
+                "sizeOrNote": "試算表 · 214 KB",
+                "accessScope": "confidential",
+                "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                "allowedRoles": ["admin", "finance"]
+              },
+              {
+                "id": "1VWW2u-cSe3zWHMRBXMoCZvwZaWlM2S6x",
+                "name": "2026年度營收.產品專案預算表_信義路Ａ案1116更新管理人.xlsx",
+                "kind": "spreadsheet",
+                "driveUrl": "https://docs.google.com/spreadsheets/d/1VWW2u-cSe3zWHMRBXMoCZvwZaWlM2S6x/edit?usp=drivesdk&rtpof=true&sd=true",
+                "updatedAt": "2026-11-16",
+                "sizeOrNote": "試算表 · 214 KB",
+                "accessScope": "confidential",
+                "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                "allowedRoles": ["admin", "finance"]
+              }
+            ]
+          },
+          {
+            "id": "1uvjXFRh-E5rYvDC5_7sVddnh7ccujh-E",
+            "name": "對外交付區",
+            "kind": "folder",
+            "driveUrl": "https://drive.google.com/drive/folders/1uvjXFRh-E5rYvDC5_7sVddnh7ccujh-E",
+            "updatedAt": "2026-11-20",
+            "sizeOrNote": "含 1 個項目 · 對交通局與經濟部歷次正式交付包與十一項法定附件",
+            "children": [
+              {
+                "id": "1YvH1k06MmYLvNDJdKloyF6JlYbEU5PLZ",
+                "name": "北市信義路實驗計畫for交通局經濟部",
+                "kind": "folder",
+                "driveUrl": "https://drive.google.com/drive/folders/1YvH1k06MmYLvNDJdKloyF6JlYbEU5PLZ",
+                "updatedAt": "2026-11-20",
+                "sizeOrNote": "含 6 個項目",
+                "children": [
+                  {
+                    "id": "1b53JSj3ZC45hq512kbRAFwfEfdkKY2vx",
+                    "name": "20260915送件北市計畫書",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1b53JSj3ZC45hq512kbRAFwfEfdkKY2vx",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 1 個項目",
+                    "children": [
+                      {
+                        "id": "1XPJYzuVdQgpfd5m8ERK54IaMisCJ-JrQ",
+                        "name": "04無人載具科技創新實驗計畫書(送北市版本v5)1150915.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1XPJYzuVdQgpfd5m8ERK54IaMisCJ-JrQ/view?usp=drivesdk",
+                        "updatedAt": "2026-09-15",
+                        "sizeOrNote": "PDF · 25.5 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1droXrDbs13IvIeOqgTy6Q6o5I_I8nD0S",
+                    "name": "20261020送件北市修正計畫書",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1droXrDbs13IvIeOqgTy6Q6o5I_I8nD0S",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 1 個項目",
+                    "children": [
+                      {
+                        "id": "1LxzSD4sU9_5k5aAi9CFkWmr2u_Braodb",
+                        "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151020更新彙整v3.3無標註版.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1LxzSD4sU9_5k5aAi9CFkWmr2u_Braodb/view?usp=drivesdk",
+                        "updatedAt": "2026-10-20",
+                        "sizeOrNote": "PDF · 32.3 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1OAN-qX6z1-ubku43uDVAyGmYqftsFD4a",
+                    "name": "20261030給無人辦電子檔",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1OAN-qX6z1-ubku43uDVAyGmYqftsFD4a",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 1 個項目",
+                    "children": [
+                      {
+                        "id": "1zz3LeYVzVp7MM0n-adCqNgHC3v15vvdt",
+                        "name": "04無人載具科技創新實驗計畫書1151030.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1zz3LeYVzVp7MM0n-adCqNgHC3v15vvdt/view?usp=drivesdk",
+                        "updatedAt": "2026-10-29",
+                        "sizeOrNote": "PDF · 34.5 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1-_qUzA4LXayGf220cAZWGbqAhJhBPVCi",
+                    "name": "20261109掛文給無人辦應備文件",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1-_qUzA4LXayGf220cAZWGbqAhJhBPVCi",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 2 個項目",
+                    "children": [
+                      {
+                        "id": "1UFjlWuZmCasgVYx0pEi_6x2wIToS4iQh",
+                        "name": "03無人載具科技創新實驗計畫申請文件1151109台智駕（更新）.docx",
+                        "kind": "document",
+                        "driveUrl": "https://docs.google.com/document/d/1UFjlWuZmCasgVYx0pEi_6x2wIToS4iQh/edit?usp=drivesdk&rtpof=true&sd=true",
+                        "updatedAt": "2026-11-08",
+                        "sizeOrNote": "Word · 127 KB"
+                      },
+                      {
+                        "id": "15IXxmjyj0A-A7bxRzXc71LKJOh0U-8St",
+                        "name": "1151109送經濟部無人辦應備文件附公文掃描檔.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/15IXxmjyj0A-A7bxRzXc71LKJOh0U-8St/view?usp=drivesdk",
+                        "updatedAt": "2026-11-08",
+                        "sizeOrNote": "PDF · 9.2 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1nS7V6EGdLxejN1LimClxJzSny_GW2c4h",
+                    "name": "20261111給無人辦修正計畫書電子檔",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1nS7V6EGdLxejN1LimClxJzSny_GW2c4h",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 1 個項目",
+                    "children": [
+                      {
+                        "id": "1stQkgmZ878_Yw2dLpsQgzZ3u3hrCmUbr",
+                        "name": "04無人載具科技創新實驗計畫書(送經濟部修正版本)1151111彙整v3正式版.pdf",
+                        "kind": "pdf",
+                        "driveUrl": "https://drive.google.com/file/d/1stQkgmZ878_Yw2dLpsQgzZ3u3hrCmUbr/view?usp=drivesdk",
+                        "updatedAt": "2026-11-10",
+                        "sizeOrNote": "PDF · 139.4 MB"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "1cLsUZiuXa6k9TKmB1E5GUxdZaLoNcXVu",
+                    "name": "附件電子檔",
+                    "kind": "folder",
+                    "driveUrl": "https://drive.google.com/drive/folders/1cLsUZiuXa6k9TKmB1E5GUxdZaLoNcXVu",
+                    "updatedAt": "2026-11-20",
+                    "sizeOrNote": "含 11 個項目 · 附件一至附件十一完整應備證明文件",
+                    "children": [
+                      {
+                        "id": "1-jEafgmKm5IxgWVVXYy765UgcPnRlecm",
+                        "name": "附件一 載具廠商切結書",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1-jEafgmKm5IxgWVVXYy765UgcPnRlecm",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1zChEEHa7Ak14BTuGwESZsTGL84tg87ha",
+                            "name": "06無人載具自主能量說明資料＿車輛類_彙整版_20260914_v3.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1zChEEHa7Ak14BTuGwESZsTGL84tg87ha/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 11.0 MB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "15mLbBO046y26f33CfdsK9ypfzqK2qnjx",
+                        "name": "附件七 投保保險項目及報價單（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/15mLbBO046y26f33CfdsK9ypfzqK2qnjx",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "accessScope": "confidential",
+                        "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                        "allowedRoles": ["admin", "finance"],
+                        "children": [
+                          {
+                            "id": "1s_T0_zmnNpxhefKHU19G5Kq7aKGfNOSr",
+                            "name": "國泰產險信義路poc報價單.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1s_T0_zmnNpxhefKHU19G5Kq7aKGfNOSr/view?usp=drivesdk",
+                            "updatedAt": "2026-10-05",
+                            "sizeOrNote": "PDF · 831 KB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理"],
+                            "allowedRoles": ["admin", "finance"]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "17bM3rjbqgPcSeb4w10K34HkNBbs19tPV",
+                        "name": "附件三 載具操作人員之訓練教材",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/17bM3rjbqgPcSeb4w10K34HkNBbs19tPV",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1yF99cwjU8kElJlXIpntmz-iFpWfF91oD",
+                            "name": "Operator_Training_Programs_20260902 (1) (1).pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1yF99cwjU8kElJlXIpntmz-iFpWfF91oD/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 270 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1kTLVRvBCg5KNTadhxjGETRyq6mpeAR77",
+                        "name": "附件九 模擬載客服務問卷（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1kTLVRvBCg5KNTadhxjGETRyq6mpeAR77",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1T0TWWCyR2ZIMRS4pALZuwUUZXGoOKPCE",
+                            "name": "附件九 模擬載客服務問卷.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1T0TWWCyR2ZIMRS4pALZuwUUZXGoOKPCE/view?usp=drivesdk",
+                            "updatedAt": "2026-11-10",
+                            "sizeOrNote": "PDF · 114 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1Vx9JMs8wUarbavLNTE0hVZFfD-WYu1V4",
+                        "name": "附件二 完成模擬分析或封閉場域實驗之分析報告",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1Vx9JMs8wUarbavLNTE0hVZFfD-WYu1V4",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1QuHAfMEsYHxb7WHoij8F9NVvfq3jGwlR",
+                            "name": "EVO3_【マクニカ様】評価試験成績書一式.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1QuHAfMEsYHxb7WHoij8F9NVvfq3jGwlR/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 18.0 MB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1chQ2WsCC49TMjz43MXBn1SKsSHgVKASB",
+                        "name": "附件五 與合作廠商_單位合作協議文件",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1chQ2WsCC49TMjz43MXBn1SKsSHgVKASB",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1rIilJ8LN1xtwT4ee-eDRGin1jyd5TQyX",
+                            "name": "Memorandum_of_Understanding_(MOU).pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1rIilJ8LN1xtwT4ee-eDRGin1jyd5TQyX/view?usp=drivesdk",
+                            "updatedAt": "2026-09-03",
+                            "sizeOrNote": "PDF · 344 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1s92p5wH3PMYsar6G1ZLCDNbhfVZ6vR7T",
+                        "name": "附件八 場域所在地管理機關或所有權人同意配合創新實驗計畫實施之文件（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1s92p5wH3PMYsar6G1ZLCDNbhfVZ6vR7T",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 3 個項目",
+                        "children": [
+                          {
+                            "id": "1hxRCZYR4L0UNZPCebFXBfjz2O3Bz44Ly",
+                            "name": "1150915發函北市交通局申請信義路poc.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1hxRCZYR4L0UNZPCebFXBfjz2O3Bz44Ly/view?usp=drivesdk",
+                            "updatedAt": "2026-09-13",
+                            "sizeOrNote": "PDF · 194 KB"
+                          },
+                          {
+                            "id": "1gsDwe8wneNZWUyuodrh-MDL8v4cCUri_",
+                            "name": "1151020發函回覆北市公運處申請信義路poc(附修正計畫書)用印.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1gsDwe8wneNZWUyuodrh-MDL8v4cCUri_/view?usp=drivesdk",
+                            "updatedAt": "2026-10-19",
+                            "sizeOrNote": "PDF · 352 KB"
+                          },
+                          {
+                            "id": "1CKG1ARVHzaHNHhy8BiJqvgPFQqZJ8pvg",
+                            "name": "1151027北市場域同意函.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1CKG1ARVHzaHNHhy8BiJqvgPFQqZJ8pvg/view?usp=drivesdk",
+                            "updatedAt": "2026-10-29",
+                            "sizeOrNote": "PDF · 442 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1-6t-ZmBk9gbA89lAKzpvSruTR4hGz0Iz",
+                        "name": "附件六 載具符合安全性之證明文件（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1-6t-ZmBk9gbA89lAKzpvSruTR4hGz0Iz",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1CISHR3rjQ_sVNQOTd8wiW-T5M6WhlVSc",
+                            "name": "C26-172_台灣智駕_Navya之整車結構CAE靜態分析文件-2026-1008(用印).pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1CISHR3rjQ_sVNQOTd8wiW-T5M6WhlVSc/view?usp=drivesdk",
+                            "updatedAt": "2026-10-07",
+                            "sizeOrNote": "PDF · 16.4 MB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1L89HSnkcE2kLDxXOwS-qUNbCQX1MODc7",
+                        "name": "附件十  試驗牌照申請文件（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1L89HSnkcE2kLDxXOwS-qUNbCQX1MODc7",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 2 個項目",
+                        "children": [
+                          {
+                            "id": "1pZrhBI5u06EYMt3lWhRCVCNKJ_eQh5tv",
+                            "name": "台智駕公司登記文件(新).pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1pZrhBI5u06EYMt3lWhRCVCNKJ_eQh5tv/view?usp=drivesdk",
+                            "updatedAt": "2026-11-08",
+                            "sizeOrNote": "PDF · 2.6 MB"
+                          },
+                          {
+                            "id": "14jrtOoDErrbzWQoMn1uGnbmTZUR9mobE",
+                            "name": "附件十 試驗牌照申請文件.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/14jrtOoDErrbzWQoMn1uGnbmTZUR9mobE/view?usp=drivesdk",
+                            "updatedAt": "2026-11-09",
+                            "sizeOrNote": "PDF · 601 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1guMnnh-BExQ7tBgZTy48rOsbxzv3Q9Gh",
+                        "name": "附件十一 實驗路線總覽及自駕車運行視角示意圖（新增）",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1guMnnh-BExQ7tBgZTy48rOsbxzv3Q9Gh",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 1 個項目",
+                        "children": [
+                          {
+                            "id": "1-90fbPq-9GhtA9tlGTpSBSM7Ko6A1gPa",
+                            "name": "附件十一 實驗路線總覽及自駕車運行視角示意圖.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1-90fbPq-9GhtA9tlGTpSBSM7Ko6A1gPa/view?usp=drivesdk",
+                            "updatedAt": "2026-11-09",
+                            "sizeOrNote": "PDF · 893 KB"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "1xKFi1TvMuqcgQ5ulpUEL2T5VZgAF5dOh",
+                        "name": "附件四  與參與實驗者之契約說明",
+                        "kind": "folder",
+                        "driveUrl": "https://drive.google.com/drive/folders/1xKFi1TvMuqcgQ5ulpUEL2T5VZgAF5dOh",
+                        "updatedAt": "2026-11-20",
+                        "sizeOrNote": "含 6 個項目 · 人員在職與證照證明（機敏個資）",
+                        "accessScope": "confidential",
+                        "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                        "allowedRoles": ["admin", "finance"],
+                        "children": [
+                          {
+                            "id": "1NvD0mN9xuGtHAovCXPiNUx7DM6ZiE2O6",
+                            "name": "呂孟耿_在職證明.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1NvD0mN9xuGtHAovCXPiNUx7DM6ZiE2O6/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 68 KB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          },
+                          {
+                            "id": "1OuXXAvpvAjf-ihrrBLe4wNREq27aEkiu",
+                            "name": "李俊廷.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1OuXXAvpvAjf-ihrrBLe4wNREq27aEkiu/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 1.3 MB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          },
+                          {
+                            "id": "1HUR4tDKTLFtzwZf9oOAChclqQ5Uj_LnB",
+                            "name": "沈大維_在職證明.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1HUR4tDKTLFtzwZf9oOAChclqQ5Uj_LnB/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 66 KB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          },
+                          {
+                            "id": "14iJskRzvZrrW_IlQjDWmWazDSZ-mY_YW",
+                            "name": "賴昭宇.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/14iJskRzvZrrW_IlQjDWmWazDSZ-mY_YW/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 1.3 MB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          },
+                          {
+                            "id": "1_dQhxF9R_KB-EmzSXVhmfZ5lOKRuoHmL",
+                            "name": "陳冠文_在職證明.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/1_dQhxF9R_KB-EmzSXVhmfZ5lOKRuoHmL/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 68 KB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          },
+                          {
+                            "id": "16KAyz_UqJhhpHek3gmG7IMAGT8QqNw8X",
+                            "name": "顏榆欣.pdf",
+                            "kind": "pdf",
+                            "driveUrl": "https://drive.google.com/file/d/16KAyz_UqJhhpHek3gmG7IMAGT8QqNw8X/view?usp=drivesdk",
+                            "updatedAt": "2026-09-14",
+                            "sizeOrNote": "PDF · 1.3 MB",
+                            "accessScope": "confidential",
+                            "allowedDepartments": ["營業", "BD", "財務", "總經理", "管理部"],
+                            "allowedRoles": ["admin", "finance"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "10Iqx8B8ybklPuXDveOAd-TzLdkzjvJ3u",
+            "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151106v4.0追蹤修訂版.docx",
+            "kind": "document",
+            "driveUrl": "https://docs.google.com/document/d/10Iqx8B8ybklPuXDveOAd-TzLdkzjvJ3u/edit?usp=drivesdk&rtpof=true&sd=true",
+            "updatedAt": "2026-11-06",
+            "sizeOrNote": "Word · 26.5 MB · 實驗計畫書 v4.0 追蹤修訂版"
+          },
+          {
+            "id": "1bwgKFcqViZzJkXLfQzVoh_SLSxeXj_CcV86ifQW9GqY",
+            "name": "信義路自駕公車Ａ階段POC",
+            "kind": "spreadsheet",
+            "driveUrl": "https://docs.google.com/spreadsheets/d/1bwgKFcqViZzJkXLfQzVoh_SLSxeXj_CcV86ifQW9GqY/edit?usp=drivesdk",
+            "updatedAt": "2026-11-13",
+            "sizeOrNote": "試算表 · 3.3 MB · 信義路 A 階段 POC 專案總控表",
+            "keyTakeaways": ["信義路自駕公車 A 階段 POC 跨部門任務分工、里程碑與交付總控表"]
+          },
+          {
+            "id": "1mUNcn4G2UjKIoZLsRSOgvfCupWaGlXVn",
+            "name": "信義路自駕巴士摘要.pptx 的副本.pptx",
+            "kind": "presentation",
+            "driveUrl": "https://docs.google.com/presentation/d/1mUNcn4G2UjKIoZLsRSOgvfCupWaGlXVn/edit?usp=drivesdk&rtpof=true&sd=true",
+            "updatedAt": "2026-09-23",
+            "sizeOrNote": "簡報 · 11.5 MB · 信義路自駕巴士計畫核心摘要簡報"
+          },
+          {
+            "id": "1FniDbDy9XMm-ciANi1d5AF3h59sNgN7y",
+            "name": "公開徵求業者辦理自駕公車試驗計畫(表格)V20260707.pdf",
+            "kind": "pdf",
+            "driveUrl": "https://drive.google.com/file/d/1FniDbDy9XMm-ciANi1d5AF3h59sNgN7y/view?usp=drivesdk",
+            "updatedAt": "2026-08-25",
+            "sizeOrNote": "PDF · 180 KB · 台北市政府公開徵求自駕公車試驗計畫辦法與表格"
+          },
+          {
+            "id": "1-G0GOdlJH3AjskO6LmBVTC4D4B3Jh_mC",
+            "name": "審查意見.pdf",
+            "kind": "pdf",
+            "driveUrl": "https://drive.google.com/file/d/1-G0GOdlJH3AjskO6LmBVTC4D4B3Jh_mC/view?usp=drivesdk",
+            "updatedAt": "2026-09-30",
+            "sizeOrNote": "PDF · 162 KB · 北市府審查委員書面審查意見彙整"
+          }
+        ]
+      },
       {
         "id": "2026-t3-projects",
         "code": "T3-2026",
@@ -3235,7 +5488,7 @@ export const HISTORICAL_YEAR_GROUPS: HistoricalYearGroup[] = [
     "year": 2025,
     "label": "2025 年起始專案",
     "tagline": "桃園機場 T3 專案全系統規劃、Golface 商業合作案、GBGH 自駕接駁 Demo、ADAWARP 跨國合作案",
-    "projectOverview": "聚焦桃園國際機場第三航廈自駕運輸系統（ADS、MaaS、服務建議書華電最終版、RTK基站、行控號控、BIM T3 模型及北市審查委員意見回覆）、Golface 智慧球車新商務案、GBGH 場域實證與 ADAWARP 專案。",
+    "projectOverview": "聚焦桃園國際機場第三航廈自駕運輸系統（ADS、MaaS、服務建議書華電最終版、RTK基站、行控號控及 BIM T3 模型）、Golface 智慧球車新商務案、GBGH 場域實證與 ADAWARP 專案。",
     "projects": [
       {
         "id": "2025-t3-airport",
@@ -3248,11 +5501,11 @@ export const HISTORICAL_YEAR_GROUPS: HistoricalYearGroup[] = [
         "status": "completed",
         "accessScope": "company_wide",
         "accessGroupLabel": "tprogram@turing-drive.com · 全公司可讀",
-        "summary": "完整收錄桃園機場 T3 自駕運輸系統之專案管理分工、服務建議書（華電最終版）、ADS 自駕系統、MaaS 派遣、簡報 QA、RTK 基站示意圖、行控號控示意圖、BIM T3 模型及 1001 北市審查委員意見回覆。",
+        "summary": "完整收錄桃園機場 T3 自駕運輸系統之專案管理分工、服務建議書（華電最終版）、ADS 自駕系統、MaaS 派遣、簡報 QA、RTK 基站示意圖、行控號控示意圖及 BIM T3 模型。",
         "highlights": [
           "服務建議書_華電最終版 & T3 document_for 華電_20250523_final",
           "臺灣桃園國際機場第三航站區旅客運輸系統工程專案_Turing內部分工表.xlsx",
-          "1001 北市審查委員意見回覆 & BIM T3 模型",
+          "BIM T3 模型 & 場域 3D 圖資",
           "行控號控示意圖.pptx & RTK基站設置倉10屋頂示意圖.pptx"
         ],
         "driveFolderId": "1wq0SgemEvT8psTyWB8pIhy3bWaE7tZW1",
@@ -3453,120 +5706,6 @@ export const HISTORICAL_YEAR_GROUPS: HistoricalYearGroup[] = [
                 "driveUrl": "https://docs.google.com/document/d/16AYKYxFTH9P6SHf3V3zxBe_TKqspKEak/edit",
                 "updatedAt": "2025-05-23",
                 "sizeOrNote": "Word · 6.4 MB · 行車管理與監控系統 (05/21 更新版)"
-              }
-            ]
-          },
-          {
-            "id": "14GmQIb8K3DGU6a-6WogdaSFF9rs00sxy",
-            "name": "1001北市審查委員意見回覆",
-            "kind": "folder",
-            "driveUrl": "https://drive.google.com/drive/folders/14GmQIb8K3DGU6a-6WogdaSFF9rs00sxy",
-            "updatedAt": "2025-10-15",
-            "sizeOrNote": "審查委員問題逐項回覆、實驗計畫書 v3 與用印附件（含 7 個項目與第 2 層子目錄）",
-            "children": [
-              {
-                "id": "1HXZfQq3S--oqyn-gHuji9FZ4XEHb3JON",
-                "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151015更新彙整v3無標註版.pdf",
-                "kind": "pdf",
-                "driveUrl": "https://drive.google.com/file/d/1HXZfQq3S--oqyn-gHuji9FZ4XEHb3JON/view?usp=drivesdk",
-                "updatedAt": "2025-10-15",
-                "sizeOrNote": "PDF · 30.9 MB · 創新實驗計畫書 v3 無標註正式版",
-                "keyTakeaways": [
-                  "送交台北市政府審查之無人載具科技創新實驗計畫書 v3 定稿 PDF"
-                ]
-              },
-              {
-                "id": "1l0GXiBsMyT7q3Tm4XE3NqXyADFPuTWM8",
-                "name": "信義路自駕公車Ａ階段POC委員意見修正對照表1151015.xlsx",
-                "kind": "spreadsheet",
-                "driveUrl": "https://docs.google.com/spreadsheets/d/1l0GXiBsMyT7q3Tm4XE3NqXyADFPuTWM8/edit",
-                "updatedAt": "2025-10-15",
-                "sizeOrNote": "試算表 · 748 KB · 審查委員意見逐條修正對照表",
-                "keyTakeaways": [
-                  "彙整各審查委員提問、回覆說明與對應計畫書修訂頁碼"
-                ]
-              },
-              {
-                "id": "1zYeMjXEGZv07xjTMN4fKvuOfuXIqFgyS",
-                "name": "Turing Drive北市信義路poc簡報 0929.pdf",
-                "kind": "pdf",
-                "driveUrl": "https://drive.google.com/file/d/1zYeMjXEGZv07xjTMN4fKvuOfuXIqFgyS/view?usp=drivesdk",
-                "updatedAt": "2025-09-29",
-                "sizeOrNote": "PDF · 4.2 MB · 09/29 審查會議簡報 PDF"
-              },
-              {
-                "id": "1HAgnLBovq3cHuxx5Z3RIPbfTawYgdrjZ",
-                "name": "台灣智慧駕駛公司發函及用印附件檔.pdf",
-                "kind": "pdf",
-                "driveUrl": "https://drive.google.com/file/d/1HAgnLBovq3cHuxx5Z3RIPbfTawYgdrjZ/view?usp=drivesdk",
-                "updatedAt": "2025-10-15",
-                "sizeOrNote": "PDF · 8.8 MB · 正式發函公文與公司大小章用印附件"
-              },
-              {
-                "id": "12PaiVDBFRdxO5NRBhDa95cXt506nSZ_j",
-                "name": "04無人載具科技創新實驗計畫書(送北市修正版本)1151015更新彙整v3.docx",
-                "kind": "document",
-                "driveUrl": "https://docs.google.com/document/d/12PaiVDBFRdxO5NRBhDa95cXt506nSZ_j/edit",
-                "updatedAt": "2025-10-15",
-                "sizeOrNote": "Word · 25.0 MB · v3 追蹤修訂可編輯版"
-              },
-              {
-                "id": "14ZpGbMxYwd5hKLRvbTxyEFssf6pkkZ-k",
-                "name": "補件資料(初估保險報價單)",
-                "kind": "folder",
-                "driveUrl": "https://drive.google.com/drive/folders/14ZpGbMxYwd5hKLRvbTxyEFssf6pkkZ-k",
-                "updatedAt": "2025-10-07",
-                "sizeOrNote": "創新實驗責任險與場域保險報價補件",
-                "accessScope": "confidential",
-                "allowedDepartments": [
-                  "營業",
-                  "BD",
-                  "財務",
-                  "總經理"
-                ],
-                "allowedRoles": [
-                  "admin",
-                  "finance"
-                ],
-                "children": [
-                  {
-                    "id": "13ojdF-uvO_7EjxSIdhsk7UX52QhLiuJr",
-                    "name": "國泰產險信義路poc報價單.pdf",
-                    "kind": "pdf",
-                    "driveUrl": "https://drive.google.com/file/d/13ojdF-uvO_7EjxSIdhsk7UX52QhLiuJr/view?usp=drivesdk",
-                    "updatedAt": "2025-10-06",
-                    "sizeOrNote": "PDF · 831 KB · 國泰產險信義路 POC 保險報價單",
-                    "accessScope": "confidential",
-                    "allowedDepartments": [
-                      "營業",
-                      "BD",
-                      "財務",
-                      "總經理"
-                    ],
-                    "allowedRoles": [
-                      "admin",
-                      "finance"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "1bnIRLdd0gJ9Q0OEm3lJSSLoD2wFLieUt",
-                "name": "補件資料(第三方瑞其報告）",
-                "kind": "folder",
-                "driveUrl": "https://drive.google.com/drive/folders/1bnIRLdd0gJ9Q0OEm3lJSSLoD2wFLieUt",
-                "updatedAt": "2025-10-07",
-                "sizeOrNote": "第三方安全評估驗證報告補件",
-                "children": [
-                  {
-                    "id": "116LCyiSt_hrbG4dRQ-tYI1WFgTL_NZnA",
-                    "name": "C26-172_台灣智駕_Navya之整車結構CAE靜態分析文件-2026-1007.pdf",
-                    "kind": "pdf",
-                    "driveUrl": "https://drive.google.com/file/d/116LCyiSt_hrbG4dRQ-tYI1WFgTL_NZnA/view?usp=drivesdk",
-                    "updatedAt": "2025-10-07",
-                    "sizeOrNote": "PDF · 3.0 MB · Navya 自駕巴士整車結構 CAE 靜態分析報告"
-                  }
-                ]
               }
             ]
           },

@@ -224,7 +224,7 @@ export function FlowEditor({
           <span className="font-semibold text-td-blue-dark">{b.label || '（未命名關卡）'}</span>
           <span className="ml-2 text-xs text-td-muted">{SOURCE_LABELS[b.source.kind]}</span>
           <span className="block truncate text-xs text-td-blue-dark">{sourceSummary(b.source, org, schema)}</span>
-          {issue && <span className="badge mr-1 mt-0.5 bg-amber-100 text-amber-900">⚠ {issue}（點這張卡片在右側設定）</span>}
+          {issue && <span className="badge-returned mr-1 mt-0.5">{issue}（點擊卡片於右側設定）</span>}
           {b.fallbackFor && <span className="badge mr-1 mt-0.5 bg-amber-100 text-amber-800">升級關卡</span>}
           {b.onUnresolved === 'skip' && <span className="badge mt-0.5 bg-slate-100 text-slate-700">找不到人時略過</span>}
         </span>

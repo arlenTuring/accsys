@@ -22,7 +22,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     id: 'pdf-editor',
     href: '/tools/pdf-editor',
     title: 'PDF 編輯器',
-    description: '上傳 PDF、疊加文字／圖章／螢光筆，匯出或依頁數拆分檔案。',
+    description: '上傳 PDF、手寫簽名塗鴉／疊加文字／圖章／螢光筆，匯出或依頁數拆分檔案。',
     status: 'ready',
     badge: '可用',
   },

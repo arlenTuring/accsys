@@ -81,15 +81,28 @@ export default async function AnnouncementsPage({
       ? sp.open
       : null;
 
-  return (
-    <main className="page-shell space-y-6">
-      <section>
-        <p className="section-title">{t.announcementsPage.sectionTitle}</p>
-        <h1 className="page-title">{t.announcementsPage.title}</h1>
-        <p className="page-subtitle">{t.announcementsPage.subtitle}</p>
-      </section>
+  const unreadCount = items.filter((i) => !i.readAt).length;
 
-      <AnnouncementsExpandableGrid items={items} initialExpandedId={initialExpandedId} />
-    </main>
+  return (
+    <div className="min-h-full">
+      <div className="workspace-topbar">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-base font-semibold tracking-tight text-td-blue-dark">
+            {t.announcementsPage.title}
+          </h1>
+          {unreadCount > 0 && (
+            <span className="badge-returned">未讀 {unreadCount} 則</span>
+          )}
+          <span className="badge-withdrawn">共 {items.length} 則</span>
+          <span className="hidden text-xs text-td-muted sm:inline">
+            {t.announcementsPage.subtitle}
+          </span>
+        </div>
+      </div>
+
+      <main className="page-shell space-y-5">
+        <AnnouncementsExpandableGrid items={items} initialExpandedId={initialExpandedId} />
+      </main>
+    </div>
   );
 }

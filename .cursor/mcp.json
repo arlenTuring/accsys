@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "antd": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@ant-design/cli",
+        "mcp",
+        "--lang",
+        "zh"
+      ]
+    },
+    "md3-docs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "md3-docs-mcp"
+      ]
+    }
+  }
+}

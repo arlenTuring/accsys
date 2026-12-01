@@ -31,12 +31,31 @@ import {
 import {
   ensureDriveDocSharedForViewer,
   ensureGoogleDocSectionHeadings,
+  formatGoogleSlidesInPlace,
   getCandidateDriveWriteTokens,
   insertImageIntoDriveDocumentInPlace,
+  organizeGoogleDocumentGloballyInPlace,
   patchDriveDocumentInPlace,
+  patchGoogleSlidesContentInPlace,
   prewarmGoogleDocParagraphCache,
   resolveOrUploadDroppedDocument,
+  type ExtractedDocSection,
+  type ExtractedPptSlide,
 } from '@/lib/projects/drive-doc-writer';
+import {
+  docsMcpBuildClickableToc,
+  listWorkspaceMcpTools,
+  sheetsMcpWriteRows,
+} from '@/lib/projects/google-workspace-mcp';
+import {
+  COAUTHOR_DOCUMENT_SKILLS_SYSTEM_BLOCK,
+  enforcePptSlideSkillRules,
+  enforceWordSectionSkillRules,
+  getLoadedCoAuthorSkills,
+  resolveTurnDocumentSkillContext,
+  sanitizePptFontFamily,
+  type CoAuthorSkillId,
+} from '@/lib/projects/coauthor-document-skills';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +82,9 @@ type CoAuthorRequest = {
     projectName: string;
     selectedTargetId?: string;
     selectedTargetLabel?: string;
+    selectedSlideNumber?: number;
+    selectedSlideObjectId?: string;
+    selectedElementIds?: string[];
     selectedRowIndex?: number | null;
     currentTargetContent?: string;
     linkedSnippetText?: string;
@@ -105,6 +127,18 @@ export type CoAuthorOperation =
       mode: 'replace_slide' | 'add_slide';
     }
   | {
+      kind: 'format_ppt_slide';
+      slideId?: string;
+      slideNumber?: number;
+      targetElementIds?: string[];
+      applyToAllSlides?: boolean;
+      fontSizeAction?: 'increase' | 'decrease' | 'set';
+      fontSizePt?: number;
+      fontSizeDeltaPt?: number;
+      fontFamily?: string;
+      bold?: boolean;
+    }
+  | {
       kind: 'generate_image';
       targetId?: string;
       caption: string;
@@ -118,6 +152,11 @@ export type CoAuthorOperation =
       title: string;
       projectCode: string;
       projectName: string;
+    }
+  | {
+      kind: 'build_word_toc';
+      includeFigureToc?: boolean;
+      normalizeParagraphFormat?: boolean;
     }
   | {
       kind: 'format_word_document';
@@ -160,6 +199,10 @@ export type CoAuthorResponse = {
   driveFileUpdated?: boolean;
   driveLiveStreaming?: boolean;
   resolvedNativeDocId?: string;
+  targetSlideObjectId?: string;
+  targetSlideNumber?: number;
+  updatedPptSlides?: ExtractedPptSlide[];
+  updatedWordSections?: ExtractedDocSection[];
   needsDriveOAuth?: boolean;
   webSearch?: {
     queries: string[];
@@ -179,6 +222,10 @@ export type CoAuthorResponse = {
   suggestedOptions?: string[];
   /** Concise conversation title (8–20 chars) summarized from the conversation content. */
   conversationTitle?: string;
+  /** Specialized document/presentation agent skills activated on this turn. */
+  appliedSkills?: CoAuthorSkillId[];
+  /** Google Workspace / Office MCP tools invoked on this turn. */
+  appliedMcpTools?: string[];
 };
 
 const COMPANY_ADMIN_KEYWORDS = [
@@ -341,9 +388,188 @@ function resolveFollowUpFromHistory(
 
 function hasExplicitDocumentWriteIntent(text: string): boolean {
   const q = text.trim().toLowerCase();
-  return /更新這個段落|更新此段落|更新這段|修改這個段落|修改此段落|修改這段|幫我改|幫我寫|幫我加|幫我新增|幫我更新|直接改|直接寫|更新到|改寫|擴充|精簡|濃縮|潤飾|重寫|替換|補齊|寫入|加入.*段落|強化.*段落/.test(
+  return /更新這個段落|更新此段落|更新這段|修改這個段落|修改此段落|修改這段|幫我改|幫我寫|幫我加|幫我新增|幫我更新|幫我補|幫我把.*整理|請你將.*整理|請將.*整理|整理乾淨|整理過|補齊|直接改|直接寫|更新到|改寫|擴充|精簡|濃縮|潤飾|重寫|替換|寫入|加入.*段落|強化.*段落/.test(
     q
   );
+}
+
+/**
+ * Strict opt-in check: ONLY returns true when the user's current message explicitly asks
+ * to search or locate historical documents / archived projects. Never triggers during normal
+ * document editing, formatting, reference-file discussion, or technical Q&A.
+ */
+function isExplicitHistoricalArchiveQuery(text: string): boolean {
+  const q = text.trim();
+  if (!q) return false;
+  return /(?:歷史文件|歷史檔案|歷年專案|歷史專案|過去專案|歷年實績|過去實績|歸檔位置|歸檔路徑|(?:在|放|收錄在)(?:哪個資料夾|哪個路徑|歷史文件)|(?:這張照片|這份檔案|這個檔案).*(?:在哪裡|在哪個資料夾|放在哪|位置)|(?:找|查詢|查一下|調出|列出).*(?:歷史文件|歷史檔案|歷年專案|歷史專案|過去專案|歸檔))/u.test(
+    q
+  );
+}
+
+function isExplicitWholePptPrompt(text: string): boolean {
+  return /整份簡報|全部投影片|所有投影片|所有頁面|全部頁面|每一頁|全簡報|整份檔案|整個檔案|整體內容|所有字級|全部字級|所有字體|全部字體|所有文字|全部文字|(?:這份|本份)簡報.*(?:所有|全部|都)/u.test(
+    text
+  );
+}
+
+function isExplicitGlobalWordPrompt(text: string): boolean {
+  const q = text.trim();
+  if (
+    /整份檔案|整份文件|整個檔案|整份計畫書|整份計劃書|整篇文件|整篇檔案|整篇計畫|全部的文件|全部章節|所有章節|全文|整份報告|整份規範|整體內容|全文件|(?:這份|本份)(?:檔案|文件|計畫書|計劃書).*(?:所有|全部|都|目錄|標號|編號|格式|排版)/u.test(
+      q
+    )
+  ) {
+    return true;
+  }
+  // Document-wide structural/formatting commands apply globally unless the user explicitly narrows to "這段/這個段落"
+  if (!/這段|這個段落|此段落|這一句|這個句子/u.test(q)) {
+    return /(?:目錄|目次|圖片標號|圖片編號|圖片名稱|圖號|圖表標號|圖表編號|圖目錄|段落格式|全篇排版|整體排版|章節編號|重新編號|頁碼|頁首|頁尾|統一字體|統一字級|統一行距)/u.test(
+      q
+    );
+  }
+  return false;
+}
+
+function isDirectGlobalWordOrganizeTurn(
+  text: string,
+  activeDoc?: CoAuthorRequest['activeDoc']
+): boolean {
+  if (!activeDoc || activeDoc.docType !== 'word' || !activeDoc.driveItemId) {
+    return false;
+  }
+  const q = text.trim();
+  // Do not hijack pure questions like "請問目錄在哪一頁？" or "為什麼圖片沒有標號？"
+  if (
+    /^(?:請問|為什麼|為何|有沒有|是否有|哪裡有)/u.test(q) &&
+    !/幫我|請你|請幫|整理|補齊|建立|更新|修改|調整/u.test(q)
+  ) {
+    return false;
+  }
+  const hasGlobalStructOrFormatTarget =
+    /(?:目錄|目次|toc|圖片標號|圖片編號|圖片名稱|圖號|圖表標號|圖表編號|圖說|段落格式|行距|縮排|字型|字體|字級|章節編號|重新編號|頁碼|頁首|頁尾)/iu.test(
+      q
+    );
+  const hasActionIntent =
+    /(?:整理|補齊|建立|加入|加上|更新|重新|調整|統一|放大|縮小|改成|改為|修改|優化|乾淨|排版|製作|做成|做出|產生|生成|跳過去|跳轉|幫我|請你|請幫)/u.test(
+      q
+    );
+  return (
+    hasGlobalStructOrFormatTarget &&
+    hasActionIntent &&
+    (isExplicitGlobalWordPrompt(q) || !activeDoc.linkedSnippetText)
+  );
+}
+
+async function inferMissingFigureTitlesWithGemini(
+  items: Array<{
+    figNum: number;
+    nearestHeading: string;
+    prevContext: string;
+    nextContext: string;
+    embeddedTitle?: string;
+  }>,
+  docTitle?: string,
+  outerSignal?: AbortSignal
+): Promise<Record<number, string>> {
+  if (items.length === 0) return {};
+  try {
+    const cfg = loadAiChatConfig();
+    if (!cfg.projectId) return {};
+    const { token } = await getVertexAccessToken(cfg);
+    const endpoint =
+      cfg.location === 'global'
+        ? `https://aiplatform.googleapis.com/v1/projects/${cfg.projectId}/locations/global/publishers/google/models/${cfg.model}:generateContent`
+        : `https://${cfg.location}-aiplatform.googleapis.com/v1/projects/${cfg.projectId}/locations/${cfg.location}/publishers/google/models/${cfg.model}:generateContent`;
+
+    const promptLines = items.map(
+      (it) =>
+        `- 圖 ${it.figNum}｜所屬章節：${it.nearestHeading || '未標註'}｜前文：${
+          it.prevContext || '無'
+        }｜後文：${it.nextContext || '無'}${
+          it.embeddedTitle ? `｜原圖檔提示：${it.embeddedTitle}` : ''
+        }`
+    );
+
+    const signal = outerSignal
+      ? AbortSignal.any([outerSignal, AbortSignal.timeout(18_000)])
+      : AbortSignal.timeout(18_000);
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'x-goog-user-project': cfg.projectId,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `你正在協助整理正式計畫書「${
+                  docTitle || '專案計畫書'
+                }」中缺漏名稱的圖片標號。請根據每張圖片所在的章節與前後文脈絡，為每張圖擬定精準、正式、簡潔的繁體中文圖片名稱（6～20 字，不要包含「圖 1：」前綴，例如「系統整體架構示意圖」、「場域測試路線與站點配置圖」）。\n\n待補齊清單：\n${promptLines.join(
+                  '\n'
+                )}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 1024,
+          thinkingConfig: { thinkingLevel: 'LOW' },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            required: ['titles'],
+            properties: {
+              titles: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  required: ['figNum', 'title'],
+                  properties: {
+                    figNum: { type: 'INTEGER' },
+                    title: { type: 'STRING' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+      signal,
+    });
+
+    if (!res.ok) return {};
+    const raw = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+    const jsonText = (raw.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => typeof p.text === 'string' && !p.thought)
+      .map((p) => String(p.text))
+      .join('')
+      .trim();
+    if (!jsonText) return {};
+    const parsed = JSON.parse(jsonText) as {
+      titles?: Array<{ figNum: number; title: string }>;
+    };
+    const out: Record<number, string> = {};
+    for (const entry of parsed.titles ?? []) {
+      if (typeof entry.figNum === 'number' && typeof entry.title === 'string' && entry.title.trim()) {
+        out[entry.figNum] = entry.title
+          .replace(/^(?:圖\s*\d+\s*[：:、.\-—\s]*)/u, '')
+          .trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 function isDiscussionOrReviewIntent(
@@ -957,24 +1183,24 @@ const COAUTHOR_RESPONSE_SCHEMA = {
     exactHistoricalMatchFound: {
       type: 'BOOLEAN',
       description:
-        '當使用者詢問某張照片、檔案或專案在歷史文件中的位置時：若歷史文件索引中確實收錄了「同一張照片／同一個檔案／同一個專案」則設為 true；若沒有收錄該特定照片或檔案，必須設為 false。',
+        '除非使用者當次訊息明確要求查詢「歷史文件／歷年專案／歸檔位置」且索引中確實收錄完全相符項目時設為 true，其餘所有一般對話、討論與文件修改一律設為 false。',
     },
     matchedProjectCodes: {
       type: 'ARRAY',
       items: { type: 'STRING' },
       description:
-        '僅當 exactHistoricalMatchFound 為 true（或使用者明確點選查詢特定歷史專案）時，填入確切命中的專案代碼（如 GF-15MASS、T3-2026）；若未找到完全相符的照片或檔案，必須回傳空陣列 []。',
+        '除非使用者當次訊息明確要求查詢歷史文件且 exactHistoricalMatchFound 為 true，否則一律回傳空陣列 []。',
     },
     suggestedOptions: {
       type: 'ARRAY',
       items: { type: 'STRING' },
       description:
-        '當歷史文件中找不到該特定照片／檔案，或回答完畢後，提供 2 到 3 個讓使用者直接點擊提問的後續建議選項（每個選項 10～28 字，例如「查詢公司其他高爾夫球車相關歷史專案」、「依此圖片風格生成一張專案概念圖」、「將此圖片的設計重點整理成技術規格段落」）。',
+        '需要時可提供 0 到 3 個與當前文件編輯或討論直接相關的簡短後續指令建議（10～26 字）；若無必要請回傳空陣列 []，嚴禁主動推薦查詢歷史文件或無關專案。',
     },
     conversationTitle: {
       type: 'STRING',
       description:
-        '根據本次對話內容與使用者意圖，產生一個 8～18 字的精簡對話標題（例如「高爾夫球車概念圖歸檔查詢」、「第一章淨零轉型政策依據強化」、「新增資安檢查時程項目」）。',
+        '根據本次對話內容與使用者意圖，產生一個 8～18 字的精簡對話標題（例如「全文件目錄與圖號整理」、「第一章政策依據強化」、「新增資安檢查時程項目」）。',
     },
     operations: {
       type: 'ARRAY',
@@ -986,13 +1212,17 @@ const COAUTHOR_RESPONSE_SCHEMA = {
             type: 'STRING',
             enum: [
               'write_word_section',
+              'build_word_toc',
               'write_excel_rows',
               'write_ppt_slide',
+              'format_ppt_slide',
               'generate_image',
               'open_or_create_doc',
               'format_word_document',
             ],
           },
+          includeFigureToc: { type: 'BOOLEAN' },
+          normalizeParagraphFormat: { type: 'BOOLEAN' },
           sectionId: { type: 'STRING' },
           newSectionCode: { type: 'STRING' },
           sectionTitle: { type: 'STRING' },
@@ -1007,6 +1237,12 @@ const COAUTHOR_RESPONSE_SCHEMA = {
           },
           rowIndex: { type: 'INTEGER' },
           slideId: { type: 'STRING' },
+          slideNumber: { type: 'INTEGER' },
+          targetElementIds: { type: 'ARRAY', items: { type: 'STRING' } },
+          applyToAllSlides: { type: 'BOOLEAN' },
+          fontSizeAction: { type: 'STRING' },
+          fontSizeDeltaPt: { type: 'NUMBER' },
+          bold: { type: 'BOOLEAN' },
           slideTitle: { type: 'STRING' },
           slideSubtitle: { type: 'STRING' },
           bullets: { type: 'ARRAY', items: { type: 'STRING' } },
@@ -1097,11 +1333,18 @@ async function tryVertexStructuredCoAuthor(
     const hasTargetedCursorOrSnippet = Boolean(
       req.activeDoc?.linkedSnippetText ||
         req.activeDoc?.cursorAnchorBefore ||
-        req.activeDoc?.cursorAnchorAfter
+        req.activeDoc?.cursorAnchorAfter ||
+        (req.activeDoc?.selectedElementIds && req.activeDoc.selectedElementIds.length > 0)
     );
+    const explicitlyWantsWholePpt = isExplicitWholePptPrompt(req.prompt);
+    const explicitlyWantsGlobalWord = isExplicitGlobalWordPrompt(req.prompt);
+    // On PPT presentations, user input targets the currently viewed slide by default unless they ask for the whole deck.
+    // On Word documents, an explicit global / whole-document request ALWAYS overrides any lingering blue-orb snippet!
     const isWholeDocMode =
-      (req.scopeMode === 'whole_doc' && !hasTargetedCursorOrSnippet) ||
-      /全部的文件|整份文件|整個檔案|全部章節|所有章節|整份簡報|整個試算表|整體內容/.test(req.prompt);
+      req.activeDoc?.docType === 'ppt'
+        ? explicitlyWantsWholePpt
+        : explicitlyWantsGlobalWord ||
+          (req.scopeMode === 'whole_doc' && !hasTargetedCursorOrSnippet);
 
     const isTargetedParagraphEdit = Boolean(
       req.activeDoc?.selectionAnchor?.paragraphs?.length && !isWholeDocMode
@@ -1124,31 +1367,15 @@ async function tryVertexStructuredCoAuthor(
             .join('\n')}\n\n`
         : '';
 
-    const combinedHistoryAndPrompt = `${req.prompt} ${(req.history ?? []).map((h) => h.text).join(' ')}`;
-    const isHistoricalOrLocationLookup =
-      /位置|在哪|哪裡|路徑|資料夾|歷史文件|找.*檔|找.*照|找.*圖|哪個專案|哪一份|放在哪|歸檔|球車|高爾夫|golface|揚昇|綠通|青埔|信義|高雄港|htc|宮古島|新加坡|t3|桃機|照片|圖片|圖檔/i.test(
-        combinedHistoryAndPrompt
-      ) ||
-      (req.referenceFiles ?? []).some((f) => f.mimeType.startsWith('image/'));
-
-    const isTuringDriveRelated =
-      !isTargetedParagraphEdit &&
-      (!req.activeDoc ||
-        isHistoricalOrLocationLookup ||
-        /台灣智慧駕駛|台智駕|turing\s*drive|歷年專案|歷史專案|公司實績|過去實績/i.test(
-          combinedHistoryAndPrompt
-        ) ||
-        /T3-2026|桃園.*機場|自駕|VTMS|AITS/i.test(
-          `${req.activeDoc?.projectCode ?? ''} ${req.activeDoc?.projectName ?? ''} ${req.activeDoc?.title ?? ''}`
-        ));
+    const wantsHistoricalArchive = isExplicitHistoricalArchiveQuery(req.prompt);
 
     const graphContextText =
-      isTuringDriveRelated &&
+      wantsHistoricalArchive &&
       (graphResult.matchedFiles.length > 0 || graphResult.matchedProjects.length > 0)
         ? `${formatGraphRetrievalContextForPrompt(graphResult)}\n\n`
         : '';
 
-    const effectiveProjectsDigest = isTuringDriveRelated ? `${projectsDigest}\n\n` : '';
+    const effectiveProjectsDigest = wantsHistoricalArchive ? `${projectsDigest}\n\n` : '';
 
     const followUpHint = followUp.selectedDirection
       ? `\n- 【重要多輪追問解析】：使用者正在針對上一輪討論的「第 ${followUp.selectedDirection} 個方向」（${
@@ -1259,18 +1486,9 @@ async function tryVertexStructuredCoAuthor(
    - 若使用者說「加入一個...」，rows 就只放那 1 列（mode 設為 "append_rows"）。
    - 若使用者要求修改特定列（例如「把第 7 列的名稱改成...」或「修改目前這一列」），請將 mode 設為 "update_selected_row" 並指定 rowIndex（0-based，例如第 7 列為 6），rows 放修改後的那 1 列完整欄位值。
    - 若使用者要求刪除某幾列，請將 mode 設為 "replace_rows"，rows 放刪除後的完整剩餘列。
-3. 當使用者詢問「某張照片／某個檔案／某個參考資料在系統中的位置、路徑、在哪裡」，或詢問台灣智慧駕駛的歷年專案實績時：
-   - 【有就有、沒有就直說沒有（極重要，嚴禁硬湊無關檔案）】：
-     * 請先比對下方提供的【ACCSYS 專案助手「歷史文件」分頁完整歸檔索引】。
-     * 若使用者詢問的特定照片或檔案（例如外部「柏成設計 J.C. ARCHITECTURE」概念渲染圖，或其他未列於歷史文件索引中的圖檔／文件）並未收錄在「歷史文件」中：
-       1) 請直接、清楚、簡短回答：「經查證，目前專案助手的『歷史文件』中沒有收錄這張照片（或該專案檔案）。」（若有上傳圖片，僅需先簡短說明圖片內容，接著直接告知歷史文件中沒有收錄即可）。
-       2) 【絕對禁止】在找不到該特定照片或檔案時，自己列出一堆其他專案或無關檔案的路徑（例如不要因為看到高爾夫球車，就擅自把 GF-15MASS、PROD-GOLF、揚昇球場等其他檔案路徑列在回覆中充數，否則會讓使用者誤以為裡面有一模一樣的照片）！
-       3) 此時必須將 exactHistoricalMatchFound 設為 false，並將 matchedProjectCodes 設為空陣列 []。
-       4) 請改用 suggestedOptions 陣列提供 2～3 個簡短可點擊的後續提問選項（每個選項 10～26 字，例如：["查詢公司其他高爾夫球車相關歷史專案", "依此照片風格幫我生成一張概念示意圖", "將此照片的外觀與結構重點整理成文字說明"]），讓使用者自己決定是否點擊追問。
-     * 只有當使用者詢問的專案或檔案「確實存在」於「歷史文件」索引中（或者使用者已經明確點選／要求「查詢公司其他高爾夫球車相關歷史專案」等延伸問題）時：
-       1) 才將 exactHistoricalMatchFound 設為 true，並在 matchedProjectCodes 填入確切命中的專案代碼（如 ["GF-15MASS"]）。
-       2) 在 reply 中列出確切的「歷史文件 > 年份群組 > [專案代碼] 專案名稱 > 資料夾/檔案名稱」位置，並引導使用者點擊訊息下方的導引按鈕前往。
-   - 【嚴禁憑空捏造路徑】：絕對禁止自行編造不存在的「共用雲端硬碟 / 02_商務拓展...」或「05_設計與品牌識別...」等未列於索引中的路徑與假檔名！
+3. 【嚴禁主動吐出歷史文件索引或無關專案路徑（極重要）】：
+   - 除非使用者在當次訊息中明確要求查詢「歷史文件」、「歷年專案」或「檔案在歷史文件中的歸檔位置」，否則【絕對禁止】在回覆（reply）、建議選項（suggestedOptions）或任何欄位中主動提及、列出或推薦歷史文件索引、歷年專案代碼或檔案路徑！請 100% 專注於使用者當前的對話問題、上傳的參考資料或正在編輯的文件本身！
+   - 僅當使用者明確詢問某檔案／照片在歷史文件中的歸檔位置時，才比對系統提供的歸檔索引據實回答（確實收錄時列出確切位置並將 exactHistoricalMatchFound 設為 true；未收錄時直接簡短回答「經查證，目前專案助手的『歷史文件』中沒有收錄該檔案。」，並將 exactHistoricalMatchFound 設為 false、matchedProjectCodes 設為 []，嚴禁列出其他專案充數或捏造路徑）。
 4. 只有日常無關閒聊（如天氣、星座、笑話）才拒絕並回覆：「這不屬於我的工作範圍，我只協助處理專案文件撰寫、技術規範、時程表與簡報相關的工作。」；只有個人行政表單（如請假、差旅報支、用印、簽核）才引導至左側「AI 助手」。
 5. 嚴禁在回覆或文件內使用 ** 星號或裝飾性 Emoji 圖示。
 6. 【嚴禁加上輔助詞與客套開場白（極重要）】：
@@ -1279,24 +1497,42 @@ async function tryVertexStructuredCoAuthor(
      * operations[0].content 必須直接輸出修改後的正式段落內文（若使用者框選的是單一段落，請直接針對該段落進行強化或改寫，保持原本段落結構與上下文銜接，不要擅自改成 1. 2. 3. 整章條列）。
      * 框選多個段落時，輸出的段落數必須與框選原文相同，依原有順序以換行分隔，保留各段格式。
      * reply 也請直接輸出修改後的正式內文本身，不要加任何「已為您強化…段落。」等前言後語！
-7. 當使用者要求調整 Word 排版、建立或隱藏目錄索引（TOC）、頁碼、頁首頁尾、字型（如改標楷體/明體/黑體/Times New Roman）、字級大小、段落行距、首行縮排或章節重新編號時，請在 operations 中回傳 format_word_document 操作！
+7. 【Google Docs / Word MCP 目錄與排版規範（極重要）】：
+   - 當使用者要求建立、重新製作或更新 Word／Google Docs「目錄」（TOC）、「圖目錄」或「按了會跳過去的目錄」時，必須在 operations 中回傳 build_word_toc 操作（由底層 Google Docs MCP docs_build_clickable_toc 寫入標準 OpenXML <w:sdt> TOC \\o "1-3" \\h \\z \\u 原生動態目錄元件與真實章節 headingId 跳轉書籤）！絕對禁止在 write_word_section 或 reply 中自己手打純文字假目錄！
+   - 當使用者要求調整 Word 全文件字型（如改標楷體/明體/黑體/Times New Roman）、字級大小、段落行距、首行縮排、頁碼、頁首頁尾或章節重新編號時，請在 operations 中回傳 format_word_document 操作！
+7b. 當目前檔案類型為 PPT 簡報（docType 為 PPT），且使用者要求調整簡報字體、字級大小（放大／縮小／指定 pt）、加粗（粗體）時：
+   - 必須在 operations 中回傳 format_ppt_slide 操作（絕對禁止誤用 write_ppt_slide 去改寫或濃縮投影片原本的標題與內文）！
+   - 除非使用者明確要求「整份簡報／所有頁面」（此時 applyToAllSlides 設為 true），否則一律針對目前正在檢視的投影片（slideNumber 與 slideId，若有框選特定區塊則帶入 targetElementIds）執行！
+   - 若使用者要求修改、精簡、擴充或新增投影片的文字內容本身，才使用 write_ppt_slide（並指定目前投影片的 slideId）。
+   - 當使用者只是下達字體、字級、排版或內容修改指令（並未詢問歷史檔案位置或歷年實績）時，exactHistoricalMatchFound 必須設為 false，matchedProjectCodes 必須設為空陣列 []，嚴禁列出無關的歷史文件參考！
 8. 請只回傳合法 JSON 物件（不要加上其他非 JSON 的前後綴說明）：
 {
   "intent": "edit" | "discuss",
-  "reply": "直接輸出修改後的正式內文，或針對使用者提問的完整查證回覆（嚴禁加上『已為您強化…段落。』等輔助詞）",
-  "changeSummary": "intent 為 edit 時，用一句話（40 字內）說明這次修改了什麼，例如「新增 2050 淨零路徑與數位韌性政策依據」；discuss 時留空字串",
+  "reply": "直接輸出修改後的正式內文，或針對簡報字體字級調整輸出簡潔明確的一句完成說明，或針對使用者提問的完整查證回覆（段落改寫時嚴禁加上『已為您強化…段落。』等輔助詞）",
+  "changeSummary": "intent 為 edit 時，用一句話（40 字內）說明這次修改了什麼，例如「已將第 4 頁投影片文字與字級同步放大」；discuss 時留空字串",
   "exactHistoricalMatchFound": true | false,
   "matchedProjectCodes": ["確切命中的專案代碼，若無則為空陣列"],
   "suggestedOptions": ["可點擊的後續提問選項1", "可點擊的後續提問選項2", "可點擊的後續提問選項3"],
   "conversationTitle": "根據對話內容產生的 8～18 字精簡對話標題",
   "operations": [
     { "kind": "write_word_section", "sectionId": "目標sectionId", "sectionTitle": "章節標題", "content": "正式文件段落內文", "mode": "replace" | "append" | "add_section", "newSectionCode": "5.0" },
+    { "kind": "build_word_toc", "includeFigureToc": true, "normalizeParagraphFormat": true },
     { "kind": "format_word_document", "fontFamily": "Noto Serif TC" | "Noto Sans TC" | "Times New Roman" | "Calibri", "fontSizePt": 12, "lineSpacing": 1.75, "paragraphIndentEm": 2, "showTableOfContents": true, "showPageNumbers": true, "showHeaderFooter": true, "headerText": "頁首文字", "footerText": "頁尾文字", "pageNumberStyle": "page_x_of_y" | "numeric" | "roman", "renumberSections": true },
     { "kind": "write_excel_rows", "sheetId": "目標sheetId", "rows": [["欄位1","欄位2",...]], "mode": "append_rows" | "replace_rows" | "update_selected_row" | "add_sheet", "rowIndex": 6, "newSheetName": "工作表名稱", "columns": ["欄位A","欄位B"] },
     { "kind": "write_ppt_slide", "slideId": "目標slideId", "slideTitle": "投影片主標題", "slideSubtitle": "副標題", "bullets": ["重點1", "重點2"], "speakerNotes": "講者備忘稿", "mode": "replace_slide" | "add_slide" },
+    { "kind": "format_ppt_slide", "slideId": "目標slideId", "slideNumber": 4, "targetElementIds": ["框選物件ID"], "applyToAllSlides": false, "fontSizeAction": "increase" | "decrease" | "set", "fontSizePt": 18, "fontSizeDeltaPt": 4, "fontFamily": "Noto Sans TC", "bold": true },
     { "kind": "generate_image", "targetId": "目標sectionId或slideId", "caption": "圖片說明", "prompt": "圖片視覺描述", "mode": "replace" | "append" }
   ]
-}`;
+}${COAUTHOR_DOCUMENT_SKILLS_SYSTEM_BLOCK}`;
+
+    const inferredSkillDocType: CoAuthorDocType | undefined =
+      req.activeDoc?.docType ??
+      (/簡報|投影片|ppt|slides|母片|講稿/iu.test(req.prompt)
+        ? 'ppt'
+        : /word|文件|計畫書|報告書|目錄|圖目錄|章節|段落|縮排|docx/iu.test(req.prompt)
+        ? 'word'
+        : undefined);
+    const turnSkillCtx = resolveTurnDocumentSkillContext(inferredSkillDocType);
 
     const retrySuffix = retryConstraintText ? `\n\n【格式修正要求】：${retryConstraintText}` : '';
     const userParts: Array<
@@ -1304,7 +1540,7 @@ async function tryVertexStructuredCoAuthor(
       | { inlineData: { mimeType: string; data: string } }
     > = [
       {
-        text: `${effectiveProjectsDigest}${recentHistoryText}${graphContextText}${docContext}${refFilesText}\n\n【使用者指令】：${req.prompt}${retrySuffix}`,
+        text: `${effectiveProjectsDigest}${recentHistoryText}${graphContextText}${docContext}${turnSkillCtx.promptDirective}${refFilesText}\n\n【使用者指令】：${req.prompt}${retrySuffix}`,
       },
     ];
 
@@ -1361,7 +1597,7 @@ async function tryVertexStructuredCoAuthor(
     let groundedSearchContext = '';
     if (needsWebSearch) {
       try {
-        const searchSignal = AbortSignal.any([phaseAbort.signal, AbortSignal.timeout(18_000)]);
+        const searchSignal = AbortSignal.any([phaseAbort.signal, AbortSignal.timeout(45_000)]);
         const searchRes = await fetch(endpoint, {
           method: 'POST',
           headers: {
@@ -1447,9 +1683,10 @@ async function tryVertexStructuredCoAuthor(
     const maxAttempts = 3;
     try {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const callSignal = AbortSignal.any([phaseAbort.signal, AbortSignal.timeout(60_000)]);
+        const callSignal = AbortSignal.any([phaseAbort.signal, AbortSignal.timeout(120_000)]);
         trace?.emit('model.request', {
           attempt: attempt + 1,
+          model: cfg.model,
           isTargetedParagraphEdit,
           didCompactHistory: compactedHistory.didCompact,
         });
@@ -1608,19 +1845,50 @@ async function tryVertexStructuredCoAuthor(
           dataUrl,
           mode: wantsReplaceImg ? 'replace' : 'append',
         });
-      } else if (op.kind === 'write_word_section') {
-        const cleanContent = stripAuxiliaryMetaPhrases(String(op.content || parsed.reply || ''));
+      } else if (op.kind === 'build_word_toc') {
         ops.push({
-          kind: 'write_word_section',
-          sectionId: typeof op.sectionId === 'string' ? op.sectionId : req.activeDoc?.selectedTargetId,
-          newSectionCode: typeof op.newSectionCode === 'string' ? op.newSectionCode : undefined,
-          sectionTitle: stripMarkdownAsterisks(
-            String(op.sectionTitle || req.activeDoc?.selectedTargetLabel || '技術規範章節')
-          ),
-          content: cleanContent,
-          mode:
-            op.mode === 'append' || op.mode === 'add_section' ? op.mode : 'replace',
+          kind: 'build_word_toc',
+          includeFigureToc:
+            typeof op.includeFigureToc === 'boolean'
+              ? op.includeFigureToc
+              : /圖目錄|圖表目錄|圖片目錄/u.test(req.prompt),
+          normalizeParagraphFormat:
+            typeof op.normalizeParagraphFormat === 'boolean'
+              ? op.normalizeParagraphFormat
+              : true,
         });
+      } else if (op.kind === 'write_word_section') {
+        const normalizedSectionTitle = stripMarkdownAsterisks(
+          String(op.sectionTitle || req.activeDoc?.selectedTargetLabel || '技術規範章節')
+        );
+        const compactSecTitle = normalizedSectionTitle.replace(/\s+/g, '');
+        // MCP Guardrail: NEVER allow `write_word_section` to hand-type plain-text TOC lines!
+        // Intercept and upgrade to `build_word_toc` (`google-docs-mcp:docs_build_clickable_toc`).
+        if (
+          compactSecTitle === '目錄' ||
+          compactSecTitle === '目次' ||
+          compactSecTitle === '圖目錄' ||
+          compactSecTitle === '圖表目錄'
+        ) {
+          ops.push({
+            kind: 'build_word_toc',
+            includeFigureToc: /圖目錄|圖表目錄/u.test(compactSecTitle) || /圖目錄/u.test(req.prompt),
+            normalizeParagraphFormat: true,
+          });
+        } else {
+          const cleanContent = enforceWordSectionSkillRules(
+            stripAuxiliaryMetaPhrases(String(op.content || parsed.reply || ''))
+          );
+          ops.push({
+            kind: 'write_word_section',
+            sectionId: typeof op.sectionId === 'string' ? op.sectionId : req.activeDoc?.selectedTargetId,
+            newSectionCode: typeof op.newSectionCode === 'string' ? op.newSectionCode : undefined,
+            sectionTitle: normalizedSectionTitle,
+            content: cleanContent,
+            mode:
+              op.mode === 'append' || op.mode === 'add_section' ? op.mode : 'replace',
+          });
+        }
       } else if (op.kind === 'write_excel_rows') {
         ops.push({
           kind: 'write_excel_rows',
@@ -1642,20 +1910,57 @@ async function tryVertexStructuredCoAuthor(
               : req.activeDoc?.selectedRowIndex ?? undefined,
         });
       } else if (op.kind === 'write_ppt_slide') {
-        ops.push({
-          kind: 'write_ppt_slide',
-          slideId: typeof op.slideId === 'string' ? op.slideId : req.activeDoc?.selectedTargetId,
+        const normalizedSlide = enforcePptSlideSkillRules({
           slideTitle: stripMarkdownAsterisks(
             String(op.slideTitle || req.activeDoc?.selectedTargetLabel || '專案進度與技術重點')
           ),
           slideSubtitle: stripMarkdownAsterisks(
-            String(op.slideSubtitle || 'Turing Drive 專案執行報告')
+            String(op.slideSubtitle || '專案執行報告')
           ),
           bullets: Array.isArray(op.bullets)
             ? op.bullets.map((b) => stripMarkdownAsterisks(String(b)))
             : [],
           speakerNotes: stripMarkdownAsterisks(String(op.speakerNotes || '')),
+        });
+        ops.push({
+          kind: 'write_ppt_slide',
+          slideId: typeof op.slideId === 'string' ? op.slideId : req.activeDoc?.selectedTargetId,
+          slideTitle: normalizedSlide.slideTitle || '專案進度與技術重點',
+          slideSubtitle: normalizedSlide.slideSubtitle || '專案執行報告',
+          bullets: normalizedSlide.bullets,
+          speakerNotes: normalizedSlide.speakerNotes || '',
           mode: op.mode === 'add_slide' ? 'add_slide' : 'replace_slide',
+        });
+      } else if (op.kind === 'format_ppt_slide') {
+        const applyAll = explicitlyWantsWholePpt
+          ? true
+          : typeof op.applyToAllSlides === 'boolean'
+          ? op.applyToAllSlides
+          : false;
+        ops.push({
+          kind: 'format_ppt_slide',
+          slideId: typeof op.slideId === 'string' ? op.slideId : req.activeDoc?.selectedTargetId,
+          slideNumber:
+            typeof op.slideNumber === 'number'
+              ? op.slideNumber
+              : req.activeDoc?.selectedSlideNumber,
+          targetElementIds: applyAll
+            ? undefined
+            : Array.isArray(op.targetElementIds)
+            ? op.targetElementIds.map(String).filter(Boolean)
+            : req.activeDoc?.selectedElementIds,
+          applyToAllSlides: applyAll,
+          fontSizeAction:
+            op.fontSizeAction === 'decrease' || op.fontSizeAction === 'set'
+              ? op.fontSizeAction
+              : 'increase',
+          fontSizePt: typeof op.fontSizePt === 'number' ? op.fontSizePt : undefined,
+          fontSizeDeltaPt:
+            typeof op.fontSizeDeltaPt === 'number' ? op.fontSizeDeltaPt : undefined,
+          fontFamily: sanitizePptFontFamily(
+            typeof op.fontFamily === 'string' ? op.fontFamily : undefined
+          ),
+          bold: typeof op.bold === 'boolean' ? op.bold : undefined,
         });
       } else if (op.kind === 'format_word_document') {
         ops.push({
@@ -1720,6 +2025,61 @@ async function tryVertexStructuredCoAuthor(
       });
     }
 
+    // Deterministic guard for PPT font / font-size / bold commands:
+    // Guarantee `format_ppt_slide` is emitted and prevent `write_ppt_slide` from overwriting slide text
+    // when the user only requested font / font-size / bold formatting.
+    const isPptFontOrStyleCommand =
+      req.activeDoc?.docType === 'ppt' &&
+      /(?:字體|字級|字型|文字|標題|字).*(?:放大|變大|加大|調大|縮小|變小|調小|pt\b|號字|粗體|加粗|黑體|標楷體|明體|微軟正黑)|(?:放大|縮小|加大|調大|調小|加粗).*(?:字體|字級|字型|文字|標題|字)/i.test(
+        req.prompt
+      );
+    const alsoWantsTextRewrite =
+      /改寫|精簡|濃縮|擴充|新增一頁|改成.*標題|標題改為|內文改成|翻譯/i.test(req.prompt);
+
+    if (isPptFontOrStyleCommand) {
+      if (!alsoWantsTextRewrite) {
+        for (let i = ops.length - 1; i >= 0; i--) {
+          if (ops[i].kind === 'write_ppt_slide') {
+            ops.splice(i, 1);
+          }
+        }
+      }
+      if (!ops.some((o) => o.kind === 'format_ppt_slide')) {
+        const ptMatch = req.prompt.match(/(\d{1,2}(?:\.\d+)?)\s*(?:pt|級|號字)/i);
+        const explicitPt = ptMatch ? parseFloat(ptMatch[1]) : undefined;
+        const isDecrease = /縮小|變小|調小|小一點/.test(req.prompt);
+        const detectedFontFamily = /標楷體/.test(req.prompt)
+          ? 'DFKai-SB'
+          : /明體|宋體/.test(req.prompt)
+          ? 'Noto Serif TC'
+          : /微軟正黑/.test(req.prompt)
+          ? 'Microsoft JhengHei'
+          : /黑體|思源黑/.test(req.prompt)
+          ? 'Noto Sans TC'
+          : /times\s*new\s*roman/i.test(req.prompt)
+          ? 'Times New Roman'
+          : /arial/i.test(req.prompt)
+          ? 'Arial'
+          : undefined;
+        const detectedBold = /粗體|加粗/.test(req.prompt) ? true : undefined;
+
+        ops.push({
+          kind: 'format_ppt_slide',
+          slideId: req.activeDoc?.selectedTargetId,
+          slideNumber: req.activeDoc?.selectedSlideNumber,
+          targetElementIds: explicitlyWantsWholePpt
+            ? undefined
+            : req.activeDoc?.selectedElementIds,
+          applyToAllSlides: explicitlyWantsWholePpt,
+          fontSizeAction: explicitPt ? 'set' : isDecrease ? 'decrease' : 'increase',
+          fontSizePt: explicitPt,
+          fontSizeDeltaPt: explicitPt ? undefined : isDecrease ? 3 : 4,
+          fontFamily: detectedFontFamily,
+          bold: detectedBold,
+        });
+      }
+    }
+
     const wordWriteOp = ops.find((o) => o.kind === 'write_word_section');
     let cleanReply =
       wordWriteOp && wordWriteOp.kind === 'write_word_section' && refFiles.length === 0
@@ -1737,14 +2097,21 @@ async function tryVertexStructuredCoAuthor(
         .trim();
     }
 
-    const parsedMatchedCodes = Array.isArray(parsed.matchedProjectCodes)
-      ? parsed.matchedProjectCodes.map((c) => String(c).trim()).filter(Boolean)
-      : [];
+    const parsedMatchedCodes =
+      wantsHistoricalArchive && Array.isArray(parsed.matchedProjectCodes)
+        ? parsed.matchedProjectCodes.map((c) => String(c).trim()).filter(Boolean)
+        : [];
 
     const parsedSuggestedOptions = Array.isArray(parsed.suggestedOptions)
       ? parsed.suggestedOptions
           .map((s) => stripMarkdownAsterisks(String(s)).trim())
-          .filter((s) => s.length >= 4 && s.length <= 45)
+          .filter(
+            (s) =>
+              s.length >= 4 &&
+              s.length <= 45 &&
+              (wantsHistoricalArchive ||
+                !/歷史文件|歷史檔案|歷年專案|歷史專案|歸檔位置|歸檔路徑/u.test(s))
+          )
           .slice(0, 4)
       : [];
 
@@ -1762,20 +2129,13 @@ async function tryVertexStructuredCoAuthor(
             ? stripMarkdownAsterisks(parsed.changeSummary).trim().slice(0, 120) || undefined
             : undefined,
         conversationTitle: parsedConversationTitle || undefined,
-        exactHistoricalMatchFound: isExplicitNotFoundReply
-          ? false
-          : parsed.exactHistoricalMatchFound,
+        exactHistoricalMatchFound:
+          wantsHistoricalArchive && !isExplicitNotFoundReply
+            ? parsed.exactHistoricalMatchFound
+            : false,
         matchedProjectCodes: isExplicitNotFoundReply ? [] : parsedMatchedCodes,
         suggestedOptions:
-          parsedSuggestedOptions.length > 0
-            ? parsedSuggestedOptions
-            : isExplicitNotFoundReply
-              ? [
-                  '查詢公司其他高爾夫球車相關歷史專案',
-                  '依此圖片風格幫我生成一張概念示意圖',
-                  '將此圖片的設計與結構重點整理成文字說明',
-                ]
-              : undefined,
+          parsedSuggestedOptions.length > 0 ? parsedSuggestedOptions : undefined,
         operations: ops,
         webSearch: webSearchMeta,
       },
@@ -2782,35 +3142,36 @@ export async function POST(request: NextRequest) {
     .slice(-4)
     .map((h) => h.text)
     .join(' ');
-  const isAskingLocationOrHistorical =
-    /位置|在哪|哪裡|路徑|資料夾|歷史文件|找.*檔|找.*照|找.*圖|哪個專案|哪一份|放在哪|歸檔|照片|圖片|圖檔/i.test(
-      prompt
-    ) ||
-    refFiles.some((f) => f.mimeType.startsWith('image/'));
-  const graphQueryText = isAskingLocationOrHistorical
+  const wantsHistoricalArchive = isExplicitHistoricalArchiveQuery(prompt);
+  const graphQueryText = wantsHistoricalArchive
     ? `${followUp.expandedQuery} ${recentHistorySnippet}`
     : followUp.expandedQuery;
 
-  const graphResult = searchCompanyKnowledgeGraph(graphQueryText, viewer, {
-    activeProjectCode: body.activeDoc?.projectCode,
-    topKFiles: 8,
-    topKProjects: 5,
-    autoOptimizedOnNewFiles: ingestReport.addedOrUpdated > 0,
-  });
-
-  const combinedTurnText = `${prompt} ${recentHistorySnippet}`;
-  const isTuringDriveTurn =
-    !body.activeDoc ||
-    isAskingLocationOrHistorical ||
-    /台灣智慧駕駛|台智駕|turing\s*drive|歷年專案|歷史專案|公司實績|過去實績|球車|高爾夫|golface|揚昇|綠通|青埔|信義|高雄港|htc|宮古島|新加坡|t3|桃機/i.test(
-      combinedTurnText
-    ) ||
-    /T3-2026|桃園.*機場|自駕|VTMS|AITS/i.test(
-      `${body.activeDoc?.projectCode ?? ''} ${body.activeDoc?.projectName ?? ''} ${body.activeDoc?.title ?? ''}`
-    );
+  const graphResult: GraphQueryResult = wantsHistoricalArchive
+    ? searchCompanyKnowledgeGraph(graphQueryText, viewer, {
+        activeProjectCode: body.activeDoc?.projectCode,
+        topKFiles: 8,
+        topKProjects: 5,
+        autoOptimizedOnNewFiles: ingestReport.addedOrUpdated > 0,
+      })
+    : {
+        query: '',
+        expandedTerms: [],
+        matchedFiles: [],
+        matchedProjects: [],
+        matchedStandardsAndConcepts: [],
+        traversalPaths: [],
+        graphStats: {
+          totalNodes: 0,
+          totalEdges: 0,
+          communitiesCount: 0,
+          lastOptimizedAt: '',
+          autoOptimizedOnNewFiles: false,
+        },
+      };
 
   const graphRetrievalMeta: CoAuthorResponse['graphRetrieval'] =
-    isTuringDriveTurn &&
+    wantsHistoricalArchive &&
     (graphResult.matchedFiles.length > 0 || graphResult.matchedProjects.length > 0)
       ? {
           totalNodes: graphResult.graphStats.totalNodes,
@@ -2824,18 +3185,13 @@ export async function POST(request: NextRequest) {
         }
       : undefined;
 
-  const historicalLocations =
-    isTuringDriveTurn &&
-    (isAskingLocationOrHistorical ||
-      /歷史|歷年|專案|實績|檔案|文件|簡報|照片|圖片|規範|架構|技術|細節|mqtt|websocket|ros|v2x|tsp|號誌|紅綠燈|行控|fms|occ|lidar|光達|定位/i.test(
-        combinedTurnText
-      ))
-      ? buildHistoricalLocationsFromGraph(
-          graphResult,
-          authorizedGroups,
-          isAskingLocationOrHistorical
-        )
-      : undefined;
+  const historicalLocations = wantsHistoricalArchive
+    ? buildHistoricalLocationsFromGraph(
+        graphResult,
+        authorizedGroups,
+        true
+      )
+    : undefined;
 
   if (isCompanyAdminRequest(prompt) || isIrrelevantNonProjectQuery(prompt)) {
     const refusal = await buildSmartProjectCoAuthorResponse(
@@ -2860,6 +3216,193 @@ export async function POST(request: NextRequest) {
     projectCode: body.activeDoc?.projectCode ?? null,
     promptChars: prompt.length,
   });
+
+  // Global Whole-Document Organize & Formatting Fast-Path for Google Docs / Word:
+  // Accepts global requests (TOC cleanup, sequential figure numbering & missing caption completion,
+  // heading styles, whole-document paragraph formatting) directly even without a blue-orb selection
+  // (and overrides any lingering single-paragraph blue-orb selection).
+  if (isDirectGlobalWordOrganizeTurn(prompt, body.activeDoc) && body.activeDoc?.driveItemId) {
+    const activeDriveId = body.activeDoc.driveItemId;
+    const activeTitle = body.activeDoc.title;
+    const wantsToc =
+      /目錄|目次|toc|索引|(?:整份|整個|全篇).*(?:整理乾淨|全部整理)/iu.test(prompt);
+    const wantsFigures =
+      /圖片|圖號|圖標|標號|編號|圖名|圖說|figure|caption|缺漏.*補齊/iu.test(prompt);
+    const wantsParagraphFmt =
+      /段落|格式|排版|行距|縮排|字體|字級|字型|整理乾淨|整理過/iu.test(prompt);
+
+    const ptMatch = prompt.match(/(\d{1,2}(?:\.\d+)?)\s*(?:pt|級|號字)/i);
+    const parsedFontSizePt = ptMatch ? parseFloat(ptMatch[1]!) : undefined;
+    const lsMatch = prompt.match(/(\d(?:\.\d{1,2})?)\s*倍行距|行距\s*(\d(?:\.\d{1,2})?)/i);
+    const parsedLineSpacing = lsMatch
+      ? parseFloat((lsMatch[1] || lsMatch[2])!)
+      : undefined;
+    const indentMatch = prompt.match(/縮排\s*(\d)\s*(?:字元|格|em)/i);
+    const wantsIndent = /縮排|首行縮排/iu.test(prompt);
+    const parsedIndentEm = indentMatch
+      ? parseInt(indentMatch[1]!, 10)
+      : wantsIndent
+      ? /取消縮排|無縮排|不要縮排|不縮排/iu.test(prompt)
+        ? 0
+        : 2
+      : undefined;
+    const parsedFontFamily:
+      | 'Noto Sans TC'
+      | 'Noto Serif TC'
+      | 'Times New Roman'
+      | 'Calibri'
+      | undefined = /標楷體|明體|宋體/.test(prompt)
+      ? 'Noto Serif TC'
+      : /黑體|思源黑|微軟正黑/.test(prompt)
+      ? 'Noto Sans TC'
+      : /times\s*new\s*roman/i.test(prompt)
+      ? 'Times New Roman'
+      : /calibri/i.test(prompt)
+      ? 'Calibri'
+      : undefined;
+
+    const orgRes = await organizeGoogleDocumentGloballyInPlace({
+      driveFileId: activeDriveId,
+      userEmail: employee.email,
+      organizeToc: wantsToc || (!wantsFigures && !wantsParagraphFmt),
+      organizeFigures: wantsFigures,
+      fillMissingFigureCaptions: wantsFigures,
+      organizeParagraphFormat: wantsParagraphFmt || wantsToc || wantsFigures,
+      fontFamily: parsedFontFamily,
+      fontSizePt: parsedFontSizePt,
+      lineSpacing: parsedLineSpacing,
+      paragraphIndentEm: parsedIndentEm,
+      inferMissingCaptions: (items) =>
+        inferMissingFigureTitlesWithGemini(items, activeTitle, request.signal),
+    });
+
+    if (orgRes.updated) {
+      const st = orgRes.stats;
+      const doneParts: string[] = [];
+      const detailLines: string[] = [];
+
+      if (st?.tocUpdated) {
+        const linkedCount = st.linkedTocEntriesCount ?? 0;
+        const tocKindLabel = st.nativeWordTocWidget
+          ? 'Word／Google Docs 原生動態「目 錄」元件（含點線引導符、頁碼與點擊章節跳轉）'
+          : '可點擊跳轉「目 錄」';
+        doneParts.push(
+          st.tocInserted
+            ? `新建${tocKindLabel}（涵蓋 ${st.headingsCount} 個章節標題${linkedCount > 0 ? `，已綁定 ${linkedCount} 筆章節跳轉錨點` : ''}）`
+            : `更新${tocKindLabel}（對齊全文件 ${st.headingsCount} 個章節標題${linkedCount > 0 ? `，已綁定 ${linkedCount} 筆章節跳轉錨點` : ''}）`
+        );
+        detailLines.push(
+          `1. 原生目錄元件與章節層級（google-docs-mcp / OOXML TOC）：已掃描全文件共 ${st.headingsCount} 個章節／子節標題，統一套用標準 HEADING_1～HEADING_3 樣式，並以 Word 原生 \`TOC \\o "1-3" \\h \\z \\u\` 結構化目錄元件建立「目 錄」${
+            wantsFigures && (st.totalFigures ?? 0) > 0 ? '與「圖目錄」' : ''
+          }（共綁定 ${linkedCount} 筆章節書籤跳轉連結與點線頁碼，點擊任一目錄項目即可直接跳轉至對應章節，亦可於左側編輯器點擊目錄原生的重新整理按鈕 ↻）。`
+        );
+      } else if ((st?.headingsCount ?? 0) > 0) {
+        detailLines.push(
+          `1. 章節層級：已掃描並統一全文件 ${st?.headingsCount ?? 0} 個章節標題樣式。`
+        );
+      }
+
+      if (wantsFigures) {
+        const totalFigs = st?.totalFigures ?? 0;
+        const missingAdded = st?.addedMissingCaptions ?? 0;
+        const renumbered = st?.renumberedFigures ?? 0;
+        doneParts.push(
+          totalFigs > 0
+            ? `整理 ${totalFigs} 張圖片標號（補齊 ${missingAdded} 處缺漏名稱、修正 ${renumbered} 處編號）`
+            : '完成全文件圖片標號檢查'
+        );
+        if (totalFigs > 0 && st?.figures) {
+          const previewFigs = st.figures
+            .slice(0, 12)
+            .map(
+              (f) =>
+                `   - 圖 ${f.figNum}：${f.title}${
+                  f.wasMissingCaption ? '（自動補齊）' : f.wasRenumbered ? '（重新編號）' : ''
+                }`
+            )
+            .join('\n');
+          const moreNote =
+            st.figures.length > 12 ? `\n   - …其餘共 ${st.figures.length} 張圖片均已完成統一標號` : '';
+          detailLines.push(
+            `2. 圖片名稱與標號：已將全文件 ${totalFigs} 張圖片依序統一為「圖 1」至「圖 ${totalFigs}」（自動補齊 ${missingAdded} 處缺漏圖名、修正 ${renumbered} 處編號並置中對齊）：\n${previewFigs}${moreNote}`
+          );
+        } else {
+          detailLines.push('2. 圖片名稱與標號：經檢查目前文件內尚無嵌入圖片物件。');
+        }
+      }
+
+      if (wantsParagraphFmt || (st?.formattedParagraphs ?? 0) > 0) {
+        doneParts.push(`統一 ${st?.formattedParagraphs ?? 0} 個段落與標題排版格式`);
+        detailLines.push(
+          `${detailLines.length + 1}. 段落與排版格式：已整理全文件共 ${
+            st?.formattedParagraphs ?? 0
+          } 個標題、圖說與內文段落之行距、段前段後間距與對齊格式。`
+        );
+      }
+
+      const headline = `已直接完成整份雲端文件整理：${doneParts.join('、')}。`;
+      const fullReply =
+        detailLines.length > 0 ? `${headline}\n\n${detailLines.join('\n')}` : headline;
+
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: 'organize_word_document_global',
+          headingsCount: st?.headingsCount ?? 0,
+          totalFigures: st?.totalFigures ?? 0,
+          addedMissingCaptions: st?.addedMissingCaptions ?? 0,
+          status: 'applied',
+        })
+      );
+
+      return NextResponse.json({
+        intent: 'edit',
+        reply: fullReply,
+        changeSummary: headline,
+        conversationTitle: '全文件目錄、圖號與段落格式整理',
+        writeResult: {
+          status: 'applied',
+          reason: 'applied',
+          message: headline,
+        },
+        driveFileUpdated: true,
+        driveLiveStreaming: false,
+        resolvedNativeDocId: orgRes.resolvedNativeDocId,
+        updatedWordSections: orgRes.wordSections,
+        appliedSkills: ['word-docx-specialist'],
+        appliedMcpTools: ['google-docs-mcp:docs_build_clickable_toc'],
+        operations: [
+          {
+            kind: 'format_word_document',
+            fontFamily: parsedFontFamily,
+            fontSizePt: parsedFontSizePt,
+            lineSpacing: parsedLineSpacing ?? 1.5,
+            paragraphIndentEm: parsedIndentEm,
+            showTableOfContents: wantsToc ? true : undefined,
+            renumberSections: true,
+          },
+        ],
+        correlationId,
+      } satisfies CoAuthorResponse & { correlationId: string });
+    } else {
+      const reasonCode = orgRes.reason ?? 'api_error';
+      const fail = formatWriteFailureMessage(reasonCode);
+      return NextResponse.json({
+        intent: 'edit',
+        reply: fail.message,
+        writeResult: {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        },
+        needsDriveOAuth: fail.status === 'needs_auth',
+        driveFileUpdated: false,
+        operations: [],
+        correlationId,
+      } satisfies CoAuthorResponse & { correlationId: string });
+    }
+  }
 
   const vertexOutcome = await tryVertexStructuredCoAuthor(
     body,
@@ -2893,52 +3436,28 @@ export async function POST(request: NextRequest) {
       vertexResult.reply
     );
 
-  // Extract explicit project codes mentioned by AI (either in matchedProjectCodes or in reply text or turn context)
-  const explicitCodes = new Set<string>(
-    (vertexResult.matchedProjectCodes ?? []).map((c) => c.toUpperCase())
-  );
-  const fullContextForCodeMatch = `${prompt}\n${recentHistorySnippet}\n${vertexResult.reply}`;
-  for (const grp of authorizedGroups) {
-    for (const p of grp.projects) {
-      if (
-        fullContextForCodeMatch.includes(p.code) ||
-        fullContextForCodeMatch.includes(p.name)
-      ) {
-        explicitCodes.add(p.code.toUpperCase());
-      }
-    }
-  }
-
-  // If discussing Turing Drive technical details (e.g. MQTT, WebSocket, ROS Bridge, V2X, TSP, FMS, LiDAR)
-  // without an explicit project code string in text, include top matched project codes from Knowledge Graph
-  if (
-    explicitCodes.size === 0 &&
-    isTuringDriveTurn &&
-    !isNoHistoricalMatch &&
-    vertexResult.intent !== 'edit'
-  ) {
-    for (const mf of graphResult.matchedFiles.slice(0, 3)) {
-      if (mf.projectContext?.code) {
-        explicitCodes.add(mf.projectContext.code.toUpperCase());
-      } else if (mf.node.projectCode) {
-        explicitCodes.add(mf.node.projectCode.toUpperCase());
-      }
-    }
-    for (const mp of graphResult.matchedProjects.slice(0, 2)) {
-      if (mp.projectContext?.code) {
-        explicitCodes.add(mp.projectContext.code.toUpperCase());
-      } else if (mp.node.projectCode) {
-        explicitCodes.add(mp.node.projectCode.toUpperCase());
-      }
-    }
-  }
-
   let filteredLocations: HistoricalNavigationTarget[] | undefined;
   let filteredGraphMeta: CoAuthorResponse['graphRetrieval'] | undefined;
 
-  if (!isNoHistoricalMatch && !vertexResult.webSearch) {
+  // ONLY return Graphify / historical document cards when the user's current prompt
+  // explicitly asked to search or locate historical documents!
+  if (wantsHistoricalArchive && !isNoHistoricalMatch && !vertexResult.webSearch) {
+    const explicitCodes = new Set<string>(
+      (vertexResult.matchedProjectCodes ?? []).map((c) => c.toUpperCase())
+    );
+    const fullContextForCodeMatch = `${prompt}\n${vertexResult.reply}`;
+    for (const grp of authorizedGroups) {
+      for (const p of grp.projects) {
+        if (
+          fullContextForCodeMatch.includes(p.code) ||
+          fullContextForCodeMatch.includes(p.name)
+        ) {
+          explicitCodes.add(p.code.toUpperCase());
+        }
+      }
+    }
+
     if (explicitCodes.size > 0) {
-      // Build navigation targets strictly for the projects matched/mentioned in the turn
       const exactTargets: HistoricalNavigationTarget[] = [];
       for (const grp of authorizedGroups) {
         for (const p of grp.projects) {
@@ -2946,7 +3465,7 @@ export async function POST(request: NextRequest) {
             const resolvedTargets = resolveProjectHistoricalNavigationTargets({
               group: grp,
               project: p,
-              promptText: `${prompt} ${recentHistorySnippet}`,
+              promptText: prompt,
               replyText: vertexResult.reply,
               graphResult,
             });
@@ -2985,8 +3504,18 @@ export async function POST(request: NextRequest) {
         : undefined,
   };
 
-  // Resolve the selection against the actual document before any write.
-  if (body.activeDoc?.linkedSnippetText && finalResult.operations.some((op) => op.kind === 'write_word_section')) {
+  const isGlobalWordOverride =
+    body.activeDoc?.docType === 'word' && isExplicitGlobalWordPrompt(prompt);
+  const isGlobalPptOverride =
+    body.activeDoc?.docType === 'ppt' && isExplicitWholePptPrompt(prompt);
+
+  // Resolve the selection against the actual document before any write when the user linked a specific paragraph via the blue orb
+  // AND is NOT issuing a global / whole-document request.
+  if (
+    body.activeDoc?.linkedSnippetText &&
+    !isGlobalWordOverride &&
+    finalResult.operations.some((op) => op.kind === 'write_word_section')
+  ) {
     const anchor = body.activeDoc.selectionAnchor;
     let op = finalResult.operations.find((entry): entry is Extract<CoAuthorOperation, { kind: 'write_word_section' }> => entry.kind === 'write_word_section');
     if (!anchor || !body.activeDoc.driveItemId || anchor.docId !== body.activeDoc.driveItemId || !Array.isArray(anchor.paragraphs) || !anchor.revisionId || !Number.isInteger(anchor.startIndex) || !Number.isInteger(anchor.endIndex)) {
@@ -3033,12 +3562,14 @@ export async function POST(request: NextRequest) {
     finalResult.driveFileUpdated = finalResult.writeResult?.status === 'applied';
     // The embedded Docs editor shows API edits live; reloading it would jump back to page 1.
     finalResult.driveLiveStreaming = finalResult.driveFileUpdated;
+    finalResult.appliedSkills = ['word-docx-specialist'];
     console.info('[coauthor-write]', JSON.stringify({ correlationId, operation: 'write_word_section', confidence: anchor?.confidence, status: finalResult.writeResult?.status, reason: finalResult.writeResult?.reason }));
     return NextResponse.json({ ...finalResult, correlationId });
   }
 
   const isCursorInsertMode = Boolean(
     body.activeDoc &&
+      !isGlobalWordOverride &&
       (body.activeDoc.insertMode === 'insert_at_cursor' ||
         body.activeDoc.insertMode === 'insert_before' ||
         body.activeDoc.insertMode === 'insert_after' ||
@@ -3046,58 +3577,152 @@ export async function POST(request: NextRequest) {
         body.activeDoc.cursorAnchorAfter)
   );
 
-  if (finalResult.operations.some((op) => op.kind === 'write_word_section') && !isCursorInsertMode) {
-    const fail = formatWriteFailureMessage('target_not_found');
-    finalResult.writeResult = { status: fail.status, reason: 'target_not_found', message: '未寫入文件：請先在文件中選取要修改的段落並複製，再按小球連結。' };
-    finalResult.driveFileUpdated = false;
-    console.info('[coauthor-write]', JSON.stringify({ correlationId, operation: 'write_word_section', status: finalResult.writeResult.status, reason: finalResult.writeResult.reason }));
-    return NextResponse.json({ ...finalResult, correlationId });
-  }
-
-  // Directly apply modification to Google Drive file (.docx / Google Docs) in-place so user does not need to copy-paste
+  // Directly apply modification to Google Drive file (.docx / Google Docs / Google Slides) in-place
+  // without restricting global or chapter-named requests to the blue orb!
   if (body.activeDoc && body.activeDoc.driveItemId) {
     const effectiveDriveId = body.activeDoc.driveItemId;
     const isCursorInsert = isCursorInsertMode;
 
-    // Never fall back to currentTargetContent (which defaults to sec-1 Cover Page)
-    // unless the user explicitly locked a section/paragraph or we are in cursor insert mode!
-    const targetSnippet =
-      body.activeDoc.linkedSnippetText ||
-      (body.activeDoc.userExplicitlyLockedTarget ? body.activeDoc.currentTargetContent : '') ||
-      '';
+    // Only use targetSnippet when not overridden by a global document request
+    const targetSnippet = isGlobalWordOverride
+      ? ''
+      : body.activeDoc.linkedSnippetText ||
+        (body.activeDoc.userExplicitlyLockedTarget ? body.activeDoc.currentTargetContent : '') ||
+        '';
 
-    const wordOp = finalResult.operations.find((op) => op.kind === 'write_word_section');
-    if (wordOp && wordOp.kind === 'write_word_section' && wordOp.content && effectiveDriveId) {
-      if (targetSnippet.trim() || isCursorInsert) {
-        const patchRes = await patchDriveDocumentInPlace({
-          driveFileId: effectiveDriveId,
-          userEmail: employee.email,
-          targetSnippet,
-          newContent: wordOp.content,
-          sectionTitleHint: body.activeDoc.selectedTargetLabel,
-          insertMode: isCursorInsert ? 'insert_at_cursor' : 'replace',
-          cursorAnchorBefore: body.activeDoc.cursorAnchorBefore,
-          cursorAnchorAfter: body.activeDoc.cursorAnchorAfter,
-        });
-        finalResult.driveFileUpdated = patchRes.updated;
-        if (patchRes.updated) {
-          finalResult.writeResult = { status: 'applied', reason: 'applied', message: '已更新文件。' };
-        } else {
-          const reasonCode = patchRes.reason ?? 'api_error';
-          const fail = formatWriteFailureMessage(reasonCode);
-          finalResult.writeResult = { status: fail.status, reason: reasonCode, message: fail.message };
-          if (fail.status === 'needs_auth') {
-            finalResult.needsDriveOAuth = true;
-          }
-        }
-        finalResult.driveLiveStreaming = patchRes.liveStreaming;
-        finalResult.resolvedNativeDocId = patchRes.resolvedNativeDocId;
+    // Apply whole-document Word formatting / TOC / numbering if requested via `format_word_document`
+    const wordFormatOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'format_word_document' }> =>
+        op.kind === 'format_word_document'
+    );
+    if (wordFormatOp && effectiveDriveId) {
+      const orgRes = await organizeGoogleDocumentGloballyInPlace({
+        driveFileId: effectiveDriveId,
+        userEmail: employee.email,
+        organizeToc: Boolean(wordFormatOp.showTableOfContents || /目錄|目次|toc/iu.test(prompt)),
+        organizeFigures: /圖片|圖號|標號|編號|圖名|圖說/iu.test(prompt),
+        fillMissingFigureCaptions: /圖片|圖號|標號|編號|圖名|圖說/iu.test(prompt),
+        organizeParagraphFormat: true,
+        fontFamily: wordFormatOp.fontFamily,
+        fontSizePt: wordFormatOp.fontSizePt,
+        lineSpacing: wordFormatOp.lineSpacing,
+        paragraphIndentEm:
+          wordFormatOp.paragraphIndentEm ??
+          (/縮排|首行縮排/iu.test(prompt)
+            ? /取消縮排|無縮排|不要縮排|不縮排/iu.test(prompt)
+              ? 0
+              : 2
+            : undefined),
+        inferMissingCaptions: (items) =>
+          inferMissingFigureTitlesWithGemini(items, body.activeDoc?.title, request.signal),
+      });
+      finalResult.driveFileUpdated = orgRes.updated || Boolean(finalResult.driveFileUpdated);
+      finalResult.driveLiveStreaming = false;
+      finalResult.resolvedNativeDocId =
+        orgRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
+      finalResult.updatedWordSections = orgRes.wordSections ?? finalResult.updatedWordSections;
+      if (orgRes.updated) {
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message: '已直接更新整份雲端文件的排版與目錄格式。',
+        };
       } else {
-        finalResult.driveFileUpdated = false;
-        const fail = formatWriteFailureMessage('target_not_found');
-        finalResult.writeResult = { status: fail.status, reason: 'target_not_found', message: fail.message };
+        const reasonCode = orgRes.reason ?? 'api_error';
+        const fail = formatWriteFailureMessage(reasonCode);
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
       }
-      console.info('[coauthor-write]', JSON.stringify({ correlationId, operation: 'write_word_section_cursor', status: finalResult.writeResult?.status, reason: finalResult.writeResult?.reason }));
+    }
+
+    const wordOps = finalResult.operations.filter(
+      (op): op is Extract<CoAuthorOperation, { kind: 'write_word_section' }> =>
+        op.kind === 'write_word_section' && Boolean(op.content?.trim())
+    );
+    if (wordOps.length > 0 && effectiveDriveId) {
+      let appliedSectionsCount = 0;
+      let lastFailureReason = 'target_not_found';
+
+      for (let i = 0; i < wordOps.length; i++) {
+        const wordOp = wordOps[i]!;
+        const effectiveSectionHint =
+          wordOp.sectionTitle?.trim() || body.activeDoc.selectedTargetLabel || undefined;
+        const snippetForThisOp = i === 0 ? targetSnippet : '';
+        const canLocateSection =
+          Boolean(snippetForThisOp.trim()) ||
+          isCursorInsert ||
+          wordOp.mode === 'add_section' ||
+          Boolean(effectiveSectionHint);
+
+        if (!canLocateSection) {
+          lastFailureReason = 'target_not_found';
+          continue;
+        }
+
+        const patchRes = await patchDriveDocumentInPlace({
+          driveFileId: finalResult.resolvedNativeDocId ?? effectiveDriveId,
+          userEmail: employee.email,
+          targetSnippet: snippetForThisOp,
+          newContent: wordOp.content,
+          sectionTitleHint: effectiveSectionHint,
+          insertMode: isCursorInsert && i === 0 ? 'insert_at_cursor' : 'replace',
+          writeMode: wordOp.mode,
+          cursorAnchorBefore: i === 0 ? body.activeDoc.cursorAnchorBefore : undefined,
+          cursorAnchorAfter: i === 0 ? body.activeDoc.cursorAnchorAfter : undefined,
+        });
+
+        if (patchRes.updated) {
+          appliedSectionsCount += 1;
+          finalResult.driveFileUpdated = true;
+          finalResult.driveLiveStreaming = patchRes.liveStreaming;
+          finalResult.resolvedNativeDocId =
+            patchRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
+        } else {
+          lastFailureReason = patchRes.reason ?? 'api_error';
+        }
+      }
+
+      if (appliedSectionsCount > 0) {
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message:
+            appliedSectionsCount > 1
+              ? `已直接更新雲端文件（共 ${appliedSectionsCount} 個章節段落）。`
+              : '已更新文件。',
+        };
+      } else if (!finalResult.writeResult) {
+        finalResult.driveFileUpdated = false;
+        const fail = formatWriteFailureMessage(lastFailureReason);
+        const msg =
+          lastFailureReason === 'target_not_found'
+            ? '未寫入文件：在文件中找不到對應的目標章節，您可直接指明章節標題，或選取段落複製後按藍色小球精準指定位置。'
+            : fail.message;
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: lastFailureReason,
+          message: msg,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
+      }
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: 'write_word_section_direct',
+          appliedSectionsCount,
+          status: finalResult.writeResult?.status,
+          reason: finalResult.writeResult?.reason,
+        })
+      );
     }
 
     const imgOp = finalResult.operations.find((op) => op.kind === 'generate_image');
@@ -3121,9 +3746,319 @@ export async function POST(request: NextRequest) {
           imgRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
       }
     }
+
+    const pptFormatOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'format_ppt_slide' }> =>
+        op.kind === 'format_ppt_slide'
+    );
+    if (pptFormatOp && effectiveDriveId) {
+      const effectiveApplyAllSlides = Boolean(
+        pptFormatOp.applyToAllSlides || isGlobalPptOverride
+      );
+      const targetElementIds = effectiveApplyAllSlides
+        ? undefined
+        : pptFormatOp.targetElementIds && pptFormatOp.targetElementIds.length > 0
+        ? pptFormatOp.targetElementIds
+        : body.activeDoc.selectedElementIds;
+      const fmtRes = await formatGoogleSlidesInPlace({
+        driveFileId: effectiveDriveId,
+        userEmail: employee.email,
+        slideId: pptFormatOp.slideId ?? body.activeDoc.selectedTargetId,
+        slideObjectId: body.activeDoc.selectedSlideObjectId,
+        slideNumber: pptFormatOp.slideNumber ?? body.activeDoc.selectedSlideNumber,
+        slideTitleHint: body.activeDoc.selectedTargetLabel,
+        targetElementIds,
+        applyToAllSlides: effectiveApplyAllSlides,
+        fontSizeAction: pptFormatOp.fontSizeAction ?? 'increase',
+        fontSizePt: pptFormatOp.fontSizePt,
+        fontSizeDeltaPt: pptFormatOp.fontSizeDeltaPt,
+        fontFamily: pptFormatOp.fontFamily,
+        bold: pptFormatOp.bold,
+      });
+      finalResult.driveFileUpdated = fmtRes.updated;
+      // If updated via native Google Slides API on an already-native 44-char ID, Slides syncs live via WebSocket!
+      finalResult.driveLiveStreaming =
+        fmtRes.updated &&
+        fmtRes.liveSync !== false &&
+        fmtRes.resolvedNativeDocId === effectiveDriveId;
+      finalResult.resolvedNativeDocId = fmtRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
+      finalResult.targetSlideObjectId = fmtRes.targetSlideObjectId;
+      finalResult.targetSlideNumber = fmtRes.targetSlideNumber;
+      finalResult.updatedPptSlides = fmtRes.pptSlides;
+
+      if (fmtRes.updated) {
+        const pageDesc = effectiveApplyAllSlides
+          ? '整份簡報所有投影片'
+          : `第 ${fmtRes.targetSlideNumber ?? body.activeDoc.selectedSlideNumber ?? 1} 頁投影片`;
+        const scopeDesc =
+          targetElementIds && targetElementIds.length > 0
+            ? `${pageDesc}（已框選的 ${fmtRes.updatedElementsCount ?? targetElementIds.length} 個文字區塊）`
+            : `${pageDesc}（共 ${fmtRes.updatedElementsCount ?? 1} 個文字區塊）`;
+        const actionDesc =
+          pptFormatOp.fontSizeAction === 'decrease'
+            ? '縮小字級'
+            : pptFormatOp.fontSizeAction === 'set' && pptFormatOp.fontSizePt
+            ? `調整字級為 ${pptFormatOp.fontSizePt}pt`
+            : '放大字體與字級';
+        const fontDesc = pptFormatOp.fontFamily ? `（字型：${pptFormatOp.fontFamily}）` : '';
+        const summaryMsg = `已直接更新雲端簡報：為${scopeDesc}${actionDesc}${fontDesc}。`;
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message: summaryMsg,
+        };
+        finalResult.changeSummary = summaryMsg;
+        finalResult.reply = summaryMsg;
+      } else {
+        const reasonCode = fmtRes.reason ?? 'api_error';
+        const fail = formatWriteFailureMessage(reasonCode);
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
+      }
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: 'format_ppt_slide',
+          slideNumber: fmtRes.targetSlideNumber,
+          updatedElementsCount: fmtRes.updatedElementsCount,
+          status: finalResult.writeResult?.status,
+          reason: finalResult.writeResult?.reason,
+        })
+      );
+    }
+
+    const pptWriteOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'write_ppt_slide' }> =>
+        op.kind === 'write_ppt_slide'
+    );
+    if (pptWriteOp && effectiveDriveId) {
+      const pptRes = await patchGoogleSlidesContentInPlace({
+        driveFileId: effectiveDriveId,
+        userEmail: employee.email,
+        slideId: pptWriteOp.slideId ?? body.activeDoc.selectedTargetId,
+        slideObjectId: body.activeDoc.selectedSlideObjectId,
+        slideNumber: body.activeDoc.selectedSlideNumber,
+        slideTitleHint: body.activeDoc.selectedTargetLabel,
+        targetElementIds: body.activeDoc.selectedElementIds,
+        slideTitle: pptWriteOp.slideTitle,
+        slideSubtitle: pptWriteOp.slideSubtitle,
+        bullets: pptWriteOp.bullets,
+        speakerNotes: pptWriteOp.speakerNotes,
+        mode: pptWriteOp.mode,
+      });
+      finalResult.driveFileUpdated = pptRes.updated || Boolean(finalResult.driveFileUpdated);
+      finalResult.driveLiveStreaming =
+        pptRes.updated && pptRes.resolvedNativeDocId === effectiveDriveId;
+      finalResult.resolvedNativeDocId = pptRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
+      finalResult.targetSlideObjectId = pptRes.targetSlideObjectId ?? finalResult.targetSlideObjectId;
+      finalResult.targetSlideNumber = pptRes.targetSlideNumber ?? finalResult.targetSlideNumber;
+      finalResult.updatedPptSlides = pptRes.pptSlides ?? finalResult.updatedPptSlides;
+
+      if (pptRes.updated) {
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message: `已更新第 ${pptRes.targetSlideNumber ?? 1} 頁雲端投影片內容。`,
+        };
+      } else if (!finalResult.writeResult) {
+        const reasonCode = pptRes.reason ?? 'api_error';
+        const fail = formatWriteFailureMessage(reasonCode);
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
+      }
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: 'write_ppt_slide',
+          slideNumber: pptRes.targetSlideNumber,
+          status: finalResult.writeResult?.status,
+          reason: finalResult.writeResult?.reason,
+        })
+      );
+    }
+
+    // ── Google Docs MCP (`docs_build_clickable_toc` / `format_word_document`) ──
+    const wordTocOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'build_word_toc' }> =>
+        op.kind === 'build_word_toc'
+    );
+    const wordFmtOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'format_word_document' }> =>
+        op.kind === 'format_word_document'
+    );
+    if ((wordTocOp || wordFmtOp) && effectiveDriveId) {
+      const wantsTocBuild = Boolean(wordTocOp || wordFmtOp?.showTableOfContents);
+      const wantsFigToc = Boolean(wordTocOp?.includeFigureToc);
+      const tocRes = await docsMcpBuildClickableToc({
+        driveFileId: effectiveDriveId,
+        userEmail: employee.email,
+        includeFigureToc: wantsFigToc,
+        normalizeParagraphFormat:
+          wordTocOp?.normalizeParagraphFormat ?? Boolean(wordFmtOp) ?? true,
+        fontFamily: wordFmtOp?.fontFamily,
+        fontSizePt: wordFmtOp?.fontSizePt,
+        lineSpacing: wordFmtOp?.lineSpacing,
+        paragraphIndentEm: wordFmtOp?.paragraphIndentEm,
+        inferMissingCaptions: (items) =>
+          inferMissingFigureTitlesWithGemini(
+            items,
+            body.activeDoc?.title ?? '專案文件',
+            request.signal
+          ),
+      });
+      finalResult.driveFileUpdated = tocRes.updated || Boolean(finalResult.driveFileUpdated);
+      if (tocRes.updated) {
+        finalResult.driveLiveStreaming = false;
+      }
+      finalResult.resolvedNativeDocId =
+        tocRes.resolvedNativeDocId ?? finalResult.resolvedNativeDocId;
+      finalResult.updatedWordSections =
+        tocRes.wordSections ?? finalResult.updatedWordSections;
+
+      if (tocRes.updated) {
+        const linkedCount = tocRes.stats?.linkedTocEntriesCount ?? 0;
+        const hCount = tocRes.stats?.headingsCount ?? 0;
+        const summaryMsg = wantsTocBuild
+          ? `已透過 Google Docs MCP 建立 Word／Google Docs 原生動態「目 錄」元件（涵蓋 ${hCount} 個章節標題，已綁定 ${linkedCount} 筆內部書籤跳轉連結與點線頁碼）。`
+          : `已透過 Google Docs MCP 完成全文件標題階層與段落格式統一（共 ${tocRes.stats?.formattedParagraphs ?? 0} 個段落）。`;
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message: summaryMsg,
+        };
+        finalResult.changeSummary = summaryMsg;
+      } else if (!finalResult.writeResult) {
+        const reasonCode = tocRes.reason ?? 'api_error';
+        const fail = formatWriteFailureMessage(reasonCode);
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
+      }
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: wordTocOp ? 'docs_mcp_build_clickable_toc' : 'docs_mcp_format_document',
+          headingsCount: tocRes.stats?.headingsCount ?? 0,
+          linkedTocEntriesCount: tocRes.stats?.linkedTocEntriesCount ?? 0,
+          status: finalResult.writeResult?.status,
+        })
+      );
+    }
+
+    // ── Google Sheets MCP (`sheets_write_rows`) ──
+    const excelWriteOp = finalResult.operations.find(
+      (op): op is Extract<CoAuthorOperation, { kind: 'write_excel_rows' }> =>
+        op.kind === 'write_excel_rows'
+    );
+    if (excelWriteOp && effectiveDriveId && excelWriteOp.rows.length > 0) {
+      const sheetRes = await sheetsMcpWriteRows({
+        driveFileId: effectiveDriveId,
+        userEmail: employee.email,
+        targetSheetHint: excelWriteOp.sheetId ?? body.activeDoc?.selectedTargetLabel,
+        mode: excelWriteOp.mode,
+        rows: excelWriteOp.rows,
+        rowIndex: excelWriteOp.rowIndex,
+        newSheetName: excelWriteOp.newSheetName,
+        columns: excelWriteOp.columns,
+      });
+      finalResult.driveFileUpdated = sheetRes.updated || Boolean(finalResult.driveFileUpdated);
+      finalResult.driveLiveStreaming =
+        sheetRes.updated && sheetRes.resolvedNativeSpreadsheetId === effectiveDriveId;
+      finalResult.resolvedNativeDocId =
+        sheetRes.resolvedNativeSpreadsheetId ?? finalResult.resolvedNativeDocId;
+
+      if (sheetRes.updated) {
+        const summaryMsg = `已透過 Google Sheets MCP 更新雲端試算表「${sheetRes.sheetTitle ?? '工作表'}」（共寫入 ${sheetRes.updatedRows ?? excelWriteOp.rows.length} 列）。`;
+        finalResult.writeResult = {
+          status: 'applied',
+          reason: 'applied',
+          message: summaryMsg,
+        };
+        finalResult.changeSummary = summaryMsg;
+      } else if (!finalResult.writeResult) {
+        const reasonCode = sheetRes.reason ?? 'api_error';
+        const fail = formatWriteFailureMessage(reasonCode);
+        finalResult.writeResult = {
+          status: fail.status,
+          reason: reasonCode,
+          message: fail.message,
+        };
+        if (fail.status === 'needs_auth') {
+          finalResult.needsDriveOAuth = true;
+        }
+      }
+      console.info(
+        '[coauthor-write]',
+        JSON.stringify({
+          correlationId,
+          operation: 'sheets_mcp_write_rows',
+          sheetTitle: sheetRes.sheetTitle,
+          updatedRows: sheetRes.updatedRows,
+          status: finalResult.writeResult?.status,
+        })
+      );
+    }
   }
 
-  if (!body.activeDoc?.driveItemId && finalResult.operations.some((op) => op.kind === 'write_word_section')) {
+  const appliedSkillSet = new Set<CoAuthorSkillId>(
+    resolveTurnDocumentSkillContext(body.activeDoc?.docType).activeSkillIds
+  );
+  const appliedMcpToolSet = new Set<string>();
+  for (const op of finalResult.operations) {
+    if (op.kind === 'build_word_toc') {
+      appliedSkillSet.add('word-docx-specialist');
+      appliedMcpToolSet.add('google-docs-mcp:docs_build_clickable_toc');
+    } else if (op.kind === 'write_word_section' || op.kind === 'format_word_document') {
+      appliedSkillSet.add('word-docx-specialist');
+      appliedMcpToolSet.add(
+        op.kind === 'format_word_document'
+          ? 'google-docs-mcp:docs_build_clickable_toc'
+          : 'google-docs-mcp:docs_update_doc'
+      );
+    } else if (op.kind === 'write_ppt_slide' || op.kind === 'format_ppt_slide') {
+      appliedSkillSet.add('ppt-slides-specialist');
+      appliedMcpToolSet.add(
+        op.kind === 'format_ppt_slide'
+          ? 'google-slides-mcp:slides_format_slide'
+          : 'google-slides-mcp:slides_update_slide'
+      );
+    } else if (op.kind === 'write_excel_rows') {
+      appliedSkillSet.add('excel-sheets-specialist');
+      appliedMcpToolSet.add('google-sheets-mcp:sheets_write_rows');
+    }
+  }
+  if (appliedSkillSet.size > 0) {
+    finalResult.appliedSkills = Array.from(appliedSkillSet);
+  }
+  if (appliedMcpToolSet.size > 0) {
+    finalResult.appliedMcpTools = Array.from(appliedMcpToolSet);
+  }
+
+  if (
+    body.activeDoc &&
+    !body.activeDoc.driveItemId &&
+    finalResult.operations.some((op) => op.kind === 'write_word_section')
+  ) {
     finalResult.writeResult = { status: 'not_applied', reason: 'missing_file_id', message: '未寫入文件：缺少文件 ID。' };
   }
   return NextResponse.json(finalResult);
@@ -3144,6 +4079,17 @@ export async function GET(request: NextRequest) {
       { status: 403 }
     );
   }
+  if (request.nextUrl.searchParams.get('mcp') === '1') {
+    const docTypeParam = request.nextUrl.searchParams.get('docType');
+    const validType =
+      docTypeParam === 'word' || docTypeParam === 'ppt' || docTypeParam === 'excel'
+        ? docTypeParam
+        : undefined;
+    return NextResponse.json({
+      ok: true,
+      mcpTools: listWorkspaceMcpTools(validType),
+    });
+  }
   const docId = request.nextUrl.searchParams.get('docId')?.trim();
   const targetDocIds = docId ? [docId] : [];
   await Promise.allSettled(
@@ -3159,10 +4105,13 @@ export async function GET(request: NextRequest) {
     currentUserOnly: true,
   });
   let hasDriveWriteToken = tokens.length > 0;
+  const cfg = loadAiChatConfig();
   return NextResponse.json({
     hasDriveWriteToken,
     email: employee.email,
     sharedDocIds: targetDocIds,
+    model: cfg.model,
+    installedSkills: Object.keys(getLoadedCoAuthorSkills()),
   });
 }
 

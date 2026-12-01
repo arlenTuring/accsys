@@ -12,11 +12,18 @@ vi.mock('@/lib/auth/current-employee', () => ({
   }),
 }));
 
+vi.mock('@/lib/feature-flags/service', () => ({
+  getSystemFeatureFlags: vi.fn().mockResolvedValue({
+    project_assistant: true,
+    ai_chat: true,
+  }),
+}));
+
 vi.mock('@/lib/ai-chat/config', () => ({
   loadAiChatConfig: vi.fn().mockReturnValue({
     projectId: 'test-project',
     location: 'global',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-4-carbon',
   }),
 }));
 
@@ -31,7 +38,27 @@ vi.mock('@/lib/projects/drive-doc-writer', () => ({
   ensureDriveDocSharedForViewer: vi.fn().mockResolvedValue({ shared: false }),
   ensureGoogleDocSectionHeadings: vi.fn().mockResolvedValue({ ok: false }),
   insertImageIntoDriveDocumentInPlace: vi.fn().mockResolvedValue({ inserted: false }),
-  patchDriveDocumentInPlace: vi.fn().mockResolvedValue({ updated: false, liveStreaming: false }),
+  organizeGoogleDocumentGloballyInPlace: vi.fn().mockResolvedValue({
+    updated: true,
+    liveSync: true,
+    resolvedNativeDocId: 'doc-test-1',
+    stats: {
+      headingsCount: 8,
+      tocUpdated: true,
+      tocInserted: false,
+      totalFigures: 4,
+      renumberedFigures: 2,
+      addedMissingCaptions: 1,
+      formattedParagraphs: 42,
+      figures: [
+        { figNum: 1, title: '系統整體架構示意圖', wasMissingCaption: false, wasRenumbered: true },
+        { figNum: 2, title: '場域測試路線配置圖', wasMissingCaption: true, wasRenumbered: false },
+      ],
+    },
+  }),
+  patchDriveDocumentInPlace: vi.fn().mockResolvedValue({ updated: true, liveStreaming: true, resolvedNativeDocId: 'doc-test-1' }),
+  formatGoogleSlidesInPlace: vi.fn().mockResolvedValue({ updated: true, liveSync: true, targetSlideNumber: 4, updatedElementsCount: 5 }),
+  patchGoogleSlidesContentInPlace: vi.fn().mockResolvedValue({ updated: true, targetSlideNumber: 4 }),
   prewarmGoogleDocParagraphCache: vi.fn().mockResolvedValue(undefined),
   resolveOrUploadDroppedDocument: vi.fn().mockResolvedValue({}),
 }));
@@ -298,5 +325,289 @@ describe('POST /api/projects/coauthor anchored write branch', () => {
     expect(data.driveFileUpdated).toBe(false);
     // Called twice: initial Vertex call + 1 automatic retry
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('enlarges active PPT slide font/size via formatGoogleSlidesInPlace and suppresses historicalLocations', async () => {
+    const { formatGoogleSlidesInPlace } = await import('@/lib/projects/drive-doc-writer');
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      makeVertexResponse({
+        intent: 'edit',
+        reply: '已為第 4 頁放大字體與字級。',
+        operations: [
+          {
+            kind: 'write_ppt_slide',
+            slideId: 'slide-1',
+            slideTitle: '自動駕駛路段示意範圍',
+            bullets: ['重點一'],
+            mode: 'replace_slide',
+          },
+        ],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請幫我將這個頁面的字體跟字級都放大',
+        scopeMode: 'target_region',
+        activeDoc: {
+          id: 'ppt-doc-1',
+          driveItemId: '16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H',
+          title: '素材簡報1151021.pptx',
+          docType: 'ppt',
+          projectCode: 'XINYI-2026',
+          projectName: '台北市信義路自駕公車實驗計畫',
+          selectedTargetId: 'slide-4',
+          selectedTargetLabel: '第 4 頁：自動駕駛路段示意範圍',
+          selectedSlideNumber: 4,
+          selectedSlideObjectId: 'p4',
+          currentTargetContent: '自動駕駛路段示意範圍\n37 行經路口數\n28 公車停靠站',
+          userExplicitlyLockedTarget: true,
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(formatGoogleSlidesInPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driveFileId: '16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H',
+        slideNumber: 4,
+        slideObjectId: 'p4',
+        fontSizeAction: 'increase',
+      })
+    );
+    expect(data.writeResult?.status).toBe('applied');
+    expect(data.driveFileUpdated).toBe(true);
+    expect(data.historicalLocations).toBeUndefined();
+    expect(data.graphRetrieval).toBeUndefined();
+  });
+
+  it('accepts global Word TOC/figure-caption/paragraph-format request without restricting to blue orb selection', async () => {
+    const { organizeGoogleDocumentGloballyInPlace } = await import('@/lib/projects/drive-doc-writer');
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請你將整份檔案的目錄以及圖片名稱包括其標號段落格式都整理乾淨給我',
+        scopeMode: 'target_region',
+        activeDoc: {
+          id: 'local-doc-1',
+          driveItemId: baseAnchor.docId,
+          title: '計畫書_修正版_1126',
+          docType: 'word',
+          projectCode: 'TD-TEST',
+          projectName: '測試專案',
+          selectedTargetId: 'sec-4',
+          selectedTargetLabel: '4.後續改善作法',
+          // Simulate lingering blue-orb snippet that must NOT block a global request
+          linkedSnippetText: baseAnchor.paragraphs[0]!.text,
+          selectionAnchor: baseAnchor,
+          userExplicitlyLockedTarget: true,
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(organizeGoogleDocumentGloballyInPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driveFileId: baseAnchor.docId,
+        organizeToc: true,
+        organizeFigures: true,
+        fillMissingFigureCaptions: true,
+        organizeParagraphFormat: true,
+      })
+    );
+    expect(data.writeResult?.status).toBe('applied');
+    expect(data.driveFileUpdated).toBe(true);
+    expect(data.reply).not.toContain('再按小球連結');
+    expect(data.driveLiveStreaming).toBe(false);
+    expect(data.graphRetrieval).toBeUndefined();
+    expect(data.historicalLocations).toBeUndefined();
+  });
+
+  it('defaults paragraphIndentEm to 2 when user requests 段落縮排 without specifying digit count', async () => {
+    const { organizeGoogleDocumentGloballyInPlace } = await import('@/lib/projects/drive-doc-writer');
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請更新這份文件的目錄標號以及各個地方的段落縮排 如果圖片有沒有命名的 請一併處理完畢並且更新好目錄',
+        scopeMode: 'whole_doc',
+        activeDoc: {
+          id: 'local-doc-2',
+          driveItemId: baseAnchor.docId,
+          title: '計畫書_修正版_1126.docx',
+          docType: 'word',
+          projectCode: 'TD-TEST',
+          projectName: '測試專案',
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(organizeGoogleDocumentGloballyInPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driveFileId: baseAnchor.docId,
+        organizeToc: true,
+        organizeFigures: true,
+        fillMissingFigureCaptions: true,
+        organizeParagraphFormat: true,
+        paragraphIndentEm: 2,
+      })
+    );
+    expect(data.driveFileUpdated).toBe(true);
+    expect(data.driveLiveStreaming).toBe(false);
+  });
+
+  it('overrides single-slide blue orb restriction when user asks to enlarge font across the entire presentation', async () => {
+    const { formatGoogleSlidesInPlace } = await import('@/lib/projects/drive-doc-writer');
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      makeVertexResponse({
+        intent: 'edit',
+        reply: '已將整份簡報字級放大。',
+        operations: [
+          {
+            kind: 'format_ppt_slide',
+            slideId: 'slide-4',
+            slideNumber: 4,
+            applyToAllSlides: false,
+            fontSizeAction: 'increase',
+          },
+        ],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請幫我將這份簡報的所有字級都放大',
+        scopeMode: 'target_region',
+        activeDoc: {
+          id: 'ppt-doc-1',
+          driveItemId: '16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H',
+          title: '素材簡報1151021.pptx',
+          docType: 'ppt',
+          projectCode: 'XINYI-2026',
+          projectName: '台北市信義路自駕公車實驗計畫',
+          selectedTargetId: 'slide-4',
+          selectedTargetLabel: '第 4 頁：車輛動態控制與即時避障',
+          selectedSlideNumber: 4,
+          selectedSlideObjectId: 'p4',
+          selectedElementIds: ['el-title-4'],
+          linkedSnippetText: '車輛動態控制與即時避障',
+          userExplicitlyLockedTarget: true,
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(formatGoogleSlidesInPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driveFileId: '16Z2hdJDjBxBcvjAE-r-S7J5uxD8Dr06H',
+        applyToAllSlides: true,
+        targetElementIds: undefined,
+        fontSizeAction: 'increase',
+      })
+    );
+    expect(data.writeResult?.status).toBe('applied');
+    expect(data.reply).toContain('整份簡報所有投影片');
+  });
+
+  it('applies chapter-named Word section write via patchDriveDocumentInPlace even when blue orb was not clicked', async () => {
+    const { patchDriveDocumentInPlace } = await import('@/lib/projects/drive-doc-writer');
+    const updatedContent = '擴充後的申請人簡介與核心研發團隊實績說明段落。';
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      makeVertexResponse({
+        intent: 'edit',
+        reply: updatedContent,
+        operations: [
+          {
+            kind: 'write_word_section',
+            sectionTitle: '壹、申請人簡介',
+            content: updatedContent,
+            mode: 'replace',
+          },
+        ],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請幫我擴充「壹、申請人簡介」的內容',
+        scopeMode: 'whole_doc',
+        activeDoc: {
+          id: 'local-doc-1',
+          driveItemId: 'doc-test-1',
+          title: '計畫書_修正版_1126',
+          docType: 'word',
+          projectCode: 'TD-TEST',
+          projectName: '測試專案',
+          selectedTargetId: 'sec-1',
+          selectedTargetLabel: '壹、申請人簡介',
+          userExplicitlyLockedTarget: false,
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(patchDriveDocumentInPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driveFileId: 'doc-test-1',
+        sectionTitleHint: '壹、申請人簡介',
+        newContent: updatedContent,
+      })
+    );
+    expect(data.writeResult?.status).toBe('applied');
+    expect(data.driveFileUpdated).toBe(true);
+  });
+
+  it('does not inject historical archive digest into AI prompt or return historical cards during normal discussion', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      makeVertexResponse({
+        intent: 'discuss',
+        reply: '這份標案需求的核心在於自駕車輛動態控制與光達即時避障模組的延遲指標。',
+        operations: [],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const req = new NextRequest('http://localhost:3000/api/projects/coauthor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: '請幫我分析這份智駕與光達標案需求的重點架構',
+        scopeMode: 'whole_doc',
+        activeDoc: null,
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    const sentBody = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    const sentUserPromptText: string = sentBody.contents[0].parts[0].text;
+
+    expect(sentUserPromptText).not.toContain('ACCSYS 專案助手「歷史文件」分頁完整歸檔索引');
+    expect(data.graphRetrieval).toBeUndefined();
+    expect(data.historicalLocations).toBeUndefined();
   });
 });

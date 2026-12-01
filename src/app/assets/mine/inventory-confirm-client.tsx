@@ -185,10 +185,10 @@ export function InventoryConfirmClient({
     if (willFinishAll) {
       setActiveFormId(null);
       setNotice(
-        `✅ 【財產清點單 ${form.formNumber}】已全部盤點完成並封存至「財產清單紀錄」！`
+        `【財產清點單 ${form.formNumber}】已全部盤點完成並封存至「財產清單紀錄」！`
       );
     } else {
-      setNotice(`✅ 已完成「${row.tag}（${row.name}）」確認！`);
+      setNotice(`已完成「${row.tag}（${row.name}）」確認！`);
     }
     router.refresh();
   };
@@ -287,11 +287,11 @@ export function InventoryConfirmClient({
     if (willFinishAll) {
       setActiveFormId(null);
       setNotice(
-        `✅ 【財產清點單 ${form.formNumber}】已全部盤點完成並封存至「財產清單紀錄」！`
+        `【財產清點單 ${form.formNumber}】已全部盤點完成並封存至「財產清單紀錄」！`
       );
     } else {
       setNotice(
-        `✏️ 已提交「${row.tag}（${row.name}）」的修改（${EXISTENCE_FACT_LABELS[existenceFact]}）與說明。`
+        `已提交「${row.tag}（${row.name}）」的修改（${EXISTENCE_FACT_LABELS[existenceFact]}）與說明。`
       );
     }
     router.refresh();
@@ -392,7 +392,7 @@ export function InventoryConfirmClient({
               />
             </label>
             <label className="block text-[11px] font-semibold text-emerald-950">
-              ✍️ 保管人（{custName}）說明：
+              保管人（{custName}）說明：
               <input
                 type="text"
                 value={modifyDraft.explanation}
@@ -519,7 +519,7 @@ export function InventoryConfirmClient({
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                🏢 轄下部門資產
+                轄下部門資產
               </Link>
             </div>
           )}
@@ -545,7 +545,7 @@ export function InventoryConfirmClient({
             </div>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
-              ☑️ 勾選下方多筆資產，即可一次帶入《資產異動申請單》辦理批次轉移
+              勾選下方多筆資產，即可一次帶入《資產異動申請單》辦理批次轉移
             </span>
           )}
         </div>
@@ -693,8 +693,7 @@ export function InventoryConfirmClient({
                             {line?.state.existenceFact &&
                               line.state.existenceFact !== 'exists' && (
                                 <div className="font-bold">
-                                  ⚠️{' '}
-                                  {
+                                  異常：{
                                     EXISTENCE_FACT_LABELS[
                                       line.state.existenceFact
                                     ]
@@ -705,17 +704,17 @@ export function InventoryConfirmClient({
                               line.state.confirmedLocation !==
                                 line.state.originalLocation && (
                                 <div className="font-semibold">
-                                  📍 新位置：{line.state.confirmedLocation}
+                                  新位置：{line.state.confirmedLocation}
                                 </div>
                               )}
                             {line?.state.custodianNote && (
-                              <div>💬 說明：{line.state.custodianNote}</div>
+                              <div>說明：{line.state.custodianNote}</div>
                             )}
                           </div>
                         )}
                     </td>
                     <td className="py-3 pr-3 text-xs">
-                      <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      <span className="badge-approved">
                         {ASSET_STATUS_LABELS[r.status]}
                       </span>
                     </td>
@@ -726,23 +725,23 @@ export function InventoryConfirmClient({
                           isCustodianConfirmed ? (
                             <div className="space-y-0.5">
                               {isChangeNeeded ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
-                                  ✏️ 已修改並提交說明
+                                <span className="badge-returned">
+                                  已修改並提交說明
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
-                                  ✅ 已確認
+                                <span className="badge-approved">
+                                  已確認
                                 </span>
                               )}
                               <div className="text-[11px] text-slate-500">
                                 {line?.state.inspectorConfirmed
-                                  ? '🤝 清點人已複核'
+                                  ? '清點人已複核'
                                   : `確認於 ${formatDateTimeTw(line?.state.custodianConfirmedAt)}`}
                               </div>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-bold text-amber-800 ring-1 ring-amber-300">
-                              ⏳ 待確認
+                            <span className="badge-returned">
+                              待確認
                             </span>
                           )
                         ) : (

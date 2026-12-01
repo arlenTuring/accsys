@@ -16,3 +16,15 @@ export async function markNotificationRead(notificationId: string): Promise<void
     .eq('recipient_employee_id', employee.id);
   revalidatePath('/notifications');
 }
+
+export async function markAllNotificationsRead(): Promise<void> {
+  const supabase = createAppDb();
+  const employee = await getCurrentEmployee();
+  if (!employee) return;
+  await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('recipient_employee_id', employee.id)
+    .eq('is_read', false);
+  revalidatePath('/notifications');
+}

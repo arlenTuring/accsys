@@ -1410,8 +1410,6 @@ export function AiChatApp() {
               {messages.map((m) => {
                 const isUser = m.role === 'user';
                 const isModel = m.role === 'model';
-                const actionBtn =
-                  'rounded px-1.5 py-0.5 text-sm text-td-muted transition hover:bg-slate-100 hover:text-td-blue-dark disabled:cursor-not-allowed disabled:opacity-40';
                 return (
                   <div
                     key={m.id}
@@ -1454,18 +1452,56 @@ export function AiChatApp() {
                       )}
                     </article>
                     {isUser && (
-                      <div className="flex flex-wrap justify-end gap-1 px-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1 px-1 text-slate-500">
                         <button
                           type="button"
-                          className={actionBtn}
-                          disabled={pending}
-                          onClick={() => beginEdit(m)}
+                          disabled={!m.text.trim()}
+                          onClick={() => void copyModelReply(m)}
+                          title={copiedMessageId === m.id ? tr('已複製到剪貼簿') : tr('複製')}
+                          aria-label={tr('複製')}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                            copiedMessageId === m.id
+                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                          }`}
                         >
-                          {tr('編輯')}
+                          {copiedMessageId === m.id ? (
+                            <>
+                              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                              <span>{tr('已複製')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
+                                <rect x="9" y="9" width="11" height="11" rx="2" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                              </svg>
+                              <span>{tr('複製')}</span>
+                            </>
+                          )}
                         </button>
                         <button
                           type="button"
-                          className={actionBtn}
+                          disabled={pending}
+                          onClick={() => beginEdit(m)}
+                          title={tr('再編輯')}
+                          aria-label={tr('再編輯')}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                            editingMessageId === m.id
+                              ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-300'
+                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                          }`}
+                        >
+                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 3.487a2.1 2.1 0 1 1 2.97 2.97L7.5 18.79 3 20l1.21-4.5L16.862 3.487Z" />
+                          </svg>
+                          <span>{tr('再編輯')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40"
                           disabled={pending || !m.text.trim()}
                           onClick={() => resendUserMessage(m)}
                         >

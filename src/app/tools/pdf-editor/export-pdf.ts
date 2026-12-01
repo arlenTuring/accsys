@@ -128,6 +128,34 @@ async function embedDataUrlImage(
   return pdfDoc.embedJpg(bytes);
 }
 
+/**
+ * Match CSS `object-contain` geometry inside a PDF bounding box (bottom-left origin)
+ * so exported images/signatures preserve exact aspect ratio without stretching.
+ */
+export function computeContainedImageRect(
+  boxX: number,
+  boxY: number,
+  boxWidth: number,
+  boxHeight: number,
+  intrinsicWidth: number,
+  intrinsicHeight: number
+): { x: number; y: number; width: number; height: number } {
+  if (
+    intrinsicWidth <= 0 ||
+    intrinsicHeight <= 0 ||
+    boxWidth <= 0 ||
+    boxHeight <= 0
+  ) {
+    return { x: boxX, y: boxY, width: boxWidth, height: boxHeight };
+  }
+  const scale = Math.min(boxWidth / intrinsicWidth, boxHeight / intrinsicHeight);
+  const width = intrinsicWidth * scale;
+  const height = intrinsicHeight * scale;
+  const x = boxX + (boxWidth - width) / 2;
+  const y = boxY + (boxHeight - height) / 2;
+  return { x, y, width, height };
+}
+
 export async function exportAnnotatedPdf(
   originalBytes: ArrayBuffer,
   annotations: Annotation[],
@@ -213,7 +241,20 @@ export async function exportAnnotatedPdf(
       page.drawImage(img, { x, y, width: w, height: h });
     } else if (ann.type === 'image' && ann.src) {
       const embedded = await embedDataUrlImage(pdfDoc, ann.src);
-      page.drawImage(embedded, { x, y, width: w, height: h });
+      const fitted = computeContainedImageRect(
+        x,
+        y,
+        w,
+        h,
+        embedded.width,
+        embedded.height
+      );
+      page.drawImage(embedded, {
+        x: fitted.x,
+        y: fitted.y,
+        width: fitted.width,
+        height: fitted.height,
+      });
     }
   }
 

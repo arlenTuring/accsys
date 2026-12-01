@@ -32,6 +32,8 @@ export function isLocalAppOrigin(origin: string | undefined): boolean {
   }
 }
 
+export const DEFAULT_AI_CHAT_MODEL = 'gemini-4-carbon';
+
 /**
  * Local: enabled when APP_ORIGIN is localhost unless AI_CHAT_ENABLED=false.
  * Non-local: only when AI_CHAT_ENABLED=true AND project id is configured.
@@ -58,13 +60,13 @@ export function loadAiChatConfig(env: Env = process.env): AiChatConfig {
       projectId ||
       (isLocal ? '' : ''), // never invent a cloud project id
     location: (env.AI_CHAT_LOCATION || 'global').trim(),
-    model: (env.AI_CHAT_MODEL || 'gemini-3.8-flash').trim(),
+    model: (env.AI_CHAT_MODEL || DEFAULT_AI_CHAT_MODEL).trim(),
     impersonateServiceAccount,
     maxHistoryTurns: 20,
     maxInputChars: 6000,
     maxToolRounds: 8,
     maxToolsPerRound: 5,
-    taskTimeoutMs: 120_000,
+    taskTimeoutMs: 180_000,
   };
 }
 

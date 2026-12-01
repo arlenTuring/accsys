@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StampGlyph } from './stamps';
 import type { Annotation } from './types';
 
@@ -12,6 +12,7 @@ type Props = {
   pageHeight: number;
   onSelect: (id: string) => void;
   onDeselect: () => void;
+  onStartDrag: (id: string, e: React.PointerEvent) => void;
   onChange: (next: Annotation) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -25,6 +26,7 @@ export function AnnotationLayer({
   pageHeight,
   onSelect,
   onDeselect,
+  onStartDrag,
   onChange,
   onDelete,
   onDuplicate,
@@ -34,11 +36,16 @@ export function AnnotationLayer({
     annRef.current = annotation;
   });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+
+  const isImage = annotation.type === 'image';
+  const minPxW = isImage ? 14 : 24;
+  const minPxH = isImage ? 10 : 20;
 
   const left = annotation.x * pageWidth;
   const top = annotation.y * pageHeight;
-  const width = Math.max(24, annotation.width * pageWidth);
-  const height = Math.max(20, annotation.height * pageHeight);
+  const width = Math.max(minPxW, annotation.width * pageWidth);
+  const height = Math.max(minPxH, annotation.height * pageHeight);
 
   const needsHandle = annotation.type === 'text' || annotation.type === 'note';
   const textIdle = annotation.type === 'text' && !selected;
@@ -50,42 +57,19 @@ export function AnnotationLayer({
     }
   }, [selected, annotation.type]);
 
-  const startDrag = useCallback(
-    (e: React.PointerEvent) => {
-      if (!editable) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onSelect(annotation.id);
+  useEffect(() => {
+    if (!liveAnnouncement) return;
+    const timer = window.setTimeout(() => setLiveAnnouncement(''), 1000);
+    return () => window.clearTimeout(timer);
+  }, [liveAnnouncement]);
 
-      const start = {
-        mx: e.clientX,
-        my: e.clientY,
-        x: annRef.current.x,
-        y: annRef.current.y,
-      };
-
-      const move = (ev: PointerEvent) => {
-        const cur = annRef.current;
-        const dx = (ev.clientX - start.mx) / pageWidth;
-        const dy = (ev.clientY - start.my) / pageHeight;
-        onChange({
-          ...cur,
-          x: Math.min(1 - cur.width, Math.max(0, start.x + dx)),
-          y: Math.min(1 - cur.height, Math.max(0, start.y + dy)),
-        });
-      };
-      const up = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-    },
-    [annotation.id, editable, onChange, onSelect, pageHeight, pageWidth]
-  );
+  const handleDragPointerDown = (e: React.PointerEvent) => {
+    if (!editable || e.button !== 0) return;
+    onStartDrag(annotation.id, e);
+  };
 
   const onResizePointerDown = (e: React.PointerEvent) => {
-    if (!editable) return;
+    if (!editable || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     onSelect(annotation.id);
@@ -94,35 +78,97 @@ export function AnnotationLayer({
       my: e.clientY,
       w: annRef.current.width,
       h: annRef.current.height,
+      wPx: Math.max(1, annRef.current.width * pageWidth),
+      hPx: Math.max(1, annRef.current.height * pageHeight),
     };
 
     const move = (ev: PointerEvent) => {
       const cur = annRef.current;
-      const dw = (ev.clientX - start.mx) / pageWidth;
-      const dh = (ev.clientY - start.my) / pageHeight;
+      const dxPx = ev.clientX - start.mx;
+      const dyPx = ev.clientY - start.my;
+
+      if (cur.type === 'image' && !ev.shiftKey) {
+        const dominantScale =
+          Math.abs(dxPx) >= Math.abs(dyPx)
+            ? (start.wPx + dxPx) / start.wPx
+            : (start.hPx + dyPx) / start.hPx;
+        const minScale = Math.max(14 / start.wPx, 10 / start.hPx);
+        const maxScaleW = ((1 - cur.x) * pageWidth) / start.wPx;
+        const maxScaleH = ((1 - cur.y) * pageHeight) / start.hPx;
+        const clampedScale = Math.min(
+          Math.min(maxScaleW, maxScaleH),
+          Math.max(minScale, dominantScale)
+        );
+        onChange({
+          ...cur,
+          width: (start.wPx * clampedScale) / pageWidth,
+          height: (start.hPx * clampedScale) / pageHeight,
+        });
+        return;
+      }
+
+      const dw = dxPx / pageWidth;
+      const dh = dyPx / pageHeight;
+      const minWFrac = cur.type === 'image' ? 0.015 : 0.04;
+      const minHFrac = cur.type === 'image' ? 0.012 : 0.03;
       onChange({
         ...cur,
-        width: Math.min(1 - cur.x, Math.max(0.04, start.w + dw)),
-        height: Math.min(1 - cur.y, Math.max(0.03, start.h + dh)),
+        width: Math.min(1 - cur.x, Math.max(minWFrac, start.w + dw)),
+        height: Math.min(1 - cur.y, Math.max(minHFrac, start.h + dh)),
       });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   useEffect(() => {
     if (!selected || !editable) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      const typing = tag === 'TEXTAREA' || tag === 'INPUT';
+      const typing = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
 
       if (e.key === 'Escape') {
         e.preventDefault();
         onDeselect();
+        return;
+      }
+
+      if (!typing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const cur = annRef.current;
+        const stepPx = e.shiftKey ? 12 : 2;
+        const dx =
+          e.key === 'ArrowLeft'
+            ? -stepPx / pageWidth
+            : e.key === 'ArrowRight'
+              ? stepPx / pageWidth
+              : 0;
+        const dy =
+          e.key === 'ArrowUp'
+            ? -stepPx / pageHeight
+            : e.key === 'ArrowDown'
+              ? stepPx / pageHeight
+              : 0;
+        const dirLabel =
+          e.key === 'ArrowUp'
+            ? '向上微調'
+            : e.key === 'ArrowDown'
+              ? '向下微調'
+              : e.key === 'ArrowLeft'
+                ? '向左微調'
+                : '向右微調';
+        onChange({
+          ...cur,
+          x: Math.min(1 - cur.width, Math.max(0, cur.x + dx)),
+          y: Math.min(1 - cur.height, Math.max(0, cur.y + dy)),
+        });
+        setLiveAnnouncement(`物件已${dirLabel}`);
         return;
       }
 
@@ -139,35 +185,58 @@ export function AnnotationLayer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [annotation.id, editable, onDelete, onDeselect, onDuplicate, selected]);
+  }, [annotation.id, editable, onChange, onDelete, onDeselect, onDuplicate, pageHeight, pageWidth, selected]);
 
   const shellClass = selected
-    ? 'ring-2 ring-td-apex ring-offset-1'
+    ? 'ring-2 ring-td-apex ring-offset-1 z-20'
     : textIdle || stampIdle
       ? 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-td-blue/40'
       : 'hover:ring-1 hover:ring-td-blue/40';
 
+  const badgePositionClass = top < 28 ? '-bottom-6' : '-top-6';
+
   return (
     <div
       className={`absolute ${shellClass}`}
-      style={{ left, top, width, height }}
+      style={{
+        left,
+        top,
+        width,
+        height,
+        ...(editable && !needsHandle
+          ? {
+              touchAction: 'none',
+              WebkitUserSelect: 'none',
+              userSelect: 'none',
+            }
+          : {}),
+      }}
       onClick={(e) => {
         e.stopPropagation();
         if (editable) onSelect(annotation.id);
       }}
-      onPointerDown={!needsHandle ? startDrag : undefined}
+      onPointerDown={!needsHandle ? handleDragPointerDown : undefined}
     >
-      {/* 僅在「選取中」顯示拖曳／複製／完成列 */}
+      <div className="sr-only-live" aria-live="polite">
+        {liveAnnouncement}
+      </div>
+
+      {/* 文字／便利貼專用上方工具列（不換行、可跨頁拖曳） */}
       {editable && selected && needsHandle && (
         <div
-          className="absolute -top-5 left-0 right-0 z-10 flex h-5 cursor-grab items-center gap-1 rounded-t-md bg-td-blue-dark px-1.5 active:cursor-grabbing"
-          onPointerDown={startDrag}
-          title="拖曳移動"
+          className={`absolute left-0 z-20 flex h-5 min-w-max cursor-grab items-center gap-1.5 whitespace-nowrap rounded-md bg-td-blue-dark px-2 shadow-sm active:cursor-grabbing ${badgePositionClass}`}
+          style={{
+            touchAction: 'none',
+            WebkitUserSelect: 'none',
+            userSelect: 'none',
+          }}
+          onPointerDown={handleDragPointerDown}
+          title="拖曳移動（可直接跨頁拖到其他頁）"
         >
           <span className="text-[10px] font-medium text-white/90">⠿ 拖曳</span>
           <button
             type="button"
-            className="ml-auto rounded px-1 text-[10px] text-white/80 hover:bg-white/15 hover:text-white"
+            className="rounded px-1 text-[10px] text-white/80 hover:bg-white/15 hover:text-white"
             onClick={(e) => {
               e.stopPropagation();
               onDuplicate(annotation.id);
@@ -227,8 +296,10 @@ export function AnnotationLayer({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={annotation.src}
-          alt=""
-          className={`h-full w-full object-contain ${editable ? 'cursor-move' : ''}`}
+          alt={annotation.isSignature ? '手寫塗鴉簽名圖片' : '插入圖片'}
+          className={`h-full w-full object-contain select-none ${
+            editable ? 'cursor-grab active:cursor-grabbing' : ''
+          }`}
           draggable={false}
         />
       )}
@@ -284,24 +355,48 @@ export function AnnotationLayer({
       {editable && selected && (
         <>
           {!needsHandle && (
-            <button
-              type="button"
-              className="absolute -top-5 right-0 z-10 rounded bg-td-blue-dark px-1.5 py-0.5 text-[10px] text-white/90 hover:bg-td-blue"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDuplicate(annotation.id);
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              title="複製 (⌘D)"
+            <div
+              className={`absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap ${badgePositionClass}`}
             >
-              複製
-            </button>
+              <button
+                type="button"
+                aria-label="拖曳把手（可直接跨頁拖曳至其他頁面，或使用方向鍵微調）"
+                onPointerDown={handleDragPointerDown}
+                className="cursor-grab rounded bg-td-blue-dark px-2 py-0.5 text-[10px] font-medium text-white/95 shadow-sm active:cursor-grabbing"
+                style={{
+                  touchAction: 'none',
+                  WebkitUserSelect: 'none',
+                  userSelect: 'none',
+                }}
+                title="按住圖片或此處可直接跨頁拖曳至任意頁面"
+              >
+                ⠿ 拖曳
+              </button>
+              <button
+                type="button"
+                className="rounded bg-td-blue-dark px-2 py-0.5 text-[10px] font-medium text-white/95 shadow-sm hover:bg-td-blue"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDuplicate(annotation.id);
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                title="複製 (⌘D)"
+              >
+                複製
+              </button>
+            </div>
           )}
           <button
             type="button"
             data-resize
-            aria-label="調整大小"
-            className="absolute -bottom-1.5 -right-1.5 z-10 h-3.5 w-3.5 cursor-se-resize rounded-sm border border-white bg-td-apex shadow"
+            aria-label="拖曳調整大小（圖片預設等比例縮放，按住 Shift 可自由調整長寬）"
+            title="拖曳右下角縮放大小"
+            className="absolute -bottom-1.5 -right-1.5 z-20 h-3.5 w-3.5 cursor-se-resize rounded-sm border border-white bg-td-apex shadow"
+            style={{
+              touchAction: 'none',
+              WebkitUserSelect: 'none',
+              userSelect: 'none',
+            }}
             onPointerDown={onResizePointerDown}
           />
         </>

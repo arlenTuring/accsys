@@ -613,11 +613,11 @@ export function BudgetAnalysisHub({
       const projExecuted = projUnits.reduce((s, u) => s + u.executedAmount, 0);
 
       const title = singleUnit
-        ? `${singleUnit.scope === 'project' ? '🚀 指定專案' : '🏢 指定部門'}：${singleUnit.unitCode}｜${singleUnit.unitName}`
+        ? `${singleUnit.scope === 'project' ? '指定專案' : '指定部門'}：${singleUnit.unitCode}｜${singleUnit.unitName}`
         : targetTag === 'ALL_DEPT'
-          ? `🏢 全部部門預算加總（全公司 ${deptUnits.length} 個部門合計）`
+          ? `全部部門預算加總（全公司 ${deptUnits.length} 個部門合計）`
           : targetTag === 'ALL_PROJ'
-            ? `🚀 全部專案預算加總（全公司 ${projUnits.length} 個專案合計）`
+            ? `全部專案預算加總（全公司 ${projUnits.length} 個專案合計）`
             : `🌐 全公司全部預算加總（所有 ${deptUnits.length} 個部門 ＋ ${projUnits.length} 個專案合計）`;
 
       const scopeLabel = singleUnit
@@ -804,11 +804,11 @@ export function BudgetAnalysisHub({
 
   const getTargetShortLabel = (tag: string) => {
     if (tag === 'ALL') return '🌐 全公司總預算加總';
-    if (tag === 'ALL_DEPT') return '🏢 全部部門加總';
-    if (tag === 'ALL_PROJ') return '🚀 全部專案加總';
+    if (tag === 'ALL_DEPT') return '全部部門加總';
+    if (tag === 'ALL_PROJ') return '全部專案加總';
     const found = richUnitAnalyses.find((u) => u.key === tag);
     if (found) {
-      return `${found.scope === 'project' ? '🚀' : '🏢'} ${found.unitCode}｜${found.unitName}`;
+      return `${found.unitCode}｜${found.unitName}`;
     }
     return tag;
   };
@@ -909,7 +909,7 @@ export function BudgetAnalysisHub({
     setPublishing(false);
     if (res.ok) {
       setPublishSuccess(
-        `🎉 已成功寄出《${reportTitle}》（共 ${reportSections.length} 份圖表報告 ＋ 同內容 PDF 附件）予 ${res.publishedCount} 位指定人員！`
+        `已成功寄出《${reportTitle}》（共 ${reportSections.length} 份圖表報告 ＋ 同內容 PDF 附件）予 ${res.publishedCount} 位指定人員。`
       );
       router.refresh();
     } else {
@@ -941,7 +941,7 @@ export function BudgetAnalysisHub({
               </span>
             </div>
             <h2 className="mt-1 text-base font-bold text-td-blue-dark">
-              📂 各部門及各專案撰寫之「預算表」與「預算變更表」（含今年度與歷年查詢）
+              各部門及各專案預算表與預算變更表（含當年度與歷年查詢）
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
               可依年度（116 今年度／115／114 歷年）、表單類型（部門預算表／專案預算表／預算變更表）及單位篩選，點擊任一單據即可展開檢視完整 1～12 月編列明細與變更內容。
@@ -987,8 +987,8 @@ export function BudgetAnalysisHub({
             {(
               [
                 { id: 'ALL', label: '全部單據' },
-                { id: 'dept_request', label: '🏢 部門預算表' },
-                { id: 'proj_request', label: '🚀 專案預算表' },
+                { id: 'dept_request', label: '部門預算表' },
+                { id: 'proj_request', label: '專案預算表' },
                 { id: 'budget_change', label: '🔄 預算變更表' },
               ] as const
             ).map((t) => (
@@ -1102,11 +1102,11 @@ export function BudgetAnalysisHub({
                             </span>
                           ) : rec.scope === 'project' ? (
                             <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-indigo-50 px-2 py-1 font-semibold text-indigo-900 ring-1 ring-indigo-200">
-                              🚀 指定專案：{unitDisplay}
+                              指定專案：{unitDisplay}
                             </span>
                           ) : (
                             <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-blue-50 px-2 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
-                              🏢 指定部門：{unitDisplay}
+                              指定部門：{unitDisplay}
                             </span>
                           )}
                         </td>
@@ -1405,7 +1405,7 @@ export function BudgetAnalysisHub({
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
-              📊 預算執行率 ＆ 當前預算差異視覺化分析儀表板
+              預算執行率與預算差異視覺化分析儀表板
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
               透過下方下拉選單選擇「全部預算（所有人加總）」、「全部部門加總」、「全部專案加總」或指定單一「部門／專案」，系統即以視覺化圖表繪製該對象之整體預算執行率、當前預算差異、1～12 月執行趨勢與各會計科目差異分佈。
@@ -1477,11 +1477,11 @@ export function BudgetAnalysisHub({
                     },
                     {
                       tag: 'ALL_DEPT',
-                      label: '🏢 全部部門加總（全公司所有部門合計）',
+                      label: '全部部門加總（全公司所有部門合計）',
                     },
                     {
                       tag: 'ALL_PROJ',
-                      label: '🚀 全部專案加總（全公司所有專案合計）',
+                      label: '全部專案加總（全公司所有專案合計）',
                     },
                   ].map((opt) => {
                     const checked = selectedTargets.includes(opt.tag);
@@ -1529,7 +1529,7 @@ export function BudgetAnalysisHub({
                     if (deptHits.length === 0) return '-- 請下拉勾選部門 --';
                     if (deptHits.length === 1)
                       return getTargetShortLabel(deptHits[0]);
-                    return `🏢 已勾選 ${deptHits.length} 個部門`;
+                    return `已勾選 ${deptHits.length} 個部門`;
                   })()}
                 </span>
                 <span className="ml-2 text-slate-400">▼</span>
@@ -1585,7 +1585,7 @@ export function BudgetAnalysisHub({
                               }
                             />
                             <span>
-                              🏢 {deptUnit.unitCode}｜{deptUnit.unitName}
+                              {deptUnit.unitCode}｜{deptUnit.unitName}
                             </span>
                           </span>
                           <span className="font-mono text-[11px] text-slate-500">
@@ -1620,7 +1620,7 @@ export function BudgetAnalysisHub({
                     if (projHits.length === 0) return '-- 請下拉勾選專案 --';
                     if (projHits.length === 1)
                       return getTargetShortLabel(projHits[0]);
-                    return `🚀 已勾選 ${projHits.length} 個專案`;
+                    return `已勾選 ${projHits.length} 個專案`;
                   })()}
                 </span>
                 <span className="ml-2 text-slate-400">▼</span>
@@ -1676,7 +1676,7 @@ export function BudgetAnalysisHub({
                               }
                             />
                             <span className="truncate">
-                              🚀 {projUnit.unitCode}｜{projUnit.unitName}
+                              {projUnit.unitCode}｜{projUnit.unitName}
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-[11px] text-slate-500">
@@ -1696,7 +1696,7 @@ export function BudgetAnalysisHub({
                 onClick={handleGenerateReports}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-td-blue px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-td-blue-dark"
               >
-                <span>📊 報告產出</span>
+                <span>報告產出</span>
                 <span className="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[11px]">
                   {selectedTargets.length || 1}
                 </span>
@@ -1746,26 +1746,25 @@ export function BudgetAnalysisHub({
 
         {/* ==================== 上方內縮「報告寄發介面」（預設內縮，開啟後展開：填寫標題 ➔ 填寫內文 ➔ 多選收信人員 ➔ 寄出含完整報告資料與 PDF 附件） ==================== */}
         {(mode === 'all' || mode === 'publish_only' || mode === 'analysis_only') && (
-          <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-slate-50 via-blue-50/40 to-indigo-50/40 shadow-2xs overflow-hidden">
+          <div className="rounded-card border border-td-border bg-white shadow-card overflow-hidden">
             <button
               type="button"
               onClick={() => setIsSendPanelOpen((prev) => !prev)}
-              className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-blue-50/60"
+              className="flex w-full flex-wrap items-center justify-between gap-3 bg-[#F8FAFC] px-5 py-3 text-left transition hover:bg-slate-100/70"
             >
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-md bg-blue-600 px-2.5 py-1 text-xs font-bold text-white">
-                  📧 報告寄發介面
+                <span className="badge-pending">
+                  報告寄發
                 </span>
-                <span className="text-sm font-bold text-slate-900">
-                  填寫標題與財會總體預算分析結論、選擇收信人員並寄出報告（含郵件內完整圖表報告 ＋ PDF 附件）
+                <span className="text-sm font-semibold text-td-blue-dark">
+                  寄發預算分析報告與 PDF 附件
                 </span>
-                <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                  目前將寄出 {generatedReportDashboards.length} 份報告・已選{' '}
-                  {selectedRecipients.length} 位收信人
+                <span className="badge-withdrawn">
+                  {generatedReportDashboards.length} 份報告 · {selectedRecipients.length} 位收信人
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 shadow-2xs">
-                {isSendPanelOpen ? '收合寄發介面 ▲' : '開啟報告寄發介面 ▼'}
+              <span className="btn-secondary !min-h-8 !px-3 !py-1 text-xs">
+                {isSendPanelOpen ? '收合設定' : '展開寄發設定'}
               </span>
             </button>
 
@@ -1992,23 +1991,23 @@ export function BudgetAnalysisHub({
             return (
               <div
                 key={`${currentTargetTag}-${reportIdx}`}
-                className="space-y-5 rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-xs"
+                className="space-y-5 rounded-card border border-td-border bg-white p-5 shadow-card"
               >
                 {/* ==================== 該份報告對象標題橫幅 ==================== */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/50 px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-td-border bg-[#F8FAFC] px-4 py-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-indigo-700 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <span className="badge-withdrawn">
                         報告 {reportIdx + 1} / {generatedReportDashboards.length}
                       </span>
-                      <span className="rounded-md bg-td-blue px-2.5 py-0.5 text-xs font-bold text-white">
-                        {analysisYear} 年度圖表分析對象
+                      <span className="badge-pending">
+                        {analysisYear} 年度
                       </span>
-                      <h3 className="text-base font-bold text-slate-900">
+                      <h3 className="text-base font-semibold text-td-blue-dark">
                         {aggregatedDashboardData.title}
                       </h3>
                     </div>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-td-muted">
                       {aggregatedDashboardData.subtitle}
                     </p>
                   </div>
@@ -2021,7 +2020,7 @@ export function BudgetAnalysisHub({
             <div>
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-bold text-slate-900">
-                  🎯 預算執行率圓環圖（Actual vs Budget）
+                  預算執行率圓環圖（Actual vs Budget）
                 </h4>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -2152,7 +2151,7 @@ export function BudgetAnalysisHub({
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-5 lg:col-span-7 space-y-4">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                ⚖️ 當前預算差異（實際已執行金額 vs 當前核定預算）視覺化對比圖
+                當前預算差異（實際已執行金額 vs 當前核定預算）對比圖
               </h4>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 以視覺化比例尺呈現 {analysisYear} 年度當前核定預算、實際已執行金額與未動支結餘／超支差異
@@ -2258,7 +2257,7 @@ export function BudgetAnalysisHub({
                       <div className="space-y-2 border-t border-slate-100 pt-3.5">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
                           <span>
-                            🏢 全部部門營運（
+                            全部部門營運（
                             {Math.round(
                               (aggregatedDashboardData.deptApproved /
                                 aggregatedDashboardData.approved) *
@@ -2269,7 +2268,7 @@ export function BudgetAnalysisHub({
                             ）
                           </span>
                           <span>
-                            🚀 全部專案投入（
+                            全部專案投入（
                             {Math.round(
                               (aggregatedDashboardData.projApproved /
                                 aggregatedDashboardData.approved) *
@@ -2315,7 +2314,7 @@ export function BudgetAnalysisHub({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                📈 1～12 月度「核定預算 vs 實際執行金額」柱狀圖 ＆「累計預算執行率」趨勢曲線
+                1～12 月度核定預算 vs 實際執行金額柱狀圖與累計執行率趨勢曲線
               </h4>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 藍色柱代表當月核定預算、綠色／紅色柱代表當月實際執行金額；上方折線為 1～12 月累計預算執行率（0% ➔ {aggregatedDashboardData.execRatePct}%）及每月當期預算差異
@@ -2530,7 +2529,7 @@ export function BudgetAnalysisHub({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                📊 各會計科目「預算執行率子彈圖」＆「當前預算差異正負向長條圖」
+                各會計科目預算執行率子彈圖與預算差異正負向長條圖
               </h4>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 {singleSelectedUnit

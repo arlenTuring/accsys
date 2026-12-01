@@ -4,10 +4,10 @@
 
 @layer base {
   :root {
-    --td-blue: #1b6fd1;
-    --td-blue-dark: #0f2d5c;
+    --td-blue: #155eef;
+    --td-blue-dark: #0f2544;
     --td-apex: #e8a838;
-    --td-surface: #f8fafc;
+    --td-surface: #f6f8fa;
     /* Self-hosted from @fontsource (imported in layout.tsx): no font download at build or run time. */
     --font-inter: 'Inter Variable';
     --font-noto: 'Noto Sans TC';
@@ -15,18 +15,19 @@
 
   body {
     @apply bg-td-surface text-td-blue-dark antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   a {
     @apply transition-colors duration-150;
   }
 
-  /* Drop-downs share one look: the field's own border and colours, a muted chevron, and (where the browser allows) a list styled like the cards. */
+  /* Drop-downs share one crisp control silhouette: 6px radius, #CBD5E1 border, muted chevron. */
   select:not([multiple]):not([size]) {
     appearance: none;
     padding-right: 2rem;
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3e%3cpath d='M6 8l4 4 4-4' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e");
-    background-position: right 0.5rem center;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3e%3cpath d='M6 8l4 4 4-4' stroke='%23526075' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e");
+    background-position: right 0.55rem center;
     background-repeat: no-repeat;
     background-size: 1rem 1rem;
     cursor: pointer;
@@ -41,11 +42,11 @@
   }
 
   input[type='file']::file-selector-button {
-    @apply mr-3 cursor-pointer rounded-lg border border-td-blue bg-white px-3 py-1.5 text-sm font-semibold text-td-blue transition-colors duration-150;
+    @apply mr-3 cursor-pointer rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-td-blue-dark transition-colors duration-150;
   }
 
   input[type='file']::file-selector-button:hover {
-    @apply bg-td-blue-light;
+    @apply border-[#94A3B8] bg-slate-50;
   }
 
   input[type='file']:disabled::file-selector-button {
@@ -63,13 +64,13 @@
     }
 
     select:not([multiple]):not([size])::picker(select) {
-      @apply mt-1 rounded-lg border border-td-border bg-white p-1 text-sm text-td-blue-dark;
-      box-shadow: 0 8px 24px rgba(15, 45, 92, 0.14);
+      @apply mt-1 rounded-lg border border-[#CBD5E1] bg-white p-1 text-sm text-td-blue-dark;
+      box-shadow: 0 6px 20px rgba(15, 37, 68, 0.12);
       max-height: min(20rem, 60vh);
     }
 
     select:not([multiple]):not([size]) option {
-      @apply cursor-pointer gap-2 rounded-md px-2.5 py-1.5;
+      @apply cursor-pointer gap-2 rounded px-2.5 py-1.5;
     }
 
     select:not([multiple]):not([size]) option:hover,
@@ -92,61 +93,80 @@
 }
 
 @layer components {
+  /* Enterprise console layout: wider fluid canvas for tables, compact mobile-friendly margins */
   .page-shell {
-    @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8;
+    @apply mx-auto w-full max-w-[1440px] px-3.5 py-4 sm:px-6 sm:py-5 lg:px-7;
+  }
+
+  .page-shell-narrow {
+    @apply mx-auto w-full max-w-4xl px-3.5 py-4 sm:px-6 sm:py-5;
+  }
+
+  .workspace-topbar {
+    @apply flex min-h-12 flex-wrap items-center justify-between gap-2.5 border-b border-td-border bg-white px-3.5 py-2.5 sm:gap-3 sm:px-6;
   }
 
   .card {
-    @apply rounded-card border border-td-border bg-white p-5 shadow-card;
+    @apply rounded-card border border-td-border bg-white p-4 shadow-card sm:p-5;
   }
 
   .card-muted {
-    @apply rounded-card border border-td-border bg-white/80 p-5;
+    @apply rounded-card border border-td-border bg-[#F8FAFC] p-4 sm:p-5;
   }
 
+  /* Clean CJK-safe eyebrow label (no artificial uppercase letter-stretching) */
   .section-title {
-    @apply text-xs font-semibold uppercase tracking-[0.14em] text-td-muted;
+    @apply text-xs font-semibold tracking-normal text-td-muted;
   }
 
   .page-title {
-    @apply text-2xl font-bold tracking-tight text-td-blue-dark sm:text-3xl;
+    @apply text-xl font-semibold tracking-tight text-td-blue-dark;
   }
 
   .page-subtitle {
-    @apply mt-1 text-sm text-td-muted;
+    @apply mt-0.5 text-xs text-td-muted;
   }
 
+  /* Unified 36px (h-9), 6px radius (rounded-md), WCAG 2.2 AA buttons & focus rings */
   .btn {
-    @apply inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors duration-150;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35 focus-visible:ring-offset-1;
   }
 
   .btn:disabled {
     @apply pointer-events-none opacity-50;
   }
 
+  /* Authoritative single primary CTA: Brand Blue (#155EEF, 5.18:1 white contrast) */
   .btn-primary {
-    @apply btn bg-td-apex text-td-blue-dark hover:bg-td-apex-dark hover:text-white;
+    @apply btn bg-td-blue text-white hover:bg-[#0F4BC4] active:bg-[#0B3A9E];
   }
 
+  /* Brand Amber highlight CTA (dark navy text maintained on hover for >=5.0:1 contrast) */
+  .btn-accent {
+    @apply btn bg-td-apex text-td-blue-dark hover:bg-[#D4952A];
+  }
+
+  /* Neutral AntD v6 outlined secondary button */
   .btn-secondary {
-    @apply btn border border-td-blue bg-white text-td-blue hover:bg-td-blue-light;
+    @apply btn border border-[#CBD5E1] bg-white text-td-blue-dark hover:border-[#94A3B8] hover:bg-slate-50;
   }
 
   .btn-ghost {
-    @apply btn text-td-muted hover:bg-td-blue-light hover:text-td-blue-dark;
+    @apply btn text-td-muted hover:bg-slate-100 hover:text-td-blue-dark;
   }
 
   .btn-danger {
     @apply btn bg-red-600 text-white hover:bg-red-700;
   }
 
+  /* Accessible emerald-700 (#047857, 5.48:1 white contrast) */
   .btn-quick-approve {
-    background-color: #059669;
+    background-color: #047857;
     color: #ffffff;
   }
 
   .btn-quick-approve:hover {
-    background-color: #047857;
+    background-color: #065f46;
   }
 
   .nav-link {
@@ -157,36 +177,72 @@
     @apply bg-white/15 text-white;
   }
 
+  /* Architectural 4px rectangular status tags (replaces rounded-full candy pills, all >= 4.86:1 AA) */
   .badge {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    @apply inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold tabular-nums;
   }
 
   .badge-pending {
-    @apply badge bg-td-blue-light text-td-blue;
+    @apply badge bg-[#EFF6FF] text-[#1558B0] ring-1 ring-inset ring-[#BFDBFE];
   }
 
   .badge-approved {
-    @apply badge bg-emerald-50 text-status-approved;
+    @apply badge bg-[#ECFDF5] text-[#047857] ring-1 ring-inset ring-[#A7F3D0];
   }
 
   .badge-returned {
-    @apply badge bg-amber-50 text-status-returned;
+    @apply badge bg-[#FFFBEB] text-[#B45309] ring-1 ring-inset ring-[#FDE68A];
   }
 
   .badge-withdrawn {
-    @apply badge bg-slate-100 text-status-withdrawn;
+    @apply badge bg-[#F1F5F9] text-[#475569] ring-1 ring-inset ring-[#CBD5E1];
   }
 
   .link-card {
-    @apply card flex items-center justify-between gap-4 transition hover:border-td-blue/30 hover:shadow-md;
+    @apply card flex items-center justify-between gap-4 transition hover:border-[#94A3B8];
   }
 
   .mono-case {
-    @apply font-mono text-sm tracking-tight text-td-blue;
+    @apply font-mono text-xs font-medium tracking-tight text-td-blue tabular-nums;
+  }
+
+  .num-cell {
+    @apply text-right font-mono tabular-nums text-td-blue-dark;
+  }
+
+  /* High-density Enterprise B2B Table (AntD ProTable flat hairline style + sticky header) */
+  .erp-table-wrap {
+    @apply overflow-x-auto rounded-card border border-td-border bg-white shadow-card md:max-h-[70vh] md:overflow-y-auto print:max-h-none print:overflow-visible;
+  }
+
+  .erp-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .erp-table thead th {
+    @apply sticky top-0 z-10 border-b border-td-border bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-semibold text-td-muted whitespace-nowrap shadow-[0_1px_0_0_#E2E8F0] print:static print:shadow-none;
+  }
+
+  .erp-table tbody tr {
+    @apply border-b border-slate-100 transition-colors duration-100 last:border-b-0 hover:bg-[#F8FAFC];
+  }
+
+  .erp-table tbody td {
+    @apply px-3.5 py-2.5 align-middle text-sm text-td-blue-dark;
+  }
+
+  /* Hide horizontal scrollbars on mobile touch swipeable tab/chip strips */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 
-/* AI chat trial — ChatGPT-like waiting feedback (scoped) */
+/* AI chat trial — calm progress feedback */
 @keyframes ai-chat-dot {
   0%,
   80%,
@@ -196,7 +252,7 @@
   }
   40% {
     opacity: 1;
-    transform: translateY(-3px);
+    transform: translateY(-2px);
   }
 }
 
@@ -223,8 +279,8 @@
 
 .ai-chat-dot {
   display: inline-block;
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.375rem;
+  height: 0.375rem;
   border-radius: 9999px;
   background: currentColor;
   animation: ai-chat-dot 1.2s ease-in-out infinite;
@@ -243,6 +299,17 @@
   animation: ai-chat-caret 1s step-end infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ==========================================================================
    Single-Page A4 Print / PDF Layout Optimization (第 25、26 條：一張 A4 印完)
    ========================================================================== */
@@ -258,14 +325,15 @@
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
-    color: #0f2d5c !important;
+    color: #0f2544 !important;
     font-size: 11px !important;
     line-height: 1.32 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .page-shell {
+  .page-shell,
+  .page-shell-narrow {
     max-width: 100% !important;
     width: 100% !important;
     padding: 0 !important;
@@ -345,4 +413,28 @@
   #accsys-direct-print-root {
     display: none !important;
   }
+}
+
+/* Native modal <dialog> scroll containment & visually-hidden helper */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 37, 68, 0.42);
+  backdrop-filter: blur(1.5px);
+}
+
+.sr-only-live {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
 }
