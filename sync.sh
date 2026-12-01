@@ -360,8 +360,7 @@ if [ "${DO_DB_SYNC}" = "1" ] && [ -f /tmp/.accsys-sync.dump ]; then
   # 僅保留最近 10 份同步前自動快照（root 權限執行，避免 0700 目錄權限錯誤）
   find /srv/accsys/backup -maxdepth 1 -type f -name 'pre-sync-*.dump' | sort -r | tail -n +11 | xargs -r rm -f || true
 
-  # 匯出 GCP 上既有的有效 Google OAuth 綁定 (employee_identities)
-  rm -f /tmp/.gcp-identities.csv
+  # 匯出 GCP 上既有的有效 Google OAuth 綁定 (employee_identities)；若前次還原中斷則保留既有暫存檔不清除
   if [ "$($DC exec -T db psql -X -U postgres -d accsys -Atc "SELECT to_regclass('public.employee_identities') IS NOT NULL")" = "t" ]; then
     $DC exec -T db psql -X -U postgres -d accsys -c \
       "COPY (SELECT provider, issuer, subject, email FROM public.employee_identities WHERE email IS NOT NULL AND revoked_at IS NULL) TO STDOUT WITH CSV" \
@@ -377,13 +376,10 @@ SELECT pg_terminate_backend(pid)
  WHERE datname = 'accsys' AND pid <> pg_backend_pid();
 DROP SCHEMA IF EXISTS public CASCADE;
 DROP SCHEMA IF EXISTS drizzle CASCADE;
+CREATE SCHEMA public;
+GRANT ALL ON SCHEMA public TO postgres;
+GRANT ALL ON SCHEMA public TO PUBLIC;
 RESET_SQL
-
-  $DC exec -T db pg_restore -l < /tmp/.accsys-sync.dump > /tmp/.dump-toc.txt
-  if ! grep -q 'SCHEMA - public' /tmp/.dump-toc.txt; then
-    $DC exec -T db psql -X -U postgres -d accsys -v ON_ERROR_STOP=1 -c "CREATE SCHEMA public AUTHORIZATION accsys_owner; GRANT ALL ON SCHEMA public TO postgres; GRANT ALL ON SCHEMA public TO accsys_owner;" >/dev/null
-  fi
-  rm -f /tmp/.dump-toc.txt
 
   $DC exec -T db pg_restore --no-owner --no-privileges --exit-on-error -U postgres -d accsys < /tmp/.accsys-sync.dump
   rm -f /tmp/.accsys-sync.dump
