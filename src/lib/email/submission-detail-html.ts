@@ -195,6 +195,7 @@ export async function loadEmailApprovalDocumentSummary(
     const [row] = await db
       .select({
         s: formSubmissions,
+        defKey: formDefinitions.key,
         defName: formDefinitions.name,
         caseNumber: procurementCases.caseNumber,
         applicantName: employees.name,
@@ -231,15 +232,57 @@ export async function loadEmailApprovalDocumentSummary(
             const tv = val as TableValue | undefined;
             const tableRows = tv?.rows ?? [];
             if (tableRows.length === 0) continue;
-            const visibleCols = field.columns.filter(
-              (c) => !c.financeFill || tableRows.some((r) => r[c.id] !== undefined && r[c.id] !== null && r[c.id] !== '')
-            );
+
+            // For 19-column annual budget tables (m1..m12), surface executive summary columns in logical review order
+            const isMonthlyBudgetTable =
+              row.defKey === 'budget-request' &&
+              field.columns.some((c) => c.id === 'm1') &&
+              field.columns.some((c) => c.id === 'annualBudgetAmount');
+
+            let visibleCols: TableColumn[];
+            if (isMonthlyBudgetTable) {
+              const priorityIds = [
+                'category',
+                'description',
+                'prevApprovedBudget',
+                'annualBudgetAmount',
+                'code',
+              ];
+              const byId = new Map(field.columns.map((c) => [c.id, c]));
+              visibleCols = priorityIds
+                .map((id) => byId.get(id))
+                .filter((c): c is TableColumn => Boolean(c));
+            } else {
+              visibleCols = field.columns.filter(
+                (c) =>
+                  !c.financeFill ||
+                  tableRows.some(
+                    (r) => r[c.id] !== undefined && r[c.id] !== null && r[c.id] !== ''
+                  )
+              );
+            }
+
             const headers = visibleCols.map((c) => ({
-              label: c.label,
+              label:
+                isMonthlyBudgetTable && c.id === 'category'
+                  ? '會計科目'
+                  : isMonthlyBudgetTable && c.id === 'description'
+                    ? '編列說明'
+                    : isMonthlyBudgetTable && c.id === 'prevApprovedBudget'
+                      ? '去年核定'
+                      : isMonthlyBudgetTable && c.id === 'annualBudgetAmount'
+                        ? '全年預算'
+                        : c.label,
               align: (c.type === 'money' || c.type === 'number' ? 'right' : 'left') as 'left' | 'right',
             }));
             const formattedRows = tableRows.map((r) =>
-              visibleCols.map((c) => formatTableCell(c, r[c.id], r, labels))
+              visibleCols.map((c) => {
+                const text = formatTableCell(c, r[c.id], r, labels);
+                if (isMonthlyBudgetTable && c.id === 'category') {
+                  return text.replace(/^[A-Z0-9_-]+[｜|]\s*\d+\s*/i, '').trim() || text;
+                }
+                return text;
+              })
             );
             let totalValue: string | undefined;
             if (field.totalColumn && tv?.total !== undefined && tv?.total !== null) {

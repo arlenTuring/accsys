@@ -99,6 +99,27 @@ function columnCellClass(col: TableColumn): string {
   return 'min-w-[16rem] max-w-[26rem] whitespace-pre-wrap break-words';
 }
 
+function orderDisplayColumns(columns: TableColumn[]): TableColumn[] {
+  // For wide monthly budget tables (m1..m12), surface core summary columns on the left before the 12 monthly breakdown columns
+  const hasMonthly = columns.some((c) => c.id === 'm1') && columns.some((c) => c.id === 'annualBudgetAmount');
+  if (!hasMonthly) return columns;
+  const frontOrder = [
+    'code',
+    'category',
+    'description',
+    'annualBudgetAmount',
+    'prevApprovedBudget',
+    'prevActualAmount',
+  ];
+  const byId = new Map(columns.map((c) => [c.id, c]));
+  const front = frontOrder
+    .map((id) => byId.get(id))
+    .filter((c): c is TableColumn => Boolean(c));
+  const frontSet = new Set(front.map((c) => c.id));
+  const rest = columns.filter((c) => !frontSet.has(c.id));
+  return [...front, ...rest];
+}
+
 function TableView({
   field,
   value,
@@ -114,14 +135,15 @@ function TableView({
 }) {
   const rows = value?.rows ?? [];
   if (rows.length === 0) return <p className="text-sm text-td-muted">—</p>;
-  const totalIndex = field.totalColumn ? field.columns.findIndex((c) => c.id === field.totalColumn) : -1;
+  const displayCols = orderDisplayColumns(field.columns);
+  const totalIndex = field.totalColumn ? displayCols.findIndex((c) => c.id === field.totalColumn) : -1;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-max border-collapse text-sm">
         <thead>
           <tr className="bg-slate-50 text-xs text-td-muted">
             <th className="w-10 border border-td-border px-2.5 py-2 text-center font-semibold whitespace-nowrap">#</th>
-            {field.columns.map((c) => (
+            {displayCols.map((c) => (
               <th
                 key={c.id}
                 className={`border border-td-border px-2.5 py-2 font-semibold whitespace-nowrap ${
@@ -137,7 +159,7 @@ function TableView({
           {rows.map((r, i) => (
             <tr key={i} className="align-middle">
               <td className="border border-td-border px-2.5 py-2 text-center whitespace-nowrap text-td-muted">{i + 1}</td>
-              {field.columns.map((c) => (
+              {displayCols.map((c) => (
                 <td key={c.id} className={`border border-td-border px-2.5 py-2 ${columnCellClass(c)}`}>
                   {c.financeFill && financeEdit ? (
                     <FinanceCell submissionId={financeEdit} table={field.id} row={i} column={c.id} value={String(r[c.id] ?? '')} maxLength={c.maxLength ?? 500} />
@@ -154,9 +176,9 @@ function TableView({
                 合計
               </td>
               <td className="border border-td-border px-2.5 py-2 text-right whitespace-nowrap tabular-nums">
-                {field.columns[totalIndex].type === 'money' ? money(value?.total, currency) : String(value?.total ?? '—')}
+                {displayCols[totalIndex].type === 'money' ? money(value?.total, currency) : String(value?.total ?? '—')}
               </td>
-              {totalIndex < field.columns.length - 1 && <td colSpan={field.columns.length - totalIndex - 1} className="border border-td-border" />}
+              {totalIndex < displayCols.length - 1 && <td colSpan={displayCols.length - totalIndex - 1} className="border border-td-border" />}
             </tr>
           )}
         </tbody>

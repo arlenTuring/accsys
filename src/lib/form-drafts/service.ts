@@ -34,7 +34,7 @@ export function deriveDraftTitle(formLabel: string, data: Record<string, unknown
       return v.trim().slice(0, 80);
     }
   }
-  // Check table rows for first non-empty description / itemName / summary
+  // Check table rows for first non-empty description / itemName / summary (+ category badge when available)
   for (const val of Object.values(data)) {
     const rows =
       val && typeof val === 'object' && 'rows' in val && Array.isArray((val as { rows: unknown[] }).rows)
@@ -45,12 +45,27 @@ export function deriveDraftTitle(formLabel: string, data: Record<string, unknown
     if (!rows || rows.length === 0) continue;
     const first = rows[0];
     if (!first || typeof first !== 'object') continue;
+    const cats = [
+      ...new Set(
+        rows
+          .map((r) => (typeof r?.category === 'string' ? r.category.trim() : ''))
+          .filter(Boolean)
+      ),
+    ];
+    const catPrefix =
+      cats.length > 0
+        ? `【${cats.slice(0, 2).join('、')}${cats.length > 2 ? '等' : ''}】`
+        : '';
     for (const rk of ['description', 'itemName', 'summary', 'workContent', 'assetName', 'note']) {
       const rv = first[rk];
       if (typeof rv === 'string' && rv.trim()) {
         const suffix = rows.length > 1 ? ` 等 ${rows.length} 項` : '';
-        return `${rv.trim().slice(0, 60)}${suffix}`;
+        return `${catPrefix}${rv.trim().slice(0, 52)}${suffix}`;
       }
+    }
+    if (catPrefix) {
+      const suffix = rows.length > 1 ? ` 等 ${rows.length} 項` : '';
+      return `${catPrefix}${formLabel}${suffix}`;
     }
   }
   return `${formLabel}（暫存草稿）`;

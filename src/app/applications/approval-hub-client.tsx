@@ -7,6 +7,7 @@ import { confirmDialog } from '@/app/components/dialog';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { QuickPrintButton } from '@/app/components/print-button';
 import { IconCheck, IconClose } from '@/app/components/ui-icons';
+import { getApprovalDrawerDetailAction } from '@/app/applications/actions';
 import type {
   MyApplicationCategoryKey,
   MyApplicationItem,
@@ -17,6 +18,7 @@ import {
   quickReturnFormAction,
   quickWithdrawFormAction,
 } from '@/lib/applications/quick-actions';
+import type { EmailApprovalDocumentSummary } from '@/lib/email/submission-detail-html';
 import { deleteFormDraftAction } from '@/lib/form-drafts/actions';
 import { useI18n } from '@/lib/i18n/context';
 import { sealAmountLabel } from '@/lib/seal-requests/constants';
@@ -233,6 +235,10 @@ export function ApprovalMasterDetailHub({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyDraftId, setBusyDraftId] = useState<string | null>(null);
   const [withdrawingKey, setWithdrawingKey] = useState<string | null>(null);
+  const [detailCache, setDetailCache] = useState<
+    Record<string, EmailApprovalDocumentSummary | null>
+  >({});
+  const [loadingDetailKey, setLoadingDetailKey] = useState<string | null>(null);
 
   function itemKey(formType: string, id: string) {
     return `${formType}:${id}`;
@@ -294,6 +300,19 @@ export function ApprovalMasterDetailHub({
     setDrawerReturnMode(false);
     setDrawerReturnReason('');
     setActionError(null);
+
+    const isDraftItem = next.kind === 'mine' && Boolean(next.item.draftId);
+    if (isDraftItem) return;
+    const key = itemKey(next.item.formType, next.item.id);
+    if (key in detailCache || loadingDetailKey === key) return;
+    setLoadingDetailKey(key);
+    void getApprovalDrawerDetailAction(next.item.formType, next.item.id)
+      .then((res) => {
+        setDetailCache((prev) => ({ ...prev, [key]: res }));
+      })
+      .finally(() => {
+        setLoadingDetailKey((curr) => (curr === key ? null : curr));
+      });
   }
 
   // Drawer navigation indices & hotkeys (↑/K, ↓/J, Escape)
@@ -1376,6 +1395,113 @@ export function ApprovalMasterDetailHub({
                   </div>
                 </div>
               )}
+
+              {/* Structured Fields & Line-Item Tables loaded on demand */}
+              {(() => {
+                const isDraftItem = selected.kind === 'mine' && Boolean(selected.item.draftId);
+                if (isDraftItem) return null;
+                const dKey = itemKey(selected.item.formType, selected.item.id);
+                const detail = detailCache[dKey];
+                const isLoading = loadingDetailKey === dKey && !(dKey in detailCache);
+
+                if (isLoading) {
+                  return (
+                    <div className="rounded-md border border-td-border bg-[#F8FAFC] px-3.5 py-3 text-xs text-td-muted">
+                      正在載入單據欄位與明細項目…
+                    </div>
+                  );
+                }
+                if (!detail) return null;
+
+                const visibleFields = detail.fields.filter((f) => f.label !== '單據總金額');
+                return (
+                  <div className="space-y-4">
+                    {visibleFields.length > 0 && (
+                      <div className="overflow-hidden rounded-card border border-td-border bg-white">
+                        <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                          單據基本欄位
+                        </div>
+                        <div className="divide-y divide-slate-100 text-xs">
+                          {visibleFields.map((f, idx) => (
+                            <div key={`${f.label}-${idx}`} className="flex gap-3 px-3.5 py-2">
+                              <span className="w-28 shrink-0 font-semibold text-td-muted">
+                                {f.label}
+                              </span>
+                              <span className="whitespace-pre-wrap text-td-blue-dark">
+                                {f.value}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {detail.tables.map((tbl, tIdx) => (
+                      <div
+                        key={`${tbl.title}-${tIdx}`}
+                        className="overflow-hidden rounded-card border border-td-border bg-white"
+                      >
+                        <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                          {tbl.title}（{tbl.rows.length} 筆）
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-td-border bg-[#F8FAFC] text-td-muted">
+                                <th className="w-8 px-2.5 py-2 text-center font-semibold">#</th>
+                                {tbl.headers.map((h, hIdx) => (
+                                  <th
+                                    key={`${h.label}-${hIdx}`}
+                                    className={`whitespace-nowrap px-2.5 py-2 font-semibold ${
+                                      h.align === 'right' ? 'text-right' : 'text-left'
+                                    }`}
+                                  >
+                                    {h.label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {tbl.rows.map((row, rIdx) => (
+                                <tr key={rIdx} className="align-top">
+                                  <td className="px-2.5 py-2 text-center font-mono text-td-muted">
+                                    {rIdx + 1}
+                                  </td>
+                                  {row.map((cell, cIdx) => {
+                                    const align = tbl.headers[cIdx]?.align ?? 'left';
+                                    return (
+                                      <td
+                                        key={cIdx}
+                                        className={`px-2.5 py-2 text-td-blue-dark ${
+                                          align === 'right'
+                                            ? 'whitespace-nowrap text-right font-mono tabular-nums'
+                                            : 'min-w-[6rem] max-w-[16rem] break-words text-left'
+                                        }`}
+                                      >
+                                        {cell}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                              {tbl.totalValue && (
+                                <tr className="border-t border-td-border bg-[#F8FAFC] font-semibold text-td-blue-dark">
+                                  <td colSpan={tbl.headers.length} className="px-2.5 py-2 text-right">
+                                    {tbl.totalLabel ?? '合計'}
+                                  </td>
+                                  <td className="whitespace-nowrap px-2.5 py-2 text-right font-mono tabular-nums">
+                                    {tbl.totalValue}
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Return Reason Notice */}
               {selected.kind === 'mine' && selected.item.status === 'returned' && (

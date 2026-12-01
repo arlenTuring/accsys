@@ -1,8 +1,20 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { approvalSteps, employees, formDefinitions, formDefinitionVersions, formSubmissions } from '@/lib/db/schema';
+import {
+  approvalSteps,
+  assets,
+  budgetCodes,
+  departments,
+  employees,
+  formDefinitions,
+  formDefinitionVersions,
+  formSubmissionAssetLines,
+  formSubmissions,
+  projects,
+} from '@/lib/db/schema';
+import { isUuid } from '@/lib/authz/forms';
 import { parseDefinition } from '@/lib/custom-forms/definition';
-import { allFields, type FormSchema } from '@/lib/custom-forms/schema';
+import { allFields, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import { FORM_LABELS, FORM_TABLE, type FormType } from '@/lib/procurement/form-registry';
 
 /**
@@ -68,15 +80,88 @@ function textOf(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+const DESCRIPTIVE_COL_ID =
+  /^(description|itemName|name|subject|purpose|summary|workContent|reason|remark|note)$/i;
+const DESCRIPTIVE_COL_LABEL = /說明|品名|名稱|內容|事由|用途|原因|分析/;
+const CODE_LIKE_COL_ID =
+  /^(code|itemCode|accountNumber|propertyTag|unit|currency|taxType|rowOrigin)$/i;
+const CATEGORY_COL_ID = /^(category|reason|type|transferType)$/i;
+const CATEGORY_COL_LABEL = /會計科目|預算類別|科目|類別|項目|異動原因/;
+
+function resolveSelectLabel(col: TableColumn, rawVal: unknown): string | null {
+  const raw = textOf(rawVal);
+  if (!raw) return null;
+  if (col.type === 'select' && col.options) {
+    const matched = col.options.find((o) => o.value === raw);
+    if (matched) {
+      // Strip technical prefixes like "SE17｜69002201 雜項購置" -> "雜項購置"
+      const stripped = matched.label
+        .replace(/^[A-Z0-9_-]+[｜|]\s*\d+\s*/i, '')
+        .trim();
+      return stripped || matched.label;
+    }
+  }
+  return raw;
+}
+
+function cleanProjectOrDeptName(name: string): string {
+  return name.replace(/^\d+\.\s*\[[^\]]+\]\s*/, '').trim();
+}
+
 function firstRowText(schema: FormSchema, fieldId: string, value: unknown): string | null {
   const field = allFields(schema).find((f) => f.id === fieldId);
   if (field?.type !== 'table') return null;
   const rows = (value as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
   if (rows.length === 0) return null;
-  const col = field.columns.find((c) => c.type === 'text' && textOf(rows[0][c.id]));
-  const text = col ? textOf(rows[0][col.id]) : null;
-  if (!text) return null;
-  return rows.length > 1 ? `${text} 等 ${rows.length} 項` : text;
+
+  // 1. Prefer semantic human-readable text columns over raw technical code columns
+  const textCols = field.columns.filter((c) => c.type === 'text');
+  const preferredCol =
+    textCols.find(
+      (c) =>
+        (DESCRIPTIVE_COL_ID.test(c.id) || DESCRIPTIVE_COL_LABEL.test(c.label)) &&
+        !CODE_LIKE_COL_ID.test(c.id) &&
+        rows.some((r) => Boolean(textOf(r[c.id])))
+    ) ??
+    textCols.find(
+      (c) => !CODE_LIKE_COL_ID.test(c.id) && rows.some((r) => Boolean(textOf(r[c.id])))
+    ) ??
+    textCols.find((c) => rows.some((r) => Boolean(textOf(r[c.id]))));
+
+  const descRow = preferredCol
+    ? rows.find((r) => Boolean(textOf(r[preferredCol.id])))
+    : undefined;
+  const descText = preferredCol && descRow ? textOf(descRow[preferredCol.id]) : null;
+
+  // 2. Extract distinct category / reason badges from select columns when present
+  const catCol = field.columns.find(
+    (c) =>
+      c.type === 'select' &&
+      (CATEGORY_COL_ID.test(c.id) || CATEGORY_COL_LABEL.test(c.label))
+  );
+  const categories = catCol
+    ? [
+        ...new Set(
+          rows
+            .map((r) => resolveSelectLabel(catCol, r[catCol.id]))
+            .filter((v): v is string => Boolean(v))
+        ),
+      ]
+    : [];
+
+  const catPrefix =
+    categories.length > 0 && (!descText || !categories.includes(descText))
+      ? `【${categories.slice(0, 2).join('、')}${categories.length > 2 ? '等' : ''}】`
+      : '';
+
+  const coreText = descText
+    ? `${catPrefix}${clip(descText, catPrefix ? 46 : 56)}`
+    : categories.length > 0
+      ? categories.slice(0, 3).join('、')
+      : null;
+
+  if (!coreText) return null;
+  return rows.length > 1 ? `${coreText} 等 ${rows.length} 項` : coreText;
 }
 
 const displayDate = (s: string) => s.replace('T', ' ');
@@ -102,8 +187,10 @@ export function factsFromData(
   const first = (ids: string[] | undefined) => {
     for (const id of ids ?? []) {
       const v = readable(id);
-      const text = textOf(v) ?? firstRowText(schema, id, v);
-      if (text) return clip(text, 60);
+      const plain = textOf(v);
+      if (plain) return clip(plain, 72);
+      const fromTable = firstRowText(schema, id, v);
+      if (fromTable) return fromTable;
     }
     return null;
   };
@@ -128,9 +215,16 @@ const toAmount = (v: unknown): number | null => {
 
 const refKey = (r: FormRef) => `${r.formType}:${r.formId}`;
 
+const CHANGE_TYPE_LABELS: Record<string, string> = {
+  increase: '追加預算',
+  decrease: '追減預算',
+  reallocate: '預算流用',
+};
+
 async function customFacts(ids: string[], out: Map<string, FormFacts>) {
   if (ids.length === 0) return;
-  const rows = await getDb()
+  const db = getDb();
+  const rows = await db
     .select({
       id: formSubmissions.id,
       formNumber: formSubmissions.formNumber,
@@ -150,11 +244,130 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
     .innerJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formSubmissions.versionId))
     .innerJoin(employees, eq(employees.id, formSubmissions.applicantEmployeeId))
     .where(inArray(formSubmissions.id, ids));
+
+  // Collect reference IDs needed to enrich budget-request, budget-change, and asset-transfer summaries
+  const deptIds = new Set<string>();
+  const projIds = new Set<string>();
+  const budgetCodeIds = new Set<string>();
+  const assetIds = new Set<string>();
+  const assetTransferSubIds: string[] = [];
+
   for (const r of rows) {
+    const data = ((r.data ?? {}) as Record<string, unknown>);
+    if (r.key === 'budget-request') {
+      if (isUuid(data.targetDepartmentId)) deptIds.add(data.targetDepartmentId);
+      if (isUuid(data.targetProjectId)) projIds.add(data.targetProjectId);
+    } else if (r.key === 'budget-change') {
+      if (isUuid(data.budgetCodeId)) budgetCodeIds.add(data.budgetCodeId);
+    } else if (r.key === 'asset-transfer') {
+      assetTransferSubIds.push(r.id);
+      const itemsRows = (data.items as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
+      for (const ir of itemsRows) {
+        if (isUuid(ir.assetId)) assetIds.add(ir.assetId);
+      }
+    }
+  }
+
+  const [deptRows, projRows, bcRows, assetRows, appliedAssetLines] = await Promise.all([
+    deptIds.size > 0
+      ? db
+          .select({ id: departments.id, code: departments.code, name: departments.name })
+          .from(departments)
+          .where(inArray(departments.id, [...deptIds]))
+      : Promise.resolve([]),
+    projIds.size > 0
+      ? db
+          .select({ id: projects.id, code: projects.code, name: projects.name })
+          .from(projects)
+          .where(inArray(projects.id, [...projIds]))
+      : Promise.resolve([]),
+    budgetCodeIds.size > 0
+      ? db
+          .select({ id: budgetCodes.id, code: budgetCodes.code, category: budgetCodes.category })
+          .from(budgetCodes)
+          .where(inArray(budgetCodes.id, [...budgetCodeIds]))
+      : Promise.resolve([]),
+    assetIds.size > 0
+      ? db
+          .select({ id: assets.id, tag: assets.tag, name: assets.name })
+          .from(assets)
+          .where(inArray(assets.id, [...assetIds]))
+      : Promise.resolve([]),
+    assetTransferSubIds.length > 0
+      ? db
+          .select({
+            submissionId: formSubmissionAssetLines.submissionId,
+            assetTag: formSubmissionAssetLines.assetTag,
+            assetName: formSubmissionAssetLines.assetName,
+            newLocation: formSubmissionAssetLines.newLocation,
+            reason: formSubmissionAssetLines.reason,
+          })
+          .from(formSubmissionAssetLines)
+          .where(inArray(formSubmissionAssetLines.submissionId, assetTransferSubIds))
+      : Promise.resolve([]),
+  ]);
+
+  const deptById = new Map(deptRows.map((d) => [d.id, d]));
+  const projById = new Map(projRows.map((p) => [p.id, p]));
+  const bcById = new Map(bcRows.map((b) => [b.id, b]));
+  const assetById = new Map(assetRows.map((a) => [a.id, a]));
+  const assetLinesBySub = new Map<string, typeof appliedAssetLines>();
+  for (const line of appliedAssetLines) {
+    const list = assetLinesBySub.get(line.submissionId) ?? [];
+    list.push(line);
+    assetLinesBySub.set(line.submissionId, list);
+  }
+
+  for (const r of rows) {
+    const rawData = ((r.data ?? {}) as Record<string, unknown>);
     const parsed = parseDefinition(r.schema, r.flow);
     const facts = parsed.ok
-      ? factsFromData(r.key, parsed.schema, (r.data ?? {}) as Record<string, unknown>)
+      ? factsFromData(r.key, parsed.schema, rawData)
       : { what: null, when: null, where: null };
+
+    if (r.key === 'budget-request') {
+      const fy = textOf(rawData.fiscalYear);
+      const isProject = rawData.budgetScope === 'project';
+      const targetProj = isUuid(rawData.targetProjectId) ? projById.get(rawData.targetProjectId) : undefined;
+      const targetDept = isUuid(rawData.targetDepartmentId) ? deptById.get(rawData.targetDepartmentId) : undefined;
+      const unitLabel = isProject
+        ? targetProj
+          ? cleanProjectOrDeptName(targetProj.name) || targetProj.code
+          : '專案預算'
+        : targetDept
+          ? cleanProjectOrDeptName(targetDept.name) || targetDept.code
+          : '部門預算';
+      const headerTag = [fy ? `${fy} 年度` : null, unitLabel].filter(Boolean).join('');
+
+      let cleanWhat = facts.what;
+      if (cleanWhat && fy) {
+        // Avoid repeating "116 年度" twice when headerTag already states "116 年度營業行銷部"
+        cleanWhat = cleanWhat.replace(new RegExp(`^(【[^】]+】)\\s*${fy}\\s*年度\\s*`), '$1');
+      }
+      facts.what = [headerTag, cleanWhat].filter(Boolean).join(' · ') || null;
+    } else if (r.key === 'budget-change') {
+      const changeLabel = CHANGE_TYPE_LABELS[String(rawData.changeType ?? '')] ?? '預算變更';
+      const bc = isUuid(rawData.budgetCodeId) ? bcById.get(rawData.budgetCodeId) : undefined;
+      const bcTag = bc ? `【${changeLabel}｜${bc.category}（${bc.code}）】` : `【${changeLabel}】`;
+      facts.what = facts.what ? `${bcTag}${facts.what}` : bcTag;
+    } else if (r.key === 'asset-transfer') {
+      const applied = assetLinesBySub.get(r.id);
+      if (applied && applied.length > 0) {
+        const first = applied[0]!;
+        const suffix = applied.length > 1 ? ` 等 ${applied.length} 項` : '';
+        facts.what = `【${first.reason}】${first.assetTag} ${first.assetName} → ${first.newLocation}${suffix}`;
+      } else {
+        const itemsRows = (rawData.items as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
+        const firstRow = itemsRows[0];
+        const firstAsset = firstRow && isUuid(firstRow.assetId) ? assetById.get(firstRow.assetId) : undefined;
+        if (firstAsset) {
+          const suffix = itemsRows.length > 1 ? ` 等 ${itemsRows.length} 項` : '';
+          const loc = firstRow ? textOf(firstRow.newLocation) : null;
+          facts.what = `${firstAsset.tag} ${firstAsset.name}${loc ? ` → ${loc}` : ''}${suffix}`;
+        }
+      }
+    }
+
     out.set(refKey({ formType: 'custom', formId: r.id }), {
       label: r.name,
       formNumber: r.formNumber,
