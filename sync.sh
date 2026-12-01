@@ -346,8 +346,8 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 
-# 確保基礎資料庫角色存在
-$DC exec -T db psql -X -U postgres -d accsys -v ON_ERROR_STOP=1 -f /accsys/roles.sql >/dev/null
+# 確保 public schema 與基礎資料庫角色存在
+$DC exec -T db psql -X -U postgres -d accsys -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS public;' -f /accsys/roles.sql >/dev/null
 
 # 4) 同步本機資料庫與附件（先備份遠端現況、保留 Google SSO 綁定、再還原本機快照）
 if [ "${DO_DB_SYNC}" = "1" ] && [ -f /tmp/.accsys-sync.dump ]; then
