@@ -72,5 +72,5 @@ source: Ant Design v6 (@ant-design/cli design.md) + Google Material Design 3 (m3
    - **桌機表格 × 手機卡片雙模切換**：超過 4 欄的高密度 `.erp-table` 一律搭配 `hidden md:block`，並在 `< md` 提供零水平捲動的手機版卡片清單（`md:hidden`），確保單號、狀態、金額、事由與單手簽核按鈕一屏呈現。
    - **側邊抽屜自動轉底部抽屜（Side-Sheet → M3 Modal Bottom Sheet）**：桌機右側抽屜在手機端自動轉為底部上滑面板（`max-h-[88dvh] rounded-t-2xl` 搭配頂部拖曳指示條與 `pb-[max(...,env(safe-area-inset-bottom))]` 安全邊距）。
    - **iOS 防自動放大與觸控目標**：表單輸入框與搜尋欄在手機端字級維持 `text-base md:text-sm`（`>= 16px`），防止 iOS Safari 點擊時強制放大畫面；主要觸控按鈕高度不低於 `36px–40px`，且不可將關鍵行動文字藏於純 `:hover` 內。
-   - **動態視窗與單行橫滑頁籤**：全站外框統一使用 `h-dvh` 與 `viewportFit: 'cover'` 搭配底部拇指導覽列（Bottom Navigation Bar）；多項目狀態 Tabs／分類篩選條在手機端採用 `flex-nowrap overflow-x-auto no-scrollbar` 單行橫滑，避免多行折行擠壓可視高度。
+   - **動態視窗與單行橫滑頁籤**：全站外框統一使用 `h-dvh` 與 `viewportFit: 'cover'`，行動端僅保留頂部導覽列與漢堡抽屜選單（不放置底部切換頁籤列，避免與 LINE／瀏覽器底部工具列重疊）；多項目狀態 Tabs／分類篩選條在手機端採用 `flex-nowrap overflow-x-auto no-scrollbar` 單行橫滑，避免多行折行擠壓可視高度。
 

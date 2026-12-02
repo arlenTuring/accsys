@@ -1224,9 +1224,9 @@ export function ApprovalMasterDetailHub({
         </section>
       )}
 
-      {/* Floating Batch Approval Bar (clears Mobile Bottom Nav Bar on < md) */}
+      {/* Floating Batch Approval Bar */}
       {(checkedItems.length > 0 || batchProgress) && (
-        <div className="fixed bottom-[4.25rem] left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-td-border bg-white px-3.5 py-2.5 shadow-xl md:bottom-5 md:w-[calc(100vw-2rem)] md:gap-3 md:px-4 md:py-3 print:hidden">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-td-border bg-white px-3.5 py-2.5 shadow-xl md:bottom-5 md:w-[calc(100vw-2rem)] md:gap-3 md:px-4 md:py-3 print:hidden">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <span className="badge-pending font-mono">
               {batchProgress

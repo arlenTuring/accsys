@@ -815,13 +815,6 @@ export function AppShell({
       ? tr('公司資訊')
       : (primaryItems.find((i) => i.key === activeSection)?.label ?? 'ACCSYS');
 
-  // Thumb-ergonomic order for Mobile Bottom Navigation Bar (top 4 visible destinations + More drawer)
-  const mobileOrder: PrimaryNavKey[] = ['tasks', 'approvals', 'ai', 'project', 'finance', 'tools', 'admin'];
-  const mobileBottomItems = mobileOrder
-    .map((k) => primaryItems.find((p) => p.key === k && p.visible))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p))
-    .slice(0, 4);
-
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-td-surface print:block print:h-auto print:w-full print:overflow-visible print:bg-white">
       {/* Column 1: M3 Canonical Navigation Rail */}
@@ -1081,73 +1074,9 @@ export function AppShell({
         )}
 
         {/* Main Viewport */}
-        <div className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] md:pb-0 print:overflow-visible">
           {blockedGuardView ?? children}
         </div>
-
-        {/* M3 Canonical Mobile Bottom Navigation Bar (< 768px) */}
-        <nav
-          aria-label="行動底部導覽列"
-          className="z-30 flex shrink-0 items-stretch justify-around border-t border-td-border bg-white px-1 pb-[env(safe-area-inset-bottom)] pt-1 md:hidden print:hidden"
-        >
-          {mobileBottomItems.map((item) => {
-            const isActive = activeSection === item.key && !mobileMenuOpen;
-            return (
-              <Link
-                key={`mob-nav-${item.key}`}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 transition ${
-                  isActive ? 'text-td-blue' : 'text-td-muted active:bg-slate-50'
-                }`}
-              >
-                <span
-                  className={`relative flex h-6 w-11 items-center justify-center rounded-full transition-colors ${
-                    isActive ? 'bg-td-blue/12 text-td-blue' : ''
-                  }`}
-                >
-                  <NavRailIcon name={item.key} active={isActive} className="h-[18px] w-[18px]" />
-                  {item.badge != null && item.badge > 0 && (
-                    <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-white">
-                      {item.badge > 99 ? '99+' : item.badge}
-                    </span>
-                  )}
-                </span>
-                <span
-                  className={`text-[11px] leading-tight ${
-                    isActive ? 'font-semibold text-td-blue' : 'font-medium'
-                  }`}
-                >
-                  {item.shortLabel}
-                </span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-expanded={mobileMenuOpen}
-            className={`flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 transition ${
-              mobileMenuOpen ? 'text-td-blue' : 'text-td-muted active:bg-slate-50'
-            }`}
-          >
-            <span
-              className={`flex h-6 w-11 items-center justify-center rounded-full ${
-                mobileMenuOpen ? 'bg-td-blue/12 text-td-blue' : ''
-              }`}
-            >
-              <IconMenu className="h-[18px] w-[18px]" />
-            </span>
-            <span
-              className={`text-[11px] leading-tight ${
-                mobileMenuOpen ? 'font-semibold text-td-blue' : 'font-medium'
-              }`}
-            >
-              {locale === 'en' ? 'Menu' : locale === 'ja' ? 'メニュー' : '選單'}
-            </span>
-          </button>
-        </nav>
       </div>
 
       <CommandPalette
