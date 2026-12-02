@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { AccsysWordmark } from '@/app/components/brand-logo';
 import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
 import mark from '@/app/components/turing-drive-mark.png';
@@ -841,9 +842,7 @@ export function AppShell({
               />
             </span>
             {(activeSection === 'project' || (hasSecondaryRail && secondaryCollapsed)) && (
-              <span className="font-mono text-[11px] font-bold leading-none tracking-tight text-td-blue-dark">
-                ACCSYS
-              </span>
+              <AccsysWordmark size="xs" />
             )}
           </Link>
 
@@ -919,9 +918,7 @@ export function AppShell({
           <div className="flex h-12 items-center justify-between border-b border-td-border px-3">
             {!secondaryCollapsed && (
               <div className="min-w-0">
-                <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
-                  ACCSYS
-                </span>
+                <AccsysWordmark size="md" />
               </div>
             )}
             <button
@@ -977,20 +974,16 @@ export function AppShell({
             <Link
               href={flags.company_info_hub ? '/announcements' : '/applications'}
               aria-label="ACCSYS"
-              className="flex items-center gap-2"
+              className="flex items-center gap-1.5"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white p-1 ring-1 ring-slate-200">
-                <Image
-                  src={mark}
-                  alt=""
-                  className="h-full w-full object-contain"
-                  sizes="28px"
-                  loading="eager"
-                />
-              </span>
-              <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
-                ACCSYS
-              </span>
+              <Image
+                src={mark}
+                alt=""
+                className="h-5 w-7 shrink-0 object-contain mix-blend-multiply"
+                sizes="28px"
+                loading="eager"
+              />
+              <AccsysWordmark size="sm" />
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -1022,20 +1015,16 @@ export function AppShell({
                   href={flags.company_info_hub ? '/announcements' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="ACCSYS"
-                  className="flex items-center gap-2 hover:opacity-85"
+                  className="flex items-center gap-1.5 hover:opacity-85"
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white p-1 ring-1 ring-slate-200">
-                    <Image
-                      src={mark}
-                      alt=""
-                      className="h-full w-full object-contain"
-                      sizes="28px"
-                      loading="eager"
-                    />
-                  </span>
-                  <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
-                    ACCSYS
-                  </span>
+                  <Image
+                    src={mark}
+                    alt=""
+                    className="h-5 w-7 shrink-0 object-contain mix-blend-multiply"
+                    sizes="28px"
+                    loading="eager"
+                  />
+                  <AccsysWordmark size="sm" />
                 </Link>
                 <button
                   type="button"

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { AccsysWordmark } from '@/app/components/brand-logo';
 import { confirmDialog } from '@/app/components/dialog';
 import {
   archiveConversationAction,
@@ -207,8 +208,8 @@ export function ConversationSidebar({
         <div className="flex h-12 items-center justify-between gap-1 border-b border-slate-200/70 px-3">
           {!collapsed && (
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate font-mono text-sm font-bold tracking-tight text-td-blue-dark">
-                ACCSYS
+              <h2 id={titleId} className="truncate">
+                <AccsysWordmark size="md" />
               </h2>
             </div>
           )}
