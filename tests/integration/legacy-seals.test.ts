@@ -171,10 +171,15 @@ describe('batch 1: seal forms moved to the designer runtime', () => {
     const [row] = await sql`select s.applicant_employee_id, s.department_id, c.created_by_employee_id
       from form_submissions s join procurement_cases c on c.id = s.procurement_case_id where s.id = ${id}`;
     expect(row).toEqual({ applicant_employee_id: ids.applicant, department_id: ids.dept, created_by_employee_id: ids.filer });
+    const [chairmanRow] = await sql`select r.employee_id from employee_job_roles r join job_roles j on j.id = r.job_role_id
+      where j.code = 'chairman' and r.department_id is null and r.is_primary`;
+    const chairmanId = chairmanRow.employee_id as string;
+    const chairmanInitialStatus = chairmanId === ids.gm ? 'auto_approved' : 'pending';
     expect(await steps(id)).toEqual([
       ['step:applicant_confirmation', ids.applicant, 'pending'],
       ['step:dept_manager', ids.mgr, 'pending'],
       ['step:general_manager', ids.gm, 'pending'],
+      ['step:chairman', chairmanId, chairmanInitialStatus],
     ]);
     expect(await canReadForm({ id: ids.filer, role: 'staff' }, 'custom', id)).toBe(true);
     expect(await canReadForm({ id: ids.outsider, role: 'staff' }, 'custom', id)).toBe(false);
@@ -241,7 +246,7 @@ describe('batch 1: seal forms moved to the designer runtime', () => {
     await sql`update employees set access_enabled = true, disabled_at = null where id = ${ids.outsider}`;
   });
 
-  it('routes contract amounts above NT$100,000 to the chairman', async () => {
+  it('routes all contract seal requests through dept_manager → general_manager → chairman (第 38 條)', async () => {
     expect(await install({ ...contract, key: `${tag}-cs2`, legacyFormType: `${tag}_cs2` }, 'publish')).toMatchObject({ ok: true, outcome: 'published' });
     const contractData = (amount: string) => ({
       urgency: 'normal',
@@ -265,6 +270,6 @@ describe('batch 1: seal forms moved to the designer runtime', () => {
     expect((await steps(over.submissionId)).map((s) => s[1])).toEqual([ids.mgr, ids.gm, chairman]);
     const at = await create(ids.filer, `${tag}-cs2`, { data: contractData('100000') });
     if (!at.ok) throw new Error(at.error);
-    expect((await steps(at.submissionId)).map((s) => s[1])).toEqual([ids.mgr, ids.gm]);
+    expect((await steps(at.submissionId)).map((s) => s[1])).toEqual([ids.mgr, ids.gm, chairman]);
   });
 });

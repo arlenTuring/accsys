@@ -73,15 +73,15 @@ describe('asset transfer workflow', () => {
 
     const steps = await sql`select approver_employee_id, approver_role from approval_steps
       where form_type = 'asset_transfer' and form_id = ${created.transferId} order by step_order`;
-    expect(steps.map((s) => s.approver_role)).toEqual(['original_custodian', 'new_custodian', 'original_custodian_manager']);
+    expect(steps.map((s) => s.approver_role)).toEqual(['original_custodian', 'original_custodian_manager', 'new_custodian']);
 
-    for (const approver of [ids.alice, ids.bob]) {
+    for (const approver of [ids.alice, ids.mgr]) {
       expect((await service.approveAssetTransferStep(actor(approver), created.transferId, await versionOf(created.transferId))).ok).toBe(true);
     }
     const [mid] = await sql`select custodian_employee_id from assets where id = ${ids.assetA}`;
     expect(mid.custodian_employee_id).toBe(ids.alice);
 
-    expect((await service.approveAssetTransferStep(actor(ids.mgr), created.transferId, await versionOf(created.transferId))).ok).toBe(true);
+    expect((await service.approveAssetTransferStep(actor(ids.bob), created.transferId, await versionOf(created.transferId))).ok).toBe(true);
     const [after] = await sql`select custodian_employee_id, location, status from assets where id = ${ids.assetA}`;
     expect(after).toMatchObject({ custodian_employee_id: ids.bob, location: '8F', status: 'in_custody' });
     const [form] = await sql`select status, applied_at from asset_transfers where id = ${created.transferId}`;
@@ -110,7 +110,7 @@ describe('asset transfer workflow', () => {
     transferIds.push(created.transferId);
     const steps = await sql`select approver_employee_id from approval_steps
       where form_type = 'asset_transfer' and form_id = ${created.transferId} order by step_order`;
-    expect(steps.map((s) => s.approver_employee_id)).toEqual([ids.alice, ids.bob, ids.mgr]);
+    expect(steps.map((s) => s.approver_employee_id)).toEqual([ids.alice, ids.mgr, ids.bob]);
     const [form] = await sql`select original_manager_employee_id, new_manager_employee_id from asset_transfers where id = ${created.transferId}`;
     expect(form).toMatchObject({ original_manager_employee_id: ids.mgr, new_manager_employee_id: ids.mgr });
     expect((await service.withdrawAssetTransfer(actor(ids.applicant), created.transferId)).ok).toBe(true);

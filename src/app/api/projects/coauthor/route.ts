@@ -3517,7 +3517,7 @@ export async function POST(request: NextRequest) {
     finalResult.operations.some((op) => op.kind === 'write_word_section')
   ) {
     const anchor = body.activeDoc.selectionAnchor;
-    let op = finalResult.operations.find((entry): entry is Extract<CoAuthorOperation, { kind: 'write_word_section' }> => entry.kind === 'write_word_section');
+    const op = finalResult.operations.find((entry): entry is Extract<CoAuthorOperation, { kind: 'write_word_section' }> => entry.kind === 'write_word_section');
     if (!anchor || !body.activeDoc.driveItemId || anchor.docId !== body.activeDoc.driveItemId || !Array.isArray(anchor.paragraphs) || !anchor.revisionId || !Number.isInteger(anchor.startIndex) || !Number.isInteger(anchor.endIndex)) {
       const fail = formatWriteFailureMessage('unverified_selection');
       finalResult.writeResult = { status: fail.status, reason: 'unverified_selection', message: fail.message };
@@ -4104,7 +4104,7 @@ export async function GET(request: NextRequest) {
   const tokens = await getCandidateDriveWriteTokens(employee.email, {
     currentUserOnly: true,
   });
-  let hasDriveWriteToken = tokens.length > 0;
+  const hasDriveWriteToken = tokens.length > 0;
   const cfg = loadAiChatConfig();
   return NextResponse.json({
     hasDriveWriteToken,

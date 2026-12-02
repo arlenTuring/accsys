@@ -143,10 +143,10 @@ describe('batch 4: asset transfer moved to the designer runtime', () => {
     });
   });
 
-  it('routes 原保管人 → 新保管人 → 兩位單位主管 and updates the register only on final approval', async () => {
+  it('routes 原保管人 → 原保管單位主管 → 新保管人 → 新保管單位主管 and updates the register only on final approval', async () => {
     const created = await create(ids.applicant, data([{ assetId: assetIds.A }, { assetId: assetIds.B, newLocation: '9F' }]));
     if (!created.ok) throw new Error(created.error);
-    expect(await approvers(created.submissionId)).toEqual([ids.alice, ids.bob, ids.mgr, ids.otherMgr]);
+    expect(await approvers(created.submissionId)).toEqual([ids.alice, ids.mgr, ids.bob, ids.otherMgr]);
     const lines = await sql`select asset_id, original_custodian_employee_id, original_location from form_submission_asset_lines
       where submission_id = ${created.submissionId} order by line_no`;
     expect(lines.map((l) => [l.asset_id, l.original_custodian_employee_id, l.original_location])).toEqual([
@@ -154,7 +154,7 @@ describe('batch 4: asset transfer moved to the designer runtime', () => {
       [assetIds.B, ids.alice, '7F'],
     ]);
 
-    for (const approver of [ids.alice, ids.bob, ids.mgr]) expect(await approve(approver, created.submissionId)).toMatchObject({ ok: true });
+    for (const approver of [ids.alice, ids.mgr, ids.bob]) expect(await approve(approver, created.submissionId)).toMatchObject({ ok: true });
     expect(await assetRow(assetIds.A)).toMatchObject({ custodian_employee_id: ids.alice, location: '7F' });
 
     expect(await approve(ids.otherMgr, created.submissionId)).toMatchObject({ ok: true });
@@ -198,7 +198,7 @@ describe('batch 4: asset transfer moved to the designer runtime', () => {
     });
     const withOther = await create(ids.applicant, data([{ assetId: assetIds.C }, { assetId: assetIds.E }], { otherCustodianEmployeeId: ids.carol }));
     if (!withOther.ok) throw new Error(withOther.error);
-    expect(await approvers(withOther.submissionId)).toEqual([ids.alice, ids.bob, ids.carol, ids.mgr, ids.otherMgr]);
+    expect(await approvers(withOther.submissionId)).toEqual([ids.alice, ids.mgr, ids.bob, ids.otherMgr, ids.carol]);
   });
 
   it('escalates to 總經理 when the applicant is every custodian and manager', async () => {
@@ -220,7 +220,7 @@ describe('batch 4: asset transfer moved to the designer runtime', () => {
     await sql`update assets set custodian_employee_id = ${ids.alice} where id = ${b.id}`;
     const created = await create(ids.applicant, data([{ assetId: assetIds.B }]));
     if (!created.ok) throw new Error(created.error);
-    for (const approver of [ids.alice, ids.bob, ids.mgr]) expect(await approve(approver, created.submissionId)).toMatchObject({ ok: true });
+    for (const approver of [ids.alice, ids.mgr, ids.bob]) expect(await approve(approver, created.submissionId)).toMatchObject({ ok: true });
     await sql`update assets set custodian_employee_id = ${ids.carol} where id = ${b.id}`;
     expect(await approve(ids.otherMgr, created.submissionId)).toMatchObject({ ok: false, code: 'conflict', error: expect.stringContaining('送簽後變更') });
     const [row] = await sql`select status, register_applied_at from form_submissions where id = ${created.submissionId}`;

@@ -1252,8 +1252,8 @@ export const formSubmissions = pgTable(
     check('form_submissions_status_check', FORM_STATUS),
     check('form_submissions_data_check', sql`jsonb_typeof(data) = 'object'`),
     check('form_submissions_version_check', sql`version > 0`),
-    /** One submission per form and case (a case holds a chain of different forms). */
-    unique('form_submissions_definition_case_key').on(t.definitionId, t.procurementCaseId),
+    /** Lookup index per form definition and case (1-to-many allowed when source rule sets allowMultiple; otherwise enforced in loadSource). */
+    index('form_submissions_definition_case_idx').on(t.definitionId, t.procurementCaseId),
     index('form_submissions_procurement_case_id_idx').on(t.procurementCaseId),
     index('form_submissions_source_submission_id_idx').on(t.sourceSubmissionId),
     index('form_submissions_definition_applicant_idx').on(t.definitionId, t.applicantEmployeeId),
@@ -2754,5 +2754,15 @@ export const formDrafts = pgTable(
     index('form_drafts_owner_form_idx').on(t.ownerEmployeeId, t.formKey),
   ]
 );
+
+// ---------------------------------------------------------------------------
+// System Email Settings (系統郵件與網域授權設定)
+// ---------------------------------------------------------------------------
+
+export const systemEmailSettings = pgTable('system_email_settings', {
+  code: text('code').primaryKey().default('default'),
+  config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: updatedAt(),
+});
 
 

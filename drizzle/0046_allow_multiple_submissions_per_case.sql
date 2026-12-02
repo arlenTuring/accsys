@@ -1,0 +1,2 @@
+ALTER TABLE "form_submissions" DROP CONSTRAINT IF EXISTS "form_submissions_definition_case_key";--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "form_submissions_definition_case_idx" ON "form_submissions" USING btree ("definition_id","procurement_case_id");

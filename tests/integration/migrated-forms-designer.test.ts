@@ -73,6 +73,8 @@ describe('migrated forms are ordinary designer forms', () => {
         'expense_request',
         'standalone_expense_request',
         'business_trip',
+        'budget_request',
+        'budget_change',
       ].sort()
     );
   });
