@@ -810,11 +810,6 @@ export function AppShell({
     }
   }
 
-  const activeSectionTitle =
-    activeSection === 'company'
-      ? tr('公司資訊')
-      : (primaryItems.find((i) => i.key === activeSection)?.label ?? 'ACCSYS');
-
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-td-surface print:block print:h-auto print:w-full print:overflow-visible print:bg-white">
       {/* Column 1: M3 Canonical Navigation Rail */}
@@ -828,19 +823,28 @@ export function AppShell({
             onClick={() => setSecondaryCollapsed(false)}
             title={flags.company_info_hub ? t.shell.companyInfoTooltip : 'ACCSYS'}
             aria-current={activeSection === 'company' && flags.company_info_hub ? 'page' : undefined}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
-              activeSection === 'company' && flags.company_info_hub
-                ? 'ring-2 ring-td-blue'
-                : 'ring-1 ring-slate-200 hover:ring-slate-300'
-            }`}
+            className="group flex flex-col items-center gap-1 focus-visible:outline-none"
           >
-            <Image
-              src={mark}
-              alt="TURING DRIVE"
-              className="h-full w-full object-contain"
-              sizes="36px"
-              loading="eager"
-            />
+            <span
+              className={`flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5 transition group-focus-visible:ring-2 group-focus-visible:ring-td-blue/40 ${
+                activeSection === 'company' && flags.company_info_hub
+                  ? 'ring-2 ring-td-blue'
+                  : 'ring-1 ring-slate-200 group-hover:ring-slate-300'
+              }`}
+            >
+              <Image
+                src={mark}
+                alt="ACCSYS"
+                className="h-full w-full object-contain"
+                sizes="36px"
+                loading="eager"
+              />
+            </span>
+            {(activeSection === 'project' || (hasSecondaryRail && secondaryCollapsed)) && (
+              <span className="font-mono text-[11px] font-bold leading-none tracking-tight text-td-blue-dark">
+                ACCSYS
+              </span>
+            )}
           </Link>
 
           <div className="h-px w-8 bg-slate-200" />
@@ -915,9 +919,9 @@ export function AppShell({
           <div className="flex h-12 items-center justify-between border-b border-td-border px-3">
             {!secondaryCollapsed && (
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-td-blue-dark">
-                  {activeSectionTitle}
-                </p>
+                <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
+                  ACCSYS
+                </span>
               </div>
             )}
             <button
@@ -973,15 +977,20 @@ export function AppShell({
             <Link
               href={flags.company_info_hub ? '/announcements' : '/applications'}
               aria-label="ACCSYS"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-slate-200 transition hover:ring-slate-300"
+              className="flex items-center gap-2"
             >
-              <Image
-                src={mark}
-                alt="ACCSYS"
-                className="h-full w-full object-contain"
-                sizes="32px"
-                loading="eager"
-              />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white p-1 ring-1 ring-slate-200">
+                <Image
+                  src={mark}
+                  alt=""
+                  className="h-full w-full object-contain"
+                  sizes="28px"
+                  loading="eager"
+                />
+              </span>
+              <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
+                ACCSYS
+              </span>
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -1013,15 +1022,20 @@ export function AppShell({
                   href={flags.company_info_hub ? '/announcements' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="ACCSYS"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-slate-200 transition hover:ring-slate-300"
+                  className="flex items-center gap-2 hover:opacity-85"
                 >
-                  <Image
-                    src={mark}
-                    alt="ACCSYS"
-                    className="h-full w-full object-contain"
-                    sizes="32px"
-                    loading="eager"
-                  />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white p-1 ring-1 ring-slate-200">
+                    <Image
+                      src={mark}
+                      alt=""
+                      className="h-full w-full object-contain"
+                      sizes="28px"
+                      loading="eager"
+                    />
+                  </span>
+                  <span className="font-mono text-sm font-bold tracking-tight text-td-blue-dark">
+                    ACCSYS
+                  </span>
                 </Link>
                 <button
                   type="button"

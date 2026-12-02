@@ -207,8 +207,8 @@ export function ConversationSidebar({
         <div className="flex h-12 items-center justify-between gap-1 border-b border-slate-200/70 px-3">
           {!collapsed && (
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-sm font-semibold text-td-blue-dark">
-                {t.aiChat.sidebarTitle}
+              <h2 id={titleId} className="truncate font-mono text-sm font-bold tracking-tight text-td-blue-dark">
+                ACCSYS
               </h2>
             </div>
           )}

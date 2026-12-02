@@ -11,27 +11,34 @@ type BrandLogoProps = {
 
 export function BrandLogo({
   variant = 'dark',
-  showProduct: _showProduct = true,
+  showProduct = true,
   href = '/dashboard',
   className = '',
 }: BrandLogoProps) {
   const isLight = variant === 'light';
   const markClass = isLight ? '' : 'ring-1 ring-slate-200';
-  const boxSize = href ? 'h-9 w-9 p-1.5' : 'h-12 w-12 p-2 shadow-sm';
+  const titleClass = isLight ? 'text-white' : 'text-td-blue-dark';
+  const boxSize = href ? 'h-9 w-9 p-1.5' : 'h-10 w-10 p-1.5 shadow-sm';
 
   const content = (
-    <div className={`inline-flex items-center ${className}`}>
+    <div className={`inline-flex items-center gap-2.5 ${className}`}>
       <div
-        className={`flex shrink-0 items-center justify-center rounded-xl bg-white ${boxSize} ${markClass}`}
+        className={`flex shrink-0 items-center justify-center rounded-lg bg-white ${boxSize} ${markClass}`}
+        aria-hidden
       >
         <Image
           src={mark}
-          alt="ACCSYS"
+          alt=""
           className="h-full w-full object-contain"
-          sizes={href ? '36px' : '48px'}
+          sizes="40px"
           loading="eager"
         />
       </div>
+      {showProduct && (
+        <span className={`font-mono text-base font-bold tracking-tight ${titleClass}`}>
+          ACCSYS
+        </span>
+      )}
     </div>
   );
 
