@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BrandLogo } from '@/app/components/brand-logo';
+import { QaTestLoginCard } from '@/app/login/qa-test-login-card';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { DEV_PERSONAS, isDevLoginAllowed } from '@/lib/auth/dev-personas';
 import { getLoginErrorMessage } from '@/lib/auth/login-errors';
+import { getEnabledQaPersonas } from '@/lib/auth/qa-test-login';
 import { DEFAULT_AFTER_LOGIN, safeReturnTo } from '@/lib/auth/redirect';
 import { LanguageSwitcher } from '@/lib/i18n/context';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -23,7 +25,7 @@ function configuredOrigin(): string {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; returnTo?: string }>;
+  searchParams: Promise<{ error?: string; returnTo?: string; qa?: string }>;
 }) {
   const [{ t }, params] = await Promise.all([getServerI18n(), searchParams]);
   const returnTo = safeReturnTo(params.returnTo ?? null, configuredOrigin());
@@ -31,6 +33,8 @@ export default async function LoginPage({
   if (employee) redirect(returnTo === DEFAULT_AFTER_LOGIN ? '/tools/ai-chat' : returnTo);
 
   const errorMessage = getLoginErrorMessage(params.error ?? null);
+  const qaPersonas = getEnabledQaPersonas();
+  const qaDefaultOpen = params.qa === '1' || params.error === 'invalid_test_credentials';
   const googleHref =
     returnTo && returnTo !== DEFAULT_AFTER_LOGIN
       ? `/auth/google?returnTo=${encodeURIComponent(returnTo)}`
@@ -69,6 +73,14 @@ export default async function LoginPage({
             {t.loginPage.workspaceNotice}
           </p>
         </div>
+
+        {qaPersonas.length > 0 && (
+          <QaTestLoginCard
+            personas={qaPersonas}
+            defaultOpen={qaDefaultOpen}
+            returnTo={returnTo !== DEFAULT_AFTER_LOGIN ? returnTo : undefined}
+          />
+        )}
 
         {isDevLoginAllowed() && (
           <details className="card mt-4 w-full !p-0">

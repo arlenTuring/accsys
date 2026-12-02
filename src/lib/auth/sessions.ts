@@ -1,4 +1,5 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { isQaTestLoginEnabled } from '@/lib/auth/qa-test-login';
 import { hashToken, randomToken } from '@/lib/auth/tokens';
 import { permissionsForRole } from '@/lib/authz/access';
 import type { Permission } from '@/lib/authz/permissions';
@@ -87,8 +88,10 @@ export async function resolveSession(token: string | undefined | null): Promise<
 
   const row = rows[0];
   if (!row) return null;
-  // Sessions without a Google identity only come from the development login.
-  if (row.identityId === null && process.env.NODE_ENV === 'production') return null;
+  // Sessions without a Google identity only come from dev login or explicit QA password login.
+  if (row.identityId === null && process.env.NODE_ENV === 'production' && !isQaTestLoginEnabled()) {
+    return null;
+  }
   const permissions = await permissionsForRole(row.role);
   return {
     id: row.id,

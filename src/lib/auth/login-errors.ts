@@ -13,6 +13,7 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   access_disabled: '您的帳號已停用，請聯絡系統管理員。',
   identity_revoked: '此 Google 帳號的綁定已被撤銷，請聯絡系統管理員。',
   google_not_configured: '尚未設定 Google OAuth（GOOGLE_CLIENT_ID／GOOGLE_CLIENT_SECRET），請聯絡系統管理員補上憑證。',
+  invalid_test_credentials: '測試帳號或密碼不正確，請確認後重新輸入。',
 };
 
 export function getLoginErrorMessage(code: string | null): string | null {

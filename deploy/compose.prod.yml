@@ -89,6 +89,9 @@ services:
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      QA_TEST_LOGIN_ENABLED: ${QA_TEST_LOGIN_ENABLED:-false}
+      QA_GM_PASSWORD: ${QA_GM_PASSWORD:-}
+      QA_CHAIRMAN_PASSWORD: ${QA_CHAIRMAN_PASSWORD:-}
     secrets: [app_database_url, session_secret, google_client_secret]
     volumes:
       - type: bind

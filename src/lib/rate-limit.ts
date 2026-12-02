@@ -6,6 +6,7 @@ export type RateLimitRule = { limit: number; windowSeconds: number };
 export const RATE_LIMITS = {
   loginStartPerIp: { limit: 30, windowSeconds: 600 },
   loginCallbackPerIp: { limit: 30, windowSeconds: 600 },
+  qaLoginPerIp: { limit: 15, windowSeconds: 600 },
   adminActionPerEmployee: { limit: 60, windowSeconds: 600 },
   orgAdminActionPerEmployee: { limit: 300, windowSeconds: 600 },
   formBuilderActionPerEmployee: { limit: 300, windowSeconds: 600 },

@@ -1,0 +1,129 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+export type QaTestRoleId = 'gm' | 'chairman';
+
+export type QaTestPersonaPublic = {
+  id: QaTestRoleId;
+  username: string;
+  employeeCode: string;
+  name: string;
+  title: string;
+  department: string;
+  stageLabel: string;
+};
+
+export const QA_TEST_PERSONAS: readonly QaTestPersonaPublic[] = [
+  {
+    id: 'gm',
+    username: 'gm-test',
+    employeeCode: '0002',
+    name: '沈大維',
+    title: '總經理／執行長',
+    department: '總經理室',
+    stageLabel: '總經理核決關卡',
+  },
+  {
+    id: 'chairman',
+    username: 'chairman-test',
+    employeeCode: '0001',
+    name: '陳維隆',
+    title: '董事長',
+    department: '董事長室',
+    stageLabel: '董事長最終核決關卡',
+  },
+] as const;
+
+const MIN_QA_PASSWORD_LENGTH = 10;
+
+type Env = Record<string, string | undefined>;
+
+function isFlagTrue(raw: string | undefined): boolean {
+  const v = raw?.trim().toLowerCase();
+  return v === 'true' || v === '1' || v === 'yes';
+}
+
+function configuredPassword(raw: string | undefined): string | null {
+  const trimmed = raw?.trim() ?? '';
+  return trimmed.length >= MIN_QA_PASSWORD_LENGTH ? trimmed : null;
+}
+
+/**
+ * QA password login is active only when explicitly enabled AND at least one
+ * strong password (>= 10 chars) is configured on the server.
+ */
+export function isQaTestLoginEnabled(env: Env = process.env): boolean {
+  if (!isFlagTrue(env.QA_TEST_LOGIN_ENABLED)) return false;
+  return Boolean(
+    configuredPassword(env.QA_GM_PASSWORD) || configuredPassword(env.QA_CHAIRMAN_PASSWORD),
+  );
+}
+
+export function getEnabledQaPersonas(env: Env = process.env): QaTestPersonaPublic[] {
+  if (!isQaTestLoginEnabled(env)) return [];
+  return QA_TEST_PERSONAS.filter((p) => {
+    if (p.id === 'gm') return Boolean(configuredPassword(env.QA_GM_PASSWORD));
+    return Boolean(configuredPassword(env.QA_CHAIRMAN_PASSWORD));
+  });
+}
+
+function resolveRoleFromIdentifier(rawUsername: string): QaTestRoleId | null {
+  const normalized = rawUsername.trim().toLowerCase();
+  if (!normalized) return null;
+  if (
+    normalized === 'gm-test' ||
+    normalized === 'gm' ||
+    normalized === 'ceo-test' ||
+    normalized === 'ceo' ||
+    normalized === '0002' ||
+    normalized === 'david_shen@turing-drive.com'
+  ) {
+    return 'gm';
+  }
+  if (
+    normalized === 'chairman-test' ||
+    normalized === 'chairman' ||
+    normalized === '0001' ||
+    normalized === 'wlc@turing-drive.com'
+  ) {
+    return 'chairman';
+  }
+  return null;
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const digestA = createHash('sha256').update(a, 'utf8').digest();
+  const digestB = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(digestA, digestB);
+}
+
+/**
+ * Verifies a QA test username + password in constant time.
+ * Returns the matched target role & employeeCode, or null on any mismatch.
+ */
+export function verifyQaTestCredentials(
+  username: string,
+  password: string,
+  env: Env = process.env,
+): QaTestPersonaPublic | null {
+  if (!isQaTestLoginEnabled(env)) return null;
+  const candidatePassword = password.trim();
+  if (!candidatePassword) return null;
+
+  const role = resolveRoleFromIdentifier(username);
+  const gmExpected = configuredPassword(env.QA_GM_PASSWORD);
+  const chairmanExpected = configuredPassword(env.QA_CHAIRMAN_PASSWORD);
+
+  // Always run both digest comparisons so unknown usernames take the same time.
+  const gmMatch = gmExpected ? constantTimeEquals(candidatePassword, gmExpected) : false;
+  const chairmanMatch = chairmanExpected
+    ? constantTimeEquals(candidatePassword, chairmanExpected)
+    : false;
+
+  if (role === 'gm' && gmMatch) {
+    return QA_TEST_PERSONAS[0];
+  }
+  if (role === 'chairman' && chairmanMatch) {
+    return QA_TEST_PERSONAS[1];
+  }
+  return null;
+}
