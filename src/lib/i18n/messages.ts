@@ -526,8 +526,8 @@ export type TranslationShape = {
 export const TRANSLATIONS: Record<Locale, TranslationShape> = {
   'zh-Hant': {
     common: {
-      appName: 'ACCSYS · 台灣智慧駕駛 電子採購與簽核',
-      companyName: '台灣智慧駕駛',
+      appName: 'ACCSYS',
+      companyName: 'ACCSYS',
       search: '搜尋',
       reset: '重置',
       cancel: '取消',
@@ -784,8 +784,8 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
 
   en: {
     common: {
-      appName: 'ACCSYS · Turing Drive e-Procurement & Approval System',
-      companyName: 'Turing Drive Inc.',
+      appName: 'ACCSYS',
+      companyName: 'ACCSYS',
       search: 'Search',
       reset: 'Reset',
       cancel: 'Cancel',
@@ -1045,8 +1045,8 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
 
   ja: {
     common: {
-      appName: 'ACCSYS · Turing Drive 電子購買・承認システム',
-      companyName: '台湾智慧運転 (Turing Drive)',
+      appName: 'ACCSYS',
+      companyName: 'ACCSYS',
       search: '検索',
       reset: 'リセット',
       cancel: 'キャンセル',

@@ -915,15 +915,7 @@ export function AppShell({
           <div className="flex h-12 items-center justify-between border-b border-td-border px-3">
             {!secondaryCollapsed && (
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate text-xs font-semibold tracking-tight text-td-blue-dark">
-                    TURING DRIVE
-                  </span>
-                  <span className="rounded bg-td-blue-light px-1.5 py-0.5 font-mono text-xs font-semibold text-td-blue">
-                    ACCSYS
-                  </span>
-                </div>
-                <p className="truncate text-xs text-td-muted">
+                <p className="truncate text-sm font-semibold text-td-blue-dark">
                   {activeSectionTitle}
                 </p>
               </div>
@@ -980,12 +972,16 @@ export function AppShell({
             </button>
             <Link
               href={flags.company_info_hub ? '/announcements' : '/applications'}
-              className="flex items-center gap-2"
+              aria-label="ACCSYS"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-slate-200 transition hover:ring-slate-300"
             >
-              <Image src={mark} alt="" className="h-5 w-5 object-contain" />
-              <span className="text-sm font-semibold text-td-blue-dark">
-                TURING DRIVE · ACCSYS
-              </span>
+              <Image
+                src={mark}
+                alt="ACCSYS"
+                className="h-full w-full object-contain"
+                sizes="32px"
+                loading="eager"
+              />
             </Link>
           </div>
           <div className="flex items-center gap-2">
@@ -1016,10 +1012,16 @@ export function AppShell({
                 <Link
                   href={flags.company_info_hub ? '/announcements' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 text-sm font-semibold text-td-blue-dark hover:text-td-blue"
+                  aria-label="ACCSYS"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-slate-200 transition hover:ring-slate-300"
                 >
-                  <Image src={mark} alt="" className="h-5 w-5 object-contain" />
-                  <span>TURING DRIVE · ACCSYS</span>
+                  <Image
+                    src={mark}
+                    alt="ACCSYS"
+                    className="h-full w-full object-contain"
+                    sizes="32px"
+                    loading="eager"
+                  />
                 </Link>
                 <button
                   type="button"

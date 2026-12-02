@@ -204,18 +204,10 @@ export function ConversationSidebar({
         style={collapsed ? undefined : { width: `${width}px` }}
         aria-label={t.aiChat.sidebarTitle}
       >
-        <div className="flex h-14 items-center justify-between gap-1 border-b border-slate-200/70 px-3">
+        <div className="flex h-12 items-center justify-between gap-1 border-b border-slate-200/70 px-3">
           {!collapsed && (
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-xs font-extrabold italic tracking-wide text-td-blue-dark">
-                  TURING DRIVE
-                </span>
-                <span className="rounded bg-td-blue/10 px-1.5 py-0.5 text-[10px] font-bold text-td-blue">
-                  ACCSYS
-                </span>
-              </div>
-              <h2 id={titleId} className="truncate text-[11px] font-semibold text-slate-500">
+              <h2 id={titleId} className="truncate text-sm font-semibold text-td-blue-dark">
                 {t.aiChat.sidebarTitle}
               </h2>
             </div>
