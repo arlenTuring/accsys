@@ -311,6 +311,7 @@ export function updateAcceptanceItemPropertyTag(actor: Actor, itemId: string, pr
       .where(eq(employeeAccessRoles.employeeId, actor.id));
     const roleCodes = new Set(roleRows.map((r) => r.roleCode));
     if (me?.role) roleCodes.add(me.role);
+    if (actor.role) roleCodes.add(actor.role);
     for (const r of actor.roles ?? []) roleCodes.add(r);
     const canFinance = Boolean(
       me?.accessEnabled &&

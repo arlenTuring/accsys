@@ -156,7 +156,14 @@ describe('designer form runtime (form_submissions, form_type custom)', () => {
 
     expect(await service.approveSubmissionStep(actor(ids.owner), id, await versionOf(id))).toMatchObject({ ok: false, code: 'forbidden' });
     expect((await service.approveSubmissionStep(actor(ids.mgr), id, await versionOf(id))).ok).toBe(true);
-    expect(await service.withdrawSubmission(actor(ids.applicant), id)).toMatchObject({ ok: false, code: 'conflict' });
+    // ISS-035: 第一關通過後、尚未結案仍可撤回（另開一張驗證，不影響本流程）
+    const second = await create(ids.applicant, data());
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect((await service.approveSubmissionStep(actor(ids.mgr), second.submissionId, await versionOf(second.submissionId))).ok).toBe(true);
+      expect(await service.withdrawSubmission(actor(ids.outsider), second.submissionId)).toMatchObject({ ok: false, code: 'forbidden' });
+      expect(await service.withdrawSubmission(actor(ids.applicant), second.submissionId)).toEqual({ ok: true });
+    }
     expect(await service.reviseSubmission(actor(ids.applicant), id, 'update', { data: data(), expectedVersion: await versionOf(id), newFileCount: 0 })).toMatchObject({
       ok: false,
       code: 'conflict',

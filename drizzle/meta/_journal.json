@@ -351,6 +351,13 @@
       "when": 1796375030689,
       "tag": "0049_multi_roles_and_seal_workflow",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796578871260,
+      "tag": "0050_general_affairs_job_role",
+      "breakpoints": true
     }
   ]
 }

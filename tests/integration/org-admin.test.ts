@@ -82,8 +82,10 @@ describe('organisation admin (/admin/org)', () => {
   it('refuses department cycles and deactivating departments still in use', async () => {
     const { saveDepartment, setDepartmentActive } = await org();
     const parent = ok(await saveDepartment(admin(), null, { code: `${tag}-P`, name: '上層', parentId: ids.root, managerId: ids.m1 }));
-    const child = ok(await saveDepartment(admin(), null, { code: `${tag}-C`, name: '下層', parentId: parent.id }));
-    expect(await saveDepartment(admin(), null, { code: `${tag}-P`, name: '重複' })).toMatchObject({ ok: false, code: 'conflict' });
+    const child = ok(await saveDepartment(admin(), null, { code: `${tag}-C`, name: '下層', parentId: parent.id, managerId: ids.m1 }));
+    // ISS-033: 新增部門必須指定主管
+    expect(await saveDepartment(admin(), null, { code: `${tag}-N`, name: '無主管' })).toMatchObject({ ok: false, code: 'validation' });
+    expect(await saveDepartment(admin(), null, { code: `${tag}-P`, name: '重複', managerId: ids.m1 })).toMatchObject({ ok: false, code: 'conflict' });
     expect(await saveDepartment(admin(), parent.id, { name: '上層', parentId: child.id })).toMatchObject({ ok: false, code: 'validation' });
     expect(await saveDepartment(admin(), parent.id, { name: '上層', parentId: parent.id })).toMatchObject({ ok: false, code: 'validation' });
     expect(await saveDepartment(admin(), parent.id, { name: '上層', managerId: crypto.randomUUID() })).toMatchObject({ ok: false, code: 'validation' });
@@ -101,7 +103,7 @@ describe('organisation admin (/admin/org)', () => {
 
   it('moves departments in the tree: reparent and reorder in one audited step, never into a cycle', async () => {
     const { saveDepartment, setDepartmentActive, moveDepartment } = await org();
-    const make = async (code: string, parentId: string | null) => ok(await saveDepartment(admin(), null, { code: `${tag}-${code}`, name: code, parentId })).id;
+    const make = async (code: string, parentId: string | null) => ok(await saveDepartment(admin(), null, { code: `${tag}-${code}`, name: code, parentId, managerId: ids.m1 })).id;
     const a = await make('MA', ids.root);
     const b = await make('MB', ids.root);
     const c = await make('MC', ids.root);
@@ -206,8 +208,8 @@ describe('organisation admin (/admin/org)', () => {
       ok(await s.addRoleHolder(admin(), { jobRoleId: refs.roleId, employeeId: ids.x }));
       refs.group = ok(await s.saveGroup(admin(), null, { name: `${tag} 群組` })).id;
       ok(await s.setGroupMembers(admin(), refs.group, [ids.m1, ids.m2]));
-      refs.dept = ok(await s.saveDepartment(admin(), null, { code: `${tag}-D`, name: '成員部門', parentId: ids.root })).id;
-      refs.levelDept = ok(await s.saveDepartment(admin(), null, { code: `${tag}-L`, name: '層級部門', orgLevelId: refs.levelId })).id;
+      refs.dept = ok(await s.saveDepartment(admin(), null, { code: `${tag}-D`, name: '成員部門', parentId: ids.root, managerId: ids.m1 })).id;
+      refs.levelDept = ok(await s.saveDepartment(admin(), null, { code: `${tag}-L`, name: '層級部門', orgLevelId: refs.levelId, managerId: ids.m1 })).id;
 
       const flow = {
         version: 1,

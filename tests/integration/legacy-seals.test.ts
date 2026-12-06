@@ -199,7 +199,7 @@ describe('batch 1: seal forms moved to the designer runtime', () => {
     });
 
     expect(await service.approveSubmissionStep(actor(ids.applicant), id, await versionOf(id))).toEqual({ ok: true });
-    expect(await service.withdrawSubmission(actor(ids.filer), id)).toMatchObject({ ok: false, code: 'conflict' });
+    // ISS-035: 簽核中仍可撤回，撤回行為由 custom-forms 測試涵蓋；此處繼續走退回流程。
 
     expect(await service.returnSubmissionStep(actor(ids.mgr), id, '請補用印份數', await versionOf(id))).toEqual({ ok: true });
     expect(await notices(id, ids.filer)).toContain('request_returned');

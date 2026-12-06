@@ -299,7 +299,8 @@ describe('admin account management', () => {
       .select()
       .from(auditEvents)
       .where(sql`${auditEvents.entityId} = ${target.id} and ${auditEvents.action} in ('employee.role_changed', 'employee.roles_changed')`);
-    expect(event.details).toEqual({ from: 'staff', to: 'finance' });
+    // 複數角色：稽核記錄角色清單的前後值與主要角色
+    expect(event.details).toEqual({ from: ['staff'], to: ['finance'], primaryRole: 'finance' });
   });
 
   it('two admins demoting each other at the same moment cannot both succeed', async () => {

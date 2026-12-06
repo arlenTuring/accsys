@@ -92,10 +92,6 @@ describe('ISS-037 form draft open href shape', () => {
     const id = '22222222-2222-2222-2222-222222222222';
     expect(`/applications/drafts/${id}`).toMatch(/\/applications\/drafts\//);
   });
-
-  it('labels sources distinctly', () => {
-    expect(('form' as const) !== ('ai' as const)).toBe(true);
-  });
 });
 
 describe('ISS-038 empty seal recipients message', () => {

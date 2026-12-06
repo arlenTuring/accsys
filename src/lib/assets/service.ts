@@ -113,7 +113,16 @@ const EXTRA_FIELD_MAPPING: Array<{ prop: keyof AssetInput; stableKey: string }> 
   { prop: 'invDispositionNote', stableKey: 'inv_disposition_note' },
 ];
 
-async function upsertInTx(tx: Tx, actorId: string, input: AssetInput): Promise<{ assetId: string; created: boolean }> {
+/**
+ * `byTag`: rows without an id update the asset with the same tag (Excel import).
+ * Otherwise a new row whose tag already exists is refused (ISS-046: no silent overwrite from 新增).
+ */
+async function upsertInTx(
+  tx: Tx,
+  actorId: string,
+  input: AssetInput,
+  options: { byTag?: boolean } = {}
+): Promise<{ assetId: string; created: boolean }> {
   const cleaned = cleanAssetInput(input);
   if (!cleaned.ok) abort('validation', cleaned.error);
   const value = (cleaned as { ok: true; value: AssetInput }).value;
@@ -138,10 +147,10 @@ async function upsertInTx(tx: Tx, actorId: string, input: AssetInput): Promise<{
   } else {
     // ISS-046: 新增模式若財產編號已存在，明確阻擋，禁止靜默覆寫
     const [byTag] = await tx.select().from(assets).where(eq(assets.tag, value.tag)).for('update');
-    if (byTag) {
+    if (byTag && !options.byTag) {
       abort('validation', `財產編號「${value.tag}」已存在，請改用「編輯」或換一個編號`);
     }
-    existing = undefined;
+    existing = byTag;
   }
 
   const custodianChanges = !existing || existing.custodianEmployeeId !== value.custodianEmployeeId;
@@ -560,7 +569,7 @@ export async function importAssets(actor: RegisterActor, rows: ImportRow[]): Pro
         .from(employees)
         .where(eq(employees.employeeCode, row.custodianEmployeeCode));
       if (!custodian) abort('validation', `保管人工號「${row.custodianEmployeeCode}」查無此員工`);
-      return { ok: true as const, ...(await upsertInTx(tx, actor.id, { ...row, custodianEmployeeId: custodian!.id })) };
+      return { ok: true as const, ...(await upsertInTx(tx, actor.id, { ...row, custodianEmployeeId: custodian!.id }, { byTag: true })) };
     });
     if (!result.ok) summary.errors.push({ row: row.rowNumber, reason: result.error });
     else if (result.created) summary.created++;

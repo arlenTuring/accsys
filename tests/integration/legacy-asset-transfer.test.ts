@@ -185,7 +185,7 @@ describe('batch 4: asset transfer moved to the designer runtime', () => {
     const [asset] = await sql`select tag, name, quantity, location from assets where id = ${assetIds.D}`;
     const edit = await register.upsertAsset(
       { id: ids.mgr, role: 'admin' },
-      { tag: asset.tag, name: asset.name, quantity: asset.quantity, custodianEmployeeId: ids.carol, location: asset.location, status: null, remark: null }
+      { id: assetIds.D, tag: asset.tag, name: asset.name, quantity: asset.quantity, custodianEmployeeId: ids.carol, location: asset.location, status: null, remark: null }
     );
     expect(edit).toMatchObject({ ok: false, code: 'conflict', error: expect.stringContaining('簽核中') });
   });
