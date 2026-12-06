@@ -67,6 +67,7 @@ import { SafeMarkdown } from './safe-markdown';
 import type { ChatProgressStep } from '@/lib/ai-chat/progress';
 import type { AiChatActionResult } from '@/lib/ai-chat/turn';
 import { getClientActiveLocale, useI18n } from '@/lib/i18n/context';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type UiMessage = {
   id: string;
@@ -1017,18 +1018,9 @@ export function AiChatApp() {
   function formatMessageRelativeTime(iso?: string): string {
     const justNow = tr('剛剛');
     if (!iso) return justNow;
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return justNow;
-    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
-    if (diffSec < 60) return justNow;
-    if (diffSec < 3600) {
-      const mins = Math.floor(diffSec / 60);
-      return locale === 'en' ? `${mins}m ago` : locale === 'ja' ? `${mins}分前` : `${mins} 分鐘前`;
-    }
-    return d.toLocaleTimeString(locale === 'en' ? 'en-US' : locale === 'ja' ? 'ja-JP' : 'zh-TW', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    // ISS-055 複查：避免 Date.now()／locale toLocale* 造成 SSR／CSR 不一致；改固定台北時區短格式。
+    const label = formatTaipeiDateTime(iso, 'short');
+    return label || justNow;
   }
 
   /** `override`: text from a choice card, sent exactly as if typed (attachments are not included). */

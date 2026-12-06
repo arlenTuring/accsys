@@ -330,6 +330,27 @@
       "when": 1796185602807,
       "tag": "0046_allow_multiple_submissions_per_case",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796275198633,
+      "tag": "0047_electronic_signatures_and_seals",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796359824609,
+      "tag": "0048_attachment_seal_placements",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796375030689,
+      "tag": "0049_multi_roles_and_seal_workflow",
+      "breakpoints": true
     }
   ]
 }

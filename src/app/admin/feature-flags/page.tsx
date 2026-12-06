@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
 import {
   getFeatureFlagHistory,
   getSystemLicenseState,
@@ -15,10 +14,8 @@ export default async function AdminFeatureFlagsPage() {
     redirect('/login');
   }
 
-  if (
-    employee.role !== 'admin' &&
-    !hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS)
-  ) {
+  // ISS-017: 系統授權碼僅限系統管理員；不得以 ADMIN_NAV_PERMISSIONS（含 finance.cases）放行財會
+  if (employee.role !== 'admin') {
     redirect('/applications');
   }
 

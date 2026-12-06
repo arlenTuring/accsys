@@ -25,6 +25,11 @@ export const PERMISSIONS = {
     label: '檢視敏感欄位',
     description: '看到未遮罩的敏感欄位（例如帳戶資訊）；一般只給財會與管理員。',
   },
+  'seals.execute': {
+    group: 'forms',
+    label: '公司用印作業與版次寄送',
+    description: '簽核全部通過後，檢查 AI 預蓋文件、調整／新增公司印章、產出用印版次（v1/v2…）並寄送給申請人與指定收件人。',
+  },
   'finance.budget': {
     group: 'finance',
     label: '預算編號與專案',
@@ -126,7 +131,7 @@ export type Permission = keyof typeof PERMISSIONS;
 
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
-export const SYSTEM_ROLE_CODES = ['staff', 'finance', 'admin'] as const;
+export const SYSTEM_ROLE_CODES = ['staff', 'finance', 'seal_custodian', 'admin'] as const;
 export type SystemRoleCode = (typeof SYSTEM_ROLE_CODES)[number];
 
 export function isPermission(value: unknown): value is Permission {
@@ -137,7 +142,7 @@ export function isSystemRoleCode(value: string): value is SystemRoleCode {
   return (SYSTEM_ROLE_CODES as readonly string[]).includes(value);
 }
 
-/** Default permission sets for the three built-in roles (seed + admin always-all). */
+/** Default permission sets for the built-in roles (seed + admin always-all). */
 export const SYSTEM_ROLE_PERMISSIONS: Record<SystemRoleCode, readonly Permission[]> = {
   staff: [],
   finance: [
@@ -150,12 +155,17 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<SystemRoleCode, readonly Permission
     'finance.assets_fields',
     'assets.company_view',
   ],
+  seal_custodian: ['seals.execute'],
   admin: ALL_PERMISSIONS,
 };
 
 export const SYSTEM_ROLE_META: Record<SystemRoleCode, { name: string; description: string }> = {
   staff: { name: '一般員工', description: '可填寫與簽核自己相關的表單；沒有系統管理或財會選單。' },
   finance: { name: '財會', description: '可讀取所有單據、檢視敏感欄位，並使用財會管理功能。' },
+  seal_custodian: {
+    name: '用印管理員',
+    description: '負責簽核通過後之文件 AI 用印檢核、印鑑位置調整／新增、版次產出與寄送給申請人。',
+  },
   admin: { name: '系統管理員', description: '擁有全部權限；不可刪除或停用，權限固定為全部。' },
 };
 

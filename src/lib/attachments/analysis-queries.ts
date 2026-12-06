@@ -1,7 +1,17 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { attachmentAnalyses, attachmentConfirmations, attachments } from '@/lib/db/schema';
+import {
+  attachmentAnalyses,
+  attachmentConfirmations,
+  attachmentSealPlacements,
+  attachments,
+} from '@/lib/db/schema';
 import { invoiceStatusNeedsConfirm } from '@/lib/attachments/invoice-reminder';
+import { FORM_TABLE, type FormType } from '@/lib/procurement/form-registry';
+
+function isFormType(value: string): value is FormType {
+  return Object.prototype.hasOwnProperty.call(FORM_TABLE, value);
+}
 
 export type AttachmentPanelExtra = {
   analysisSummary?: string | null;
@@ -13,6 +23,11 @@ export type AttachmentPanelExtra = {
   /** Show「仍要夾帶」when analysis needs business confirm and none recorded yet. */
   needsConfirm?: boolean;
   confirmedAt?: string | null;
+  sealPlacement?: {
+    boxCount: number;
+    enablePerforation: boolean;
+    isFormApproved: boolean;
+  } | null;
 };
 
 export async function loadAttachmentPanelExtras(
@@ -21,27 +36,58 @@ export async function loadAttachmentPanelExtras(
   if (attachmentIds.length === 0) return {};
   const db = getDb();
   const rows = await db
-    .select({ id: attachments.id, sha256: attachments.sha256 })
+    .select({
+      id: attachments.id,
+      sha256: attachments.sha256,
+      formType: attachments.formType,
+      formId: attachments.formId,
+    })
     .from(attachments)
     .where(inArray(attachments.id, attachmentIds));
 
-  const analyses = await db
-    .select()
-    .from(attachmentAnalyses)
-    .where(inArray(attachmentAnalyses.attachmentId, attachmentIds))
-    .orderBy(desc(attachmentAnalyses.createdAt));
+  const [analyses, confirms, sealRows] = await Promise.all([
+    db
+      .select()
+      .from(attachmentAnalyses)
+      .where(inArray(attachmentAnalyses.attachmentId, attachmentIds))
+      .orderBy(desc(attachmentAnalyses.createdAt)),
+    db
+      .select()
+      .from(attachmentConfirmations)
+      .where(inArray(attachmentConfirmations.attachmentId, attachmentIds))
+      .orderBy(desc(attachmentConfirmations.confirmedAt)),
+    db
+      .select({
+        attachmentId: attachmentSealPlacements.attachmentId,
+        placements: attachmentSealPlacements.placements,
+        enablePerforation: attachmentSealPlacements.enablePerforation,
+      })
+      .from(attachmentSealPlacements)
+      .where(inArray(attachmentSealPlacements.attachmentId, attachmentIds))
+      .catch(() => []),
+  ]);
 
-  const confirms = await db
-    .select()
-    .from(attachmentConfirmations)
-    .where(inArray(attachmentConfirmations.attachmentId, attachmentIds))
-    .orderBy(desc(attachmentConfirmations.confirmedAt));
+  let isFormApproved = false;
+  const firstRow = rows[0];
+  if (firstRow && isFormType(firstRow.formType)) {
+    try {
+      const [header] = await db.execute<{ status: string }>(sql`
+        select status from ${sql.identifier(FORM_TABLE[firstRow.formType])} where id = ${firstRow.formId}
+      `);
+      isFormApproved = header?.status === 'approved';
+    } catch {
+      isFormApproved = false;
+    }
+  }
 
   const out: Record<string, AttachmentPanelExtra> = {};
   for (const id of attachmentIds) {
     const row = rows.find((x) => x.id === id);
     const a = analyses.find((x) => x.attachmentId === id);
     const c = confirms.find((x) => x.attachmentId === id);
+    const s = sealRows.find((x) => x.attachmentId === id);
+    const boxCount = s && Array.isArray(s.placements) ? s.placements.length : 0;
+    const enablePerforation = Boolean(s?.enablePerforation);
     const result = (a?.result ?? {}) as {
       summary?: string;
       overallStatus?: string;
@@ -69,6 +115,10 @@ export async function loadAttachmentPanelExtras(
       companyProfileVersion: result.companyProfileVersion ?? c?.companyProfileVersion ?? null,
       needsConfirm,
       confirmedAt: c?.confirmedAt?.toISOString() ?? null,
+      sealPlacement:
+        boxCount > 0 || enablePerforation
+          ? { boxCount, enablePerforation, isFormApproved }
+          : null,
     };
   }
   return out;

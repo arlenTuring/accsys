@@ -16,6 +16,7 @@ import {
 } from '@/lib/feature-flags/definitions';
 import type { VerifiedLicenseInfo } from '@/lib/feature-flags/license';
 import type { FeatureFlagAuditItem } from '@/lib/feature-flags/service';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 export function FeatureFlagsClient({
   initialLicense,
@@ -577,7 +578,7 @@ export function FeatureFlagsClient({
                 {initialHistory.map((item) => (
                   <tr key={item.id}>
                     <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">
-                      {new Date(item.occurredAt).toLocaleString('zh-TW')}
+                      {formatTaipeiDateTime(item.occurredAt)}
                     </td>
                     <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
                       {item.actorName}

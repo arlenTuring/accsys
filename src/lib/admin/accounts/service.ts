@@ -1,13 +1,13 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
 import { revokeEmployeeSessions } from '@/lib/auth/sessions';
 import { actorHas } from '@/lib/authz/access';
 import { isUuid } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
-import { accessRolePermissions, accessRoles, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
+import { accessRolePermissions, accessRoles, employeeAccessRoles, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
-export type AdminActor = { id: string; role: string; permissions?: readonly string[]; authenticatedAt: Date };
+export type AdminActor = { id: string; role: string; roles?: readonly string[]; permissions?: readonly string[]; authenticatedAt: Date };
 
 export type AccountActionError =
   | 'forbidden'
@@ -33,6 +33,22 @@ export async function guard(actor: AdminActor | null, now = Date.now()): Promise
   return limit.allowed ? null : 'rate_limited';
 }
 
+/** ISS-026: 人員目錄操作允許 org.directory 或 accounts.manage */
+export async function guardDirectory(
+  actor: AdminActor | null,
+  now = Date.now(),
+): Promise<AccountActionError | null> {
+  if (
+    !actor ||
+    (!(await actorHas(actor, 'org.directory')) && !(await actorHas(actor, 'accounts.manage')))
+  ) {
+    return 'forbidden';
+  }
+  if (now - actor.authenticatedAt.getTime() > RECENT_AUTH_MS) return 'reauth_required';
+  const limit = await hitRateLimit(`admin-action:${actor.id}`, RATE_LIMITS.adminActionPerEmployee);
+  return limit.allowed ? null : 'rate_limited';
+}
+
 const fail = (error: AccountActionError): AccountActionResult => ({ ok: false, error });
 
 export type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
@@ -49,12 +65,52 @@ export async function lockAsAdmin(tx: Tx, actorId: string): Promise<boolean> {
     .from(employees)
     .where(eq(employees.id, actorId));
   if (!me?.accessEnabled) return false;
-  if (me.role === 'admin') return true;
+  const assigned = await tx
+    .select({ roleCode: employeeAccessRoles.roleCode })
+    .from(employeeAccessRoles)
+    .where(eq(employeeAccessRoles.employeeId, actorId));
+  const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
+  if (codes.includes('admin')) return true;
   const [ok] = await tx
     .select({ id: accessRoles.id })
     .from(accessRoles)
     .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-    .where(and(eq(accessRoles.code, me.role), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'accounts.manage')))
+    .where(
+      and(
+        inArray(accessRoles.code, codes),
+        eq(accessRoles.active, true),
+        eq(accessRolePermissions.permission, 'accounts.manage'),
+      ),
+    )
+    .limit(1);
+  return Boolean(ok);
+}
+
+/** ISS-026: 交易內二次檢核允許 org.directory 或 accounts.manage */
+export async function lockAsDirectoryOperator(tx: Tx, actorId: string): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock(4242002503)`);
+  const [me] = await tx
+    .select({ role: employees.role, accessEnabled: employees.accessEnabled })
+    .from(employees)
+    .where(eq(employees.id, actorId));
+  if (!me?.accessEnabled) return false;
+  const assigned = await tx
+    .select({ roleCode: employeeAccessRoles.roleCode })
+    .from(employeeAccessRoles)
+    .where(eq(employeeAccessRoles.employeeId, actorId));
+  const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
+  if (codes.includes('admin')) return true;
+  const [ok] = await tx
+    .select({ id: accessRoles.id })
+    .from(accessRoles)
+    .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
+    .where(
+      and(
+        inArray(accessRoles.code, codes),
+        eq(accessRoles.active, true),
+        inArray(accessRolePermissions.permission, ['accounts.manage', 'org.directory']),
+      ),
+    )
     .limit(1);
   return Boolean(ok);
 }
@@ -233,40 +289,86 @@ export async function setEmployeeAccess(
   });
 }
 
-export async function setEmployeeRole(
+function choosePrimaryRole(roles: readonly string[]): string {
+  if (roles.includes('admin')) return 'admin';
+  if (roles.includes('finance')) return 'finance';
+  const nonStaff = roles.filter((r) => r !== 'staff');
+  if (nonStaff.length > 0) return nonStaff[0]!;
+  return 'staff';
+}
+
+export async function setEmployeeRoles(
   actor: AdminActor | null,
-  input: { employeeId: string; role: string }
+  input: { employeeId: string; roles: string[] }
 ): Promise<AccountActionResult> {
   const denied = await guard(actor);
   if (denied) return fail(denied);
-  if (!isUuid(input?.employeeId)) return fail('invalid_input');
-  if (input.employeeId === actor!.id) return fail('self_action');
-  if (typeof input.role !== 'string' || !input.role) return fail('invalid_input');
+  if (!isUuid(input?.employeeId) || !Array.isArray(input.roles)) return fail('invalid_input');
+
+  const requested = [...new Set(input.roles.map((r) => String(r ?? '').trim()).filter(Boolean))];
+  const normalized =
+    requested.length > 1 ? requested.filter((r) => r !== 'staff') : requested.length === 1 ? requested : ['staff'];
 
   return getDb().transaction(async (tx) => {
     if (!(await lockAsAdmin(tx, actor!.id))) return fail('forbidden');
-    const [roleRow] = await tx
-      .select({ code: accessRoles.code, active: accessRoles.active })
-      .from(accessRoles)
-      .where(eq(accessRoles.code, input.role))
-      .limit(1);
-    if (!roleRow?.active) return fail('invalid_input');
     const [before] = await tx
       .select({ role: employees.role })
       .from(employees)
       .where(eq(employees.id, input.employeeId))
       .for('update');
     if (!before) return fail('not_found');
-    if (before.role === input.role) return { ok: true };
-    await tx.update(employees).set({ role: input.role }).where(eq(employees.id, input.employeeId));
+
+    const prevAssigned = await tx
+      .select({ roleCode: employeeAccessRoles.roleCode })
+      .from(employeeAccessRoles)
+      .where(eq(employeeAccessRoles.employeeId, input.employeeId));
+    const prevSet = new Set([before.role, ...prevAssigned.map((r) => r.roleCode)]);
+
+    // Prevent an admin from removing their own admin capability (self-lockout guard),
+    // while allowing adding/removing secondary roles such as 'seal_custodian'.
+    if (input.employeeId === actor!.id && prevSet.has('admin') && !normalized.includes('admin')) {
+      return fail('self_action');
+    }
+
+    const activeRoles = await tx
+      .select({ code: accessRoles.code, active: accessRoles.active })
+      .from(accessRoles)
+      .where(inArray(accessRoles.code, normalized));
+    if (activeRoles.length !== normalized.length || activeRoles.some((r) => !r.active)) {
+      return fail('invalid_input');
+    }
+
+    const primaryRole = choosePrimaryRole(normalized);
+    await tx.update(employees).set({ role: primaryRole }).where(eq(employees.id, input.employeeId));
+    await tx.delete(employeeAccessRoles).where(eq(employeeAccessRoles.employeeId, input.employeeId));
+    await tx
+      .insert(employeeAccessRoles)
+      .values(normalized.map((roleCode) => ({ employeeId: input.employeeId, roleCode })))
+      .onConflictDoNothing();
+
     await recordAudit(tx, {
       actorEmployeeId: actor!.id,
-      action: 'employee.role_changed',
+      action: 'employee.roles_changed',
       entityType: 'employee',
       entityId: input.employeeId,
-      details: { from: before.role, to: input.role },
+      details: { from: [...prevSet], to: normalized, primaryRole },
     });
     return { ok: true };
+  });
+}
+
+export async function setEmployeeRole(
+  actor: AdminActor | null,
+  input: { employeeId: string; role: string }
+): Promise<AccountActionResult> {
+  if (input?.employeeId === actor?.id) {
+    const denied = await guard(actor);
+    if (denied) return fail(denied);
+    return fail('self_action');
+  }
+  return setEmployeeRoles(actor, {
+    employeeId: input?.employeeId,
+    roles: typeof input?.role === 'string' && input.role ? [input.role] : [],
   });
 }
 

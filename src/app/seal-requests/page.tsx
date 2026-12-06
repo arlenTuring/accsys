@@ -3,6 +3,7 @@ import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { SubmissionList } from '@/app/f/submission-list';
 import { NDA_MOU_NOTES_URL } from '@/lib/contract-seals/constants';
 import { getMySubmissions } from '@/lib/custom-forms/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getFormCatalog } from '@/lib/forms/catalog-server';
 import { sealAmountLabel } from '@/lib/seal-requests/constants';
 import { getMySealRequests } from '@/lib/seal-requests/lists';
@@ -41,6 +42,7 @@ function Flow({ title, start, steps }: { title: string; start: string[]; steps: 
 }
 
 export default async function SealRequestsPage() {
+  await assertFeatureEnabledForPath('/seal-requests');
   const [items, newItems, catalog] = await Promise.all([getMySealRequests(), getMySubmissions({ categoryKey: 'seal' }), getFormCatalog()]);
   const entries = catalog.find((c) => c.id === 'seal')?.forms ?? [];
   return (

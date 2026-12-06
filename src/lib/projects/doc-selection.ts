@@ -3,16 +3,57 @@ export type DocParagraph = { startIndex: number; endIndex: number; text: string;
 export type SelectionMatch = { paragraphs: DocParagraph[]; confidence: number };
 export type DocAnchor = SelectionMatch & { docId: string; revisionId: string; startIndex: number; endIndex: number };
 
-export type DocsDocument = { revisionId?: string; body?: { content?: Array<{ startIndex?: number; endIndex?: number; paragraph?: { paragraphStyle?: { namedStyleType?: string }; elements?: Array<{ textRun?: { content?: string } }> } }> } };
+type DocsParagraphEl = {
+  paragraphStyle?: { namedStyleType?: string };
+  elements?: Array<{ textRun?: { content?: string } }>;
+};
+type DocsTableCell = { content?: DocsStructuralElement[] };
+type DocsTableRow = { tableCells?: DocsTableCell[] };
+type DocsStructuralElement = {
+  startIndex?: number;
+  endIndex?: number;
+  paragraph?: DocsParagraphEl;
+  table?: { tableRows?: DocsTableRow[] };
+};
+export type DocsDocument = {
+  revisionId?: string;
+  body?: { content?: DocsStructuralElement[] };
+};
 
+function paragraphFromElement(item: DocsStructuralElement): DocParagraph[] {
+  if (!item.paragraph || typeof item.startIndex !== 'number' || typeof item.endIndex !== 'number') {
+    return [];
+  }
+  const text = (item.paragraph.elements ?? [])
+    .map((e) => e.textRun?.content ?? '')
+    .join('')
+    .replace(/\n$/, '');
+  if (!text.trim()) return [];
+  const style = item.paragraph.paragraphStyle?.namedStyleType ?? '';
+  return [
+    {
+      startIndex: item.startIndex,
+      endIndex: item.endIndex,
+      text,
+      heading: /^(HEADING_|TITLE|SUBTITLE)/.test(style),
+    },
+  ];
+}
+
+/** ISS-053／010: 一併展開表格儲存格內段落，讓選取小球可對應表內文字。 */
 export function paragraphsFromDocument(doc: DocsDocument): DocParagraph[] {
-  return (doc.body?.content ?? []).flatMap((item) => {
-    if (!item.paragraph || typeof item.startIndex !== 'number' || typeof item.endIndex !== 'number') return [];
-    const text = (item.paragraph.elements ?? []).map((e) => e.textRun?.content ?? '').join('').replace(/\n$/, '');
-    if (!text.trim()) return [];
-    const style = item.paragraph.paragraphStyle?.namedStyleType ?? '';
-    return [{ startIndex: item.startIndex, endIndex: item.endIndex, text, heading: /^(HEADING_|TITLE|SUBTITLE)/.test(style) }];
-  });
+  const walk = (elements: DocsStructuralElement[] | undefined): DocParagraph[] => {
+    if (!elements?.length) return [];
+    return elements.flatMap((item) => {
+      const fromParagraph = paragraphFromElement(item);
+      const fromTable =
+        item.table?.tableRows?.flatMap((row) =>
+          (row.tableCells ?? []).flatMap((cell) => walk(cell.content))
+        ) ?? [];
+      return [...fromParagraph, ...fromTable];
+    });
+  };
+  return walk(doc.body?.content);
 }
 
 export function anchorDocumentSelection(docId: string, doc: DocsDocument, selected: string):

@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { employees } from '@/lib/db/schema';
 import { verifyEmailApprovalToken } from '@/lib/email/approval-token';
 import { loadEmailApprovalDocumentSummary } from '@/lib/email/submission-detail-html';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
-import { submitEmailApprovalDecision } from './actions';
 import { EmailApprovalClient } from './email-approval-client';
 
 export const dynamic = 'force-dynamic';
@@ -21,9 +21,10 @@ export default async function EmailApprovalPage({
 }: {
   searchParams: SearchParams;
 }) {
-  const [params, featureFlags] = await Promise.all([
+  const [params, featureFlags, sessionEmployee] = await Promise.all([
     searchParams,
     getSystemFeatureFlags(),
+    getCurrentEmployee(),
   ]);
 
   if (!featureFlags.email_inline_approval) {
@@ -116,48 +117,28 @@ export default async function EmailApprovalPage({
     summary.currentStepOrder === payload.stepOrder &&
     summary.version === payload.version;
 
-  // 若是從信件點擊「准許簽核」或在信件內填好「退回原因」送出，直接在 Server 端立即完成簽核（免登入系統、免二次點擊）
-  let serverCompletedResult: {
-    decision: 'approve' | 'return';
-    message: string;
-  } | null = null;
+  // ISS-036: 顯示目前登入者與信件簽核人是否一致（未登入或身分不符皆阻擋代簽）
+  const mismatchSessionName =
+    !sessionEmployee
+      ? '__UNAUTHENTICATED__'
+      : sessionEmployee.id !== approver.id
+        ? sessionEmployee.name
+        : null;
 
-  if (
-    isStillPendingAtTokenStep &&
-    (initialIntent === 'approve' || (initialIntent === 'return' && initialReason.length > 0))
-  ) {
-    const execRes = await submitEmailApprovalDecision({
-      token: rawToken,
-      decision: initialIntent,
-      confirmedDetails: true,
-      reason: initialIntent === 'return' ? initialReason : undefined,
-    });
-    if (execRes.ok) {
-      serverCompletedResult = {
-        decision: execRes.decision,
-        message: execRes.message,
-      };
-    } else if (execRes.alreadyProcessed) {
-      serverCompletedResult = {
-        decision: initialIntent,
-        message: execRes.error,
-      };
-    }
-  }
-
+  // ISS-042: GET 僅顯示確認頁，絕不在頁面載入時執行簽核寫入（防防毒預掃描誤簽）
   return (
     <EmailApprovalClient
       token={rawToken}
       initialIntent={initialIntent}
       initialReason={initialReason}
       autoClose={autoClose}
-      serverCompletedResult={serverCompletedResult}
+      serverCompletedResult={null}
       approverName={approver.name}
       approverEmail={approver.googleEmail ?? ''}
       approverEmployeeNumber={approver.employeeCode}
       summary={summary}
       isStillPendingAtTokenStep={isStillPendingAtTokenStep}
-      mismatchSessionName={null}
+      mismatchSessionName={mismatchSessionName}
     />
   );
 }

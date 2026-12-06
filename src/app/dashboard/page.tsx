@@ -8,6 +8,7 @@ import {
   listVisibleAnnouncements,
 } from '@/lib/announcements/service';
 import { getMyApplicationsAll } from '@/lib/applications/my-applications';
+import { getMyTaskCounts } from '@/lib/approvals/pending-count';
 import { getMyApprovalQueueAll } from '@/lib/approvals/queue';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { FINANCE_LINKS } from '@/lib/forms/catalog';
@@ -20,6 +21,11 @@ const ROLE_LABELS: Record<string, string> = {
   staff: '一般員工',
   finance: '財會',
   admin: '系統管理員',
+  // ISS-024
+  seal_custodian: '用印負責人',
+  general_manager: '總經理',
+  chairman: '董事長',
+  general_affairs: '總務',
 };
 
 const FINANCE_HINTS: Record<string, string> = {
@@ -34,9 +40,10 @@ export default async function DashboardPage() {
 
   await activateDueScheduled();
 
-  const [pendingQueue, unread, myApplications, categories, announcements, unreadAnnouncements] =
+  const [pendingQueue, taskCounts, unread, myApplications, categories, announcements, unreadAnnouncements] =
     await Promise.all([
       getMyApprovalQueueAll(),
+      getMyTaskCounts(),
       getUnreadNotificationCount(),
       getMyApplicationsAll(),
       getFormCatalog(),
@@ -51,7 +58,15 @@ export default async function DashboardPage() {
       }),
     ]);
 
-  const pendingCount = pendingQueue.length;
+  // ISS-024: 待辦總數與側欄一致（含用印待辦）
+  const pendingCount = taskCounts.total > 0 ? taskCounts.total : pendingQueue.length + (taskCounts.pendingSealTasks ?? 0);
+  const roleLabelParts = [
+    ROLE_LABELS[employee.role] ?? employee.role,
+    ...((employee.roles ?? [])
+      .filter((r) => r !== employee.role)
+      .map((r) => ROLE_LABELS[r] ?? r)),
+  ];
+  const roleLabel = roleLabelParts.join('／');
   const myInProgressCount = myApplications.filter(
     (a) => a.status === 'pending_approval' || a.status === 'returned'
   ).length;
@@ -78,7 +93,7 @@ export default async function DashboardPage() {
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-base font-semibold text-td-blue-dark">營運工作台</h1>
           <span className="text-xs text-td-muted">
-            {employee.name} · {employee.departmentName} · {employee.title ?? ROLE_LABELS[employee.role] ?? employee.role}
+            {employee.name} · {employee.departmentName} · {employee.title ?? roleLabel}
           </span>
         </div>
         <div className="flex items-center gap-2">

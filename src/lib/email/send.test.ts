@@ -102,6 +102,13 @@ describe('Gmail Service Account safety guard & template rendering', () => {
     );
     expect(rendered).toBe('【待簽核】請購單 PR-20261115-0001 — 阮振瑋');
 
+    // ISS-022: 未知變數保留原字串，不再靜默清空
+    expect(
+      renderTemplateString('Hello {{typoVar}} / {{formLabel}}', {
+        formLabel: '請購單',
+      })
+    ).toBe('Hello {{typoVar}} / 請購單');
+
     expect(
       resolveTemplateIdForNotification({
         type: 'approval_requested',

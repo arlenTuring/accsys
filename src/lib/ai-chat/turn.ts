@@ -183,6 +183,9 @@ export type AssistantTurnInput = {
    */
   replyToMessageId?: string | null;
   locale?: Locale;
+  /** ISS-054: 當前頁路徑，注入模型上下文（例如「這一頁怎麼填」） */
+  pagePath?: string | null;
+  pageTitle?: string | null;
 };
 
 /**
@@ -215,12 +218,33 @@ export async function runAssistantTurn(
   try {
     const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
     const featureFlags = await getSystemFeatureFlags();
-    if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
-      return {
-        ok: false,
-        error:
-          '「AI 助手」模組目前於全公司系統授權中為未開放／已關閉狀態，包含系統管理員在內全體人員皆無法使用。',
-      };
+    // ISS-051: 依入口獨立檢查；source=floating 需 global_floating_assistant，其餘需 ai_chat
+    const entrySource =
+      typeof (input as { source?: string }).source === 'string'
+        ? (input as { source?: string }).source
+        : undefined;
+    const requiresFloating = entrySource === 'floating' || entrySource === 'global_assistant';
+    if (requiresFloating ? !featureFlags.global_floating_assistant : !featureFlags.ai_chat) {
+      // 相容：若呼叫端未標 source 且 ai_chat 關但 floating 開，仍允許（反向同理）僅在兩者皆關時才硬擋
+      if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
+        return {
+          ok: false,
+          error:
+            '「AI 助手」模組目前於全公司系統授權中為未開放／已關閉狀態，包含系統管理員在內全體人員皆無法使用。',
+        };
+      }
+      if (requiresFloating && !featureFlags.global_floating_assistant) {
+        return {
+          ok: false,
+          error: '「全域懸浮小幫手」功能目前未開放，無法由此入口提問。',
+        };
+      }
+      if (!requiresFloating && !featureFlags.ai_chat) {
+        return {
+          ok: false,
+          error: '「AI 助手」功能目前未開放，請改由已開放之入口或聯繫管理員。',
+        };
+      }
     }
 
     try {
@@ -230,7 +254,17 @@ export async function runAssistantTurn(
     }
 
     const cfg = requireAiChatConfig();
-    const message = typeof input.message === 'string' ? input.message.trim() : '';
+    const rawMessage = typeof input.message === 'string' ? input.message.trim() : '';
+    // ISS-054: 將當前頁路徑注入模型可見訊息前綴（不寫入使用者可見原文時可再拆；此處合併為單一 turn）
+    const pagePath =
+      typeof input.pagePath === 'string' && input.pagePath.startsWith('/')
+        ? input.pagePath.slice(0, 200)
+        : '';
+    const pageTitle =
+      typeof input.pageTitle === 'string' ? input.pageTitle.trim().slice(0, 120) : '';
+    const message = pagePath
+      ? `[頁面上下文] path=${pagePath}${pageTitle ? `; title=${pageTitle}` : ''}\n\n${rawMessage}`
+      : rawMessage;
     const clientMessageId =
       typeof input.clientMessageId === 'string' ? input.clientMessageId.trim() : '';
     let uiLocale: Locale = 'zh-Hant';
@@ -243,7 +277,7 @@ export async function runAssistantTurn(
         uiLocale = 'zh-Hant';
       }
     }
-    const turnLocale = resolveTurnLocale(uiLocale, message);
+    const turnLocale = resolveTurnLocale(uiLocale, rawMessage);
 
     if (!input.conversationId) {
       return { ok: false, error: '請先開啟對話再傳送訊息。' };
@@ -278,8 +312,8 @@ export async function runAssistantTurn(
       .slice(0, 3);
 
     const imageCount = staged.length || legacyImages.length;
-    if (!message && imageCount === 0) return { ok: false, error: '請輸入訊息或上傳圖片。' };
-    if (message.length > cfg.maxInputChars) {
+    if (!rawMessage && imageCount === 0) return { ok: false, error: '請輸入訊息或上傳圖片。' };
+    if (rawMessage.length > cfg.maxInputChars) {
       return { ok: false, error: `訊息過長（上限 ${cfg.maxInputChars} 字）。` };
     }
     if (!/^[0-9a-f-]{36}$/i.test(clientMessageId)) {
@@ -296,7 +330,7 @@ export async function runAssistantTurn(
     });
 
     const userTextForStore =
-      message || (imageCount > 0 ? `（上傳 ${imageCount} 張圖片）` : '');
+      rawMessage || (imageCount > 0 ? `（上傳 ${imageCount} 張圖片）` : '');
 
     const userAppend = await appendMessage({
       conversationId: conversation.id,

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getServerI18n } from '@/lib/i18n/server';
 import {
   activateDueSurveys,
@@ -11,6 +12,8 @@ import {
 export default async function SurveysPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
+  // ISS-018: 關閉 company_info_hub 時伺服器端先攔截，不查詢問卷資料
+  await assertFeatureEnabledForPath('/surveys');
   await activateDueSurveys();
 
   const [{ locale, t }, all, pending] = await Promise.all([

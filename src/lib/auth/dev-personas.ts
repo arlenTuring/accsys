@@ -28,8 +28,9 @@ export type DevPersona = {
  * 第 39 條：完整涵蓋每一關簽核流程的測試帳號（10 大關卡角色）。
  * 涵蓋：
  * - 一般表單（第 19 條）：申請人(staff) → 部門主管(manager) → 預算負責人(budget_owner) → 總經理(gm) → 超過 10 萬送董事長(chairman)
- * - 資產異動（第 36、37 條）：申請人/原保管人 → 原部門主管 → 新保管人(new_custodian) → 新部門主管(new_manager) → 資產管理人/總務(general_affairs) → 財會(finance) → 總經理/董事長
- * - 用印申請（第 38 條）：申請人 → 部門主管 → 用印管理人(general_affairs) → 總經理 → 董事長
+ * - 資產異動（第 36、37 條）：申請人/原保管人 → 原部門主管 → 新保管人(new_custodian) → 新部門主管(new_manager) → 總務(general_affairs) → 財會(finance) → 總經理/董事長
+ * - 用印申請簽核：申請人 → 部門主管 → … → 總經理／董事長；核准後進入用印工作台
+ * - 用印執行（ISS-013）：`seal_custodian` 為核准後蓋章寄送角色（非簽核關卡）。示範帳：`0054`（admin+seal_custodian）、`0091`（finance+seal_custodian）；可用 `npm run seed:seal-demo`
  * - 財產保管清冊雙階盤點（第 35 條）：待確認人/保管人(staff/new_custodian) → 檢核人(finance/general_affairs)
  */
 export const DEV_PERSONAS: DevPersona[] = [
@@ -95,15 +96,16 @@ export const DEV_PERSONAS: DevPersona[] = [
   },
   {
     id: 'general_affairs',
-    stageBadge: '總務／用印／資產管理關',
-    label: '行政總務（用印／資產管理）',
+    stageBadge: '總務／資產管理關',
+    label: '行政總務（資產管理）',
     name: '汪怡伶',
     employeeCode: '0075',
     title: '行政總務專員',
     department: '管理部',
-    roleLabel: '用印 / 資產管理人',
-    description: '負責用印申請（大小章／合約章／發票章）審核，以及資產異動／報廢之總務資產管理關卡。',
-    highlights: ['用印管理人簽核', '資產異動總務核對', '財編標籤管理'],
+    roleLabel: '總務 / 資產管理人',
+    description:
+      '負責資產異動／報廢之總務核對關卡。用印「核准後蓋章寄送」請改以 seal_custodian 複數角色帳號（如 0054／0091）於 /seal-workbench 操作，勿與簽核關卡混淆。',
+    highlights: ['資產異動總務核對', '財編標籤管理', '用印工作台請用 seal_custodian'],
   },
   {
     id: 'finance',

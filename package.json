@@ -23,6 +23,7 @@
     "seed": "tsx scripts/import-seed-data.ts",
     "seed:demo": "tsx scripts/seed-demo-data.ts",
     "seed:forms": "tsx scripts/seed-sample-forms.ts",
+    "seed:seal-demo": "tsx scripts/seed-seal-workflow-demo.ts",
     "seed:company-info": "tsx scripts/seed-announcements-surveys-demo.ts",
     "seed:ai-trip-fixtures": "tsx scripts/seed-ai-business-trip-fixtures.ts",
     "seed:ai-play": "tsx scripts/seed-ai-play-fixtures.ts",

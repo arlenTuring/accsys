@@ -73,6 +73,7 @@ async function main() {
     permissions: [] as never[],
     isGeneralManager: Boolean(emp.isGeneralManager),
     isChairman: Boolean(emp.isChairman),
+    roles: [emp.role],
     sessionId: 'smoke-session',
     authenticatedAt: new Date(),
   };

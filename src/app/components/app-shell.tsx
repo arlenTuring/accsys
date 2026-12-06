@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { AccsysWordmark } from '@/app/components/brand-logo';
 import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
+import { PersonalSignatureSection } from '@/app/components/personal-signature-manager';
 import mark from '@/app/components/turing-drive-mark.png';
 import {
   IconClose,
@@ -59,6 +60,7 @@ type PrimaryNavKey = 'ai' | 'project' | 'tasks' | 'approvals' | 'company' | 'fin
 const SYSTEM_ROLE_LABELS: Record<string, string> = {
   staff: '一般員工',
   finance: '財會',
+  seal_custodian: '用印管理員',
   admin: '系統管理員',
 };
 
@@ -71,6 +73,7 @@ function resolveActiveSection(pathname: string): PrimaryNavKey {
   }
   if (
     isUnder(pathname, '/my-tasks') ||
+    isUnder(pathname, '/seal-workbench') ||
     isUnder(pathname, '/f/budget-request') ||
     isUnder(pathname, '/f/budget-change') ||
     isUnder(pathname, '/applications') ||
@@ -153,8 +156,10 @@ function EmployeeAccountPopover({
     };
   }, [open]);
 
-  const rawRoleText = SYSTEM_ROLE_LABELS[profile.role] ?? profile.role;
-  const roleText = tr(rawRoleText);
+  const displayRoles =
+    profile.roles && profile.roles.length > 0
+      ? profile.roles.filter((r, _, arr) => arr.length === 1 || r !== 'staff')
+      : [profile.role];
 
   return (
     <div ref={rootRef} className="relative flex flex-col items-center">
@@ -188,11 +193,13 @@ function EmployeeAccountPopover({
                 {initial}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <p className="truncate text-sm font-semibold text-td-blue-dark">{profile.name}</p>
-                  <span className="badge-pending">
-                    {roleText}
-                  </span>
+                  {displayRoles.map((code) => (
+                    <span key={code} className="badge-pending">
+                      {tr(SYSTEM_ROLE_LABELS[code] ?? code)}
+                    </span>
+                  ))}
                 </div>
                 <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-td-muted">
                   <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
@@ -252,12 +259,15 @@ function EmployeeAccountPopover({
             <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
               <dt className="text-xs text-td-muted">{t.shell.account.titleAndRole}</dt>
               <dd className="mt-0.5 truncate font-semibold text-td-blue-dark">
-                {profile.title || roleText}
+                {profile.title || displayRoles.map((c) => tr(SYSTEM_ROLE_LABELS[c] ?? c)).join(' · ')}
                 {profile.isGeneralManager ? ` · ${t.shell.account.generalManager}` : ''}
                 {profile.isChairman ? ` · ${t.shell.account.chairman}` : ''}
               </dd>
             </div>
           </dl>
+
+          {/* Electronic Handwritten Signature Section */}
+          <PersonalSignatureSection initialSignatures={profile.signatures ?? []} />
 
           {/* Custody Assets Section */}
           {featureFlags.asset_management_module && (
@@ -409,13 +419,22 @@ export function AppShell({
   const effectiveBudgetTasks = flags.budget_management_platform ? rawCounts.budgetTasks : 0;
   const effectiveAssetHandovers = flags.asset_management_module ? rawCounts.assetHandovers : 0;
   const effectivePendingSurveys = flags.company_info_hub ? rawCounts.pendingSurveys : 0;
+  const effectiveSealTasks = rawCounts.pendingSealTasks ?? 0;
+  const canExecuteSeals =
+    profile.role === 'admin' ||
+    profile.roles?.includes('admin') ||
+    profile.role === 'seal_custodian' ||
+    profile.roles?.includes('seal_custodian') ||
+    profile.permissions.includes('seals.execute');
   const counts: MyTaskCounts = {
     approvalsAndReturned: rawCounts.approvalsAndReturned,
+    pendingSealTasks: effectiveSealTasks,
     budgetTasks: effectiveBudgetTasks,
     assetHandovers: effectiveAssetHandovers,
     pendingSurveys: effectivePendingSurveys,
     total:
       rawCounts.approvalsAndReturned +
+      effectiveSealTasks +
       effectiveBudgetTasks +
       effectiveAssetHandovers +
       effectivePendingSurveys,
@@ -576,6 +595,15 @@ export function AppShell({
                 label={tr('我的草稿庫')}
                 active={isUnder(pathname, '/applications/drafts')}
               />
+              {canExecuteSeals && (
+                <SecondaryNavLink
+                  href="/seal-workbench"
+                  label={tr('公司用印工作台')}
+                  badge={counts.pendingSealTasks ?? 0}
+                  showZeroBadge
+                  active={isUnder(pathname, '/seal-workbench')}
+                />
+              )}
             </div>
 
             {(flags.budget_management_platform ||
@@ -902,10 +930,14 @@ export function AppShell({
             <IconSearch className="h-4 w-4" />
           </button>
           <LanguageSwitcher variant="rail" />
-          <GlobalAssistant enabled={flags.global_floating_assistant} />
           <EmployeeAccountPopover profile={profile} featureFlags={flags} />
         </div>
       </aside>
+
+      {/* ISS-054: 小幫手改掛在 shell 外層固定定位，手機／桌面皆可見（不可放在 hidden md:flex rail 內） */}
+      <div className="fixed bottom-4 left-4 z-40 print:hidden md:bottom-6 md:left-[88px]">
+        <GlobalAssistant enabled={flags.global_floating_assistant} />
+      </div>
 
       {/* Column 2: Crisp White Context Navigation Pane */}
       {hasSecondaryRail && (

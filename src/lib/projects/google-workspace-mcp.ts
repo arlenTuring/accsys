@@ -300,7 +300,7 @@ export async function docsMcpReadOutline(params: {
   userEmail?: string;
 }): Promise<DocsOutlineInspection> {
   const tokens = await getCandidateDriveWriteTokens(params.userEmail, {
-    currentUserOnly: false,
+    currentUserOnly: true,
     includeSlowFallbacks: true,
   });
   for (const token of tokens) {

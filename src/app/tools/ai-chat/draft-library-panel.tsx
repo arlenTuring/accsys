@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { confirmDialog } from '@/app/components/dialog';
 import { abandonDraftAction, listDraftLibraryAction } from '@/lib/ai-chat/actions';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type Props = {
   onOpenDraft: (draft: { id: string; title: string; version: number; formKey: string; status: string }) => void;
@@ -102,7 +103,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
                 {item.summary && <div className="text-xs text-td-blue-dark">{item.summary}</div>}
                 <div className="text-xs text-td-muted">
                   {item.formKey} · {item.status} · v{item.version} · 更新於{' '}
-                  {new Date(item.updatedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {formatTaipeiDateTime(item.updatedAt, 'short')}
                 </div>
               </button>
               {item.status === 'draft' && (

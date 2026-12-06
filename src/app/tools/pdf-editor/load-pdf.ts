@@ -43,22 +43,33 @@ export async function loadAndRenderPdf(file: File): Promise<{
   }
 
   const pages: RenderedPdfPage[] = [];
-  const scale = 1.35;
+  // Normalize logical CSS display dimensions so standard A4 (595×842pt) renders
+  // at ~803×1136 CSS px (1.35x) while 300-DPI scanned PDFs (e.g. 2480×3508pt)
+  // don't inflate logical page width to 3348px and diverge from responsive containers.
+  const TARGET_LOGICAL_LONG_EDGE = 1136;
+  const TARGET_RENDER_LONG_EDGE = 2000;
 
   try {
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
-      const viewport = page.getViewport({ scale });
+      const unitViewport = page.getViewport({ scale: 1 });
+      const unitLongEdge = Math.max(1, unitViewport.width, unitViewport.height);
+      const logicalScale = TARGET_LOGICAL_LONG_EDGE / unitLongEdge;
+      const renderScale = Math.max(logicalScale, TARGET_RENDER_LONG_EDGE / unitLongEdge);
+
+      const logicalViewport = page.getViewport({ scale: logicalScale });
+      const renderViewport = page.getViewport({ scale: renderScale });
+
       const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
+      canvas.width = Math.max(1, Math.floor(renderViewport.width));
+      canvas.height = Math.max(1, Math.floor(renderViewport.height));
       const ctx = canvas.getContext('2d', { alpha: false });
       if (!ctx) throw new Error('無法建立畫布');
 
       await (
         page.render({
           canvasContext: ctx,
-          viewport,
+          viewport: renderViewport,
           canvas,
         } as Parameters<typeof page.render>[0])
       ).promise;
@@ -66,8 +77,8 @@ export async function loadAndRenderPdf(file: File): Promise<{
       pages.push({
         pageIndex: i - 1,
         imageUrl: canvas.toDataURL('image/png'),
-        width: canvas.width,
-        height: canvas.height,
+        width: Math.max(1, Math.round(logicalViewport.width)),
+        height: Math.max(1, Math.round(logicalViewport.height)),
       });
       page.cleanup();
     }

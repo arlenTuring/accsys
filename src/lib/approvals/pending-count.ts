@@ -36,6 +36,8 @@ export type MyTaskCounts = {
   assetHandovers: number;
   /** 我的專屬問卷：待我填寫的問卷數 */
   pendingSurveys: number;
+  /** 公司用印工作台：簽核全數通過、待用印管理員蓋章寄出的單據數 */
+  pendingSealTasks?: number;
   /** 全部待處理事項加總（用於最左側主導覽列徽章） */
   total: number;
 };
@@ -226,6 +228,7 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
   const db = getDb();
 
   const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { countPendingSealTasks } = await import('@/lib/seal-fulfillment/service');
   const [
     featureFlags,
     approvalQueue,
@@ -233,6 +236,7 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
     handoverForms,
     pendingSurveys,
     unreadBudgetNotices,
+    pendingSealTasks,
   ] = await Promise.all([
     getSystemFeatureFlags(),
     getMyApprovalQueueAll().catch(() => []),
@@ -253,6 +257,7 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
         )
       )
       .catch(() => []),
+    countPendingSealTasks(employee).catch(() => 0),
   ]);
 
   const openHandoverCount = handoverForms.filter(
@@ -262,6 +267,7 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
       f.custodianConfirmedLines < f.totalLines
   ).length;
 
+  // ISS-057: getMyApprovalQueueAll 已依功能開關過濾；此處再過濾用印與其餘模組待辦
   const approvalsAndReturned = approvalQueue.length + returnedCount;
   const budgetTasks = featureFlags.budget_management_platform
     ? unreadBudgetNotices.length
@@ -272,13 +278,15 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
   const surveyCount = featureFlags.company_info_hub
     ? pendingSurveys.length
     : 0;
+  const sealTasks = featureFlags.seal_request_module ? pendingSealTasks : 0;
 
   return {
     approvalsAndReturned,
     budgetTasks,
     assetHandovers,
     pendingSurveys: surveyCount,
-    total: approvalsAndReturned + budgetTasks + assetHandovers,
+    pendingSealTasks: sealTasks,
+    total: approvalsAndReturned + budgetTasks + assetHandovers + sealTasks,
   };
 }
 

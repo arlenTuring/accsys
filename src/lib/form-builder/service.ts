@@ -11,6 +11,7 @@ import {
   accessRolePermissions,
   accessRoles,
   departments,
+  employeeAccessRoles,
   employees,
   formCategories,
   formDefinitions,
@@ -58,11 +59,19 @@ async function assertDesigner(tx: Tx, actorId: string) {
   const [me] = await tx.select({ role: employees.role, active: employees.accessEnabled }).from(employees).where(eq(employees.id, actorId));
   if (!me?.active) abort('forbidden', '只有具「表單設計器」權限的人員可以使用表單設計器');
   if (me.role === 'admin') return;
+  // ISS-027: 複數角色聯集
   const [ok] = await tx
     .select({ id: accessRoles.id })
-    .from(accessRoles)
+    .from(employeeAccessRoles)
+    .innerJoin(accessRoles, eq(accessRoles.code, employeeAccessRoles.roleCode))
     .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-    .where(and(eq(accessRoles.code, me.role), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'forms.design')))
+    .where(
+      and(
+        eq(employeeAccessRoles.employeeId, actorId),
+        eq(accessRoles.active, true),
+        eq(accessRolePermissions.permission, 'forms.design'),
+      ),
+    )
     .limit(1);
   if (!ok) abort('forbidden', '只有具「表單設計器」權限的人員可以使用表單設計器');
 }
@@ -71,11 +80,19 @@ async function assertCanDelete(tx: Tx, actorId: string) {
   const [me] = await tx.select({ role: employees.role, active: employees.accessEnabled }).from(employees).where(eq(employees.id, actorId));
   if (!me?.active) abort('forbidden', '只有具「刪除表單」權限的人員可以刪除表單');
   if (me.role === 'admin') return;
+  // ISS-027: 複數角色聯集
   const [ok] = await tx
     .select({ id: accessRoles.id })
-    .from(accessRoles)
+    .from(employeeAccessRoles)
+    .innerJoin(accessRoles, eq(accessRoles.code, employeeAccessRoles.roleCode))
     .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-    .where(and(eq(accessRoles.code, me.role), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'forms.delete')))
+    .where(
+      and(
+        eq(employeeAccessRoles.employeeId, actorId),
+        eq(accessRoles.active, true),
+        eq(accessRolePermissions.permission, 'forms.delete'),
+      ),
+    )
     .limit(1);
   if (!ok) abort('forbidden', '只有具「刪除表單」權限的人員可以刪除表單');
 }

@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from 'react';
 import type { PublicEmailSystemConfig } from '@/lib/email/config';
 import {
   COMMON_EMAIL_VARIABLES,
+  renderTemplateHtml,
   renderTemplateString,
   type EmailCategoryKey,
   type EmailCategoryMeta,
@@ -172,7 +173,7 @@ export function EmailSettingsClient({
         activeTemplate.bodyTextTemplate,
         sampleVarsMap
       ),
-      html: renderTemplateString(
+      html: renderTemplateHtml(
         activeTemplate.bodyHtmlTemplate,
         sampleVarsMap
       ),
@@ -965,9 +966,12 @@ export function EmailSettingsClient({
                   </div>
 
                   {previewMode === 'html' ? (
-                    <div
-                      className="rounded-xl bg-white p-4 shadow-2xs"
-                      dangerouslySetInnerHTML={{ __html: renderedPreview.html }}
+                    // ISS-022: 以 sandbox iframe 隔離預覽，避免同源 DOM XSS
+                    <iframe
+                      title="信件 HTML 預覽"
+                      sandbox=""
+                      className="min-h-[320px] w-full rounded-xl border border-slate-100 bg-white"
+                      srcDoc={renderedPreview.html}
                     />
                   ) : (
                     <pre className="whitespace-pre-wrap rounded-xl bg-white p-4 font-sans text-xs leading-relaxed text-slate-800 shadow-2xs">

@@ -167,3 +167,27 @@ export async function deleteFormDraftForOwner(
     .returning({ id: formDrafts.id });
   return deleted.length > 0;
 }
+
+/** ISS-037 複查：複製一般表單草稿（不含附件） */
+export async function duplicateFormDraftForOwner(
+  draftId: string,
+  ownerEmployeeId: string
+): Promise<SavedFormDraft | null> {
+  if (!isUuid(draftId)) return null;
+  const source = await getFormDraftForOwner(draftId, ownerEmployeeId);
+  if (!source) return null;
+  const db = getDb();
+  const [row] = await db
+    .insert(formDrafts)
+    .values({
+      ownerEmployeeId,
+      applicantEmployeeId: source.applicantEmployeeId,
+      formType: source.formType,
+      formKey: source.formKey,
+      formLabel: source.formLabel,
+      title: `${source.title || source.formLabel}（副本）`.slice(0, 160),
+      data: source.data,
+    })
+    .returning();
+  return row ?? null;
+}

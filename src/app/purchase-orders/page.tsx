@@ -3,9 +3,11 @@ import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { SubmissionList } from '@/app/f/submission-list';
 import { replacementFor } from '@/lib/custom-forms/legacy';
 import { getMySubmissions } from '@/lib/custom-forms/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getMyPurchaseOrders } from '@/lib/purchase-orders/queries';
 
 export default async function PurchaseOrdersPage() {
+  await assertFeatureEnabledForPath('/purchase-orders');
   const [orders, newItems, replacement] = await Promise.all([
     getMyPurchaseOrders(),
     getMySubmissions({ legacyFormType: 'purchase_order' }),

@@ -8,7 +8,7 @@ import {
   rejectLinkRequestAction,
   revokeIdentityAction,
   setEmployeeAccessAction,
-  setEmployeeRoleAction,
+  setEmployeeRolesAction,
 } from '@/lib/admin/accounts/actions';
 import type { AccountRow, LinkRequestRow } from '@/lib/admin/accounts/queries';
 import type { AccountActionResult } from '@/lib/admin/accounts/service';
@@ -173,25 +173,52 @@ export function AccountsManager({
                   </td>
                   <td className="py-2">{a.boundEmail ?? <span className="text-td-muted">未綁定</span>}</td>
                   <td className="py-2">
-                    <select
-                      className={`${smallInput} w-auto`}
-                      aria-label={`${a.name} 的角色`}
-                      value={a.role}
-                      disabled={pending || self}
-                      onChange={(e) => run(() => setEmployeeRoleAction(a.id, e.target.value))}
-                    >
-                      {roles.map((r) => (
-                        <option key={r.code} value={r.code}>
-                          {r.name}
-                        </option>
-                      ))}
-                      {/* Keep the current value visible if that role was later deactivated. */}
-                      {!roles.some((r) => r.code === a.role) && (
-                        <option value={a.role}>
-                          {a.role}（已停用）
-                        </option>
-                      )}
-                    </select>
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`${a.name} 的複數權限角色`}>
+                      {roles.map((r) => {
+                        const held = a.roles.includes(r.code);
+                        const lockedSelfAdmin = self && r.code === 'admin' && held;
+                        const toggle = () => {
+                          if (r.code === 'staff') {
+                            run(() => setEmployeeRolesAction(a.id, ['staff']));
+                            return;
+                          }
+                          const next = held
+                            ? a.roles.filter((c) => c !== r.code)
+                            : [...a.roles.filter((c) => c !== 'staff'), r.code];
+                          run(() => setEmployeeRolesAction(a.id, next.length > 0 ? next : ['staff']));
+                        };
+                        return (
+                          <button
+                            key={r.code}
+                            type="button"
+                            disabled={pending || lockedSelfAdmin || (self && r.code === 'staff' && a.roles.includes('admin'))}
+                            onClick={toggle}
+                            aria-pressed={held}
+                            title={
+                              lockedSelfAdmin
+                                ? '不可移除自己的系統管理員角色'
+                                : held
+                                  ? `點擊取消「${r.name}」角色`
+                                  : `點擊賦予「${r.name}」角色（支援複數角色並存）`
+                            }
+                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition ${
+                              held
+                                ? r.code === 'admin'
+                                  ? 'border border-blue-300 bg-td-blue-light text-td-blue'
+                                  : r.code === 'finance'
+                                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800'
+                                    : r.code === 'seal_custodian'
+                                      ? 'border border-rose-300 bg-rose-50 text-rose-800'
+                                      : 'border border-slate-300 bg-slate-100 text-td-blue-dark'
+                                : 'border border-dashed border-slate-300 bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
+                            } disabled:cursor-not-allowed disabled:opacity-60`}
+                          >
+                            <span>{held ? '✓' : '+'}</span>
+                            <span>{r.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </td>
                   <td className="py-2">
                     {a.accessEnabled ? <span className="badge-approved">啟用</span> : <span className="text-red-700">停用（{a.disabledReason}）</span>}

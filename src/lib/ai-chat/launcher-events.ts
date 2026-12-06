@@ -29,6 +29,10 @@ const REASON_MAX = 60;
 const NO_REASON = '退回時未提供原因';
 
 export function resolveLauncherHref(formType: string, formId: string, message = ''): string {
+  const inlinePathMatch = message.match(/[（(](\/[a-z0-9/_-]+)[）)]/i);
+  if (inlinePathMatch?.[1]?.startsWith('/seal-workbench/')) {
+    return inlinePathMatch[1];
+  }
   if (formType === 'budget_dispatch') return '/my-tasks/budget';
   if (formType === 'budget_analysis') return '/budget-codes/analysis';
   if (formType === 'asset_inventory_handover' || formType === 'inventory_handover') {
@@ -37,7 +41,6 @@ export function resolveLauncherHref(formType: string, formId: string, message = 
   if (formType in FORM_ROUTE_PREFIX && formId) {
     return `${FORM_ROUTE_PREFIX[formType as FormType]}/${formId}`;
   }
-  const inlinePathMatch = message.match(/[（(](\/[a-z0-9/_-]+)[）)]/i);
   if (inlinePathMatch?.[1]) {
     return inlinePathMatch[1];
   }
@@ -110,6 +113,20 @@ export function describeEvent(input: {
   }
   if (input.type === 'request_approved') {
     return { kind: 'request_approved', title: `${label}已核准`, body: line || cleanedMessage.slice(0, 280) };
+  }
+  if (input.type === 'seal_requested') {
+    return {
+      kind: 'approval_requested',
+      title: `待您用印：${label}`,
+      body: cleanedMessage.slice(0, 280) || line,
+    };
+  }
+  if (input.type === 'seal_delivered') {
+    return {
+      kind: 'request_approved',
+      title: `${label}已完成用印寄送`,
+      body: cleanedMessage.slice(0, 280) || line,
+    };
   }
   const who = facts?.applicantName ? `${facts.applicantName} 申請` : '';
   const body = [who, line].filter(Boolean).join('｜') || cleanedMessage.slice(0, 280);

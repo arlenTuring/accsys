@@ -8,6 +8,7 @@ import {
   companyAnnouncementVersions,
   departments,
   employees,
+  notifications,
 } from '@/lib/db/schema';
 
 export type AnnouncementActor = { id: string; role: string } | null;
@@ -30,12 +31,27 @@ export type AnnouncementInput = {
   expectedVersion?: number;
 };
 
-/** Strip control chars; body is plain text only (no HTML rendering). */
-export function sanitizeAnnouncementText(raw: string, max: number): string {
-  return raw
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    .slice(0, max)
-    .trim();
+/**
+ * ISS-049: 清洗控制字元；超長或含危險 script 標記時回傳錯誤，禁止靜默截斷寫入。
+ */
+export function sanitizeAnnouncementText(
+  raw: string,
+  max: number
+): { ok: true; value: string } | { ok: false; error: string } {
+  const cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  if (cleaned.length > max) {
+    return { ok: false, error: `內容最多 ${max} 字（目前 ${cleaned.length} 字），請縮短後再儲存` };
+  }
+  if (/<\s*script\b/i.test(cleaned)) {
+    return { ok: false, error: '內容不可含 script 標籤' };
+  }
+  return { ok: true, value: cleaned };
+}
+
+/** 相容舊呼叫：僅在已知安全長度內使用；寫入路徑請改用回傳物件版。 */
+export function sanitizeAnnouncementTextOrEmpty(raw: string, max: number): string {
+  const r = sanitizeAnnouncementText(raw, max);
+  return r.ok ? r.value : '';
 }
 
 export async function canManageAnnouncements(actor: AnnouncementActor): Promise<boolean> {
@@ -155,8 +171,10 @@ export async function listAudiencePickerOptions(actor: AnnouncementActor) {
 export async function createAnnouncement(actor: AnnouncementActor, input: AnnouncementInput) {
   if (!(await canManageAnnouncements(actor)) || !actor) return { ok: false as const, error: 'forbidden' };
   const title = sanitizeAnnouncementText(input.title, 200);
+  if (!title.ok) return { ok: false as const, error: title.error };
   const body = sanitizeAnnouncementText(input.body, 50000);
-  if (!title || !body) return { ok: false as const, error: '標題與內文不可空白' };
+  if (!body.ok) return { ok: false as const, error: body.error };
+  if (!title.value || !body.value) return { ok: false as const, error: '標題與內文不可空白' };
 
   const audienceType = input.audienceType ?? 'company';
   const audienceDepartmentIds = normalizeUuidList(input.audienceDepartmentIds);
@@ -173,8 +191,8 @@ export async function createAnnouncement(actor: AnnouncementActor, input: Announ
   const [row] = await db
     .insert(companyAnnouncements)
     .values({
-      title,
-      body,
+      title: title.value,
+      body: body.value,
       category: (input.category ?? 'general').slice(0, 40),
       audienceType,
       audienceDepartmentIds: audienceType === 'department' ? audienceDepartmentIds : [],
@@ -219,8 +237,10 @@ export async function updateAnnouncement(actor: AnnouncementActor, id: string, i
   }
 
   const title = sanitizeAnnouncementText(input.title, 200);
+  if (!title.ok) return { ok: false as const, error: title.error };
   const body = sanitizeAnnouncementText(input.body, 50000);
-  if (!title || !body) return { ok: false as const, error: '標題與內文不可空白' };
+  if (!body.ok) return { ok: false as const, error: body.error };
+  if (!title.value || !body.value) return { ok: false as const, error: '標題與內文不可空白' };
 
   const audienceType = input.audienceType ?? (existing.audienceType as AudienceType);
   const audienceDepartmentIds =
@@ -238,8 +258,8 @@ export async function updateAnnouncement(actor: AnnouncementActor, id: string, i
   const [row] = await db
     .update(companyAnnouncements)
     .set({
-      title,
-      body,
+      title: title.value,
+      body: body.value,
       category: (input.category ?? existing.category).slice(0, 40),
       audienceType,
       audienceDepartmentIds: audienceType === 'department' ? audienceDepartmentIds : [],
@@ -309,7 +329,61 @@ export async function publishAnnouncement(actor: AnnouncementActor, id: string, 
     details: { status, version: row.version },
   });
 
+  // ISS-048: 立即發布時對受眾發站內通知（Email 為 best-effort）
+  if (status === 'published') {
+    await notifyAudienceOfAnnouncement(db, row);
+  }
+
   return { ok: true as const, announcement: row };
+}
+
+async function notifyAudienceOfAnnouncement(
+  db: ReturnType<typeof getDb>,
+  row: typeof companyAnnouncements.$inferSelect
+) {
+  const recipients = await resolveAnnouncementRecipientIds(db, row);
+  const message = `【公司公告】${row.title}：請至公司資訊專區查看。`;
+  for (const recipientEmployeeId of recipients.slice(0, 500)) {
+    await db
+      .insert(notifications)
+      .values({
+        recipientEmployeeId,
+        type: 'request_approved',
+        formType: 'company_announcement',
+        formId: row.id,
+        caseNumber: `ANN-${row.id.slice(0, 8)}`,
+        message,
+        eventKey: `company_announcement:${row.id}:publish:${recipientEmployeeId}`,
+      })
+      .onConflictDoNothing();
+  }
+}
+
+async function resolveAnnouncementRecipientIds(
+  db: ReturnType<typeof getDb>,
+  row: {
+    audienceType: string;
+    audienceDepartmentIds: string[] | null;
+    audienceEmployeeIds: string[] | null;
+  }
+): Promise<string[]> {
+  if (row.audienceType === 'employees') {
+    return [...new Set((row.audienceEmployeeIds ?? []).filter(Boolean))];
+  }
+  if (row.audienceType === 'department') {
+    const deptIds = row.audienceDepartmentIds ?? [];
+    if (deptIds.length === 0) return [];
+    const rows = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(inArray(employees.departmentId, deptIds), eq(employees.accessEnabled, true)));
+    return rows.map((r) => r.id);
+  }
+  const rows = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(eq(employees.accessEnabled, true));
+  return rows.map((r) => r.id);
 }
 
 export async function withdrawAnnouncement(actor: AnnouncementActor, id: string, expectedVersion: number) {

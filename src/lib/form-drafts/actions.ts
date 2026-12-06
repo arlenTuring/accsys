@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import {
   deleteFormDraftForOwner,
+  duplicateFormDraftForOwner,
   saveFormDraftForOwner,
   type SavedFormDraft,
 } from './service';
@@ -27,6 +28,7 @@ export async function saveFormDraftAction(input: {
   });
   if (result.ok) {
     revalidatePath('/applications');
+    revalidatePath('/applications/drafts');
     revalidatePath('/approvals');
     revalidatePath(`/f/${input.formKey}`);
     revalidatePath(`/f/${input.formKey}/new`);
@@ -46,6 +48,23 @@ export async function deleteFormDraftAction(
     return { ok: false, error: '找不到此暫存草稿或已刪除' };
   }
   revalidatePath('/applications');
+  revalidatePath('/applications/drafts');
   revalidatePath('/approvals');
   return { ok: true };
+}
+
+export async function duplicateFormDraftAction(
+  draftId: string
+): Promise<{ ok: true; draft: SavedFormDraft } | { ok: false; error: string }> {
+  const employee = await getCurrentEmployee();
+  if (!employee) {
+    return { ok: false, error: '請先登入' };
+  }
+  const draft = await duplicateFormDraftForOwner(draftId, employee.id);
+  if (!draft) {
+    return { ok: false, error: '無法複製此暫存草稿' };
+  }
+  revalidatePath('/applications/drafts');
+  revalidatePath(`/f/${draft.formKey}/new`);
+  return { ok: true, draft };
 }

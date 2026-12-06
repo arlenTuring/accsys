@@ -3,9 +3,12 @@ import { notFound, redirect } from 'next/navigation';
 import { ApprovalActions } from '@/app/components/approval-actions';
 import { ApprovalTimeline } from '@/app/components/approval-timeline';
 import { AttachmentsPanel } from '@/app/components/attachments-panel';
+import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import { DetailQueueNav } from '@/app/components/detail-queue-nav';
 import { getDetailQueueNavigation } from '@/lib/applications/my-applications';
 import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { PrintButton } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
@@ -241,11 +244,15 @@ export default async function DesignerFormDetailPage({
   if (!detail) notFound();
   // Notifications and approval lists link to /f/_/<id>.
   if (detail.key !== key) redirect(`/f/${detail.key}/${id}`);
-  const [attachments, queueNav] = await Promise.all([
+  const [employee, attachments, queueNav] = await Promise.all([
+    getCurrentEmployee(),
     getAttachments('custom', id),
     getDetailQueueNavigation(id),
   ]);
-  const attachmentExtras = await loadAttachmentPanelExtras(attachments.map((a) => a.id));
+  const [attachmentExtras, sealSummary] = await Promise.all([
+    loadAttachmentPanelExtras(attachments.map((a) => a.id)),
+    getFormSealEditionsView(employee, 'custom', id),
+  ]);
   const headerFields = allFields(detail.schema).filter((f) => f.showInHeader && !isDisplayOnly(f) && f.id in detail.data);
   const hasAttachmentField = allFields(detail.schema).some((f) => f.type === 'attachments');
 
@@ -350,6 +357,12 @@ export default async function DesignerFormDetailPage({
 
       {detail.assetRegister && detail.assetRegister.lines.length > 0 && (
         <AssetRegisterLines lines={detail.assetRegister.lines} appliedAt={detail.assetRegister.appliedAt} />
+      )}
+
+      {sealSummary && (
+        <div className="print:hidden">
+          <SealEditionsPanel summary={sealSummary} />
+        </div>
       )}
 
       {((hasAttachmentField && detail.canAttach) || attachments.length > 0) && (

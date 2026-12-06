@@ -961,3 +961,132 @@ export async function completeInventoryHandoverForm(
     return { ok: true as const, formNumber: meta.formNumber, updatedAssetCount };
   });
 }
+
+/**
+ * ISS-047: 作廢（停用）進行中的財產清點單——以 locked + meta.voided 標記，避免誤發單永久卡住。
+ */
+export async function voidInventoryHandoverForm(
+  actor: RegisterActor,
+  batchId: string,
+  reason?: string,
+): Promise<{ ok: true; formNumber: string } | Failure> {
+  if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
+  if (!isUuid(batchId)) return fail('validation', '清點單識別碼不正確');
+  if (!canMaintainRegister(actor)) {
+    return fail('forbidden', '只有財會、總務或系統管理員可以作廢財產清點單');
+  }
+
+  return runInTransaction('asset_inventory.void_form', async (tx) => {
+    const [batch] = await tx
+      .select()
+      .from(assetInventoryBatches)
+      .where(
+        and(
+          eq(assetInventoryBatches.id, batchId),
+          eq(assetInventoryBatches.sourceWorkbook, HANDOVER_WORKBOOK_MARKER),
+        ),
+      )
+      .for('update');
+    if (!batch) abort('validation', '找不到此張財產清點單');
+    if (batch.status === 'locked') abort('conflict', '此張財產清點單已結案或已作廢，無法再作廢');
+
+    const meta = parseBatchMeta(batch.sourceSheet, batch.createdByEmployeeId);
+    const nextMeta = {
+      ...meta,
+      voided: true,
+      voidedAt: new Date().toISOString(),
+      voidedByEmployeeId: actor.id,
+      voidReason: (reason ?? '').trim().slice(0, 200),
+    };
+    await tx
+      .update(assetInventoryBatches)
+      .set({
+        status: 'locked',
+        lockedAt: new Date(),
+        sourceSheet: JSON.stringify(nextMeta),
+        updatedAt: new Date(),
+      })
+      .where(eq(assetInventoryBatches.id, batchId));
+
+    await recordAudit(tx, {
+      actorEmployeeId: actor.id,
+      action: 'asset_inventory_form.voided',
+      entityType: 'asset_inventory_batch',
+      entityId: batch.id,
+      details: { formNumber: meta.formNumber, reason: nextMeta.voidReason },
+    });
+
+    return { ok: true as const, formNumber: meta.formNumber };
+  });
+}
+
+/**
+ * ISS-047: 保管人離職／停用時，將未結案清點單改派給新保管人。
+ */
+export async function reassignInventoryHandoverCustodian(
+  actor: RegisterActor,
+  batchId: string,
+  newCustodianEmployeeId: string,
+): Promise<{ ok: true; formNumber: string } | Failure> {
+  if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
+  if (!isUuid(batchId) || !isUuid(newCustodianEmployeeId)) {
+    return fail('validation', '清點單或新保管人識別碼不正確');
+  }
+  if (!canMaintainRegister(actor)) {
+    return fail('forbidden', '只有財會、總務或系統管理員可以改派清點單');
+  }
+
+  return runInTransaction('asset_inventory.reassign_custodian', async (tx) => {
+    const [batch] = await tx
+      .select()
+      .from(assetInventoryBatches)
+      .where(
+        and(
+          eq(assetInventoryBatches.id, batchId),
+          eq(assetInventoryBatches.sourceWorkbook, HANDOVER_WORKBOOK_MARKER),
+        ),
+      )
+      .for('update');
+    if (!batch) abort('validation', '找不到此張財產清點單');
+    if (batch.status === 'locked') abort('conflict', '已結案／作廢的清點單不可改派');
+
+    const [custodian] = await tx
+      .select({
+        id: employees.id,
+        name: employees.name,
+        accessEnabled: employees.accessEnabled,
+      })
+      .from(employees)
+      .where(eq(employees.id, newCustodianEmployeeId))
+      .limit(1);
+    if (!custodian?.accessEnabled) abort('validation', '新保管人帳號不存在或已停用');
+
+    const meta = parseBatchMeta(batch.sourceSheet, batch.createdByEmployeeId);
+    const nextMeta = {
+      ...meta,
+      custodianEmployeeId: custodian.id,
+      custodianName: custodian.name,
+      reassignedAt: new Date().toISOString(),
+      reassignedByEmployeeId: actor.id,
+      previousCustodianEmployeeId: meta.custodianEmployeeId,
+    };
+    await tx
+      .update(assetInventoryBatches)
+      .set({ sourceSheet: JSON.stringify(nextMeta), updatedAt: new Date() })
+      .where(eq(assetInventoryBatches.id, batchId));
+
+    await recordAudit(tx, {
+      actorEmployeeId: actor.id,
+      action: 'asset_inventory_form.reassigned',
+      entityType: 'asset_inventory_batch',
+      entityId: batch.id,
+      details: {
+        formNumber: meta.formNumber,
+        from: meta.custodianEmployeeId,
+        to: custodian.id,
+      },
+    });
+
+    return { ok: true as const, formNumber: meta.formNumber };
+  });
+}

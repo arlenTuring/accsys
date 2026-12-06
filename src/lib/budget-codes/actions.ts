@@ -2,10 +2,17 @@
 
 import { revalidatePath } from 'next/cache';
 import { recordAudit } from '@/lib/audit/record';
+import { getCurrentEmployee, type CurrentEmployee } from '@/lib/auth/current-employee';
 import { isUuid } from '@/lib/authz/forms';
+import { hasPermission } from '@/lib/authz/permissions';
 import { getDb } from '@/lib/db';
 import { createAppDb } from '@/lib/db/app-client';
-import { getCurrentEmployee } from '@/lib/auth/current-employee';
+
+/** ISS-044: 以權限／複數角色判定，勿硬編碼單一 employees.role */
+function canManageBudget(employee: CurrentEmployee): boolean {
+  if (employee.role === 'admin' || employee.role === 'finance') return true;
+  return hasPermission(employee.permissions, 'finance.budget');
+}
 import {
   DEPARTMENT_ACCOUNT_CATEGORIES,
   PROJECT_ACCOUNT_CATEGORIES,
@@ -257,7 +264,7 @@ async function upsertOneBudgetCode(
 export async function upsertBudgetCode(input: BudgetCodeInput): Promise<UpsertResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算編號' };
   }
 
@@ -280,7 +287,7 @@ export async function batchGenerateStandardBudgetCodes(params: {
 }): Promise<BatchGenerateStandardResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算編號' };
   }
 
@@ -360,7 +367,7 @@ export async function saveBudgetSheetRows(
 ): Promise<SaveBudgetSheetResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算表與預算編號' };
   }
 
@@ -464,7 +471,7 @@ export async function dispatchBudgetCompilationNotices(
 ): Promise<DispatchBudgetNoticeResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會或管理員可以派發年度預算編列通知' };
   }
 
@@ -567,7 +574,7 @@ export type DeleteResult = { ok: true } | { ok: false; error: string };
 export async function setBudgetCodeActive(budgetCodeId: string, active: boolean): Promise<DeleteResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算編號' };
   }
   if (!isUuid(budgetCodeId)) return { ok: false, error: '找不到這個預算編號' };
@@ -594,7 +601,7 @@ export async function setBudgetCodeActive(budgetCodeId: string, active: boolean)
 export async function deleteBudgetCode(budgetCodeId: string): Promise<DeleteResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算編號' };
   }
 
@@ -664,7 +671,7 @@ export type ImportOutcome = { ok: true; summary: ImportSummary } | { ok: false; 
 export async function importBudgetCodesFromExcel(formData: FormData): Promise<ImportOutcome> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會人員可以維護預算編號' };
   }
 
@@ -819,7 +826,7 @@ export async function publishBudgetAnalysisReport(
 ): Promise<PublishBudgetAnalysisResult> {
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
-  if (employee.role !== 'finance' && employee.role !== 'admin') {
+  if (!canManageBudget(employee)) {
     return { ok: false, error: '只有財會或管理員可以製作並發佈預算分析報告' };
   }
 

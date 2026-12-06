@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { confirmDialog } from '@/app/components/dialog';
 import { inputCls } from '@/app/components/form-fields';
 import {
   ASSET_STATUSES,
@@ -12,6 +13,8 @@ import {
 import type { EmployeeOption } from '@/lib/asset-transfers/queries';
 import {
   confirmPropertyRegisterImport,
+  deactivateAssetAction,
+  deleteUnusedAssetAction,
   importAssetsFromExcel,
   previewPropertyRegisterImport,
   upsertAsset,
@@ -524,6 +527,50 @@ export function AssetRegisterManager({
     setShowEditor((v) => !v);
     setError(null);
     setNotice(null);
+  };
+
+  /** ISS-046: 停用在列財產（改為報廢狀態） */
+  const onDeactivate = async (r: RegisterRow) => {
+    const ok = await confirmDialog({
+      title: '停用財產',
+      message: `確定停用「${r.tag} ${r.name}」？停用後狀態改為報廢，並自盤點清冊排除。`,
+      confirmLabel: '停用',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setError(null);
+    setNotice(null);
+    setSaving(true);
+    const result = await deactivateAssetAction(r.id);
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setNotice(`已停用財產 ${r.tag}`);
+    router.refresh();
+  };
+
+  /** ISS-046: 刪除未被引用之財產 */
+  const onDeleteUnused = async (r: RegisterRow) => {
+    const ok = await confirmDialog({
+      title: '刪除財產',
+      message: `確定刪除「${r.tag} ${r.name}」？若仍有簽核中異動將改請先停用。`,
+      confirmLabel: '刪除',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setError(null);
+    setNotice(null);
+    setSaving(true);
+    const result = await deleteUnusedAssetAction(r.id);
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setNotice(`已刪除財產 ${r.tag}`);
+    router.refresh();
   };
 
   const onSave = async () => {
@@ -1054,13 +1101,33 @@ export function AssetRegisterManager({
                         </span>
                       </td>
                       <td className="py-2.5 pr-2 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => edit(r)}
-                          className="text-xs font-semibold text-td-blue hover:underline"
-                        >
-                          編輯
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => edit(r)}
+                            className="text-xs font-semibold text-td-blue hover:underline"
+                          >
+                            編輯
+                          </button>
+                          {(r.status === 'in_custody' || r.status === 'lent') && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void onDeactivate(r)}
+                              className="text-xs font-semibold text-amber-800 hover:underline"
+                            >
+                              停用
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void onDeleteUnused(r)}
+                            className="text-xs font-semibold text-rose-700 hover:underline"
+                          >
+                            刪除
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1229,13 +1296,33 @@ export function AssetRegisterManager({
                     <td className="py-2 pr-3 text-center font-mono">{r.invUnusableScrap || '—'}</td>
                     <td className="py-2 pr-3">{r.invDispositionNote || '—'}</td>
                     <td className="py-2 pr-2 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => edit(r)}
-                        className="text-xs font-semibold text-td-blue hover:underline"
-                      >
-                        編輯
-                      </button>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => edit(r)}
+                          className="text-xs font-semibold text-td-blue hover:underline"
+                        >
+                          編輯
+                        </button>
+                        {(r.status === 'in_custody' || r.status === 'lent') && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void onDeactivate(r)}
+                            className="text-xs font-semibold text-amber-800 hover:underline"
+                          >
+                            停用
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void onDeleteUnused(r)}
+                          className="text-xs font-semibold text-rose-700 hover:underline"
+                        >
+                          刪除
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

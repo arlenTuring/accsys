@@ -1,10 +1,10 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { isQaTestLoginEnabled } from '@/lib/auth/qa-test-login';
 import { hashToken, randomToken } from '@/lib/auth/tokens';
-import { permissionsForRole } from '@/lib/authz/access';
+import { permissionsForRoles } from '@/lib/authz/access';
 import type { Permission } from '@/lib/authz/permissions';
 import { getDb, type Db } from '@/lib/db';
-import { appSessions, departments, employeeIdentities, employees } from '@/lib/db/schema';
+import { appSessions, departments, employeeAccessRoles, employeeIdentities, employees } from '@/lib/db/schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Executor = Db | Tx;
@@ -18,9 +18,11 @@ export type SessionEmployee = {
   departmentId: string;
   departmentCode: string;
   departmentName: string;
-  /** Access-role code (staff / finance / admin / custom). */
+  /** Primary access-role code (staff / finance / seal_custodian / admin / custom). */
   role: string;
-  /** Capabilities of the access role, resolved on every session lookup. */
+  /** All assigned access-role codes (supports multi-role e.g. ['finance', 'seal_custodian']). */
+  roles: string[];
+  /** Union of capabilities across all assigned access roles, resolved on every session lookup. */
   permissions: Permission[];
   isGeneralManager: boolean;
   isChairman: boolean;
@@ -92,7 +94,12 @@ export async function resolveSession(token: string | undefined | null): Promise<
   if (row.identityId === null && process.env.NODE_ENV === 'production' && !isQaTestLoginEnabled()) {
     return null;
   }
-  const permissions = await permissionsForRole(row.role);
+  const assignedRoleRows = await getDb()
+    .select({ roleCode: employeeAccessRoles.roleCode })
+    .from(employeeAccessRoles)
+    .where(eq(employeeAccessRoles.employeeId, row.id));
+  const roles = [...new Set([row.role, ...assignedRoleRows.map((r) => r.roleCode)].filter(Boolean))];
+  const permissions = await permissionsForRoles(roles);
   return {
     id: row.id,
     employeeCode: row.employeeCode,
@@ -103,6 +110,7 @@ export async function resolveSession(token: string | undefined | null): Promise<
     departmentCode: row.departmentCode,
     departmentName: row.departmentName,
     role: row.role,
+    roles,
     permissions,
     isGeneralManager: row.isGeneralManager,
     isChairman: row.isChairman,

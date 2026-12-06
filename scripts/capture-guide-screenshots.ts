@@ -48,7 +48,7 @@ const TASKS: ShotTask[] = [
     filename: 'staff-s1-step2.png',
     url: '/tools/ai-chat',
     stepBadge: 2,
-    calloutTitle: 'AI 自動辨識發票品項金額，並檢核買方統編 50887923',
+    calloutTitle: 'AI 自動辨識發票品項金額，並檢核買方統編 50773141',
     prepareJs: `
       const mainArea = document.querySelector('main') || document.body;
       const overlay = document.createElement('div');
@@ -64,7 +64,7 @@ const TASKS: ShotTask[] = [
         <div id="__ai_ocr_reply_card" style="align-self:flex-start;max-width:82%;background:#ffffff;border:2px solid #93c5fd;padding:18px 22px;border-radius:16px 16px 16px 4px;box-shadow:0 4px 14px rgba(15,23,42,0.06);">
           <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:10px;">🤖 AI 助手：已完成發票 OCR 辨識與公司統編檢核</div>
           <div style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:10px 14px;border-radius:10px;font-size:13.5px;font-weight:700;margin-bottom:12px;">
-            ✅ 發票買方統一編號檢核通過：50887923（台灣智慧駕駛股份有限公司）
+            ✅ 發票買方統一編號檢核通過：50773141（台灣智慧駕駛股份有限公司）
           </div>
           <div style="font-size:13.5px;color:#334155;line-height:1.7;">
             • <strong>辨識發票號碼</strong>：AB-11223344｜<strong>含稅總額</strong>：NT$ 3,500（未稅 3,333 / 稅額 167）<br/>
@@ -127,7 +127,7 @@ const TASKS: ShotTask[] = [
               </table>
             </div>
             <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#065f46;font-weight:600;">
-              📎 已夾帶發票附件：電子發票證明聯_20261120.jpg（買方統編 50887923 檢核通過）
+              📎 已夾帶發票附件：電子發票證明聯_20261120.jpg（買方統編 50773141 檢核通過）
             </div>
           </div>
           <div id="__draft_submit_bar" style="border-top:1px solid #e2e8f0;padding-top:14px;display:flex;justify-content:flex-end;gap:10px;">
@@ -526,7 +526,7 @@ const TASKS: ShotTask[] = [
     filename: 'adm-s5-step2.png',
     url: '/admin/company',
     stepBadge: 2,
-    calloutTitle: '點「系統管理 → 公司資料」，設定公司正式名稱與 8 碼統編（50887923，連動 AI 發票統編檢核）',
+    calloutTitle: '點「系統管理 → 公司資料」，設定公司正式名稱與 8 碼統編（50773141，連動 AI 發票統編檢核）',
     fallbackBox: { x: 280, y: 90, w: 950, h: 520 },
   },
   {

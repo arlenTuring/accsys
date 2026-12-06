@@ -1,7 +1,6 @@
 'use server';
 
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
 import {
   loadEmailApprovalDocumentSummary,
   type EmailApprovalDocumentSummary,
@@ -14,12 +13,12 @@ export async function getTrackingDocumentDetailAction(
 ): Promise<EmailApprovalDocumentSummary | null> {
   const employee = await getCurrentEmployee();
   if (!employee) return null;
+  // ISS-041: 明細查詢與頁面相同，僅全公司單據查閱權
   const canAccess =
     employee.role === 'admin' ||
     employee.role === 'finance' ||
     employee.permissions.includes('finance.cases') ||
-    employee.permissions.includes('forms.read_all') ||
-    hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS);
+    employee.permissions.includes('forms.read_all');
   if (!canAccess) return null;
 
   return loadEmailApprovalDocumentSummary(formType, formId);

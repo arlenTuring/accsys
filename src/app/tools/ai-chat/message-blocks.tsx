@@ -19,6 +19,7 @@ import type { OpenResourceEvent } from '@/lib/ai-chat/open-resource';
 import { ActionSpinner, useSubmissionAction } from './submission-actions';
 import { SafeMarkdown } from './safe-markdown';
 import { useI18n } from '@/lib/i18n/context';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type Props = {
   blocks: AiMessageBlock[];
@@ -1002,9 +1003,7 @@ function DocumentPickerBlock({
             </div>
             <div className="text-sm text-td-muted">
               {item.summary}
-              {item.approvedAt
-                ? ` · 核准 ${new Date(item.approvedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`
-                : ''}
+              {item.approvedAt ? ` · 核准 ${formatTaipeiDateTime(item.approvedAt)}` : ''}
             </div>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               <a className="underline" href={`/f/${item.formKey || '_'}/${item.formId}`}>

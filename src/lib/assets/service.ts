@@ -136,8 +136,12 @@ async function upsertInTx(tx: Tx, actorId: string, input: AssetInput): Promise<{
     }
     existing = byId;
   } else {
+    // ISS-046: 新增模式若財產編號已存在，明確阻擋，禁止靜默覆寫
     const [byTag] = await tx.select().from(assets).where(eq(assets.tag, value.tag)).for('update');
-    existing = byTag;
+    if (byTag) {
+      abort('validation', `財產編號「${value.tag}」已存在，請改用「編輯」或換一個編號`);
+    }
+    existing = undefined;
   }
 
   const custodianChanges = !existing || existing.custodianEmployeeId !== value.custodianEmployeeId;
@@ -243,6 +247,74 @@ export function upsertAsset(actor: RegisterActor, input: AssetInput): Promise<Up
   if (!actor) return Promise.resolve(fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員'));
   if (!canMaintainRegister(actor)) return Promise.resolve(fail('forbidden', '只有財會或管理員可以維護財產清冊'));
   return runInTransaction('asset.upsert', async (tx) => ({ ok: true as const, ...(await upsertInTx(tx, actor.id, input)) }));
+}
+
+/**
+ * ISS-046: 停用財產——將在列（in_custody）財產改為 scrapped，自盤點清冊排除；有簽核中異動則阻擋。
+ */
+export async function deactivateAsset(
+  actor: RegisterActor,
+  assetId: string,
+): Promise<{ ok: true } | Failure> {
+  if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
+  if (!canMaintainRegister(actor)) return fail('forbidden', '只有財會或管理員可以停用財產');
+  if (!isUuid(assetId)) return fail('validation', '財產識別碼不正確');
+
+  return runInTransaction('asset.deactivate', async (tx) => {
+    const [row] = await tx.select().from(assets).where(eq(assets.id, assetId)).for('update');
+    if (!row) abort('validation', '找不到此財產');
+    if (row.status !== 'in_custody' && row.status !== 'lent') {
+      abort('conflict', `財產「${row.tag}」目前狀態為 ${row.status}，無法再停用`);
+    }
+    if (await busyAssetTag(tx, [row.id], {})) {
+      abort('conflict', `財產 ${row.tag} 有簽核中的資產異動申請單，請等該單完成後再停用`);
+    }
+    await tx
+      .update(assets)
+      .set({
+        status: 'scrapped',
+        remark: [row.remark, '[停用]'].filter(Boolean).join(' ').slice(0, 500),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(assets.id, assetId));
+    await recordAudit(tx, {
+      actorEmployeeId: actor.id,
+      action: 'asset.disabled',
+      entityType: 'asset',
+      entityId: assetId,
+      details: { tag: row.tag, beforeStatus: row.status, afterStatus: 'scrapped' },
+    });
+    return { ok: true as const };
+  });
+}
+
+/**
+ * ISS-046: 刪除未被引用之財產（無異動在途）；否則請改用停用。
+ */
+export async function deleteUnusedAsset(
+  actor: RegisterActor,
+  assetId: string,
+): Promise<{ ok: true } | Failure> {
+  if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
+  if (!canMaintainRegister(actor)) return fail('forbidden', '只有財會或管理員可以刪除財產');
+  if (!isUuid(assetId)) return fail('validation', '財產識別碼不正確');
+
+  return runInTransaction('asset.delete', async (tx) => {
+    const [row] = await tx.select().from(assets).where(eq(assets.id, assetId)).for('update');
+    if (!row) abort('validation', '找不到此財產');
+    if (await busyAssetTag(tx, [row.id], {})) {
+      abort('conflict', `財產 ${row.tag} 仍有簽核中異動或被引用，請改用「停用」`);
+    }
+    await tx.delete(assets).where(eq(assets.id, assetId));
+    await recordAudit(tx, {
+      actorEmployeeId: actor.id,
+      action: 'asset.deleted',
+      entityType: 'asset',
+      entityId: assetId,
+      details: { tag: row.tag, name: row.name },
+    });
+    return { ok: true as const };
+  });
 }
 
 export type CustodianConfirmInput = {

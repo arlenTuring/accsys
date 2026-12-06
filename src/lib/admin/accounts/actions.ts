@@ -8,6 +8,7 @@ import {
   revokeIdentity,
   setEmployeeAccess,
   setEmployeeRole,
+  setEmployeeRoles,
   type AccountActionResult,
 } from '@/lib/admin/accounts/service';
 
@@ -37,4 +38,8 @@ export async function setEmployeeAccessAction(employeeId: string, enabled: boole
 
 export async function setEmployeeRoleAction(employeeId: string, role: string) {
   return done(await setEmployeeRole(await getCurrentEmployee(), { employeeId, role }));
+}
+
+export async function setEmployeeRolesAction(employeeId: string, roles: string[]) {
+  return done(await setEmployeeRoles(await getCurrentEmployee(), { employeeId, roles }));
 }

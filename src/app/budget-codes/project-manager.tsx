@@ -11,6 +11,10 @@ import {
   upsertProject,
 } from '@/lib/projects/actions';
 import type { ProjectListItem } from '@/lib/projects/queries';
+import {
+  deleteSupplierAction,
+  upsertSupplierAction,
+} from './supplier-actions';
 import type {
   DepartmentOption,
   EmployeeOption,
@@ -1187,64 +1191,169 @@ export function ProjectManager({
 
       {/* ==================== 分頁 3：供應商主檔清單 ==================== */}
       {subTab === 'suppliers' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-base font-semibold text-td-blue-dark">
-                供應商主檔一覽（共 {suppliers.length} 家）
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                採購單、驗收單與費用申請單往來廠商主檔清冊。
-              </p>
-            </div>
-            <input
-              type="search"
-              value={supplierKeyword}
-              onChange={(e) => setSupplierKeyword(e.target.value)}
-              placeholder="搜尋供應商名稱、統編或聯絡人…"
-              className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-            />
-          </div>
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
-                <tr className="border-b text-left">
-                  <th className="px-3.5 py-2.5 font-semibold">供應商名稱</th>
-                  <th className="px-3.5 py-2.5 font-semibold">簡稱</th>
-                  <th className="px-3.5 py-2.5 font-semibold">統一編號</th>
-                  <th className="px-3.5 py-2.5 font-semibold">聯絡人</th>
-                  <th className="px-3.5 py-2.5 font-semibold">聯絡電話</th>
-                  <th className="px-3.5 py-2.5 font-semibold">Email</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredSuppliers.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50/80">
-                    <td className="px-3.5 py-2.5 font-medium text-slate-900">
-                      {s.name}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-slate-700">
-                      {s.shortName || '—'}
-                    </td>
-                    <td className="px-3.5 py-2.5 font-mono text-slate-700">
-                      {s.taxId || '—'}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-slate-700">
-                      {s.contactName || '—'}
-                    </td>
-                    <td className="px-3.5 py-2.5 font-mono text-slate-700">
-                      {s.phone || '—'}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-slate-700">
-                      {s.email || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <SupplierMasterPanel
+          suppliers={filteredSuppliers}
+          totalCount={suppliers.length}
+          supplierKeyword={supplierKeyword}
+          onKeywordChange={setSupplierKeyword}
+        />
       )}
     </div>
+  );
+}
+
+/** ISS-029: 供應商主檔新增／刪除面板 */
+function SupplierMasterPanel({
+  suppliers,
+  totalCount,
+  supplierKeyword,
+  onKeywordChange,
+}: {
+  suppliers: SupplierMasterItem[];
+  totalCount: number;
+  supplierKeyword: string;
+  onKeywordChange: (v: string) => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState('');
+  const [taxId, setTaxId] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function handleCreate() {
+    setBusy(true);
+    setMsg(null);
+    const res = await upsertSupplierAction({ name, taxId, contactName, phone, email });
+    setBusy(false);
+    if (!res.ok) {
+      setMsg(res.error);
+      return;
+    }
+    setName('');
+    setTaxId('');
+    setContactName('');
+    setPhone('');
+    setEmail('');
+    setMsg('已新增供應商');
+    router.refresh();
+  }
+
+  async function handleDelete(id: string, label: string) {
+    const ok = await confirmDialog({
+      title: '刪除供應商',
+      message: `確定刪除「${label}」？若仍被單據引用將失敗。`,
+      confirmLabel: '刪除',
+    });
+    if (!ok) return;
+    setBusy(true);
+    const res = await deleteSupplierAction(id);
+    setBusy(false);
+    setMsg(res.ok ? '已刪除' : res.error);
+    if (res.ok) router.refresh();
+  }
+
+  return (
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <h2 className="text-base font-semibold text-td-blue-dark">
+            供應商主檔一覽（共 {totalCount} 家）
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            採購單、驗收單與費用申請單往來廠商主檔清冊（支援新增／刪除）。
+          </p>
+        </div>
+        <input
+          type="search"
+          value={supplierKeyword}
+          onChange={(e) => onKeywordChange(e.target.value)}
+          placeholder="搜尋供應商名稱、統編或聯絡人…"
+          className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        />
+      </div>
+
+      <div className="grid gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-5">
+        <input
+          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          placeholder="供應商名稱 *"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          placeholder="統編"
+          value={taxId}
+          onChange={(e) => setTaxId(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          placeholder="聯絡人"
+          value={contactName}
+          onChange={(e) => setContactName(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          placeholder="電話"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <button
+          type="button"
+          disabled={busy || !name.trim()}
+          onClick={() => void handleCreate()}
+          className="btn-primary text-xs sm:col-span-3"
+        >
+          新增供應商
+        </button>
+      </div>
+      {msg ? <p className="text-xs text-slate-600">{msg}</p> : null}
+
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs text-slate-600">
+            <tr className="border-b text-left">
+              <th className="px-3.5 py-2.5 font-semibold">供應商名稱</th>
+              <th className="px-3.5 py-2.5 font-semibold">簡稱</th>
+              <th className="px-3.5 py-2.5 font-semibold">統一編號</th>
+              <th className="px-3.5 py-2.5 font-semibold">聯絡人</th>
+              <th className="px-3.5 py-2.5 font-semibold">聯絡電話</th>
+              <th className="px-3.5 py-2.5 font-semibold">Email</th>
+              <th className="px-3.5 py-2.5 font-semibold">操作</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {suppliers.map((s) => (
+              <tr key={s.id} className="hover:bg-slate-50/80">
+                <td className="px-3.5 py-2.5 font-medium text-slate-900">{s.name}</td>
+                <td className="px-3.5 py-2.5 text-slate-700">{s.shortName || '—'}</td>
+                <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.taxId || '—'}</td>
+                <td className="px-3.5 py-2.5 text-slate-700">{s.contactName || '—'}</td>
+                <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.phone || '—'}</td>
+                <td className="px-3.5 py-2.5 text-slate-700">{s.email || '—'}</td>
+                <td className="px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="text-xs font-semibold text-rose-700 hover:underline"
+                    onClick={() => void handleDelete(s.id, s.name)}
+                  >
+                    刪除
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

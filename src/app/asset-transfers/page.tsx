@@ -3,11 +3,13 @@ import { redirect } from 'next/navigation';
 import { getMyAssetListRecords } from '@/lib/asset-transfers/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { replacementFor } from '@/lib/custom-forms/legacy';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { AssetRecordsClient } from './asset-records-client';
 
 export default async function AssetTransfersPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
+  await assertFeatureEnabledForPath('/asset-transfers');
 
   const [records, replacement] = await Promise.all([
     getMyAssetListRecords(),

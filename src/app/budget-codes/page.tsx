@@ -198,8 +198,13 @@ function buildCompleteUnitLines(params: {
 export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
+  // ISS-029: 允許 master_data.manage（主檔維護）或 finance.budget／admin
   if (
-    !(employee.permissions.includes('finance.budget') || employee.role === 'admin')
+    !(
+      employee.role === 'admin' ||
+      employee.permissions.includes('finance.budget') ||
+      employee.permissions.includes('master_data.manage')
+    )
   ) {
     redirect('/dashboard');
   }

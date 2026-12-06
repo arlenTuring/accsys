@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getServerI18n } from '@/lib/i18n/server';
 import {
   canManageRegulations,
@@ -18,6 +19,7 @@ export default async function RegulationsPage({
 }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
+  await assertFeatureEnabledForPath('/regulations');
 
   const [{ t, tr }, sp] = await Promise.all([getServerI18n(), searchParams]);
   const activeCat = typeof sp.cat === 'string' && sp.cat.trim() ? sp.cat.trim() : 'all';

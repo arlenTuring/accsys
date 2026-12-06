@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { departments, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
+import { departments, employeeAccessRoles, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
 
 export type LinkRequestRow = {
   id: string;
@@ -19,6 +19,7 @@ export type AccountRow = {
   name: string;
   departmentName: string;
   role: string;
+  roles: string[];
   recordEmail: string | null;
   accessEnabled: boolean;
   disabledReason: string | null;
@@ -56,6 +57,19 @@ export async function getAccountsOverview(): Promise<{ requests: LinkRequestRow[
       .orderBy(asc(employees.employeeCode)),
   ]);
 
+  const roleRows = await db
+    .select({ employeeId: employeeAccessRoles.employeeId, roleCode: employeeAccessRoles.roleCode })
+    .from(employeeAccessRoles);
+  const rolesByEmployee = new Map<string, Set<string>>();
+  for (const r of roleRows) {
+    let set = rolesByEmployee.get(r.employeeId);
+    if (!set) {
+      set = new Set();
+      rolesByEmployee.set(r.employeeId, set);
+    }
+    set.add(r.roleCode);
+  }
+
   // Suggestion only (same address on the employee record); never applied automatically.
   const byEmail = new Map(
     accounts.filter((a) => a.recordEmail).map((a) => [a.recordEmail!.toLowerCase(), a.id] as const)
@@ -71,6 +85,15 @@ export async function getAccountsOverview(): Promise<{ requests: LinkRequestRow[
       lastAttemptAt: new Date(r.lastAttemptAt).toISOString(),
       suggestedEmployeeId: byEmail.get(r.email) ?? null,
     })),
-    accounts: accounts.map((a) => ({ ...a, role: a.role as AccountRow['role'] })),
+    accounts: accounts.map((a) => {
+      const assigned = rolesByEmployee.get(a.id);
+      const merged = [...new Set([a.role, ...(assigned ?? [])])];
+      const cleaned = merged.length > 1 ? merged.filter((code) => code !== 'staff') : merged;
+      return {
+        ...a,
+        role: a.role as AccountRow['role'],
+        roles: cleaned.length > 0 ? cleaned : ['staff'],
+      };
+    }),
   };
 }

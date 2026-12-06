@@ -305,17 +305,40 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
   },
 ];
 
+/** ISS-022: 純文字變數寫入 HTML 前必須跳脫，避免 XSS */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
- * 將模板字串中的 {{key}} 變數替換為實際值
+ * 將模板字串中的 {{key}} 變數替換為實際值。
+ * ISS-022: 未知變數保留原字串（不再靜默清空）；escapeValues 時對代入值做 HTML escape。
  */
 export function renderTemplateString(
   template: string,
+  vars: Record<string, string | undefined>,
+  options?: { escapeValues?: boolean }
+): string {
+  const escapeValues = Boolean(options?.escapeValues);
+  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key: string) => {
+    const val = vars[key];
+    if (val === undefined || val === null) return match;
+    const text = String(val);
+    return escapeValues ? escapeHtml(text) : text;
+  });
+}
+
+/** HTML 模板專用：變數值一律 escape（結構標籤仍來自模板本身） */
+export function renderTemplateHtml(
+  template: string,
   vars: Record<string, string | undefined>
 ): string {
-  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, key: string) => {
-    const val = vars[key];
-    return val !== undefined && val !== null ? String(val) : '';
-  });
+  return renderTemplateString(template, vars, { escapeValues: true });
 }
 
 /**

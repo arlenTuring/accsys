@@ -46,6 +46,14 @@ export type HandoverBatchMeta = {
   dispatchedAt: string;
   completedByEmployeeId?: string | null;
   completedByName?: string | null;
+  /** ISS-047: 作廢標記與改派紀錄（寫入 sourceSheet JSON） */
+  voided?: boolean;
+  voidedAt?: string;
+  voidedByEmployeeId?: string;
+  voidReason?: string;
+  reassignedAt?: string;
+  reassignedByEmployeeId?: string;
+  previousCustodianEmployeeId?: string;
 };
 
 export type HandoverLineAnswers = {

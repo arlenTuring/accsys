@@ -6,6 +6,7 @@ import {
   companySurveyQuestions,
   companySurveyResponses,
   companySurveys,
+  notifications,
 } from '@/lib/db/schema';
 
 import { type QuestionType, type SurveyQuestionInput, nextStableKey } from '@/lib/surveys/types';
@@ -55,14 +56,21 @@ export async function createSurvey(
   }
 ) {
   if (!(await canManageSurveys(actor)) || !actor) return { ok: false as const, error: 'forbidden' };
-  const title = input.title.trim().slice(0, 200);
-  if (!title) return { ok: false as const, error: '標題不可空白' };
+  const titleRaw = input.title.trim();
+  // ISS-049: 超長／script 明確拒絕，禁止靜默截斷
+  if (!titleRaw) return { ok: false as const, error: '標題不可空白' };
+  if (titleRaw.length > 200) return { ok: false as const, error: `標題最多 200 字（目前 ${titleRaw.length} 字）` };
+  if (/<\s*script\b/i.test(titleRaw)) return { ok: false as const, error: '標題不可含 script 標籤' };
+  const descRaw = (input.description ?? '').trim();
+  if (descRaw.length > 5000) return { ok: false as const, error: `說明最多 5000 字（目前 ${descRaw.length} 字）` };
+  if (/<\s*script\b/i.test(descRaw)) return { ok: false as const, error: '說明不可含 script 標籤' };
+  const title = titleRaw;
   const db = getDb();
   const [row] = await db
     .insert(companySurveys)
     .values({
       title,
-      description: (input.description ?? '').slice(0, 5000),
+      description: descRaw,
       audienceType: input.audienceType ?? 'company',
       audienceDepartmentIds: input.audienceDepartmentIds ?? [],
       audienceEmployeeIds: input.audienceEmployeeIds ?? [],
@@ -251,7 +259,76 @@ export async function publishSurvey(
     entityId: surveyId,
     details: { status, opensAt: opensAt.toISOString(), closesAt: closesAt?.toISOString() ?? null, questionCount: questions.length, version: row.version },
   });
+
+  // ISS-048: 立即開放時通知受眾
+  if (status === 'open') {
+    const recipientIds = await resolveSurveyRecipientIds(db, row);
+    const message = `【內部問卷】${row.title}：請至公司資訊專區填寫。`;
+    for (const recipientEmployeeId of recipientIds.slice(0, 500)) {
+      await db
+        .insert(notifications)
+        .values({
+          recipientEmployeeId,
+          type: 'request_approved',
+          formType: 'company_survey',
+          formId: surveyId,
+          caseNumber: `SRV-${surveyId.slice(0, 8)}`,
+          message,
+          eventKey: `company_survey:${surveyId}:publish:${recipientEmployeeId}`,
+        })
+        .onConflictDoNothing();
+    }
+  }
+
   return { ok: true as const, survey: row };
+}
+
+async function resolveSurveyRecipientIds(
+  db: ReturnType<typeof getDb>,
+  row: {
+    audienceType: string;
+    audienceDepartmentIds: string[] | null;
+    audienceEmployeeIds: string[] | null;
+  }
+): Promise<string[]> {
+  const { employees } = await import('@/lib/db/schema');
+  if (row.audienceType === 'employees') {
+    return [...new Set((row.audienceEmployeeIds ?? []).filter(Boolean))];
+  }
+  if (row.audienceType === 'department') {
+    const deptIds = row.audienceDepartmentIds ?? [];
+    if (!deptIds.length) return [];
+    const rows = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(inArray(employees.departmentId, deptIds), eq(employees.accessEnabled, true)));
+    return rows.map((r) => r.id);
+  }
+  const rows = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(eq(employees.accessEnabled, true));
+  return rows.map((r) => r.id);
+}
+
+/** ISS-050: 刪除尚無回覆的草稿問卷，避免孤兒草稿無法清理 */
+export async function deleteDraftSurvey(actor: SurveyActor, surveyId: string) {
+  if (!(await canManageSurveys(actor)) || !actor) return { ok: false as const, error: 'forbidden' };
+  const db = getDb();
+  const [survey] = await db.select().from(companySurveys).where(eq(companySurveys.id, surveyId)).limit(1);
+  if (!survey) return { ok: false as const, error: 'not_found' };
+  if (survey.status !== 'draft') {
+    return { ok: false as const, error: '僅草稿問卷可刪除；已發布請改關閉' };
+  }
+  await db.delete(companySurveys).where(eq(companySurveys.id, surveyId));
+  await recordAudit(db, {
+    actorEmployeeId: actor.id,
+    action: 'survey.delete_draft',
+    entityType: 'company_survey',
+    entityId: surveyId,
+    details: { title: survey.title },
+  });
+  return { ok: true as const };
 }
 
 export async function updateSurveyBasics(

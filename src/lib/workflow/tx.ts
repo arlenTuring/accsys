@@ -17,6 +17,10 @@ import {
 } from '@/lib/email/submission-detail-html';
 import { centsToNumber, type Cents } from '@/lib/money';
 import { FORM_LABELS, FORM_ROUTE_PREFIX, FORM_TABLE, type FormType, type SealFormType } from '@/lib/procurement/form-registry';
+import {
+  clearFormStepSignatures,
+  snapshotEmployeeSignatureForStep,
+} from '@/lib/signatures/service';
 
 /**
  * Transaction building blocks shared by the four form modules. Each module's
@@ -50,10 +54,11 @@ export type Outbox = {
   recipientEmployeeId: string;
   subject: string;
   text: string;
-  type?: 'approval_requested' | 'request_returned' | 'request_approved';
+  type?: 'approval_requested' | 'request_returned' | 'request_approved' | 'seal_requested' | 'seal_delivered';
   formType?: string;
   formId?: string;
   caseNumber?: string;
+  sealTaskIdToPreplace?: string;
 }[];
 
 /** Test-only fault injection: runs just before commit. */
@@ -85,6 +90,15 @@ export async function runInTransaction<T extends { ok: true }>(
     return fail('unavailable', `系統暫時無法處理，請稍後再試（參考碼 ${ref}）`);
   }
   await deliverOutbox(outbox);
+  const sealTaskIds = [...new Set(outbox.map((m) => m.sealTaskIdToPreplace).filter((x): x is string => Boolean(x)))];
+  for (const taskId of sealTaskIds) {
+    try {
+      const { precomputeAiSealPlacementsForTask } = await import('@/lib/seal-fulfillment/ai-preplace');
+      await precomputeAiSealPlacementsForTask(taskId);
+    } catch {
+      // Best-effort AI pre-placement; workbench also runs it lazily if needed.
+    }
+  }
   return result;
 }
 
@@ -408,7 +422,22 @@ export async function assertApproversActive(tx: Tx, chain: ApprovalChainStep[]) 
   if (disabled.length > 0) abort('validation', '簽核流程中有帳號已停用的簽核人，請聯絡系統管理員更新主管或預算負責人設定');
 }
 
+async function snapshotApplicantOnSubmit(tx: Tx, formType: FormType, formId: string) {
+  const [row] = await tx.execute<{ applicant_employee_id: string }>(sql`
+    select applicant_employee_id from ${sql.identifier(FORM_TABLE[formType])} where id = ${formId}
+  `);
+  if (row?.applicant_employee_id) {
+    await snapshotEmployeeSignatureForStep(tx, {
+      formType,
+      formId,
+      stepOrder: 0,
+      employeeId: row.applicant_employee_id,
+    });
+  }
+}
+
 export async function insertSteps(tx: Tx, formType: FormType, formId: string, chain: ApprovalChainStep[]) {
+  await snapshotApplicantOnSubmit(tx, formType, formId);
   if (chain.length === 0) return;
   await tx.insert(approvalSteps).values(
     chain.map((step, idx) => ({
@@ -432,6 +461,7 @@ export async function insertResolvedSteps(
   formId: string,
   steps: ResolvedStep[]
 ): Promise<{ stepOrder: number; approverEmployeeId: string } | null> {
+  await snapshotApplicantOnSubmit(tx, formType, formId);
   if (steps.length === 0) return null;
   await tx.insert(approvalSteps).values(
     steps.map((s, idx) => ({
@@ -448,6 +478,17 @@ export async function insertResolvedSteps(
       actedAt: s.status === 'pending' ? null : sql`now()`,
     }))
   );
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]!;
+    if (s.status === 'auto_approved' && s.approverEmployeeId) {
+      await snapshotEmployeeSignatureForStep(tx, {
+        formType,
+        formId,
+        stepOrder: i + 1,
+        employeeId: s.approverEmployeeId,
+      });
+    }
+  }
   const idx = steps.findIndex((s) => s.status === 'pending');
   return idx === -1 ? null : { stepOrder: idx + 1, approverEmployeeId: steps[idx].approverEmployeeId! };
 }
@@ -471,14 +512,22 @@ export async function readSteps(tx: Tx, formType: FormType, formId: string) {
 }
 
 export async function deleteSteps(tx: Tx, formType: FormType, formId: string) {
+  await clearFormStepSignatures(tx, formType, formId);
   await tx.delete(approvalSteps).where(and(eq(approvalSteps.formType, formType), eq(approvalSteps.formId, formId)));
 }
 
-type NotificationType = 'approval_requested' | 'request_returned' | 'request_approved';
+type NotificationType =
+  | 'approval_requested'
+  | 'request_returned'
+  | 'request_approved'
+  | 'seal_requested'
+  | 'seal_delivered';
 const SUBJECT_PREFIX: Record<NotificationType, string> = {
   approval_requested: '【待簽核】',
   request_returned: '【已退回】',
   request_approved: '【已核准】',
+  seal_requested: '【待用印作業】',
+  seal_delivered: '【已完成用印】',
 };
 
 /**
@@ -574,6 +623,14 @@ export async function decideCurrentStep(
     .update(approvalSteps)
     .set({ status: approving ? 'approved' : 'returned', comment: approving ? null : input.reason, actedAt: sql`now()` })
     .where(eq(approvalSteps.id, step.id));
+  if (approving) {
+    await snapshotEmployeeSignatureForStep(tx, {
+      formType,
+      formId: form.id,
+      stepOrder: step.stepOrder,
+      employeeId: actorId,
+    });
+  }
   await markApprovalNotificationsRead(tx, formType, form.id, actorId);
 
   if (!approving) {
@@ -625,6 +682,14 @@ export async function decideCurrentStep(
     });
   } else {
     const version = await bumpForm(tx, formType, form.id, { status: 'approved', currentStepOrder: null });
+    const { enqueueSealFulfillmentOnApprovedInTx } = await import('@/lib/seal-fulfillment/service');
+    const sealTaskId = await enqueueSealFulfillmentOnApprovedInTx(tx, outbox, {
+      formType,
+      formId: form.id,
+      caseNumber: form.caseNumber,
+      applicantEmployeeId: form.applicantEmployeeId,
+      version,
+    });
     await notify(tx, outbox, {
       recipientEmployeeId: form.applicantEmployeeId,
       type: 'request_approved',
@@ -632,8 +697,13 @@ export async function decideCurrentStep(
       formId: form.id,
       caseNumber: form.caseNumber,
       version,
-      message: `${label} ${form.caseNumber} 已完成簽核`,
+      message: sealTaskId
+        ? `${label} ${form.caseNumber} 已完成全數簽核，已轉交公司用印管理員進行用印與寄送`
+        : `${label} ${form.caseNumber} 已完成簽核`,
     });
+    if (sealTaskId && outbox.length > 0) {
+      outbox[outbox.length - 1]!.sealTaskIdToPreplace = sealTaskId;
+    }
   }
   await recordAudit(tx, {
     actorEmployeeId: actorId,

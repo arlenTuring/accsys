@@ -62,6 +62,15 @@ export async function upsertProject(input: ProjectInput): Promise<UpsertProjectR
   if (!code) return { ok: false, error: '專案代碼為必填' };
   if (!name) return { ok: false, error: '專案名稱為必填' };
   if (code.length > 50 || name.length > 200) return { ok: false, error: '專案代碼或名稱過長' };
+  // ISS-033: 拒絕控制字元與疑似 script 標籤，禁止靜默寫入
+  const CONTROL = /[\u0000-\u001F\u007F]/;
+  const DANGEROUS = /<\s*script\b/i;
+  if (CONTROL.test(code) || CONTROL.test(name)) {
+    return { ok: false, error: '專案代碼或名稱含有不允許的字元' };
+  }
+  if (DANGEROUS.test(code) || DANGEROUS.test(name)) {
+    return { ok: false, error: '專案代碼或名稱不可含 script 標籤' };
+  }
   if (!isProjectKind(input.kind)) return { ok: false, error: '請選擇專案類型' };
 
   const db = createAppDb();

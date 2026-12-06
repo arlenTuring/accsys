@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { SubmissionList } from '@/app/f/submission-list';
 import { replacementFor } from '@/lib/custom-forms/legacy';
 import { getMySubmissions } from '@/lib/custom-forms/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getMyRequests } from '@/lib/purchase-requests/queries';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -19,6 +20,7 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 export default async function RequestsPage() {
+  await assertFeatureEnabledForPath('/requests');
   const [requests, newItems, replacement] = await Promise.all([
     getMyRequests(),
     getMySubmissions({ legacyFormType: 'purchase_request' }),

@@ -10,6 +10,7 @@ import {
   accessRoles,
   approvalDelegations,
   departments,
+  employeeAccessRoles,
   employeeGroupMembers,
   employeeGroups,
   employeeJobRoles,
@@ -70,11 +71,19 @@ async function run<T extends object>(actor: OrgActor, label: string, work: (tx: 
     const [me] = await tx.select({ role: employees.role, active: employees.accessEnabled }).from(employees).where(eq(employees.id, actor!.id));
     if (!me?.active) abort('forbidden', '只有具「組織與簽核設定」權限的人員可以修改');
     if (me.role !== 'admin') {
+      // ISS-027: 複數角色——以 employee_access_roles 聯集比對，勿只讀 employees.role
       const [ok] = await tx
         .select({ id: accessRoles.id })
-        .from(accessRoles)
+        .from(employeeAccessRoles)
+        .innerJoin(accessRoles, eq(accessRoles.code, employeeAccessRoles.roleCode))
         .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-        .where(and(eq(accessRoles.code, me.role), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'org.manage')))
+        .where(
+          and(
+            eq(employeeAccessRoles.employeeId, actor!.id),
+            eq(accessRoles.active, true),
+            eq(accessRolePermissions.permission, 'org.manage'),
+          ),
+        )
         .limit(1);
       if (!ok) abort('forbidden', '只有具「組織與簽核設定」權限的人員可以修改');
     }

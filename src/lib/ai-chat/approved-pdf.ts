@@ -18,6 +18,11 @@ import {
   formSubmissions,
 } from '@/lib/db/schema';
 import { writeNew } from '@/lib/attachments/storage';
+import {
+  MM_TO_PDF_PT,
+  SIGNATURE_PRINT_HEIGHT_MM,
+  SIGNATURE_PRINT_MAX_WIDTH_MM,
+} from '@/lib/signatures/constants';
 
 export const APPROVED_PDF_RENDERER_VERSION = 'accsys-approved-pdf-v2';
 
@@ -236,11 +241,13 @@ export async function getOrCreateApprovedPdfSnapshot(input: {
     formKey: submission.formKey,
     version: submission.version,
     applicantName: timeline.applicantName,
+    applicantSignatureDataUrl: timeline.applicantSignatureDataUrl,
     submittedAt: timeline.submittedAt,
     approvedAt: lastActed,
     formLines: await formLines(submission.schema, (submission.data as Record<string, unknown>) ?? {}),
     nodes: timeline.nodes,
     previousRounds: timeline.previousRounds,
+    approvedCompanySeals: timeline.approvedCompanySeals,
   });
 
   const contentHash = createHash('sha256').update(pdfBytes).digest('hex');
@@ -278,6 +285,7 @@ async function renderApprovedPdf(input: {
   formKey: string | null;
   version: number;
   applicantName: string;
+  applicantSignatureDataUrl?: string | null;
   submittedAt: string | null;
   approvedAt: string;
   formLines: string[];
@@ -288,8 +296,15 @@ async function renderApprovedPdf(input: {
     state: string;
     actedAt: string | null;
     comment: string | null;
+    signatureDataUrl?: string | null;
   }>;
   previousRounds: Array<{ submittedAt: string | null; endedAt: string }>;
+  approvedCompanySeals?: Array<{
+    name: string;
+    widthMm: number;
+    heightMm: number;
+    imageDataUrl: string;
+  }>;
 }): Promise<Uint8Array> {
   const lines: { text: string; size: number }[] = [];
   const add = (text: string, size = 10) => lines.push({ text: text.replace(/[^\S\n\u3000]/g, ' '), size });
@@ -347,6 +362,87 @@ async function renderApprovedPdf(input: {
       }
       page.drawText(line || ' ', { x: margin, y: y - size, size, font, color });
       y -= lineH;
+    }
+  }
+
+  // Embed handwritten signatures and configured company seals at physical mm scale
+  const stampEntries: Array<{
+    caption: string;
+    dataUrl: string;
+    maxWmm: number;
+    maxHmm: number;
+  }> = [];
+  if (input.applicantSignatureDataUrl) {
+    stampEntries.push({
+      caption: `申請人：${input.applicantName}`,
+      dataUrl: input.applicantSignatureDataUrl,
+      maxWmm: SIGNATURE_PRINT_MAX_WIDTH_MM,
+      maxHmm: SIGNATURE_PRINT_HEIGHT_MM,
+    });
+  }
+  for (const n of input.nodes) {
+    if (n.signatureDataUrl && (n.state === 'approved' || n.state === 'auto_approved')) {
+      stampEntries.push({
+        caption: `${n.label}：${n.approverName ?? ''}`,
+        dataUrl: n.signatureDataUrl,
+        maxWmm: SIGNATURE_PRINT_MAX_WIDTH_MM,
+        maxHmm: SIGNATURE_PRINT_HEIGHT_MM,
+      });
+    }
+  }
+  for (const seal of input.approvedCompanySeals ?? []) {
+    stampEntries.push({
+      caption: seal.name,
+      dataUrl: seal.imageDataUrl,
+      maxWmm: seal.widthMm,
+      maxHmm: seal.heightMm,
+    });
+  }
+
+  if (stampEntries.length > 0) {
+    y -= 12;
+    let curX = margin;
+    for (const item of stampEntries) {
+      const prefix = 'data:image/png;base64,';
+      if (!item.dataUrl.startsWith(prefix)) continue;
+      try {
+        const pngBytes = Buffer.from(item.dataUrl.slice(prefix.length), 'base64');
+        const embedded = await doc.embedPng(pngBytes);
+        const boxW = item.maxWmm * MM_TO_PDF_PT;
+        const boxH = item.maxHmm * MM_TO_PDF_PT;
+        const scale = Math.min(boxW / embedded.width, boxH / embedded.height);
+        const drawW = embedded.width * scale;
+        const drawH = embedded.height * scale;
+        const cellW = Math.max(boxW, 92) + 12;
+        const cellH = boxH + 22;
+
+        if (curX + cellW > pageWidth - margin) {
+          curX = margin;
+          y -= cellH + 10;
+        }
+        if (y - cellH < margin) {
+          page = doc.addPage([pageWidth, pageHeight]);
+          y = pageHeight - margin;
+          curX = margin;
+        }
+
+        page.drawImage(embedded, {
+          x: curX + (cellW - 12 - drawW) / 2,
+          y: y - boxH + (boxH - drawH) / 2,
+          width: drawW,
+          height: drawH,
+        });
+        page.drawText(item.caption.slice(0, 14), {
+          x: curX,
+          y: y - boxH - 12,
+          size: 8,
+          font,
+          color,
+        });
+        curX += cellW;
+      } catch {
+        // Ignore malformed PNG without failing snapshot generation
+      }
     }
   }
 

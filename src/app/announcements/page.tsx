@@ -21,6 +21,9 @@ export default async function AnnouncementsPage({
 }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?returnTo=/announcements');
+  // ISS-018: 關閉公司資訊專區時伺服器端先攔截，不查詢公告
+  const { assertFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  await assertFeatureEnabledForPath('/announcements');
   await activateDueScheduled();
 
   const [{ t }, sp] = await Promise.all([getServerI18n(), searchParams]);

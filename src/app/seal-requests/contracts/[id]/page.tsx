@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation';
 import { ApprovalActions } from '@/app/components/approval-actions';
 import { AttachmentsPanel } from '@/app/components/attachments-panel';
+import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import { parseUploadFailed } from '@/lib/attachments/batch';
 import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import {
   approveContractSealStep,
   returnContractSealStep,
@@ -49,7 +51,10 @@ export default async function ContractSealDetailPage({
   const detail = await getContractSealDetail(id);
   if (!detail) notFound();
   const [employee, attachments] = await Promise.all([getCurrentEmployee(), getAttachments('contract_seal_request', id)]);
-  const attachmentExtras = await loadAttachmentPanelExtras(attachments.map((a) => a.id));
+  const [attachmentExtras, sealSummary] = await Promise.all([
+    loadAttachmentPanelExtras(attachments.map((a) => a.id)),
+    getFormSealEditionsView(employee, 'contract_seal_request', id),
+  ]);
   const { isCurrentApprover } = sealAccess(detail, employee?.id);
   const needsLegal = LEGAL_REVIEW_DOCUMENT_TYPES.includes(detail.documentType as ContractDocumentType);
 
@@ -120,6 +125,12 @@ export default async function ContractSealDetailPage({
 
       <ApprovalTimeline formType="contract_seal_request" formId={detail.id} />
 
+      {sealSummary && (
+        <div className="print:hidden">
+          <SealEditionsPanel summary={sealSummary} />
+        </div>
+      )}
+
       <div className="print:hidden">
         <AttachmentsPanel
           formType="contract_seal_request"
@@ -129,7 +140,7 @@ export default async function ContractSealDetailPage({
         />
       </div>
 
-      <SealReminderNote text="完成線上簽核流程後，請印出核准之用印申請單，連同原始附件提供給相關單位用印/簽名，用印/簽名完成之文件，請交至管理部歸檔，謝謝。" />
+      <SealReminderNote text="完成線上簽核流程後，系統將自動轉交公司用印管理員檢查 AI 預蓋位置、進行數位用印與寄送正式版次文件。" />
 
       {isCurrentApprover && (
         <ApprovalActions

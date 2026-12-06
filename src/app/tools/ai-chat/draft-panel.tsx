@@ -10,6 +10,7 @@ import {
 import type { ApplicationDraft } from '@/lib/ai-chat/drafts';
 import type { FormSchema } from '@/lib/custom-forms/schema';
 import type { PickerOptions } from '@/lib/custom-forms/queries';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { DraftAttachedFiles, type DraftAttachedFile } from './draft-attached-files';
 
 type Props = {
@@ -208,7 +209,7 @@ export function DraftPanel({
     setPanel((prev) => (prev ? { ...prev, draft: res.draft } : prev));
     onVersionChange?.(res.draft);
     baseRef.current = { version: res.draft.version, data: res.draft.data };
-    savedRef.current = { version: res.draft.version, at: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) };
+    savedRef.current = { version: res.draft.version, at: formatTaipeiDateTime(Date.now(), 'time').slice(0, 5) };
     setSaveNote(`已儲存 v${res.draft.version} · ${savedRef.current.at}`);
     // Merged with someone else's changes: show the combined result.
     if (res.mergedFields) void reload({ soft: true });

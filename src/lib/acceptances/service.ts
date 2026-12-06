@@ -3,7 +3,16 @@ import { validateAcceptanceInput } from '@/lib/acceptances/validate';
 import { recordAudit } from '@/lib/audit/record';
 import { isFinanceOrAdmin, isUuid } from '@/lib/authz/forms';
 import { assertLegacyOpen } from '@/lib/custom-forms/legacy';
-import { acceptanceItems, acceptances, purchaseOrderItems, purchaseOrders, suppliers } from '@/lib/db/schema';
+import {
+  acceptanceItems,
+  acceptances,
+  assets,
+  employeeAccessRoles,
+  employees,
+  purchaseOrderItems,
+  purchaseOrders,
+  suppliers,
+} from '@/lib/db/schema';
 import { centsToDecimal, toCents } from '@/lib/money';
 import { isIsoDate } from '@/lib/travel-expenses/validate';
 import {
@@ -27,7 +36,12 @@ import {
   type TxHooks,
 } from '@/lib/workflow/tx';
 
-export type Actor = { id: string; role?: string } | null;
+export type Actor = {
+  id: string;
+  role?: string;
+  roles?: string[];
+  permissions?: string[];
+} | null;
 type PassFail = 'pass' | 'fail';
 
 export type CreateAcceptanceInput = {
@@ -282,27 +296,95 @@ export function withdrawAcceptance(actor: Actor, acceptanceId: string): Promise<
 /** Finance records the asset tag after approval; locked against concurrent edits and audited. */
 export function updateAcceptanceItemPropertyTag(actor: Actor, itemId: string, propertyTag: string): Promise<ActionResult> {
   if (!actor) return Promise.resolve(fail('unauthenticated', '找不到您的員工資料'));
-  if (!isFinanceOrAdmin(actor as { id: string; role: string })) {
-    return Promise.resolve(fail('forbidden', '只有財會人員可以填寫財產編號'));
+  if (typeof propertyTag !== 'string' || propertyTag.length > 100) {
+    return Promise.resolve(fail('validation', '財產編號過長'));
   }
-  if (typeof propertyTag !== 'string' || propertyTag.length > 100) return Promise.resolve(fail('validation', '財產編號過長'));
   return runInTransaction(`${FORM}.property_tag`, async (tx) => {
+    // ISS-034: 交易內查複數角色，勿只信呼叫端傳入的單一 role
+    const [me] = await tx
+      .select({ role: employees.role, accessEnabled: employees.accessEnabled })
+      .from(employees)
+      .where(eq(employees.id, actor.id));
+    const roleRows = await tx
+      .select({ roleCode: employeeAccessRoles.roleCode })
+      .from(employeeAccessRoles)
+      .where(eq(employeeAccessRoles.employeeId, actor.id));
+    const roleCodes = new Set(roleRows.map((r) => r.roleCode));
+    if (me?.role) roleCodes.add(me.role);
+    for (const r of actor.roles ?? []) roleCodes.add(r);
+    const canFinance = Boolean(
+      me?.accessEnabled &&
+        (roleCodes.has('finance') ||
+          roleCodes.has('admin') ||
+          isFinanceOrAdmin({
+            id: actor.id,
+            role: me?.role ?? actor.role,
+            roles: [...roleCodes],
+            permissions: actor.permissions,
+          }))
+    );
+    if (!canFinance) abort('forbidden', '只有財會人員可以填寫財產編號');
+
     if (!isUuid(itemId)) abort('not_found', '找不到驗收明細');
     const [item] = await tx
-      .select({ acceptanceId: acceptanceItems.acceptanceId, before: acceptanceItems.propertyTag })
+      .select({
+        acceptanceId: acceptanceItems.acceptanceId,
+        before: acceptanceItems.propertyTag,
+        description: acceptanceItems.description,
+        quantity: acceptanceItems.quantity,
+      })
       .from(acceptanceItems)
       .where(eq(acceptanceItems.id, itemId));
     if (!item) abort('not_found', '找不到驗收明細');
     const form = await lockForm(tx, FORM, item.acceptanceId);
-    if (form?.status !== 'approved') abort('conflict', '只能在驗收單已核准後填寫財產編號');
-    await tx.update(acceptanceItems).set({ propertyTag: propertyTag.trim() || null }).where(eq(acceptanceItems.id, itemId));
+    if (!form || form.status !== 'approved') abort('conflict', '只能在驗收單已核准後填寫財產編號');
+    const tag = propertyTag.trim() || null;
+    await tx.update(acceptanceItems).set({ propertyTag: tag }).where(eq(acceptanceItems.id, itemId));
     await recordAudit(tx, {
       actorEmployeeId: actor.id,
       action: `${FORM}.property_tag_set`,
       entityType: FORM,
       entityId: item.acceptanceId,
-      details: { itemId, from: item.before, to: propertyTag.trim() || null },
+      details: { itemId, from: item.before, to: tag },
     });
+
+    // ISS-034: 舊版驗收單財會填寫財產編號後，同步建立財產清冊（新版走 setFinanceCell）
+    if (tag) {
+      const [existingAsset] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(eq(assets.tag, tag))
+        .limit(1);
+      if (!existingAsset) {
+        const assetName = (item.description || `驗收財產 ${tag}`).slice(0, 200);
+        const [createdAsset] = await tx
+          .insert(assets)
+          .values({
+            tag,
+            name: assetName,
+            quantity: item.quantity > 0 ? item.quantity : 1,
+            custodianEmployeeId: form.applicantEmployeeId,
+            location: '',
+            status: 'in_custody',
+            remark: `由驗收單 ${item.acceptanceId} 財會填寫財產編號自動建立`,
+          })
+          .returning({ id: assets.id });
+        await recordAudit(tx, {
+          actorEmployeeId: actor.id,
+          action: 'asset.created',
+          entityType: 'asset',
+          entityId: createdAsset.id,
+          details: {
+            tag,
+            name: assetName,
+            source: 'acceptance_property_tag',
+            acceptanceId: item.acceptanceId,
+            itemId,
+          },
+        });
+      }
+    }
+
     return { ok: true as const };
   });
 }

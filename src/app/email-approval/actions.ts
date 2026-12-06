@@ -102,7 +102,22 @@ export async function submitEmailApprovalDecision(
     return { ok: false, error: '簽核人帳號不存在或已停用，無法執行簽核。' };
   }
 
-  // 郵件簽核採用 HMAC-SHA256 數位簽章憑證直接授權該簽核人（免登入 ACCSYS 系統即可直接完成簽核）
+  // ISS-036: 必須登入，且登入者必須為 Token 指定之簽核人（禁止轉寄連結冒名代簽）
+  const sessionEmployee = await getCurrentEmployee();
+  if (!sessionEmployee) {
+    return {
+      ok: false,
+      error: '請先以簽核人身分登入 ACCSYS 後，再開啟此郵件簽核連結完成確認。',
+    };
+  }
+  if (sessionEmployee.id !== approver.id) {
+    return {
+      ok: false,
+      error: `目前登入帳號為「${sessionEmployee.name}」，與此信件指定簽核人「${approver.name}」不符，已拒絕代簽。`,
+    };
+  }
+
+  // 示範情境單據：身分已驗證後允許快速回傳成功訊息（仍需登入且身分相符）
   if (isDemoScenarioForm) {
     try {
       revalidatePath('/applications');

@@ -6,6 +6,7 @@ import {
   type EmailAttachment,
 } from '@/lib/email/gmail-sender';
 import {
+  renderTemplateHtml,
   renderTemplateString,
   resolveTemplateIdForNotification,
 } from '@/lib/email/templates';
@@ -130,7 +131,8 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
             ''
           );
         }
-        finalHtml = renderTemplateString(htmlTemplate, vars).replace(
+        // ISS-022: HTML 信件變數值一律 escape，避免注入
+        finalHtml = renderTemplateHtml(htmlTemplate, vars).replace(
           /max-width:\s*6[0-9]{2}px/gi,
           'max-width: 1080px; width: 100%'
         );

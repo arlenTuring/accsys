@@ -45,10 +45,10 @@ export async function GET(request: NextRequest) {
       const errHtml = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
         try {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: 'ACCSYS_DRIVE_AUTH_SILENT_FAILED' }, '*');
+            window.parent.postMessage({ type: 'ACCSYS_DRIVE_AUTH_SILENT_FAILED' }, ${JSON.stringify(cfg.appOrigin)});
           }
           if (window.opener) {
-            window.opener.postMessage({ type: 'ACCSYS_DRIVE_AUTH_SILENT_FAILED' }, '*');
+            window.opener.postMessage({ type: 'ACCSYS_DRIVE_AUTH_SILENT_FAILED' }, ${JSON.stringify(cfg.appOrigin)});
             window.close();
           }
         } catch (e) {}
@@ -98,10 +98,10 @@ export async function GET(request: NextRequest) {
           localStorage.setItem('accsys_drive_auth_done', JSON.stringify(payload));
         } catch (e) {}
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage(payload, '*');
+          window.parent.postMessage(payload, ${JSON.stringify(cfg.appOrigin)});
         }
         if (window.opener) {
-          window.opener.postMessage(payload, '*');
+          window.opener.postMessage(payload, ${JSON.stringify(cfg.appOrigin)});
         }
         window.close();
       } catch (e) {

@@ -4,6 +4,10 @@ import type { CurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { assets, departments, employees } from '@/lib/db/schema';
 import { ASSET_STATUS_LABELS, type AssetStatus } from '@/lib/asset-transfers/constants';
+import {
+  listEmployeeSignatures,
+  type EmployeeSignatureItem,
+} from '@/lib/signatures/service';
 
 export type SidebarCustodyAsset = {
   id: string;
@@ -26,10 +30,12 @@ export type SidebarEmployeeProfile = {
   managerName: string | null;
   managerEmployeeCode: string | null;
   role: string;
+  roles: string[];
   permissions: CurrentEmployee['permissions'];
   isGeneralManager: boolean;
   isChairman: boolean;
   custodyAssets: SidebarCustodyAsset[];
+  signatures: EmployeeSignatureItem[];
 };
 
 export async function getSidebarEmployeeProfile(
@@ -40,7 +46,7 @@ export async function getSidebarEmployeeProfile(
   const parentDept = alias(departments, 'parent_dept');
   const parentManager = alias(employees, 'parent_dept_manager');
 
-  const [orgRow, assetRows] = await Promise.all([
+  const [orgRow, assetRows, signatures] = await Promise.all([
     db
       .select({
         managerId: departments.managerEmployeeId,
@@ -68,6 +74,7 @@ export async function getSidebarEmployeeProfile(
       .where(eq(assets.custodianEmployeeId, employee.id))
       .orderBy(asc(assets.tag))
       .limit(50),
+    listEmployeeSignatures(employee.id).catch(() => []),
   ]);
 
   const org = orgRow[0];
@@ -99,6 +106,7 @@ export async function getSidebarEmployeeProfile(
     managerName,
     managerEmployeeCode,
     role: employee.role,
+    roles: employee.roles ?? [employee.role],
     permissions: employee.permissions,
     isGeneralManager: employee.isGeneralManager,
     isChairman: employee.isChairman,
@@ -111,5 +119,6 @@ export async function getSidebarEmployeeProfile(
       status: a.status,
       statusLabel: ASSET_STATUS_LABELS[a.status as AssetStatus] ?? a.status,
     })),
+    signatures,
   };
 }

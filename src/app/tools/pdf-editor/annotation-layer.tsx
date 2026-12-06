@@ -2,14 +2,24 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StampGlyph } from './stamps';
-import type { Annotation } from './types';
+import {
+  computeTextBoxPadding,
+  computeTextLineHeightMultiplier,
+  MIN_ANNOTATION_FRAC,
+  MIN_ANNOTATION_SCREEN_PX,
+  resolveTextStyle,
+  type Annotation,
+} from './types';
 
 type Props = {
   annotation: Annotation;
   selected: boolean;
   editable: boolean;
+  eyedropperActive?: boolean;
   pageWidth: number;
   pageHeight: number;
+  basePageWidth?: number;
+  basePageHeight?: number;
   onSelect: (id: string) => void;
   onDeselect: () => void;
   onStartDrag: (id: string, e: React.PointerEvent) => void;
@@ -22,8 +32,11 @@ export function AnnotationLayer({
   annotation,
   selected,
   editable,
+  eyedropperActive = false,
   pageWidth,
   pageHeight,
+  basePageWidth,
+  basePageHeight,
   onSelect,
   onDeselect,
   onStartDrag,
@@ -38,14 +51,15 @@ export function AnnotationLayer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
-  const isImage = annotation.type === 'image';
-  const minPxW = isImage ? 14 : 24;
-  const minPxH = isImage ? 10 : 20;
-
   const left = annotation.x * pageWidth;
   const top = annotation.y * pageHeight;
-  const width = Math.max(minPxW, annotation.width * pageWidth);
-  const height = Math.max(minPxH, annotation.height * pageHeight);
+  const width = Math.max(MIN_ANNOTATION_SCREEN_PX, annotation.width * pageWidth);
+  const height = Math.max(MIN_ANNOTATION_SCREEN_PX, annotation.height * pageHeight);
+  const logicalWidth = Math.max(1, annotation.width * (basePageWidth ?? pageWidth));
+  const logicalHeight = Math.max(1, annotation.height * (basePageHeight ?? pageHeight));
+  const zoomScale =
+    basePageWidth && basePageWidth > 0 ? pageWidth / basePageWidth : 1;
+  const isCompactBox = width < 28 || height < 28;
 
   const needsHandle = annotation.type === 'text' || annotation.type === 'note';
   const textIdle = annotation.type === 'text' && !selected;
@@ -92,7 +106,12 @@ export function AnnotationLayer({
           Math.abs(dxPx) >= Math.abs(dyPx)
             ? (start.wPx + dxPx) / start.wPx
             : (start.hPx + dyPx) / start.hPx;
-        const minScale = Math.max(14 / start.wPx, 10 / start.hPx);
+        const minScale = Math.max(
+          MIN_ANNOTATION_SCREEN_PX / start.wPx,
+          MIN_ANNOTATION_SCREEN_PX / start.hPx,
+          (MIN_ANNOTATION_FRAC * pageWidth) / start.wPx,
+          (MIN_ANNOTATION_FRAC * pageHeight) / start.hPx,
+        );
         const maxScaleW = ((1 - cur.x) * pageWidth) / start.wPx;
         const maxScaleH = ((1 - cur.y) * pageHeight) / start.hPx;
         const clampedScale = Math.min(
@@ -109,8 +128,8 @@ export function AnnotationLayer({
 
       const dw = dxPx / pageWidth;
       const dh = dyPx / pageHeight;
-      const minWFrac = cur.type === 'image' ? 0.015 : 0.04;
-      const minHFrac = cur.type === 'image' ? 0.012 : 0.03;
+      const minWFrac = Math.max(MIN_ANNOTATION_FRAC, MIN_ANNOTATION_SCREEN_PX / pageWidth);
+      const minHFrac = Math.max(MIN_ANNOTATION_FRAC, MIN_ANNOTATION_SCREEN_PX / pageHeight);
       onChange({
         ...cur,
         width: Math.min(1 - cur.x, Math.max(minWFrac, start.w + dw)),
@@ -128,7 +147,7 @@ export function AnnotationLayer({
   };
 
   useEffect(() => {
-    if (!selected || !editable) return;
+    if (!selected || !editable || eyedropperActive) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
@@ -185,7 +204,18 @@ export function AnnotationLayer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [annotation.id, editable, onChange, onDelete, onDeselect, onDuplicate, pageHeight, pageWidth, selected]);
+  }, [
+    annotation.id,
+    editable,
+    eyedropperActive,
+    onChange,
+    onDelete,
+    onDeselect,
+    onDuplicate,
+    pageHeight,
+    pageWidth,
+    selected,
+  ]);
 
   const shellClass = selected
     ? 'ring-2 ring-td-apex ring-offset-1 z-20'
@@ -197,12 +227,12 @@ export function AnnotationLayer({
 
   return (
     <div
-      className={`absolute ${shellClass}`}
+      className={`absolute ${eyedropperActive ? 'pointer-events-none' : ''} ${shellClass}`}
       style={{
-        left,
-        top,
-        width,
-        height,
+        left: `${annotation.x * 100}%`,
+        top: `${annotation.y * 100}%`,
+        width: `max(${MIN_ANNOTATION_SCREEN_PX}px, ${annotation.width * 100}%)`,
+        height: `max(${MIN_ANNOTATION_SCREEN_PX}px, ${annotation.height * 100}%)`,
         ...(editable && !needsHandle
           ? {
               touchAction: 'none',
@@ -262,35 +292,61 @@ export function AnnotationLayer({
       )}
 
       {annotation.type === 'text' &&
-        (selected ? (
-          <textarea
-            ref={textareaRef}
-            className="h-full w-full resize-none overflow-hidden border border-dashed border-td-blue/40 bg-white/80 p-1 outline-none"
-            style={{
-              color: annotation.color,
-              fontSize: annotation.fontSize,
-              fontWeight: annotation.bold ? 700 : 400,
-              lineHeight: 1.25,
-            }}
-            value={annotation.content}
-            disabled={!editable}
-            onChange={(e) => onChange({ ...annotation, content: e.target.value })}
-            onPointerDown={(e) => e.stopPropagation()}
-            placeholder="輸入文字…"
-          />
-        ) : (
-          <div
-            className="h-full w-full overflow-hidden whitespace-pre-wrap break-words bg-transparent p-1"
-            style={{
-              color: annotation.color,
-              fontSize: annotation.fontSize,
-              fontWeight: annotation.bold ? 700 : 400,
-              lineHeight: 1.25,
-            }}
-          >
-            {annotation.content || (editable ? '（空白文字，點一下編輯）' : '')}
-          </div>
-        ))}
+        (() => {
+          const textStyle = resolveTextStyle(annotation);
+          const hasBg =
+            Boolean(textStyle.backgroundColor) && textStyle.backgroundColor !== 'transparent';
+          const hasBorder =
+            Boolean(textStyle.borderColor) &&
+            textStyle.borderColor !== 'transparent' &&
+            textStyle.borderWidth > 0;
+          const isTextTransparent = textStyle.color === 'transparent';
+          const borderCss = hasBorder
+            ? `${textStyle.borderWidth * zoomScale}px solid ${textStyle.borderColor}`
+            : selected
+              ? '1px dashed rgba(21, 94, 239, 0.4)'
+              : 'none';
+          const padLogical = computeTextBoxPadding(
+            logicalWidth,
+            logicalHeight,
+            annotation.fontSize,
+          );
+          const lineMult = computeTextLineHeightMultiplier(
+            logicalHeight,
+            annotation.fontSize,
+          );
+          const commonTextStyle: React.CSSProperties = {
+            color: isTextTransparent ? 'transparent' : textStyle.color,
+            caretColor: isTextTransparent ? '#155EEF' : textStyle.color,
+            backgroundColor: hasBg ? textStyle.backgroundColor : 'transparent',
+            border: borderCss,
+            padding: `${padLogical * zoomScale}px`,
+            fontSize: annotation.fontSize * zoomScale,
+            fontWeight: annotation.bold ? 700 : 400,
+            lineHeight: lineMult,
+          };
+
+          return selected ? (
+            <textarea
+              ref={textareaRef}
+              className="box-border h-full w-full resize-none overflow-hidden outline-none"
+              style={commonTextStyle}
+              value={annotation.content}
+              disabled={!editable}
+              onChange={(e) => onChange({ ...annotation, content: e.target.value })}
+              onPointerDown={(e) => e.stopPropagation()}
+              placeholder="輸入文字…"
+            />
+          ) : (
+            <div
+              className="box-border h-full w-full overflow-hidden whitespace-pre-wrap break-words"
+              style={commonTextStyle}
+            >
+              {annotation.content ||
+                (editable && !hasBg && !hasBorder ? '（空白文字，點一下編輯）' : '')}
+            </div>
+          );
+        })()}
 
       {annotation.type === 'image' && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -331,7 +387,9 @@ export function AnnotationLayer({
         >
           {selected ? (
             <textarea
-              className="min-h-0 flex-1 resize-none bg-transparent p-1.5 text-xs text-td-blue-dark outline-none"
+              className={`min-h-0 flex-1 resize-none bg-transparent text-xs text-td-blue-dark outline-none ${
+                isCompactBox ? 'p-0.5' : 'p-1.5'
+              }`}
               value={annotation.content}
               disabled={!editable}
               onChange={(e) => onChange({ ...annotation, content: e.target.value })}
@@ -339,7 +397,11 @@ export function AnnotationLayer({
               placeholder="備註…"
             />
           ) : (
-            <div className="flex-1 overflow-hidden whitespace-pre-wrap p-1.5 text-xs text-td-blue-dark">
+            <div
+              className={`flex-1 overflow-hidden whitespace-pre-wrap text-xs text-td-blue-dark ${
+                isCompactBox ? 'p-0.5' : 'p-1.5'
+              }`}
+            >
               {annotation.content || (editable ? '（空白便利貼）' : '')}
             </div>
           )}
@@ -348,7 +410,15 @@ export function AnnotationLayer({
 
       {annotation.type === 'stamp' && (
         <div className={`h-full w-full ${editable ? 'cursor-move' : ''}`}>
-          <StampGlyph kind={annotation.kind} color={annotation.color} />
+          <StampGlyph
+            kind={annotation.kind}
+            color={annotation.color}
+            fillColor={annotation.fillColor}
+            strokeColor={annotation.strokeColor}
+            strokeWidth={annotation.strokeWidth}
+            widthPx={logicalWidth}
+            heightPx={logicalHeight}
+          />
         </div>
       )}
 
@@ -391,7 +461,11 @@ export function AnnotationLayer({
             data-resize
             aria-label="拖曳調整大小（圖片預設等比例縮放，按住 Shift 可自由調整長寬）"
             title="拖曳右下角縮放大小"
-            className="absolute -bottom-1.5 -right-1.5 z-20 h-3.5 w-3.5 cursor-se-resize rounded-sm border border-white bg-td-apex shadow"
+            className={`absolute z-20 cursor-se-resize rounded-sm border border-white bg-td-apex shadow ${
+              isCompactBox
+                ? '-bottom-2.5 -right-2.5 h-3 w-3'
+                : '-bottom-1.5 -right-1.5 h-3.5 w-3.5'
+            }`}
             style={{
               touchAction: 'none',
               WebkitUserSelect: 'none',

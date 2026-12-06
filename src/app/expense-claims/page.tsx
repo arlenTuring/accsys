@@ -6,11 +6,13 @@ import { TRAVEL_EXPENSE_FORM } from '@/lib/custom-forms/migrated/travel';
 import { getMySubmissions } from '@/lib/custom-forms/queries';
 import { EDITIONS } from '@/lib/expense-claims/editions';
 import { getMyExpenseClaims } from '@/lib/expense-claims/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { FORM_ROUTE_PREFIX } from '@/lib/procurement/form-registry';
 
 const routeOf = (edition: keyof typeof EDITIONS) => FORM_ROUTE_PREFIX[EDITIONS[edition].formType];
 
 export default async function ExpenseClaimsPage() {
+  await assertFeatureEnabledForPath('/expense-claims');
   const [items, expenseSubmissions] = await Promise.all([
     getMyExpenseClaims(),
     getMySubmissions({ categoryKey: 'expense' }),

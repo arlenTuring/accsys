@@ -4181,9 +4181,20 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const employee = await getCurrentEmployee();
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const [employee, featureFlags] = await Promise.all([
+    getCurrentEmployee(),
+    getSystemFeatureFlags(),
+  ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+  // ISS-052: PUT 與 POST／PATCH 一致，關閉專案助手時一律攔截
+  if (!featureFlags.project_assistant) {
+    return NextResponse.json(
+      { error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { status: 403 }
+    );
   }
   try {
     const contentType = request.headers.get('content-type') || '';

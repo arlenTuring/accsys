@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
+import { getDb } from '@/lib/db';
+import { auditEvents } from '@/lib/db/schema';
 import {
   getEmailSystemConfig,
   HARD_LOCKED_TEST_RECIPIENT,
@@ -14,6 +15,7 @@ import {
 import { sendViaGmailServiceAccount } from '@/lib/email/gmail-sender';
 import {
   DEFAULT_EMAIL_TEMPLATES,
+  renderTemplateHtml,
   renderTemplateString,
   SAMPLE_APPROVAL_ACTIONS_HTML,
   SAMPLE_DOCUMENT_DETAILS_HTML,
@@ -25,16 +27,32 @@ import {
   type WorkScenarioExecutionResult,
 } from '@/lib/email/work-scenarios';
 
+/** ISS-017: 僅系統管理員可變更信箱金鑰／白名單／模板 */
 async function requireAdminActor() {
   const employee = await getCurrentEmployee();
-  if (!employee) return null;
-  if (
-    employee.role === 'admin' ||
-    hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS)
-  ) {
-    return employee;
+  if (!employee || employee.role !== 'admin') return null;
+  return employee;
+}
+
+/** ISS-021: 信箱／模板異動寫入 audit_events 供系統日誌查詢 */
+async function recordEmailSettingsAudit(
+  actorId: string,
+  action: 'email_settings.connection_updated' | 'email_settings.template_updated' | 'email_settings.test_sent',
+  details: Record<string, unknown>
+) {
+  try {
+    const db = getDb();
+    await db.insert(auditEvents).values({
+      actorType: 'employee',
+      actorEmployeeId: actorId,
+      action,
+      entityType: 'email_settings',
+      entityId: null,
+      details,
+    });
+  } catch (err) {
+    console.error('[email-settings] audit write failed', err);
   }
-  return null;
 }
 
 export async function updateEmailConnectionSettingsAction(input: {
@@ -106,6 +124,15 @@ export async function updateEmailConnectionSettingsAction(input: {
   };
 
   await saveEmailSystemConfig(updated);
+  await recordEmailSettingsAudit(actor.id, 'email_settings.connection_updated', {
+    enabled: updated.enabled,
+    delegatedUser: updated.delegatedUser,
+    displayFromEmail: updated.displayFromEmail,
+    testModeOnly: updated.testModeOnly,
+    allowedTestRecipients: updated.allowedTestRecipients,
+    serviceAccountUpdated: Boolean(input.serviceAccountJsonInput?.trim()),
+    actorName: `${actor.name}（${actor.employeeCode}）`,
+  });
   revalidatePath('/admin/email-settings');
 
   return {
@@ -153,6 +180,10 @@ export async function updateEmailTemplatesAction(input: {
   };
 
   await saveEmailSystemConfig(updated);
+  await recordEmailSettingsAudit(actor.id, 'email_settings.template_updated', {
+    templateIds: input.templates.map((t) => t.id),
+    actorName: `${actor.name}（${actor.employeeCode}）`,
+  });
   revalidatePath('/admin/email-settings');
 
   return {
@@ -254,7 +285,7 @@ export async function sendTestEmailAction(input: {
 
   const subject = renderTemplateString(tpl.subjectTemplate, sampleVars);
   const text = renderTemplateString(tpl.bodyTextTemplate, sampleVars);
-  const html = renderTemplateString(tpl.bodyHtmlTemplate, sampleVars);
+  const html = renderTemplateHtml(tpl.bodyHtmlTemplate, sampleVars);
 
   const res = await sendViaGmailServiceAccount({
     to: input.recipientEmail.trim(),

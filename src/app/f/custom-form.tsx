@@ -37,6 +37,7 @@ import {
   type TableValue,
 } from '@/lib/custom-forms/validate';
 import { BASE_CURRENCY } from '@/lib/exchange-rates';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { BudgetRequestItemsEditor } from './budget-request-items-editor';
 import { NoticeText } from './notice-text';
 import { amountText } from './submission-fields';
@@ -903,12 +904,7 @@ export function CustomForm({
           activeDraftIdRef.current = res.draft.id;
           setActiveDraftId(res.draft.id);
           setDraftList((prev) => [res.draft, ...prev.filter((d) => d.id !== res.draft.id)]);
-          const nowStr = new Date(res.draft.updatedAt).toLocaleTimeString('zh-TW', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-          });
+          const nowStr = formatTaipeiDateTime(res.draft.updatedAt, 'time');
           setLastAutoSavedTime(nowStr);
           setAutoSaveState('saved');
           if (typeof window !== 'undefined') {
@@ -970,7 +966,13 @@ export function CustomForm({
       'payload',
       JSON.stringify(
         mode.kind === 'create'
-          ? { data: values, idempotencyKey, ...(pickApplicant && applicantId ? { applicantEmployeeId: applicantId } : {}) }
+          ? {
+              data: values,
+              idempotencyKey,
+              ...(pickApplicant && applicantId ? { applicantEmployeeId: applicantId } : {}),
+              // ISS-060
+              ...(activeDraftId ? { formDraftId: activeDraftId } : {}),
+            }
           : { data: values, expectedVersion: mode.version }
       )
     );
@@ -1020,12 +1022,7 @@ export function CustomForm({
       activeDraftIdRef.current = res.draft.id;
       lastSavedSnapshotRef.current = JSON.stringify({ values, applicantId });
       setDraftList((prev) => [res.draft, ...prev.filter((d) => d.id !== res.draft.id)]);
-      const nowStr = new Date(res.draft.updatedAt).toLocaleTimeString('zh-TW', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      });
+      const nowStr = formatTaipeiDateTime(res.draft.updatedAt, 'time');
       setLastAutoSavedTime(nowStr);
       setAutoSaveState('saved');
       if (typeof window !== 'undefined') {

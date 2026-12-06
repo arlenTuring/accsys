@@ -26,6 +26,13 @@ export async function createSurveyAction(input: {
   return result;
 }
 
+export async function deleteDraftSurveyAction(surveyId: string) {
+  const actor = await getCurrentEmployee();
+  const result = await service.deleteDraftSurvey(actor, surveyId);
+  if (result.ok) revalidateSurveyPaths(surveyId, 'survey_draft_deleted');
+  return result;
+}
+
 export async function updateSurveyBasicsAction(
   surveyId: string,
   input: { title: string; description?: string }

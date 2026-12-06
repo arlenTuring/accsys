@@ -1,5 +1,13 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
-import { guard, lockAsAdmin, type AccountActionError, type AdminActor, type Tx } from '@/lib/admin/accounts/service';
+import {
+  guard,
+  guardDirectory,
+  lockAsAdmin,
+  lockAsDirectoryOperator,
+  type AccountActionError,
+  type AdminActor,
+  type Tx,
+} from '@/lib/admin/accounts/service';
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
@@ -171,7 +179,7 @@ export async function createEmployeeFromDirectory(
   actor: AdminActor | null,
   input: { directoryUserId: string; employeeCode: string; departmentId: string; role?: string }
 ): Promise<EmployeeActionResult> {
-  const denied = await guard(actor);
+  const denied = await guardDirectory(actor);
   if (denied) return fail(denied);
   const code = typeof input?.employeeCode === 'string' ? input.employeeCode.trim() : '';
   const role = input.role ?? 'staff';
@@ -179,7 +187,7 @@ export async function createEmployeeFromDirectory(
   if (!CODE.test(code) || !isUuid(input.departmentId) || typeof role !== 'string' || role === 'admin') return fail('invalid_input');
 
   return getDb().transaction(async (tx) => {
-    if (!(await lockAsAdmin(tx, actor!.id))) return fail('forbidden');
+    if (!(await lockAsDirectoryOperator(tx, actor!.id))) return fail('forbidden');
     const [roleRow] = await tx
       .select({ code: accessRoles.code })
       .from(accessRoles)
@@ -234,7 +242,7 @@ export async function applyDirectoryChanges(
   actor: AdminActor | null,
   input: { items: DirectoryChangeItem[] }
 ): Promise<EmployeeActionResult> {
-  const denied = await guard(actor);
+  const denied = await guardDirectory(actor);
   if (denied) return fail(denied);
   const items = Array.isArray(input?.items) ? input.items : [];
   if (items.length === 0 || items.length > 200) return fail('invalid_input');
@@ -248,7 +256,7 @@ export async function applyDirectoryChanges(
   const issuer = directoryIssuer();
   try {
     return await getDb().transaction(async (tx) => {
-      if (!(await lockAsAdmin(tx, actor!.id))) return fail('forbidden');
+      if (!(await lockAsDirectoryOperator(tx, actor!.id))) return fail('forbidden');
       let applied = 0;
       for (const item of items) {
         const outcome = await applyOne(tx, item, issuer, actor!.id);

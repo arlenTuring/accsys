@@ -12,36 +12,44 @@ import {
   type EmailSystemConfig,
 } from '@/lib/email/config';
 
+/**
+ * ISS-004: 僅對 Google API 主機做別名轉發；其他 hostname 原樣查詢。
+ * 以 globalThis 旗標避免重複包覆，降低對同行程其他請求的副作用。
+ */
 try {
-  dns.setDefaultResultOrder('ipv4first');
-  if (typeof net.setDefaultAutoSelectFamily === 'function') {
-    net.setDefaultAutoSelectFamily(true);
-  }
-  if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
-    net.setDefaultAutoSelectFamilyAttemptTimeout(250);
-  }
-  const origLookup = dns.lookup.bind(dns) as (
-    hostname: string,
-    options: unknown,
-    callback?: unknown
-  ) => unknown;
-  const patchedLookup = ((
-    hostname: string,
-    options: unknown,
-    callback?: unknown
-  ) => {
-    const targetHost =
-      hostname === 'gmail.googleapis.com' ||
-      hostname === 'oauth2.googleapis.com' ||
-      hostname === 'iamcredentials.googleapis.com'
-        ? 'www.googleapis.com'
-        : hostname;
-    if (typeof options === 'function') {
-      return origLookup(targetHost, options);
+  const g = globalThis as typeof globalThis & { __accsysDnsGoogleAlias?: boolean };
+  if (!g.__accsysDnsGoogleAlias) {
+    dns.setDefaultResultOrder('ipv4first');
+    if (typeof net.setDefaultAutoSelectFamily === 'function') {
+      net.setDefaultAutoSelectFamily(true);
     }
-    return origLookup(targetHost, options, callback);
-  }) as unknown as typeof dns.lookup;
-  dns.lookup = patchedLookup;
+    if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
+      net.setDefaultAutoSelectFamilyAttemptTimeout(250);
+    }
+    const origLookup = dns.lookup.bind(dns) as (
+      hostname: string,
+      options: unknown,
+      callback?: unknown
+    ) => unknown;
+    const patchedLookup = ((
+      hostname: string,
+      options: unknown,
+      callback?: unknown
+    ) => {
+      const targetHost =
+        hostname === 'gmail.googleapis.com' ||
+        hostname === 'oauth2.googleapis.com' ||
+        hostname === 'iamcredentials.googleapis.com'
+          ? 'www.googleapis.com'
+          : hostname;
+      if (typeof options === 'function') {
+        return origLookup(targetHost, options);
+      }
+      return origLookup(targetHost, options, callback);
+    }) as unknown as typeof dns.lookup;
+    dns.lookup = patchedLookup;
+    g.__accsysDnsGoogleAlias = true;
+  }
 } catch {
   // ignore dns patch errors
 }

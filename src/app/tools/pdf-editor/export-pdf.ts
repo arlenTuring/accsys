@@ -1,5 +1,36 @@
+import {
+  computeContainedVisualRect,
+  getPdfPageVisualGeometry,
+  isolateExistingPageGraphicsState,
+  visualRectToPdfDrawParams,
+} from '@/lib/pdf/page-geometry';
+import {
+  formatCompactPageSummary,
+  parseCustomPageRangeSpec,
+  resolveExportPageSelection,
+  validateFromToPageRange,
+  type ExportPageRangeMode,
+  type PageRangeValidationResult,
+} from './page-range';
 import { renderStampPng } from './stamps';
-import type { Annotation, NoteAnnotation, PageSize, TextAnnotation } from './types';
+
+export {
+  formatCompactPageSummary,
+  parseCustomPageRangeSpec,
+  resolveExportPageSelection,
+  validateFromToPageRange,
+  type ExportPageRangeMode,
+  type PageRangeValidationResult,
+};
+import {
+  computeTextBoxPadding,
+  computeTextLineHeightMultiplier,
+  resolveTextStyle,
+  type Annotation,
+  type NoteAnnotation,
+  type PageSize,
+  type TextAnnotation,
+} from './types';
 
 type PdfLib = typeof import('pdf-lib');
 
@@ -62,7 +93,8 @@ async function renderTextPng(options: {
   padding?: number;
   background?: string | null;
   borderColor?: string | null;
-}): Promise<Uint8Array> {
+  borderWidth?: number;
+}): Promise<Uint8Array | null> {
   const {
     content,
     color,
@@ -73,7 +105,19 @@ async function renderTextPng(options: {
     padding = 4,
     background = null,
     borderColor = null,
+    borderWidth = 0,
   } = options;
+
+  const hasBg = Boolean(background && background !== 'transparent');
+  const hasBorder = Boolean(
+    borderColor && borderColor !== 'transparent' && borderWidth > 0,
+  );
+  const hasVisibleText =
+    Boolean(color && color !== 'transparent') && content.length > 0;
+
+  if (!hasBg && !hasBorder && !hasVisibleText) {
+    return null;
+  }
 
   const dpr = 2;
   const canvas = document.createElement('canvas');
@@ -85,28 +129,44 @@ async function renderTextPng(options: {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, widthPx, heightPx);
 
-  if (background) {
+  if (hasBg && background) {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, widthPx, heightPx);
   }
-  if (borderColor) {
+  if (hasBorder && borderColor) {
+    const bw = Math.max(0.5, borderWidth);
+    const inset = bw / 2;
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, widthPx - 1, heightPx - 1);
+    ctx.lineWidth = bw;
+    ctx.strokeRect(
+      inset,
+      inset,
+      Math.max(0.5, widthPx - bw),
+      Math.max(0.5, heightPx - bw),
+    );
   }
 
-  ctx.fillStyle = color;
-  ctx.font = `${bold ? '700' : '400'} ${fontSize}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
-  ctx.textBaseline = 'top';
+  if (hasVisibleText) {
+    const bwOffset = hasBorder ? borderWidth : 0;
+    const effectivePadding =
+      options.padding !== undefined
+        ? padding
+        : computeTextBoxPadding(widthPx, heightPx, fontSize);
+    const textOrigin = bwOffset + effectivePadding;
+    ctx.fillStyle = color;
+    ctx.font = `${bold ? '700' : '400'} ${fontSize}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
+    ctx.textBaseline = 'top';
 
-  const maxWidth = Math.max(8, widthPx - padding * 2);
-  const lines = wrapLines(ctx, content || ' ', maxWidth);
-  const lineHeight = fontSize * 1.25;
-  let y = padding;
-  for (const line of lines) {
-    if (y + lineHeight > heightPx) break;
-    ctx.fillText(line, padding, y);
-    y += lineHeight;
+    const maxWidth = Math.max(1, widthPx - textOrigin * 2);
+    const lines = wrapLines(ctx, content, maxWidth);
+    const lineHeight =
+      fontSize * computeTextLineHeightMultiplier(heightPx, fontSize);
+    let y = textOrigin;
+    for (let i = 0; i < lines.length; i++) {
+      if (i > 0 && y + lineHeight > heightPx) break;
+      ctx.fillText(lines[i]!, textOrigin, y);
+      y += lineHeight;
+    }
   }
 
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -156,54 +216,108 @@ export function computeContainedImageRect(
   return { x, y, width, height };
 }
 
+/**
+ * Extract specific 0-based page indices from a PDF into a new PDF document,
+ * preserving page rotation, CropBox, vector graphics, and overlaid annotations.
+ */
+export async function extractPdfPages(
+  pdfBytes: ArrayBuffer | Uint8Array,
+  pageIndices: readonly number[],
+): Promise<Uint8Array> {
+  const { PDFDocument } = await getPdfLib();
+  const src = await PDFDocument.load(pdfBytes);
+  const total = src.getPageCount();
+
+  const validIndices = pageIndices.filter(
+    (idx) => Number.isInteger(idx) && idx >= 0 && idx < total,
+  );
+  if (validIndices.length === 0) {
+    throw new Error('沒有符合指定範圍的頁面可供匯出');
+  }
+
+  const out = await PDFDocument.create();
+  const copied = await out.copyPages(src, validIndices);
+  for (const page of copied) {
+    out.addPage(page);
+  }
+  return out.save();
+}
+
 export async function exportAnnotatedPdf(
   originalBytes: ArrayBuffer,
   annotations: Annotation[],
-  pageSizes: PageSize[]
+  pageSizes: PageSize[],
+  onlyPageIndices?: ReadonlySet<number>,
 ): Promise<Uint8Array> {
   const { PDFDocument, rgb } = await getPdfLib();
   const pdfDoc = await PDFDocument.load(originalBytes);
   const pages = pdfDoc.getPages();
 
+  const isolatedPages = new Set<number>();
+
   for (const ann of annotations) {
+    if (onlyPageIndices && !onlyPageIndices.has(ann.pageIndex)) continue;
     const page = pages[ann.pageIndex];
     if (!page) continue;
-    const { width: pw, height: ph } = page.getSize();
+    if (!isolatedPages.has(ann.pageIndex)) {
+      isolateExistingPageGraphicsState(page);
+      isolatedPages.add(ann.pageIndex);
+    }
+
+    // Resolve visible CropBox ∩ MediaBox + `/Rotate` (0 | 90 | 180 | 270) so
+    // normalized visual coordinates from pdfjs-dist always land upright at the
+    // exact target spot on rotated/scanned/cropped PDF pages.
+    const geo = getPdfPageVisualGeometry(page);
+    const { visualWidth: pw, visualHeight: ph } = geo;
     const display = pageSizes[ann.pageIndex];
     const displayW = display?.width ?? pw;
     const displayH = display?.height ?? ph;
 
-    const x = ann.x * pw;
-    const yTop = ann.y * ph;
-    const w = ann.width * pw;
-    const h = ann.height * ph;
-    const y = ph - yTop - h;
+    const visualRect = {
+      vx: ann.x * pw,
+      vy: ann.y * ph,
+      vw: ann.width * pw,
+      vh: ann.height * ph,
+    };
+    const drawBox = visualRectToPdfDrawParams(geo, visualRect);
 
     const widthPx = Math.max(2, ann.width * displayW);
     const heightPx = Math.max(2, ann.height * displayH);
 
     if (ann.type === 'text') {
       const textAnn = ann as TextAnnotation;
+      const textStyle = resolveTextStyle(textAnn);
       const png = await renderTextPng({
         content: textAnn.content,
-        color: textAnn.color,
+        color: textStyle.color,
         fontSize: textAnn.fontSize,
         bold: textAnn.bold,
         widthPx,
         heightPx,
-        background: null,
+        background: textStyle.backgroundColor,
+        borderColor: textStyle.borderColor,
+        borderWidth: textStyle.borderWidth,
       });
-      const img = await pdfDoc.embedPng(png);
-      page.drawImage(img, { x, y, width: w, height: h });
+      if (png) {
+        const img = await pdfDoc.embedPng(png);
+        page.drawImage(img, {
+          x: drawBox.x,
+          y: drawBox.y,
+          width: drawBox.width,
+          height: drawBox.height,
+          rotate: drawBox.rotate,
+        });
+      }
     } else if (ann.type === 'rect') {
       const stroke = hexToRgb(ann.strokeColor);
       const fill = hexToRgb(ann.fillColor);
       const hasFill = ann.fillColor !== 'transparent' && !ann.fillColor.endsWith('00');
       page.drawRectangle({
-        x,
-        y,
-        width: w,
-        height: h,
+        x: drawBox.x,
+        y: drawBox.y,
+        width: drawBox.width,
+        height: drawBox.height,
+        rotate: drawBox.rotate,
         borderColor: rgb(stroke.r, stroke.g, stroke.b),
         borderWidth: ann.strokeWidth,
         color: hasFill ? rgb(fill.r, fill.g, fill.b) : undefined,
@@ -213,10 +327,11 @@ export async function exportAnnotatedPdf(
     } else if (ann.type === 'highlight') {
       const color = hexToRgb(ann.color);
       page.drawRectangle({
-        x,
-        y,
-        width: w,
-        height: h,
+        x: drawBox.x,
+        y: drawBox.y,
+        width: drawBox.width,
+        height: drawBox.height,
+        rotate: drawBox.rotate,
         color: rgb(color.r, color.g, color.b),
         opacity: 0.35,
         borderWidth: 0,
@@ -232,28 +347,54 @@ export async function exportAnnotatedPdf(
         padding: 6,
         background: noteAnn.color,
         borderColor: '#E8A838',
+        borderWidth: 1,
       });
-      const img = await pdfDoc.embedPng(png);
-      page.drawImage(img, { x, y, width: w, height: h });
+      if (png) {
+        const img = await pdfDoc.embedPng(png);
+        page.drawImage(img, {
+          x: drawBox.x,
+          y: drawBox.y,
+          width: drawBox.width,
+          height: drawBox.height,
+          rotate: drawBox.rotate,
+        });
+      }
     } else if (ann.type === 'stamp') {
-      const png = await renderStampPng(ann.kind, ann.color, widthPx, heightPx);
-      const img = await pdfDoc.embedPng(png);
-      page.drawImage(img, { x, y, width: w, height: h });
+      const png = await renderStampPng(
+        {
+          kind: ann.kind,
+          color: ann.color,
+          fillColor: ann.fillColor,
+          strokeColor: ann.strokeColor,
+          strokeWidth: ann.strokeWidth,
+        },
+        widthPx,
+        heightPx,
+      );
+      if (png) {
+        const img = await pdfDoc.embedPng(png);
+        page.drawImage(img, {
+          x: drawBox.x,
+          y: drawBox.y,
+          width: drawBox.width,
+          height: drawBox.height,
+          rotate: drawBox.rotate,
+        });
+      }
     } else if (ann.type === 'image' && ann.src) {
       const embedded = await embedDataUrlImage(pdfDoc, ann.src);
-      const fitted = computeContainedImageRect(
-        x,
-        y,
-        w,
-        h,
+      const fittedVisual = computeContainedVisualRect(
+        visualRect,
         embedded.width,
-        embedded.height
+        embedded.height,
       );
+      const fittedDraw = visualRectToPdfDrawParams(geo, fittedVisual);
       page.drawImage(embedded, {
-        x: fitted.x,
-        y: fitted.y,
-        width: fitted.width,
-        height: fitted.height,
+        x: fittedDraw.x,
+        y: fittedDraw.y,
+        width: fittedDraw.width,
+        height: fittedDraw.height,
+        rotate: fittedDraw.rotate,
       });
     }
   }
@@ -264,24 +405,50 @@ export async function exportAnnotatedPdf(
 /** Split a PDF into chunks of `pagesPerFile` pages. e.g. 10 pages / 3 → 4 files. */
 export async function splitPdfByPageCount(
   pdfBytes: ArrayBuffer | Uint8Array,
-  pagesPerFile: number
-): Promise<{ startPage: number; endPage: number; bytes: Uint8Array }[]> {
+  pagesPerFile: number,
+  sourcePageNumbers?: readonly number[],
+): Promise<
+  {
+    startPage: number;
+    endPage: number;
+    pageNumbers: number[];
+    displayText: string;
+    fileSlug: string;
+    bytes: Uint8Array;
+  }[]
+> {
   const { PDFDocument } = await getPdfLib();
   const per = Math.max(1, Math.floor(pagesPerFile));
   const src = await PDFDocument.load(pdfBytes);
   const total = src.getPageCount();
   if (total === 0) return [];
 
-  const chunks: { startPage: number; endPage: number; bytes: Uint8Array }[] = [];
+  const chunks: {
+    startPage: number;
+    endPage: number;
+    pageNumbers: number[];
+    displayText: string;
+    fileSlug: string;
+    bytes: Uint8Array;
+  }[] = [];
   for (let start = 0; start < total; start += per) {
     const end = Math.min(total, start + per);
     const indices = Array.from({ length: end - start }, (_, i) => start + i);
     const part = await PDFDocument.create();
     const copied = await part.copyPages(src, indices);
     for (const page of copied) part.addPage(page);
+    const chunkPageNumbers = indices.map((idx) =>
+      sourcePageNumbers && sourcePageNumbers[idx] !== undefined
+        ? sourcePageNumbers[idx]!
+        : idx + 1,
+    );
+    const { displayText, fileSlug } = formatCompactPageSummary(chunkPageNumbers);
     chunks.push({
-      startPage: start + 1,
-      endPage: end,
+      startPage: chunkPageNumbers[0] ?? start + 1,
+      endPage: chunkPageNumbers[chunkPageNumbers.length - 1] ?? end,
+      pageNumbers: chunkPageNumbers,
+      displayText,
+      fileSlug,
       bytes: await part.save(),
     });
   }

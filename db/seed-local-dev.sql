@@ -17,7 +17,8 @@ insert into employees (
   employee_code, name, department_id, title, google_email, role, is_general_manager, is_chairman, access_enabled
 ) values
   ('0001', '陳維隆', (select id from departments where code = 'CO' limit 1),  '董事長',             'wlc@turing-drive.com',        'staff',   false, true,  true),
-  ('0002', '沈大維', (select id from departments where code = 'GO' limit 1),  '執行長',             'david_shen@turing-drive.com', 'admin',   true,  false, true),
+  -- ISS-025: gm-test（0002）僅總經理核決身分，勿給 admin，以便驗證非管理員越權阻擋
+  ('0002', '沈大維', (select id from departments where code = 'GO' limit 1),  '執行長',             'david_shen@turing-drive.com', 'staff',   true,  false, true),
   ('0009', '許雲茹', (select id from departments where code = 'AD' limit 1),  '行政財會',           'lucia@turing-drive.com',      'finance', false, false, true),
   ('0017', '阮振瑋', (select id from departments where code = 'ADS' limit 1), '工程經理',           'wayne@turing-drive.com',      'staff',   false, false, true),
   ('0032', '陳冠文', (select id from departments where code = 'VD' limit 1),  '副總經理',           'henry@turing-drive.com',      'staff',   false, false, true),

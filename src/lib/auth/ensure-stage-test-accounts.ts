@@ -47,7 +47,8 @@ export async function ensureStageTestAccounts(): Promise<void> {
         (select id from departments where code = 'GO' limit 1),
         '執行長',
         'david_shen@turing-drive.com',
-        'admin',
+        -- ISS-025: 僅總經理核決，勿給 admin
+        'staff',
         true,
         false,
         true

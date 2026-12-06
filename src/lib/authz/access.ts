@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { accessRolePermissions, accessRoles } from '@/lib/db/schema';
 import {
@@ -11,59 +11,100 @@ import {
 } from './permissions';
 
 /**
- * Resolves the permission set for an access-role code.
+ * Resolves the permission set for one or more access-role codes (multi-role union).
  * System admin always has every permission (even if the table rows drift).
  */
-export async function permissionsForRole(roleCode: string): Promise<Permission[]> {
-  if (roleCode === 'admin') return [...ALL_PERMISSIONS];
+export async function permissionsForRoles(roleCodes: readonly string[]): Promise<Permission[]> {
+  const unique = [...new Set(roleCodes.map((r) => r.trim()).filter(Boolean))];
+  if (unique.length === 0) return [];
+  if (unique.includes('admin')) return [...ALL_PERMISSIONS];
 
   const db = getDb();
-  const [role] = await db
-    .select({ id: accessRoles.id, code: accessRoles.code, active: accessRoles.active, isSystem: accessRoles.isSystem })
+  const roles = await db
+    .select({
+      id: accessRoles.id,
+      code: accessRoles.code,
+      active: accessRoles.active,
+      isSystem: accessRoles.isSystem,
+    })
     .from(accessRoles)
-    .where(eq(accessRoles.code, roleCode))
-    .limit(1);
-  if (!role || !role.active) {
-    // Unknown / inactive role: finance preset as a safety net for mid-migration sessions.
-    if (roleCode === 'finance') return [...SYSTEM_ROLE_PERMISSIONS.finance];
-    return [];
+    .where(inArray(accessRoles.code, unique));
+
+  const activeRoles = roles.filter((r) => r.active);
+  const out = new Set<Permission>();
+
+  for (const code of unique) {
+    const found = roles.find((r) => r.code === code);
+    if (!found || !found.active) {
+      if (code === 'finance') {
+        for (const p of SYSTEM_ROLE_PERMISSIONS.finance) out.add(p);
+      } else if (code === 'seal_custodian') {
+        for (const p of SYSTEM_ROLE_PERMISSIONS.seal_custodian) out.add(p);
+      }
+    }
   }
 
-  const rows = await db
-    .select({ permission: accessRolePermissions.permission })
-    .from(accessRolePermissions)
-    .where(eq(accessRolePermissions.roleId, role.id));
-  const held = rows.map((r) => r.permission).filter(isPermission);
-  // Prefer DB rows; if a system finance row was wiped, fall back to the preset.
-  if (held.length === 0 && role.isSystem && role.code === 'finance') return [...SYSTEM_ROLE_PERMISSIONS.finance];
-  return held;
+  if (activeRoles.length > 0) {
+    const rows = await db
+      .select({ roleId: accessRolePermissions.roleId, permission: accessRolePermissions.permission })
+      .from(accessRolePermissions)
+      .where(
+        inArray(
+          accessRolePermissions.roleId,
+          activeRoles.map((r) => r.id),
+        ),
+      );
+    for (const r of rows) {
+      if (isPermission(r.permission)) out.add(r.permission);
+    }
+    for (const role of activeRoles) {
+      const hasDbPerms = rows.some((r) => r.roleId === role.id && isPermission(r.permission));
+      if (!hasDbPerms && role.isSystem) {
+        if (role.code === 'finance') {
+          for (const p of SYSTEM_ROLE_PERMISSIONS.finance) out.add(p);
+        } else if (role.code === 'seal_custodian') {
+          for (const p of SYSTEM_ROLE_PERMISSIONS.seal_custodian) out.add(p);
+        }
+      }
+    }
+  }
+
+  return [...out];
+}
+
+export async function permissionsForRole(roleCode: string): Promise<Permission[]> {
+  return permissionsForRoles([roleCode]);
 }
 
 export type PermissionActor = {
   id: string;
   role: string;
+  roles?: readonly string[] | null;
   permissions?: readonly string[] | null;
 } | null | undefined;
 
-/** Uses session-cached permissions when present; otherwise loads by role code. */
+/** Uses session-cached permissions when present; otherwise loads by role code(s). */
 export async function actorPermissions(actor: PermissionActor): Promise<Permission[]> {
   if (!actor) return [];
   if (actor.permissions) return actor.permissions.filter(isPermission);
-  return permissionsForRole(actor.role);
+  const codes = actor.roles && actor.roles.length > 0 ? actor.roles : [actor.role];
+  return permissionsForRoles(codes);
 }
 
 export async function actorHas(actor: PermissionActor, permission: Permission): Promise<boolean> {
   if (!actor) return false;
-  if (actor.role === 'admin') return true;
+  if (actor.role === 'admin' || actor.roles?.includes('admin')) return true;
   if (actor.permissions) return hasPermission(actor.permissions, permission);
-  return hasPermission(await permissionsForRole(actor.role), permission);
+  const codes = actor.roles && actor.roles.length > 0 ? actor.roles : [actor.role];
+  return hasPermission(await permissionsForRoles(codes), permission);
 }
 
 export async function actorHasAny(actor: PermissionActor, permissions: readonly Permission[]): Promise<boolean> {
   if (!actor) return false;
-  if (actor.role === 'admin') return true;
+  if (actor.role === 'admin' || actor.roles?.includes('admin')) return true;
   if (actor.permissions) return hasAnyPermission(actor.permissions, permissions);
-  return hasAnyPermission(await permissionsForRole(actor.role), permissions);
+  const codes = actor.roles && actor.roles.length > 0 ? actor.roles : [actor.role];
+  return hasAnyPermission(await permissionsForRoles(codes), permissions);
 }
 
 export { ADMIN_NAV_PERMISSIONS, FINANCE_NAV_PERMISSIONS } from './permissions';

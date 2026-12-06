@@ -7,7 +7,6 @@ import {
   type MyApplicationCategoryKey,
 } from '@/lib/applications/my-applications';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
 import {
   getAllCompanyApprovalDocuments,
   type CompanyApprovalTrackingItem,
@@ -54,12 +53,12 @@ export default async function CaseTrackingPage({
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?returnTo=/case-tracking');
 
+  // ISS-041: 僅全公司單據查閱權可進入；不得以 ADMIN_NAV_PERMISSIONS（如 org.directory）放行
   const canAccess =
     employee.role === 'admin' ||
     employee.role === 'finance' ||
     employee.permissions.includes('finance.cases') ||
-    employee.permissions.includes('forms.read_all') ||
-    hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS);
+    employee.permissions.includes('forms.read_all');
   if (!canAccess) redirect('/dashboard');
 
   const [allDocuments, departmentOptions] = await Promise.all([
@@ -89,6 +88,9 @@ export default async function CaseTrackingPage({
   const dateFrom = params.dateFrom?.trim() || '';
   const dateTo = params.dateTo?.trim() || '';
   const keyword = params.q?.trim() || '';
+  // ISS-043: 日期顛倒明確提示，勿靜默顯示 0 筆
+  const dateRangeError =
+    dateFrom && dateTo && dateFrom > dateTo ? '起始日期不可晚於結束日期，請調整篩選條件。' : null;
 
   const formLabelSet = new Set<string>();
   for (const doc of allDocuments) {
@@ -99,6 +101,7 @@ export default async function CaseTrackingPage({
   );
 
   const baseFiltered = allDocuments.filter((doc) => {
+    if (dateRangeError) return false;
     if (activeDepartment && doc.departmentCode !== activeDepartment) return false;
     if (activeFormLabel && doc.formLabel !== activeFormLabel) return false;
     if (dateFrom && doc.dateIso < dateFrom) return false;
@@ -147,11 +150,15 @@ export default async function CaseTrackingPage({
     countByCat.set(doc.categoryKey, (countByCat.get(doc.categoryKey) ?? 0) + 1);
   }
 
-  const visibleItems = baseFiltered.filter((doc) => {
+  const allVisibleItems = baseFiltered.filter((doc) => {
     if (activeTab !== 'all' && doc.status !== activeTab) return false;
     if (activeCat !== 'all' && doc.categoryKey !== activeCat) return false;
     return true;
   });
+  // ISS-043: 伺服器端筆數上限，避免一次渲染全公司單據
+  const PAGE_SIZE = 100;
+  const visibleItems = allVisibleItems.slice(0, PAGE_SIZE);
+  const truncated = allVisibleItems.length > PAGE_SIZE;
 
   const groupedByCategory = CATEGORY_KEYS.map((catKey) => ({
     categoryKey: catKey,
@@ -316,6 +323,16 @@ export default async function CaseTrackingPage({
           </form>
         </section>
 
+        {dateRangeError ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {dateRangeError}
+          </div>
+        ) : null}
+        {truncated && !dateRangeError ? (
+          <p className="text-xs text-td-muted">
+            符合條件共 {allVisibleItems.length} 筆，目前僅顯示前 {PAGE_SIZE} 筆；請縮小日期或部門篩選以查看其餘單據。
+          </p>
+        ) : null}
         {visibleItems.length === 0 ? (
           <div className="card py-10 text-center text-sm text-td-muted">
             目前沒有符合篩選條件的簽核單據

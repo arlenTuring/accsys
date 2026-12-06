@@ -10,6 +10,7 @@ import {
   attachments,
   budgetCodes,
   departments,
+  employeeAccessRoles,
   employeeJobRoles,
   employees,
   formDefinitions,
@@ -62,7 +63,14 @@ import { canFile, parseVisibility, type Visibility } from './visibility';
 // on the definition version the form was first submitted with.
 
 export type Actor = { id: string } | null;
-export type CreateInput = { data: unknown; idempotencyKey: string; fileCount: number; applicantEmployeeId?: unknown };
+export type CreateInput = {
+  data: unknown;
+  idempotencyKey: string;
+  fileCount: number;
+  applicantEmployeeId?: unknown;
+  /** ISS-060: 由一般表單草稿送出時帶入，寫入稽核以便回溯 */
+  formDraftId?: string | null;
+};
 export type ReviseInput = { data: unknown; expectedVersion: number; newFileCount: number };
 export type CreateResult = { ok: true; submissionId: string; formNumber: string; replayed?: boolean } | Failure;
 
@@ -366,6 +374,19 @@ export function createSubmission(actor: Actor, key: string, input: CreateInput, 
         await writeAssetLines(tx, row.id, assetLines);
         await applyAssetLinesIfApproved(tx, row.id, actor.id);
       }
+      if (!first) {
+        const { enqueueSealFulfillmentOnApprovedInTx } = await import('@/lib/seal-fulfillment/service');
+        const sealTaskId = await enqueueSealFulfillmentOnApprovedInTx(tx, outbox, {
+          formType: FORM,
+          formId: row.id,
+          caseNumber: formNumber,
+          applicantEmployeeId: applicantId,
+          version: 1,
+        });
+        if (sealTaskId && outbox.length > 0) {
+          outbox[outbox.length - 1]!.sealTaskIdToPreplace = sealTaskId;
+        }
+      }
       await notify(tx, outbox, {
         recipientEmployeeId: first ? first.approverEmployeeId : applicantId,
         type: first ? 'approval_requested' : 'request_approved',
@@ -388,6 +409,9 @@ export function createSubmission(actor: Actor, key: string, input: CreateInput, 
           source: source ? source.formNumber : undefined,
           autoApproved: !first,
           onBehalfOf: applicantId === actor.id ? undefined : applicantId,
+          // ISS-060
+          formDraftId:
+            typeof rest.formDraftId === 'string' && isUuid(rest.formDraftId) ? rest.formDraftId : undefined,
         },
       });
       const result: Claimed = { ok: true, submissionId: row.id, formNumber };
@@ -504,8 +528,19 @@ export type FinanceCellInput = { table: string; row: number; column: string; val
 export function setFinanceCell(actor: Actor, id: string, input: FinanceCellInput): Promise<ActionResult> {
   if (!actor) return Promise.resolve(fail('unauthenticated', '找不到您的員工資料'));
   return runInTransaction(`${FORM}.finance_fill`, async (tx) => {
-    const [me] = await tx.select({ role: employees.role, accessEnabled: employees.accessEnabled }).from(employees).where(eq(employees.id, actor.id));
-    if (!me?.accessEnabled || (me.role !== 'finance' && me.role !== 'admin')) abort('forbidden', '只有財會或系統管理員可以填寫');
+    const [me] = await tx
+      .select({ role: employees.role, accessEnabled: employees.accessEnabled })
+      .from(employees)
+      .where(eq(employees.id, actor.id));
+    // ISS-034: 支援複數角色——查 employee_access_roles 聯集，勿只讀 employees.role
+    const roleRows = await tx
+      .select({ roleCode: employeeAccessRoles.roleCode })
+      .from(employeeAccessRoles)
+      .where(eq(employeeAccessRoles.employeeId, actor.id));
+    const roleCodes = new Set(roleRows.map((r) => r.roleCode));
+    if (me?.role) roleCodes.add(me.role);
+    const canFinance = Boolean(me?.accessEnabled && (roleCodes.has('finance') || roleCodes.has('admin')));
+    if (!canFinance) abort('forbidden', '只有財會或系統管理員可以填寫');
     const form = await lockOrFail(tx, id);
     if (form.status !== 'approved') abort('conflict', '申請單核准後才能填寫');
     const def = await versionOfSubmission(tx, id);
@@ -535,6 +570,43 @@ export function setFinanceCell(actor: Actor, id: string, input: FinanceCellInput
       entityId: id,
       details: { table: field!.id, row: input.row, column: col!.id, before, after },
     });
+
+    // ISS-034: 驗收單財會填寫財產編號後，同步建立／更新財產清冊
+    if (col!.id === 'propertyTag' && after) {
+      const rowData = nextRows[input.row] ?? {};
+      const assetName =
+        (typeof rowData.name === 'string' && rowData.name.trim()) ||
+        (typeof rowData.itemName === 'string' && rowData.itemName.trim()) ||
+        (typeof rowData.description === 'string' && rowData.description.trim()) ||
+        `驗收財產 ${after}`;
+      const [existingAsset] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(eq(assets.tag, after))
+        .limit(1);
+      if (!existingAsset && form.applicantEmployeeId) {
+        const [createdAsset] = await tx
+          .insert(assets)
+          .values({
+            tag: after,
+            name: assetName.slice(0, 200),
+            quantity: 1,
+            custodianEmployeeId: form.applicantEmployeeId,
+            location: '',
+            status: 'in_custody',
+            remark: `由驗收／表單 ${id} 財會填寫財產編號自動建立`,
+          })
+          .returning({ id: assets.id });
+        await recordAudit(tx, {
+          actorEmployeeId: actor.id,
+          action: 'asset.created',
+          entityType: 'asset',
+          entityId: createdAsset.id,
+          details: { tag: after, name: assetName, source: 'finance_property_tag', formId: id },
+        });
+      }
+    }
+
     return { ok: true as const };
   });
 }
@@ -544,7 +616,13 @@ export function withdrawSubmission(actor: Actor, id: string): Promise<ActionResu
   return runInTransaction(`${FORM}.withdraw`, async (tx) => {
     const form = await lockOrFail(tx, id);
     await assertOwner(tx, form, actor.id, '撤回');
-    if (!beforeFirstDecision(form)) abort('conflict', `只有尚未有人簽核的${form.formLabel ?? '申請單'}可以撤回`);
+    // ISS-035: 簽核中（尚未結案）皆可由申請人撤回；僅已結案／已撤回狀態不可撤回
+    if (form.status !== 'pending_approval' && form.status !== 'returned') {
+      abort(
+        'conflict',
+        `只有簽核中或已退回待修改的${form.formLabel ?? '申請單'}可以撤回（目前狀態：${form.status}）`
+      );
+    }
     await bumpForm(tx, FORM, form.id, { status: 'withdrawn', currentStepOrder: null });
     await recordAudit(tx, { actorEmployeeId: actor.id, action: `${FORM}.withdrawn`, entityType: FORM, entityId: form.id });
     return { ok: true as const };

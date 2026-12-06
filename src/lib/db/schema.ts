@@ -149,6 +149,25 @@ export const employees = pgTable(
   ]
 );
 
+/**
+ * Multi-role assignment (e.g. an employee can hold both 'finance' and 'seal_custodian').
+ * `employees.role` stays synced as the primary role for backward compatibility.
+ */
+export const employeeAccessRoles = pgTable(
+  'employee_access_roles',
+  {
+    employeeId: uuid('employee_id').notNull(),
+    roleCode: text('role_code').notNull(),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    primaryKey({ name: 'employee_access_roles_pkey', columns: [t.employeeId, t.roleCode] }),
+    fk('employee_access_roles_employee_fkey', t.employeeId, employees.id).onDelete('cascade'),
+    fk('employee_access_roles_role_fkey', t.roleCode, accessRoles.code).onDelete('cascade'),
+    index('employee_access_roles_role_idx').on(t.roleCode),
+  ]
+);
+
 /** 職務類別. System roles (general_manager, chairman) mirror the employees flags via trigger. */
 export const jobRoles = pgTable(
   'job_roles',
@@ -1382,7 +1401,7 @@ export const notifications = pgTable(
     fk('notifications_recipient_employee_id_fkey', t.recipientEmployeeId, employees.id),
     check(
       'notifications_type_check',
-      sql`type in ('approval_requested', 'request_returned', 'request_approved')`
+      sql`type in ('approval_requested', 'request_returned', 'request_approved', 'seal_requested', 'seal_delivered')`
     ),
     index('notifications_recipient_employee_id_is_read_idx').on(t.recipientEmployeeId, t.isRead),
   ]
@@ -1978,6 +1997,7 @@ export const companyProfiles = pgTable(
     nameAliases: jsonb('name_aliases').$type<string[]>().notNull().default([]),
     active: boolean('active').notNull().default(true),
     version: integer('version').notNull().default(1),
+    sealOfficerEmployeeId: uuid('seal_officer_employee_id'),
     updatedByEmployeeId: uuid('updated_by_employee_id'),
     updatedAt: updatedAt(),
     createdAt: createdAt(),
@@ -1985,6 +2005,7 @@ export const companyProfiles = pgTable(
   (t): PgTableExtraConfigValue[] => [
     unique('company_profiles_code_uidx').on(t.code),
     check('company_profiles_tax_id_check', sql`char_length(btrim(tax_id)) BETWEEN 8 AND 10`),
+    fk('company_profiles_seal_officer_fkey', t.sealOfficerEmployeeId, employees.id).onDelete('set null'),
     fk('company_profiles_updated_by_fkey', t.updatedByEmployeeId, employees.id),
   ]
 );
@@ -2764,5 +2785,264 @@ export const systemEmailSettings = pgTable('system_email_settings', {
   config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: updatedAt(),
 });
+
+// ---------------------------------------------------------------------------
+// Electronic Handwritten Signatures & Company Seals (電子手繪簽章與公司印鑑庫)
+// ---------------------------------------------------------------------------
+
+export const employeeSignatures = pgTable(
+  'employee_signatures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    employeeId: uuid('employee_id').notNull(),
+    label: text('label').notNull().default('預設簽名'),
+    imageDataUrl: text('image_data_url').notNull(),
+    widthPx: integer('width_px').notNull(),
+    heightPx: integer('height_px').notNull(),
+    isDefault: boolean('is_default').notNull().default(true),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('employee_signatures_employee_id_fkey', t.employeeId, employees.id).onDelete('cascade'),
+    check('employee_signatures_dimensions_check', sql`${t.widthPx} > 0 and ${t.heightPx} > 0`),
+    check(
+      'employee_signatures_data_url_check',
+      sql`left(${t.imageDataUrl}, 14) = 'data:image/png' and char_length(${t.imageDataUrl}) <= 600000`
+    ),
+    index('employee_signatures_employee_active_idx').on(t.employeeId, t.active),
+  ]
+);
+
+export const companySeals = pgTable(
+  'company_seals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyCode: text('company_code').notNull().default('default'),
+    name: text('name').notNull(),
+    sealType: text('seal_type').notNull(),
+    widthMm: numeric('width_mm', { precision: 6, scale: 2 }).notNull(),
+    heightMm: numeric('height_mm', { precision: 6, scale: 2 }).notNull(),
+    imageDataUrl: text('image_data_url').notNull(),
+    autoStampInternalForms: boolean('auto_stamp_internal_forms').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdByEmployeeId: uuid('created_by_employee_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('company_seals_created_by_employee_id_fkey', t.createdByEmployeeId, employees.id).onDelete('set null'),
+    check(
+      'company_seals_seal_type_check',
+      sql`${t.sealType} in ('registration_seal', 'contract_seal', 'small_seal', 'invoice_seal', 'bank_seal', 'customs_seal', 'perforation', 'other')`
+    ),
+    check(
+      'company_seals_dimensions_mm_check',
+      sql`${t.widthMm} >= 5 and ${t.widthMm} <= 120 and ${t.heightMm} >= 5 and ${t.heightMm} <= 120`
+    ),
+    check(
+      'company_seals_data_url_check',
+      sql`left(${t.imageDataUrl}, 14) = 'data:image/png' and char_length(${t.imageDataUrl}) <= 1200000`
+    ),
+    index('company_seals_company_active_idx').on(t.companyCode, t.active, t.sortOrder),
+  ]
+);
+
+export const approvalStepSignatures = pgTable(
+  'approval_step_signatures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    formType: text('form_type').notNull(),
+    formId: uuid('form_id').notNull(),
+    stepOrder: integer('step_order').notNull(),
+    signerEmployeeId: uuid('signer_employee_id').notNull(),
+    signatureId: uuid('signature_id'),
+    imageDataUrl: text('image_data_url').notNull(),
+    widthPx: integer('width_px').notNull(),
+    heightPx: integer('height_px').notNull(),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('approval_step_signatures_signer_employee_id_fkey', t.signerEmployeeId, employees.id),
+    fk('approval_step_signatures_signature_id_fkey', t.signatureId, employeeSignatures.id).onDelete('set null'),
+    check('approval_step_signatures_form_type_check', FORM_TYPES),
+    check('approval_step_signatures_step_order_check', sql`${t.stepOrder} >= 0`),
+    unique('approval_step_signatures_form_step_key').on(t.formType, t.formId, t.stepOrder),
+    index('approval_step_signatures_form_idx').on(t.formType, t.formId),
+  ]
+);
+
+export const attachmentSealPlacements = pgTable(
+  'attachment_seal_placements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    attachmentId: uuid('attachment_id')
+      .notNull()
+      .unique('attachment_seal_placements_attachment_id_key'),
+    formType: text('form_type').notNull(),
+    formId: uuid('form_id').notNull(),
+    placements: jsonb('placements').$type<unknown[]>().notNull().default([]),
+    aiSuggestedPlacements: jsonb('ai_suggested_placements').$type<unknown[]>().notNull().default([]),
+    aiReason: text('ai_reason'),
+    enablePerforation: boolean('enable_perforation').notNull().default(false),
+    perforationSealId: uuid('perforation_seal_id'),
+    stampedStoragePath: text('stamped_storage_path'),
+    stampedAt: timestamp('stamped_at', { withTimezone: true }),
+    updatedByEmployeeId: uuid('updated_by_employee_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('attachment_seal_placements_attachment_id_fkey', t.attachmentId, attachments.id).onDelete(
+      'cascade',
+    ),
+    fk(
+      'attachment_seal_placements_perforation_seal_id_fkey',
+      t.perforationSealId,
+      companySeals.id,
+    ).onDelete('set null'),
+    fk(
+      'attachment_seal_placements_updated_by_fkey',
+      t.updatedByEmployeeId,
+      employees.id,
+    ).onDelete('set null'),
+    check('attachment_seal_placements_form_type_check', FORM_TYPES),
+    check(
+      'attachment_seal_placements_array_check',
+      sql`jsonb_typeof(${t.placements}) = 'array'`,
+    ),
+    check(
+      'attachment_seal_placements_ai_array_check',
+      sql`jsonb_typeof(${t.aiSuggestedPlacements}) = 'array'`,
+    ),
+    index('attachment_seal_placements_form_idx').on(t.formType, t.formId),
+  ],
+);
+
+/**
+ * Post-approval seal fulfillment queue. Created automatically once a seal
+ * application passes final approval so the designated company seal officer
+ * (seal_custodian) can verify AI-preplaced seals, adjust/add seals, stamp,
+ * and deliver versioned PDFs (v1, v2, ...) to the applicant & recipients.
+ */
+export const sealFulfillmentTasks = pgTable(
+  'seal_fulfillment_tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    formType: text('form_type').notNull(),
+    formId: uuid('form_id').notNull(),
+    caseNumber: text('case_number').notNull(),
+    formTitle: text('form_title').notNull(),
+    applicantEmployeeId: uuid('applicant_employee_id').notNull(),
+    assignedEmployeeId: uuid('assigned_employee_id'),
+    status: text('status').notNull().default('pending_stamp'),
+    aiPreplacedAt: timestamp('ai_preplaced_at', { withTimezone: true }),
+    latestEditionNumber: integer('latest_edition_number').notNull().default(0),
+    lastStampedAt: timestamp('last_stamped_at', { withTimezone: true }),
+    lastStampedByEmployeeId: uuid('last_stamped_by_employee_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('seal_fulfillment_tasks_form_key').on(t.formType, t.formId),
+    fk('seal_fulfillment_tasks_applicant_fkey', t.applicantEmployeeId, employees.id),
+    fk('seal_fulfillment_tasks_assigned_fkey', t.assignedEmployeeId, employees.id).onDelete(
+      'set null',
+    ),
+    fk(
+      'seal_fulfillment_tasks_last_stamper_fkey',
+      t.lastStampedByEmployeeId,
+      employees.id,
+    ).onDelete('set null'),
+    check('seal_fulfillment_tasks_form_type_check', FORM_TYPES),
+    check(
+      'seal_fulfillment_tasks_status_check',
+      sql`${t.status} in ('pending_stamp', 'stamped')`,
+    ),
+    index('seal_fulfillment_tasks_status_idx').on(t.status, t.createdAt),
+    index('seal_fulfillment_tasks_assigned_idx').on(t.assignedEmployeeId, t.status),
+  ],
+);
+
+export const sealStampedEditions = pgTable(
+  'seal_stamped_editions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskId: uuid('task_id').notNull(),
+    formType: text('form_type').notNull(),
+    formId: uuid('form_id').notNull(),
+    caseNumber: text('case_number').notNull(),
+    editionNumber: integer('edition_number').notNull(),
+    stampedByEmployeeId: uuid('stamped_by_employee_id').notNull(),
+    stampedAt: timestamp('stamped_at', { withTimezone: true }).notNull().defaultNow(),
+    note: text('note').notNull().default(''),
+    placementsSnapshot: jsonb('placements_snapshot').$type<unknown[]>().notNull().default([]),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('seal_stamped_editions_task_edition_key').on(t.taskId, t.editionNumber),
+    fk('seal_stamped_editions_task_fkey', t.taskId, sealFulfillmentTasks.id).onDelete('cascade'),
+    fk('seal_stamped_editions_stamper_fkey', t.stampedByEmployeeId, employees.id),
+    check('seal_stamped_editions_form_type_check', FORM_TYPES),
+    check('seal_stamped_editions_number_check', sql`${t.editionNumber} >= 1`),
+    index('seal_stamped_editions_form_idx').on(t.formType, t.formId, t.editionNumber),
+  ],
+);
+
+export const sealStampedEditionFiles = pgTable(
+  'seal_stamped_edition_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    editionId: uuid('edition_id').notNull(),
+    attachmentId: uuid('attachment_id').notNull(),
+    originalFileName: text('original_file_name').notNull(),
+    stampedFileName: text('stamped_file_name').notNull(),
+    storagePath: text('storage_path').notNull().unique('seal_stamped_edition_files_path_key'),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    boxCount: integer('box_count').notNull().default(0),
+    enablePerforation: boolean('enable_perforation').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('seal_stamped_edition_files_edition_attachment_key').on(t.editionId, t.attachmentId),
+    fk('seal_stamped_edition_files_edition_fkey', t.editionId, sealStampedEditions.id).onDelete(
+      'cascade',
+    ),
+    fk('seal_stamped_edition_files_attachment_fkey', t.attachmentId, attachments.id).onDelete(
+      'cascade',
+    ),
+    check('seal_stamped_edition_files_size_check', sql`${t.fileSizeBytes} > 0`),
+  ],
+);
+
+export const sealEditionDeliveries = pgTable(
+  'seal_edition_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    editionId: uuid('edition_id').notNull(),
+    recipientEmployeeId: uuid('recipient_employee_id'),
+    recipientName: text('recipient_name').notNull(),
+    recipientEmail: text('recipient_email').notNull().default(''),
+    recipientKind: text('recipient_kind').notNull().default('applicant'),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('seal_edition_deliveries_edition_fkey', t.editionId, sealStampedEditions.id).onDelete(
+      'cascade',
+    ),
+    fk('seal_edition_deliveries_employee_fkey', t.recipientEmployeeId, employees.id).onDelete(
+      'set null',
+    ),
+    check(
+      'seal_edition_deliveries_kind_check',
+      sql`${t.recipientKind} in ('applicant', 'colleague', 'external')`,
+    ),
+    index('seal_edition_deliveries_edition_idx').on(t.editionId),
+  ],
+);
+
+
 
 

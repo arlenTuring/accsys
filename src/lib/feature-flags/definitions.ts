@@ -360,10 +360,13 @@ export function resolveFeatureFlagForPath(
     return 'expense_claim_module';
   }
 
-  // 9. 用印申請模組
+  // 9. 用印申請模組（含簽核後用印工作台與版次下載 API）
   if (
     pathname === '/seal-requests' ||
     pathname.startsWith('/seal-requests/') ||
+    pathname === '/seal-workbench' ||
+    pathname.startsWith('/seal-workbench/') ||
+    pathname.startsWith('/api/seal-editions/') ||
     pathname.startsWith('/f/contract-seal') ||
     pathname.startsWith('/f/general-seal') ||
     pathname.startsWith('/f/invoice-seal')

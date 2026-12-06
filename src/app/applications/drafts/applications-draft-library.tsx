@@ -9,21 +9,25 @@ import {
   listDraftLibraryAction,
   repairDraftAttachmentCopyAction,
 } from '@/lib/ai-chat/actions';
+import { deleteFormDraftAction, duplicateFormDraftAction } from '@/lib/form-drafts/actions';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
+
+type DraftRow = {
+  id: string;
+  title: string;
+  formKey: string;
+  status: string;
+  version: number;
+  updatedAt: string;
+  summary: string;
+  source: 'ai' | 'form';
+  openHref: string;
+};
 
 export function ApplicationsDraftLibrary() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'draft' | 'submitted' | 'all'>('draft');
-  const [items, setItems] = useState<
-    Array<{
-      id: string;
-      title: string;
-      formKey: string;
-      status: string;
-      version: number;
-      updatedAt: string;
-      summary: string;
-    }>
-  >([]);
+  const [items, setItems] = useState<DraftRow[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -81,33 +85,43 @@ export function ApplicationsDraftLibrary() {
       )}
       <ul className="divide-y divide-td-border">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+          <li key={`${item.source}-${item.id}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-1">
-              <p className="font-medium text-td-blue-dark">{item.title}</p>
+              <p className="font-medium text-td-blue-dark">
+                {item.title}
+                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {item.source === 'form' ? '一般表單' : 'AI 草稿'}
+                </span>
+              </p>
               <p className="text-xs text-td-muted">
                 {item.formKey} · {item.status} · 更新{' '}
-                {new Date(item.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+                {formatTaipeiDateTime(item.updatedAt)}
               </p>
               {item.summary && <p className="line-clamp-2 text-sm text-td-muted">{item.summary}</p>}
             </div>
             <div className="flex flex-wrap gap-2 text-sm">
               {item.status === 'draft' && (
                 <>
-                  <Link className="btn-primary text-xs" href={`/applications/drafts/${item.id}`}>
+                  <Link className="btn-primary text-xs" href={item.openHref}>
                     開啟編輯
                   </Link>
-                  <Link
-                    className="btn-secondary text-xs"
-                    href={`/tools/ai-chat?draft=${encodeURIComponent(item.id)}`}
-                  >
-                    交給 AI 繼續
-                  </Link>
+                  {item.source === 'ai' ? (
+                    <Link
+                      className="btn-secondary text-xs"
+                      href={`/tools/ai-chat?draft=${encodeURIComponent(item.id)}`}
+                    >
+                      交給 AI 繼續
+                    </Link>
+                  ) : null}
                   <button
                     type="button"
                     className="text-xs underline"
                     onClick={() =>
                       start(async () => {
-                        const res = await duplicateDraftAction({ draftId: item.id });
+                        const res =
+                          item.source === 'form'
+                            ? await duplicateFormDraftAction(item.id)
+                            : await duplicateDraftAction({ draftId: item.id });
                         if (!res.ok) setError(res.error);
                         else reload(0);
                       })
@@ -120,26 +134,32 @@ export function ApplicationsDraftLibrary() {
                     className="text-xs underline"
                     onClick={async () => {
                       const ok = await confirmDialog({
-                        title: `放棄草稿「${item.title}」？`,
-                        message: '確定放棄此草稿？',
-                        confirmLabel: '放棄',
+                        title: item.source === 'form' ? `刪除暫存「${item.title}」？` : `放棄草稿「${item.title}」？`,
+                        message:
+                          item.source === 'form'
+                            ? '確定刪除此一般表單暫存草稿？'
+                            : '確定放棄此草稿？',
+                        confirmLabel: item.source === 'form' ? '刪除' : '放棄',
                         tone: 'danger',
                       });
                       if (!ok) return;
                       start(async () => {
-                        const res = await abandonDraftAction({ draftId: item.id });
+                        const res =
+                          item.source === 'form'
+                            ? await deleteFormDraftAction(item.id)
+                            : await abandonDraftAction({ draftId: item.id });
                         if (!res.ok) setError(res.error);
                         else reload(0);
                       });
                     }}
                   >
-                    放棄
+                    {item.source === 'form' ? '刪除' : '放棄'}
                   </button>
                 </>
               )}
-              {item.status === 'submitted' && (
+              {item.status === 'submitted' && item.source === 'ai' && (
                 <>
-                  <Link className="underline" href={`/applications/drafts/${item.id}`}>
+                  <Link className="underline" href={item.openHref}>
                     查看
                   </Link>
                   <button
@@ -149,7 +169,8 @@ export function ApplicationsDraftLibrary() {
                       start(async () => {
                         const res = await repairDraftAttachmentCopyAction({ draftId: item.id });
                         if (!res.ok) setError(res.error);
-                        else if (res.copyFailures > 0) setError(`仍有 ${res.copyFailures} 個附件複製失敗，請到單據頁補傳。`);
+                        else if (res.copyFailures > 0)
+                          setError(`仍有 ${res.copyFailures} 個附件複製失敗，請到單據頁補傳。`);
                         else setError(null);
                       })
                     }
@@ -172,7 +193,7 @@ export function ApplicationsDraftLibrary() {
                 </>
               )}
               {item.status !== 'draft' && item.status !== 'submitted' && (
-                <Link className="underline" href={`/applications/drafts/${item.id}`}>
+                <Link className="underline" href={item.openHref}>
                   查看
                 </Link>
               )}

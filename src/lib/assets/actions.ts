@@ -16,6 +16,24 @@ export async function upsertAsset(input: service.AssetInput): Promise<service.Up
   return result;
 }
 
+export async function deactivateAssetAction(assetId: string) {
+  const result = await service.deactivateAsset(await getCurrentEmployee(), assetId);
+  if (result.ok) {
+    revalidatePath('/assets');
+    revalidatePath('/assets/mine');
+  }
+  return result;
+}
+
+export async function deleteUnusedAssetAction(assetId: string) {
+  const result = await service.deleteUnusedAsset(await getCurrentEmployee(), assetId);
+  if (result.ok) {
+    revalidatePath('/assets');
+    revalidatePath('/assets/mine');
+  }
+  return result;
+}
+
 export async function confirmAssetsByCustodianAction(
   input: service.CustodianConfirmInput
 ): Promise<{ ok: true; confirmedCount: number; confirmedAt: string } | Failure> {
@@ -69,6 +87,31 @@ export async function completeInventoryHandoverFormAction(batchId: string) {
   if (result.ok) {
     revalidatePath('/assets');
     revalidatePath('/assets/mine');
+    revalidatePath('/assets/inventory-forms');
+    revalidatePath(`/assets/inventory-forms/${batchId}`);
+  }
+  return result;
+}
+
+export async function voidInventoryHandoverFormAction(batchId: string, reason?: string) {
+  const result = await handover.voidInventoryHandoverForm(await getCurrentEmployee(), batchId, reason);
+  if (result.ok) {
+    revalidatePath('/assets/inventory-forms');
+    revalidatePath(`/assets/inventory-forms/${batchId}`);
+  }
+  return result;
+}
+
+export async function reassignInventoryHandoverCustodianAction(
+  batchId: string,
+  newCustodianEmployeeId: string,
+) {
+  const result = await handover.reassignInventoryHandoverCustodian(
+    await getCurrentEmployee(),
+    batchId,
+    newCustodianEmployeeId,
+  );
+  if (result.ok) {
     revalidatePath('/assets/inventory-forms');
     revalidatePath(`/assets/inventory-forms/${batchId}`);
   }

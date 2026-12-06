@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation';
 import { ApprovalActions } from '@/app/components/approval-actions';
 import { AttachmentsPanel } from '@/app/components/attachments-panel';
+import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import { parseUploadFailed } from '@/lib/attachments/batch';
 import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import { approveInvoiceSealStep, returnInvoiceSealStep, withdrawInvoiceSealRequest } from '@/lib/invoice-seals/actions';
 import { INVOICE_SEAL_LABELS, INVOICE_TYPE_LABELS } from '@/lib/invoice-seals/constants';
 import { getInvoiceSealDetail } from '@/lib/invoice-seals/queries';
@@ -28,7 +30,10 @@ export default async function InvoiceSealDetailPage({
   const detail = await getInvoiceSealDetail(id);
   if (!detail) notFound();
   const [employee, attachments] = await Promise.all([getCurrentEmployee(), getAttachments('invoice_seal_request', id)]);
-  const attachmentExtras = await loadAttachmentPanelExtras(attachments.map((a) => a.id));
+  const [attachmentExtras, sealSummary] = await Promise.all([
+    loadAttachmentPanelExtras(attachments.map((a) => a.id)),
+    getFormSealEditionsView(employee, 'invoice_seal_request', id),
+  ]);
   const { isCurrentApprover } = sealAccess(detail, employee?.id);
 
   return (
@@ -103,6 +108,12 @@ export default async function InvoiceSealDetailPage({
 
       <ApprovalTimeline formType="invoice_seal_request" formId={detail.id} />
 
+      {sealSummary && (
+        <div className="print:hidden">
+          <SealEditionsPanel summary={sealSummary} />
+        </div>
+      )}
+
       <div className="print:hidden">
         <AttachmentsPanel
           formType="invoice_seal_request"
@@ -112,7 +123,7 @@ export default async function InvoiceSealDetailPage({
         />
       </div>
 
-      <SealReminderNote text="完成線上簽核流程後，請印出核准之用印申請單，連同開立依據，提供給會計，謝謝。" />
+      <SealReminderNote text="完成線上簽核流程後，系統將自動轉交公司用印管理員檢查 AI 預蓋發票章並寄送正式版次文件。" />
 
       {isCurrentApprover && (
         <ApprovalActions

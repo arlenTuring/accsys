@@ -35,7 +35,7 @@ type RawDriveFile = {
 async function getDriveAccessToken(userEmail?: string): Promise<string | null> {
   try {
     const candidateTokens = await getCandidateDriveWriteTokens(userEmail, {
-      currentUserOnly: false,
+      currentUserOnly: true,
       includeSlowFallbacks: true,
     });
     if (candidateTokens.length > 0 && candidateTokens[0]) {

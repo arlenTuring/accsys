@@ -16,7 +16,15 @@ export const dynamic = 'force-dynamic';
 /** Development-only persona login (404 unless `next dev` + NEXT_PUBLIC_DEV_LOGIN=true). */
 export async function GET(request: NextRequest) {
   if (!isDevLoginAllowed() || !isLoopbackHostHeader(request.headers.get('host'))) {
-    return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    // ISS-005：關閉時仍回 404，但附 hint 引導改用 QA 登入或開啟 NEXT_PUBLIC_DEV_LOGIN
+    return NextResponse.json(
+      {
+        error: 'not_found',
+        hint:
+          'Dev persona login is disabled or host is not loopback. Set NEXT_PUBLIC_DEV_LOGIN=true for local next dev, or use QA login on /login (POST /auth/qa-login).',
+      },
+      { status: 404 }
+    );
   }
   const cfg = getAuthConfig();
   const email = getDevPersonaEmail(request.nextUrl.searchParams.get('as')) ?? process.env.DEV_LOGIN_EMAIL?.trim();

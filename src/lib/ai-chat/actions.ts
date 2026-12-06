@@ -1504,6 +1504,9 @@ export async function listDraftLibraryAction(input?: {
         conversationId: string;
         /** Header fields (dates, place, purpose…) to tell drafts apart. */
         summary: string;
+        /** ISS-037 複查：區分 AI／一般表單草稿 */
+        source: 'ai' | 'form';
+        openHref: string;
       }>;
       total: number;
     }
@@ -1518,12 +1521,13 @@ export async function listDraftLibraryAction(input?: {
     offset: input?.offset ?? 0,
     limit: 20,
   });
-  const summaries = await summarizeDrafts(page.items);
+  const aiOnly = page.items.filter((d) => d.source !== 'form');
+  const summaries = await summarizeDrafts(aiOnly);
   return {
     ok: true,
     total: page.total,
     items: page.items.map((d) => ({
-      summary: summaries.get(d.id) ?? '',
+      summary: summaries.get(d.id) ?? (d.source === 'form' ? '一般表單暫存草稿' : ''),
       id: d.id,
       title: d.title,
       formKey: d.formDefinitionKey,
@@ -1531,6 +1535,11 @@ export async function listDraftLibraryAction(input?: {
       version: d.version,
       updatedAt: d.updatedAt.toISOString(),
       conversationId: d.conversationId,
+      source: d.source === 'form' ? ('form' as const) : ('ai' as const),
+      openHref:
+        d.source === 'form' && d.formOpenHref
+          ? d.formOpenHref
+          : `/applications/drafts/${d.id}`,
     })),
   };
 }

@@ -20,7 +20,7 @@ import { FORM_TABLE, FORM_TYPES, type FormType } from '@/lib/procurement/form-re
  * not found), so IDs cannot be probed.
  */
 
-export type Actor = { id: string; role: string; permissions?: readonly string[] };
+export type Actor = { id: string; role: string; roles?: readonly string[]; permissions?: readonly string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,6 +36,7 @@ export function isFormType(value: unknown): value is FormType {
 export function isFinanceOrAdmin(actor: Actor | null | undefined): boolean {
   if (!actor) return false;
   if (actor.role === 'finance' || actor.role === 'admin') return true;
+  if (actor.roles?.includes('finance') || actor.roles?.includes('admin')) return true;
   return Boolean(actor.permissions?.includes('forms.read_all'));
 }
 
@@ -50,15 +51,25 @@ export async function canReadForm(actor: Actor | null | undefined, formType: unk
       : `exists (select 1 from procurement_cases c
                   where c.id = f.procurement_case_id and c.case_type in ('contract_seal', 'general_seal', 'invoice_seal')
                     and c.created_by_employee_id = $2)`;
+  const canExecuteSeals =
+    Boolean(actor.permissions?.includes('seals.execute')) ||
+    actor.role === 'seal_custodian' ||
+    Boolean(actor.roles?.includes('seal_custodian'));
   const rows = await getSql().unsafe<{ ok: boolean }[]>(
     `select (f.applicant_employee_id = $2
              or $3::boolean
              or exists (select 1 from approval_steps s
                          where s.form_type = $4 and s.form_id = f.id and s.approver_employee_id = $2)
+             or ($5::boolean and exists (select 1 from seal_fulfillment_tasks t
+                         where t.form_type = $4 and t.form_id = f.id))
+             or exists (select 1 from seal_fulfillment_tasks t
+                          join seal_stamped_editions e on e.task_id = t.id
+                          join seal_edition_deliveries d on d.edition_id = e.id
+                         where t.form_type = $4 and t.form_id = f.id and d.recipient_employee_id = $2)
              or ${filer}) as ok
        from ${table} f
       where f.id = $1`,
-    [formId, actor.id, isFinanceOrAdmin(actor), formType]
+    [formId, actor.id, isFinanceOrAdmin(actor), formType, canExecuteSeals]
   );
   return rows[0]?.ok === true;
 }

@@ -42,7 +42,6 @@ export function EmailApprovalClient({
     message: string;
   } | null>(serverCompletedResult);
 
-  const autoTriggeredRef = useRef(Boolean(serverCompletedResult));
   const actionAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -135,30 +134,11 @@ export function EmailApprovalClient({
     [autoClose, completedResult, loadingAction, token]
   );
 
-  // When the user clicks "准許簽核此單據" or submits the in-email return form from the email,
-  // immediately execute the approval/return API without requiring a second click.
+  // ISS-042: 不得於頁面載入／useEffect 自動呼叫簽核 API（防毒預掃描與預覽爬蟲會誤觸）
+  // 僅捲動至操作區，須由使用者明確點擊按鈕後才送出。
   useEffect(() => {
     actionAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (
-      isStillPendingAtTokenStep &&
-      !mismatchSessionName &&
-      !autoTriggeredRef.current
-    ) {
-      if (initialIntent === 'approve') {
-        autoTriggeredRef.current = true;
-        void callApprovalApi('approve');
-      } else if (initialIntent === 'return' && initialReason.trim()) {
-        autoTriggeredRef.current = true;
-        void callApprovalApi('return', initialReason.trim());
-      }
-    }
-  }, [
-    callApprovalApi,
-    initialIntent,
-    initialReason,
-    isStillPendingAtTokenStep,
-    mismatchSessionName,
-  ]);
+  }, []);
 
   const isApproveDone = completedResult?.decision === 'approve';
   const isReturnDone = completedResult?.decision === 'return';
@@ -405,7 +385,15 @@ export function EmailApprovalClient({
           {/* 帳號不一致或錯誤訊息 */}
           {mismatchSessionName && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              目前瀏覽器登入帳號為「{mismatchSessionName}」，與本封信件簽核人「{approverName}」不同。
+              {mismatchSessionName === '__UNAUTHENTICATED__' ? (
+                <>
+                  尚未登入 ACCSYS。請先以簽核人「{approverName}」登入後，再開啟此郵件連結並點擊確認，才可完成簽核（已禁止未登入／轉寄連結冒名代簽）。
+                </>
+              ) : (
+                <>
+                  目前瀏覽器登入帳號為「{mismatchSessionName}」，與本封信件簽核人「{approverName}」不同，已禁止代簽。
+                </>
+              )}
             </div>
           )}
 

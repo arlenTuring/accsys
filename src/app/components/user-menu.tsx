@@ -6,6 +6,7 @@ import type { CurrentEmployee } from '@/lib/auth/current-employee';
 const SYSTEM_ROLE_LABELS: Record<string, string> = {
   staff: '一般員工',
   finance: '財會',
+  seal_custodian: '用印管理員',
   admin: '系統管理員',
 };
 
@@ -21,19 +22,16 @@ export type MenuEmployee = Pick<
   | 'permissions'
   | 'isGeneralManager'
   | 'isChairman'
-> & { roleName?: string };
+> & { roles?: string[]; roleName?: string };
 
 type UserMenuProps = {
   employee: MenuEmployee;
 };
 
-function roleLabel(employee: MenuEmployee): string {
-  return employee.roleName ?? SYSTEM_ROLE_LABELS[employee.role] ?? employee.role;
-}
-
 function roleBadgeClass(role: string): string {
   if (role === 'admin') return 'bg-td-apex/20 text-td-apex';
   if (role === 'finance') return 'bg-emerald-400/20 text-emerald-100';
+  if (role === 'seal_custodian') return 'bg-rose-400/20 text-rose-100';
   return 'bg-white/15 text-white/90';
 }
 
@@ -124,9 +122,16 @@ export function UserMenu({ employee }: UserMenuProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <dt className="text-td-muted">角色</dt>
               <dd className="flex flex-wrap justify-end gap-1">
-                <span className={`badge ${roleBadgeClass(employee.role)} !text-td-blue-dark`}>
-                  {roleLabel(employee)}
-                </span>
+                {(employee.roles && employee.roles.length > 0
+                  ? employee.roles.filter((r, _, arr) => arr.length === 1 || r !== 'staff')
+                  : [employee.role]
+                ).map((code) => (
+                  <span key={code} className={`badge ${roleBadgeClass(code)} !text-td-blue-dark`}>
+                    {code === employee.role && employee.roleName
+                      ? employee.roleName
+                      : (SYSTEM_ROLE_LABELS[code] ?? code)}
+                  </span>
+                ))}
                 {extraRoles.map((label) => (
                   <span key={label} className="badge bg-td-blue-light text-td-blue">
                     {label}

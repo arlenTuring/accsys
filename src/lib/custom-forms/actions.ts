@@ -43,6 +43,8 @@ export async function submitCustomForm(key: string, formData: FormData): Promise
     idempotencyKey: req.payload.idempotencyKey as string,
     fileCount: req.files.length,
     applicantEmployeeId: req.payload.applicantEmployeeId,
+    formDraftId:
+      typeof req.payload.formDraftId === 'string' ? req.payload.formDraftId : undefined,
   });
   if (!result.ok) return result;
   // A replayed submit (double click / retry) already stored its files.

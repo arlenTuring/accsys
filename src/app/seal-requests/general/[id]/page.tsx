@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation';
 import { ApprovalActions } from '@/app/components/approval-actions';
 import { AttachmentsPanel } from '@/app/components/attachments-panel';
+import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { parseUploadFailed } from '@/lib/attachments/batch';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import { approveGeneralSealStep, returnGeneralSealStep, withdrawGeneralSealRequest } from '@/lib/general-seals/actions';
 import { GENERAL_DOCUMENT_TYPE_LABELS } from '@/lib/general-seals/constants';
 import { getGeneralSealDetail } from '@/lib/general-seals/queries';
@@ -24,7 +26,10 @@ export default async function GeneralSealDetailPage({
   const detail = await getGeneralSealDetail(id);
   if (!detail) notFound();
   const [employee, attachments] = await Promise.all([getCurrentEmployee(), getAttachments('general_seal_request', id)]);
-  const attachmentExtras = await loadAttachmentPanelExtras(attachments.map((a) => a.id));
+  const [attachmentExtras, sealSummary] = await Promise.all([
+    loadAttachmentPanelExtras(attachments.map((a) => a.id)),
+    getFormSealEditionsView(employee, 'general_seal_request', id),
+  ]);
   const { isCurrentApprover } = sealAccess(detail, employee?.id);
 
   return (
@@ -69,6 +74,12 @@ export default async function GeneralSealDetailPage({
 
       <ApprovalTimeline formType="general_seal_request" formId={detail.id} />
 
+      {sealSummary && (
+        <div className="print:hidden">
+          <SealEditionsPanel summary={sealSummary} />
+        </div>
+      )}
+
       <div className="print:hidden">
         <AttachmentsPanel
           formType="general_seal_request"
@@ -78,7 +89,7 @@ export default async function GeneralSealDetailPage({
         />
       </div>
 
-      <SealReminderNote text="完成線上簽核流程後，請印出核准之用印申請單，連同原始附件提供給相關單位用印/簽名，謝謝。" />
+      <SealReminderNote text="完成線上簽核流程後，系統將自動轉交公司用印管理員檢查 AI 預蓋位置、進行數位用印與寄送正式版次文件。" />
 
       {isCurrentApprover && (
         <ApprovalActions

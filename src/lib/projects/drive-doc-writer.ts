@@ -9,42 +9,51 @@ import {
   sanitizePptFontFamily,
 } from './coauthor-document-skills';
 
+/**
+ * ISS-004 複查：僅對 Google API 主機別名；以旗標避免與 gmail-sender 重複巢狀包覆。
+ */
 try {
-  dns.setDefaultResultOrder('ipv4first');
-  if (typeof net.setDefaultAutoSelectFamily === 'function') {
-    net.setDefaultAutoSelectFamily(true);
-  }
-  if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
-    net.setDefaultAutoSelectFamilyAttemptTimeout(250);
-  }
-  // Route docs/sheets/slides.googleapis.com through www.googleapis.com's healthy GFE edge IPs
-  // to avoid the 10-second TCP SYN timeout on unreachable 172.217.11x.4 anycast IPs.
-  const origLookup = dns.lookup.bind(dns) as (
-    hostname: string,
-    options: unknown,
-    callback?: unknown
-  ) => unknown;
-  const patchedLookup = ((
-    hostname: string,
-    options: unknown,
-    callback?: unknown
-  ) => {
-    const targetHost =
-      hostname === 'docs.googleapis.com' ||
-      hostname === 'sheets.googleapis.com' ||
-      hostname === 'slides.googleapis.com' ||
-      hostname === 'oauth2.googleapis.com' ||
-      hostname === 'iamcredentials.googleapis.com' ||
-      hostname === 'aiplatform.googleapis.com' ||
-      hostname.endsWith('-aiplatform.googleapis.com')
-        ? 'www.googleapis.com'
-        : hostname;
-    if (typeof options === 'function') {
-      return origLookup(targetHost, options);
+  const g = globalThis as typeof globalThis & { __accsysDnsGoogleAliasDrive?: boolean };
+  if (!g.__accsysDnsGoogleAliasDrive && !(globalThis as { __accsysDnsGoogleAlias?: boolean }).__accsysDnsGoogleAlias) {
+    dns.setDefaultResultOrder('ipv4first');
+    if (typeof net.setDefaultAutoSelectFamily === 'function') {
+      net.setDefaultAutoSelectFamily(true);
     }
-    return origLookup(targetHost, options, callback);
-  }) as unknown as typeof dns.lookup;
-  dns.lookup = patchedLookup;
+    if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
+      net.setDefaultAutoSelectFamilyAttemptTimeout(250);
+    }
+    // Route docs/sheets/slides.googleapis.com through www.googleapis.com's healthy GFE edge IPs
+    // to avoid the 10-second TCP SYN timeout on unreachable 172.217.11x.4 anycast IPs.
+    const origLookup = dns.lookup.bind(dns) as (
+      hostname: string,
+      options: unknown,
+      callback?: unknown
+    ) => unknown;
+    const patchedLookup = ((
+      hostname: string,
+      options: unknown,
+      callback?: unknown
+    ) => {
+      const targetHost =
+        hostname === 'docs.googleapis.com' ||
+        hostname === 'sheets.googleapis.com' ||
+        hostname === 'slides.googleapis.com' ||
+        hostname === 'gmail.googleapis.com' ||
+        hostname === 'oauth2.googleapis.com' ||
+        hostname === 'iamcredentials.googleapis.com' ||
+        hostname === 'aiplatform.googleapis.com' ||
+        hostname.endsWith('-aiplatform.googleapis.com')
+          ? 'www.googleapis.com'
+          : hostname;
+      if (typeof options === 'function') {
+        return origLookup(targetHost, options);
+      }
+      return origLookup(targetHost, options, callback);
+    }) as unknown as typeof dns.lookup;
+    dns.lookup = patchedLookup;
+    g.__accsysDnsGoogleAliasDrive = true;
+    (globalThis as { __accsysDnsGoogleAlias?: boolean }).__accsysDnsGoogleAlias = true;
+  }
 } catch {
   // ignore
 }
@@ -6997,13 +7006,11 @@ export async function organizeGoogleDocumentGloballyInPlace(params: {
     return { updated: false, reason: 'missing_file_id' };
   }
 
-  let tokens = await getCandidateDriveWriteTokens(userEmail, { currentUserOnly: true });
-  if (tokens.length === 0) {
-    tokens = await getCandidateDriveWriteTokens(userEmail, {
-      currentUserOnly: false,
-      includeSlowFallbacks: true,
-    });
-  }
+  // ISS-052: 嚴格僅使用目前登入者本人的 Google OAuth Token，禁止借用其他同仁憑證
+  const tokens = await getCandidateDriveWriteTokens(userEmail, {
+    currentUserOnly: true,
+    includeSlowFallbacks: true,
+  });
   if (tokens.length === 0) {
     return { updated: false, reason: 'no_tokens' };
   }

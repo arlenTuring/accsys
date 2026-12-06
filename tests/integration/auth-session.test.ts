@@ -298,7 +298,7 @@ describe('admin account management', () => {
     const [event] = await getDb()
       .select()
       .from(auditEvents)
-      .where(sql`${auditEvents.entityId} = ${target.id} and ${auditEvents.action} = 'employee.role_changed'`);
+      .where(sql`${auditEvents.entityId} = ${target.id} and ${auditEvents.action} in ('employee.role_changed', 'employee.roles_changed')`);
     expect(event.details).toEqual({ from: 'staff', to: 'finance' });
   });
 

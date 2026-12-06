@@ -51,6 +51,8 @@ export function parseDepartment(raw: unknown, creating: boolean): Parsed<Departm
   const orgLevelId = optionalId(r.orgLevelId);
   const managerId = optionalId(r.managerId);
   if (parentId === undefined || orgLevelId === undefined || managerId === undefined) return { ok: false, error: '選擇的資料不正確，請重新整理' };
+  // ISS-033: 新增部門時必須指定主管
+  if (creating && !managerId) return { ok: false, error: '請選擇部門主管' };
   const sortOrder = r.sortOrder === undefined || r.sortOrder === '' ? 0 : Number(r.sortOrder);
   if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) return { ok: false, error: '排序需為 0–9999 的整數' };
   return { ok: true, value: { code, name: name.value, parentId, orgLevelId, managerId, sortOrder } };

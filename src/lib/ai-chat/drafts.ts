@@ -44,6 +44,10 @@ export type ApplicationDraft = {
   resubmitOfSubmissionId: string | null;
   resubmitBaseVersion: number | null;
   updatedAt: Date;
+  /** ISS-037: ai = AI 草稿庫；form = 一般表單 form_drafts */
+  source?: 'ai' | 'form';
+  /** 一般草稿深連結用 */
+  formOpenHref?: string;
 };
 
 export type DraftConflict = {
@@ -190,7 +194,54 @@ export async function listDraftLibrary(input: {
     .orderBy(desc(aiApplicationDrafts.updatedAt))
     .limit(limit)
     .offset(offset);
-  return { items: rows.map(mapDraft), total: countRow?.n ?? 0 };
+
+  // ISS-037: 合併一般表單 form_drafts（僅在預設／draft 狀態查詢時納入）
+  const includeFormDrafts =
+    !input.status || input.status === 'all' || input.status === 'draft';
+  let formItems: ApplicationDraft[] = [];
+  if (includeFormDrafts) {
+    const formClauses = [eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId)];
+    if (input.query?.trim()) {
+      const q = `%${input.query.trim().slice(0, 80)}%`;
+      formClauses.push(
+        sql`(${formDrafts.title} ilike ${q} OR ${formDrafts.formKey} ilike ${q} OR ${formDrafts.formLabel} ilike ${q})`
+      );
+    }
+    const formRows = await db
+      .select()
+      .from(formDrafts)
+      .where(and(...formClauses))
+      .orderBy(desc(formDrafts.updatedAt))
+      .limit(limit);
+    formItems = formRows.map((r) => ({
+      id: r.id,
+      conversationId: '',
+      ownerEmployeeId: r.ownerEmployeeId,
+      formDefinitionKey: r.formKey,
+      formVersionId: null,
+      title: r.title || r.formLabel || r.formKey,
+      data: (r.data ?? {}) as Record<string, unknown>,
+      version: 1,
+      status: 'draft' as const,
+      submissionId: null,
+      createIdempotencyKey: null,
+      resubmitOfSubmissionId: null,
+      resubmitBaseVersion: null,
+      updatedAt: r.updatedAt,
+      source: 'form' as const,
+      formOpenHref: `/f/${r.formKey}/new?draft=${r.id}`,
+    }));
+  }
+
+  const aiItems = rows.map((r) => ({ ...mapDraft(r), source: 'ai' as const }));
+  const merged = [...aiItems, ...formItems].sort(
+    (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+  );
+  const page = merged.slice(0, limit);
+  return {
+    items: page,
+    total: (countRow?.n ?? 0) + formItems.length,
+  };
 }
 
 /** Explicit abandon only — closing a tab / archiving a conversation must not call this. */

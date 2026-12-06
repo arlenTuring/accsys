@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { compareBuyerTaxId, isValidTaiwanTaxId, normalizeTaxId } from './tax-id';
+import {
+  compareBuyerTaxId,
+  isValidTaiwanTaxId,
+  normalizeTaxId,
+  parseStrictTaxId,
+} from './tax-id';
 
 describe('isValidTaiwanTaxId', () => {
   it('accepts known-valid checksum examples', () => {
@@ -14,8 +19,11 @@ describe('isValidTaiwanTaxId', () => {
     expect(isValidTaiwanTaxId('abcdefgh')).toBe(false);
   });
 
-  it('normalizes non-digits', () => {
+  it('normalizes non-digits without silent length truncate', () => {
     expect(normalizeTaxId('0459-5257')).toBe('04595257');
+    // ISS-030 複查：超過 8 碼不再 slice
+    expect(normalizeTaxId('5077314199')).toBe('5077314199');
+    expect(parseStrictTaxId('5077314199').ok).toBe(false);
   });
 });
 

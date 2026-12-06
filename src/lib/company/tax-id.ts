@@ -5,8 +5,35 @@
 
 const WEIGHTS = [1, 2, 1, 2, 1, 2, 4, 1] as const;
 
+/**
+ * 剝除非數字後回傳統編字串（不做長度截斷）。
+ * ISS-030: 寫入前請先用 `parseStrictTaxId`／`isValidTaiwanTaxId` 驗證，禁止靜默截斷。
+ */
 export function normalizeTaxId(raw: string): string {
-  return raw.replace(/\D/g, '').slice(0, 8);
+  return raw.replace(/\D/g, '');
+}
+
+/**
+ * ISS-030: 嚴格解析統編——必須恰好 8 位數字；超過／不足／含非數字原文皆拒絕。
+ */
+export function parseStrictTaxId(raw: string): { ok: true; taxId: string } | { ok: false; error: string } {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return { ok: false, error: '請填寫統一編號' };
+  if (/\D/.test(trimmed.replace(/\s/g, ''))) {
+    // 允許空白分隔，但其他非數字字元直接拒絕（勿剝字後寫入）
+    const withoutSpaces = trimmed.replace(/\s/g, '');
+    if (/\D/.test(withoutSpaces)) {
+      return { ok: false, error: '統一編號僅允許 8 位數字，不可含其他字元' };
+    }
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length !== 8) {
+    return {
+      ok: false,
+      error: `統一編號須為恰好 8 位數字（目前 ${digits.length} 位），系統不會自動截斷`,
+    };
+  }
+  return { ok: true, taxId: digits };
 }
 
 /** Sum of digit products with special rule for the 7th digit when product is 10. */
@@ -24,8 +51,9 @@ function weightedDigitSum(digits: number[]): number {
  * sum % 10 === 0 or (sum + 1) % 10 === 0 is accepted.
  */
 export function isValidTaiwanTaxId(raw: string): boolean {
-  const id = normalizeTaxId(raw);
-  if (!/^\d{8}$/.test(id)) return false;
+  const parsed = parseStrictTaxId(raw);
+  if (!parsed.ok) return false;
+  const id = parsed.taxId;
   const digits = id.split('').map((c) => Number(c));
   const sum = weightedDigitSum(digits);
   if (sum % 10 === 0) return true;

@@ -33,6 +33,8 @@ export type RegulationInput = {
   status?: RegulationStatus;
   pinned?: boolean;
   sortOrder?: number;
+  /** ISS-056 複查：樂觀鎖，對應 revisionNumber */
+  expectedRevisionNumber?: number;
 };
 
 let bootstrappedPromise: Promise<void> | null = null;
@@ -109,6 +111,28 @@ export async function ensureRegulationsReady(): Promise<void> {
           .limit(1);
       }
 
+      // ISS-059: 獨立歷史版本表（進版前快照），與稽核 details 雙軌可回溯
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "company_regulation_versions" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "regulation_id" uuid NOT NULL REFERENCES "public"."company_regulations"("id") ON DELETE cascade,
+          "revision_number" integer NOT NULL,
+          "version_label" text NOT NULL DEFAULT '',
+          "effective_date" text NOT NULL DEFAULT '',
+          "status" text NOT NULL DEFAULT 'published',
+          "title" text NOT NULL,
+          "summary" text NOT NULL DEFAULT '',
+          "body" text NOT NULL,
+          "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+          "created_by_employee_id" uuid,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL
+        )
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "company_regulation_versions_reg_rev_idx"
+          ON "company_regulation_versions" ("regulation_id", "revision_number" DESC)
+      `);
+
       if (existing.length === 0) {
         await seedDefaultRegulationsInternal();
       }
@@ -165,11 +189,31 @@ export async function canManageRegulations(actor: RegulationActor): Promise<bool
   return actorHas(actor, 'company.announcements');
 }
 
+/**
+ * ISS-049: 超長或含 script 時拒絕；其餘僅清控制字元（不做靜默截斷）。
+ */
 export function sanitizeRegulationText(raw: string, max: number): string {
-  return (raw ?? '')
+  const cleaned = (raw ?? '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    .slice(0, max)
     .trim();
+  if (cleaned.length > max) {
+    throw new Error(`內容最多 ${max} 字（目前 ${cleaned.length} 字）`);
+  }
+  if (/<\s*script\b/i.test(cleaned)) {
+    throw new Error('內容不可含 script 標籤');
+  }
+  return cleaned;
+}
+
+function trySanitizeRegulationText(
+  raw: string,
+  max: number
+): { ok: true; value: string } | { ok: false; error: string } {
+  try {
+    return { ok: true, value: sanitizeRegulationText(raw, max) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : '內容格式不正確' };
+  }
 }
 
 export async function listRegulations(input?: {
@@ -230,9 +274,15 @@ export async function createRegulation(actor: RegulationActor, input: Regulation
   if (!(await canManageRegulations(actor)) || !actor) {
     return { ok: false as const, error: '沒有管理公司規章的權限' };
   }
-  const title = sanitizeRegulationText(input.title, 200);
-  const code = sanitizeRegulationText(input.code || 'TD-REG-NEW', 50);
-  const body = sanitizeRegulationText(input.body, 200000);
+  const titleR = trySanitizeRegulationText(input.title, 200);
+  if (!titleR.ok) return { ok: false as const, error: titleR.error };
+  const codeR = trySanitizeRegulationText(input.code || 'TD-REG-NEW', 50);
+  if (!codeR.ok) return { ok: false as const, error: codeR.error };
+  const bodyR = trySanitizeRegulationText(input.body, 200000);
+  if (!bodyR.ok) return { ok: false as const, error: bodyR.error };
+  const title = titleR.value;
+  const code = codeR.value;
+  const body = bodyR.value;
   if (!title || !body) {
     return { ok: false as const, error: '請填寫規章名稱與完整條文內容' };
   }
@@ -240,8 +290,24 @@ export async function createRegulation(actor: RegulationActor, input: Regulation
   const status: RegulationStatus =
     input.status === 'draft' || input.status === 'archived' ? input.status : 'published';
   const relatedForms = (input.relatedForms ?? [])
-    .map((s) => sanitizeRegulationText(s, 80))
+    .map((s) => {
+      const r = trySanitizeRegulationText(s, 80);
+      return r.ok ? r.value : '';
+    })
     .filter(Boolean);
+
+  const catR = trySanitizeRegulationText(input.category || 'hr_attendance', 60);
+  if (!catR.ok) return { ok: false as const, error: catR.error };
+  const verR = trySanitizeRegulationText(input.versionLabel || '1.0', 30);
+  if (!verR.ok) return { ok: false as const, error: verR.error };
+  const effR = trySanitizeRegulationText(input.effectiveDate || '', 40);
+  if (!effR.ok) return { ok: false as const, error: effR.error };
+  const ownerR = trySanitizeRegulationText(input.ownerDepartment || '管理部', 80);
+  if (!ownerR.ok) return { ok: false as const, error: ownerR.error };
+  const apprR = trySanitizeRegulationText(input.approverTitle || '董事長', 60);
+  if (!apprR.ok) return { ok: false as const, error: apprR.error };
+  const sumR = trySanitizeRegulationText(input.summary || body.slice(0, 180), 600);
+  if (!sumR.ok) return { ok: false as const, error: sumR.error };
 
   const db = getDb();
   const [inserted] = await db
@@ -249,17 +315,29 @@ export async function createRegulation(actor: RegulationActor, input: Regulation
     .values({
       code,
       title,
-      category: sanitizeRegulationText(input.category || 'hr_attendance', 60),
-      versionLabel: sanitizeRegulationText(input.versionLabel || '1.0', 30),
-      effectiveDate: sanitizeRegulationText(input.effectiveDate || '', 40),
-      ownerDepartment: sanitizeRegulationText(input.ownerDepartment || '管理部', 80),
-      approverTitle: sanitizeRegulationText(input.approverTitle || '董事長', 60),
-      summary: sanitizeRegulationText(input.summary || body.slice(0, 180), 600),
+      category: catR.value,
+      versionLabel: verR.value,
+      effectiveDate: effR.value,
+      ownerDepartment: ownerR.value,
+      approverTitle: apprR.value,
+      summary: sumR.value,
       body,
       relatedForms,
-      driveFileId: input.driveFileId ? sanitizeRegulationText(input.driveFileId, 120) : null,
-      driveUrl: input.driveUrl ? sanitizeRegulationText(input.driveUrl, 500) : null,
-      driveFileName: input.driveFileName ? sanitizeRegulationText(input.driveFileName, 200) : null,
+      driveFileId: input.driveFileId
+        ? (trySanitizeRegulationText(input.driveFileId, 120).ok
+            ? (trySanitizeRegulationText(input.driveFileId, 120) as { ok: true; value: string }).value
+            : null)
+        : null,
+      driveUrl: input.driveUrl
+        ? (trySanitizeRegulationText(input.driveUrl, 500).ok
+            ? (trySanitizeRegulationText(input.driveUrl, 500) as { ok: true; value: string }).value
+            : null)
+        : null,
+      driveFileName: input.driveFileName
+        ? (trySanitizeRegulationText(input.driveFileName, 200).ok
+            ? (trySanitizeRegulationText(input.driveFileName, 200) as { ok: true; value: string }).value
+            : null)
+        : null,
       status,
       pinned: Boolean(input.pinned),
       sortOrder: Number.isFinite(input.sortOrder) ? Number(input.sortOrder) : 50,
@@ -295,10 +373,27 @@ export async function updateRegulation(
   if (!existing) {
     return { ok: false as const, error: '找不到該筆規章' };
   }
+  // ISS-056 複查：樂觀鎖
+  if (
+    input.expectedRevisionNumber != null &&
+    Number.isFinite(input.expectedRevisionNumber) &&
+    existing.revisionNumber !== Number(input.expectedRevisionNumber)
+  ) {
+    return {
+      ok: false as const,
+      error: `規章已被其他人更新（目前版次序 ${existing.revisionNumber}），請重新整理後再儲存`,
+    };
+  }
 
-  const title = sanitizeRegulationText(input.title, 200);
-  const code = sanitizeRegulationText(input.code || existing.code, 50);
-  const body = sanitizeRegulationText(input.body, 200000);
+  const titleR = trySanitizeRegulationText(input.title, 200);
+  if (!titleR.ok) return { ok: false as const, error: titleR.error };
+  const codeR = trySanitizeRegulationText(input.code || existing.code, 50);
+  if (!codeR.ok) return { ok: false as const, error: codeR.error };
+  const bodyR = trySanitizeRegulationText(input.body, 200000);
+  if (!bodyR.ok) return { ok: false as const, error: bodyR.error };
+  const title = titleR.value;
+  const code = codeR.value;
+  const body = bodyR.value;
   if (!title || !body) {
     return { ok: false as const, error: '請填寫規章名稱與完整條文內容' };
   }
@@ -308,8 +403,24 @@ export async function updateRegulation(
       ? input.status
       : (existing.status as RegulationStatus);
   const relatedForms = (input.relatedForms ?? existing.relatedForms ?? [])
-    .map((s) => sanitizeRegulationText(s, 80))
+    .map((s) => {
+      const r = trySanitizeRegulationText(s, 80);
+      return r.ok ? r.value : '';
+    })
     .filter(Boolean);
+
+  const catR = trySanitizeRegulationText(input.category || existing.category, 60);
+  if (!catR.ok) return { ok: false as const, error: catR.error };
+  const verR = trySanitizeRegulationText(input.versionLabel || existing.versionLabel, 30);
+  if (!verR.ok) return { ok: false as const, error: verR.error };
+  const effR = trySanitizeRegulationText(input.effectiveDate ?? existing.effectiveDate, 40);
+  if (!effR.ok) return { ok: false as const, error: effR.error };
+  const ownerR = trySanitizeRegulationText(input.ownerDepartment || existing.ownerDepartment, 80);
+  if (!ownerR.ok) return { ok: false as const, error: ownerR.error };
+  const apprR = trySanitizeRegulationText(input.approverTitle || existing.approverTitle, 60);
+  if (!apprR.ok) return { ok: false as const, error: apprR.error };
+  const sumR = trySanitizeRegulationText(input.summary ?? existing.summary, 600);
+  if (!sumR.ok) return { ok: false as const, error: sumR.error };
 
   const db = getDb();
   const [updated] = await db
@@ -317,33 +428,36 @@ export async function updateRegulation(
     .set({
       code,
       title,
-      category: sanitizeRegulationText(input.category || existing.category, 60),
-      versionLabel: sanitizeRegulationText(input.versionLabel || existing.versionLabel, 30),
-      effectiveDate: sanitizeRegulationText(input.effectiveDate ?? existing.effectiveDate, 40),
-      ownerDepartment: sanitizeRegulationText(
-        input.ownerDepartment || existing.ownerDepartment,
-        80
-      ),
-      approverTitle: sanitizeRegulationText(input.approverTitle || existing.approverTitle, 60),
-      summary: sanitizeRegulationText(input.summary ?? existing.summary, 600),
+      category: catR.value,
+      versionLabel: verR.value,
+      effectiveDate: effR.value,
+      ownerDepartment: ownerR.value,
+      approverTitle: apprR.value,
+      summary: sumR.value,
       body,
       relatedForms,
       driveFileId:
         input.driveFileId !== undefined
           ? input.driveFileId
-            ? sanitizeRegulationText(input.driveFileId, 120)
+            ? trySanitizeRegulationText(input.driveFileId, 120).ok
+              ? (trySanitizeRegulationText(input.driveFileId, 120) as { ok: true; value: string }).value
+              : null
             : null
           : existing.driveFileId,
       driveUrl:
         input.driveUrl !== undefined
           ? input.driveUrl
-            ? sanitizeRegulationText(input.driveUrl, 500)
+            ? trySanitizeRegulationText(input.driveUrl, 500).ok
+              ? (trySanitizeRegulationText(input.driveUrl, 500) as { ok: true; value: string }).value
+              : null
             : null
           : existing.driveUrl,
       driveFileName:
         input.driveFileName !== undefined
           ? input.driveFileName
-            ? sanitizeRegulationText(input.driveFileName, 200)
+            ? trySanitizeRegulationText(input.driveFileName, 200).ok
+              ? (trySanitizeRegulationText(input.driveFileName, 200) as { ok: true; value: string }).value
+              : null
             : null
           : existing.driveFileName,
       status,
@@ -361,14 +475,65 @@ export async function updateRegulation(
     .where(eq(companyRegulations.id, id))
     .returning();
 
+  const beforeSnapshot = {
+    code: existing.code,
+    title: existing.title,
+    status: existing.status,
+    versionLabel: existing.versionLabel,
+    effectiveDate: existing.effectiveDate,
+    body: existing.body,
+    summary: existing.summary,
+    category: existing.category,
+    ownerDepartment: existing.ownerDepartment,
+    approverTitle: existing.approverTitle,
+    relatedForms: existing.relatedForms,
+    revisionNumber: existing.revisionNumber,
+  };
+
+  // ISS-059: 進版前寫入獨立 versions 表，並於稽核 details 保留完整 before／after
+  await db.execute(sql`
+    INSERT INTO "company_regulation_versions" (
+      "regulation_id",
+      "revision_number",
+      "version_label",
+      "effective_date",
+      "status",
+      "title",
+      "summary",
+      "body",
+      "snapshot",
+      "created_by_employee_id"
+    ) VALUES (
+      ${id}::uuid,
+      ${existing.revisionNumber},
+      ${existing.versionLabel},
+      ${existing.effectiveDate ?? ''},
+      ${existing.status},
+      ${existing.title},
+      ${existing.summary ?? ''},
+      ${existing.body},
+      ${JSON.stringify(beforeSnapshot)}::jsonb,
+      ${actor.id}::uuid
+    )
+  `);
+
   await recordAudit(db, {
     actorEmployeeId: actor.id,
     action: 'company_regulation.update',
     entityType: 'company_regulation',
     entityId: id,
     details: {
-      before: { code: existing.code, title: existing.title, status: existing.status },
-      after: { code: updated.code, title: updated.title, status: updated.status },
+      before: beforeSnapshot,
+      after: {
+        code: updated.code,
+        title: updated.title,
+        status: updated.status,
+        versionLabel: updated.versionLabel,
+        effectiveDate: updated.effectiveDate,
+        body: updated.body,
+        summary: updated.summary,
+        revisionNumber: updated.revisionNumber,
+      },
     },
   });
 
@@ -385,6 +550,27 @@ export async function deleteRegulation(actor: RegulationActor, id: string) {
   if (!existing) return { ok: false as const, error: '找不到該筆規章' };
 
   const db = getDb();
+  // ISS-050: 已發布／曾發布規章改為封存，禁止硬刪滅失歷史
+  if (existing.status === 'published' || existing.publishedAt) {
+    await db
+      .update(companyRegulations)
+      .set({
+        status: 'archived',
+        updatedByEmployeeId: actor.id,
+        updatedAt: new Date(),
+      })
+      .where(eq(companyRegulations.id, id));
+    await recordAudit(db, {
+      actorEmployeeId: actor.id,
+      action: 'company_regulation.archive',
+      entityType: 'company_regulation',
+      entityId: id,
+      details: { code: existing.code, title: existing.title, fromStatus: existing.status },
+    });
+    notifyAiKnowledgeUpdated('regulations', `archive:${existing.code}`);
+    return { ok: true as const, archived: true as const };
+  }
+
   await db.delete(companyRegulations).where(eq(companyRegulations.id, id));
 
   await recordAudit(db, {
@@ -396,7 +582,7 @@ export async function deleteRegulation(actor: RegulationActor, id: string) {
   });
 
   notifyAiKnowledgeUpdated('regulations', `delete:${existing.code}`);
-  return { ok: true as const };
+  return { ok: true as const, archived: false as const };
 }
 
 export async function syncDefaultRegulationsActionHelper(actor: RegulationActor) {

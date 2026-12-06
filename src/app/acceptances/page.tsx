@@ -4,8 +4,10 @@ import { SubmissionList } from '@/app/f/submission-list';
 import { getMyAcceptances } from '@/lib/acceptances/queries';
 import { replacementFor } from '@/lib/custom-forms/legacy';
 import { getMySubmissions } from '@/lib/custom-forms/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 
 export default async function AcceptancesPage() {
+  await assertFeatureEnabledForPath('/acceptances');
   const [acceptances, newItems, replacement] = await Promise.all([
     getMyAcceptances(),
     getMySubmissions({ legacyFormType: 'acceptance' }),

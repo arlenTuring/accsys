@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
 import { getDb } from '@/lib/db';
 import { auditEvents } from '@/lib/db/schema';
 import {
@@ -26,13 +25,10 @@ export type FeatureFlagActionResult =
     }
   | { ok: false; error: string };
 
+/** ISS-017: 僅系統管理員可變更授權碼／功能開關（不得用 ADMIN_NAV_PERMISSIONS 放行財會） */
 async function assertAdminPermission() {
   const employee = await getCurrentEmployee();
-  if (
-    !employee ||
-    (employee.role !== 'admin' &&
-      !hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS))
-  ) {
+  if (!employee || employee.role !== 'admin') {
     return null;
   }
   return employee;

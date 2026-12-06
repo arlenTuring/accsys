@@ -9,6 +9,7 @@ import {
   renameConversationAction,
 } from '@/lib/ai-chat/actions';
 import { useI18n } from '@/lib/i18n/context';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type Item = { id: string; title: string; updatedAt: string };
 
@@ -82,7 +83,7 @@ export function ConversationSidebar({
   onDeleted,
   refreshKey = 0,
 }: Props) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const titleId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -165,7 +166,6 @@ export function ConversationSidebar({
             <li key={item.id}>
               <ConversationRow
                 item={item}
-                locale={locale}
                 active={item.id === activeId}
                 onSelect={() => {
                   onSelect(item.id);
@@ -302,14 +302,12 @@ function IconBtn({
 
 function ConversationRow({
   item,
-  locale,
   active,
   onSelect,
   onRenamed,
   onArchived,
 }: {
   item: Item;
-  locale: string;
   active: boolean;
   onSelect: () => void;
   onRenamed: (title: string) => void;
@@ -355,13 +353,8 @@ function ConversationRow({
             <div className="truncate text-base font-medium text-td-blue-dark">
               {item.title || t.aiChat.untitledChat}
             </div>
-            <div className="text-sm text-td-muted">
-              {new Date(item.updatedAt).toLocaleString(locale === 'zh-Hant' ? 'zh-TW' : locale, {
-                month: 'numeric',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+            <div className="text-sm text-td-muted" suppressHydrationWarning>
+              {formatTaipeiDateTime(item.updatedAt, 'short')}
             </div>
           </button>
           <button

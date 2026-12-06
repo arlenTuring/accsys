@@ -42,6 +42,7 @@ export function actionLabel(action: string): string {
   const map: Record<string, string> = {
     // 權限與帳號異動
     'employee.role_changed': '變更人員權限角色',
+    'employee.roles_changed': '變更人員複數權限角色',
     'employee.access_enabled': '啟用帳號存取權限',
     'employee.access_disabled': '停用帳號存取權限',
     'identity.linked': '核准 Google 帳號綁定',
@@ -106,20 +107,52 @@ export function actionLabel(action: string): string {
     'employee.updated': '修改員工基本資料',
     'employee.directory_updated': '同步 Google Directory 人員資料',
     'company_profile.updated': '更新公司基本資料',
+    'company_profile.created': '建立公司基本資料',
     'company_profile.seal_uploaded': '更新公司印鑑圖檔',
+    'company_seal.created': '新增公司印鑑',
+    'company_seal.updated': '更新公司印鑑',
+    'company_seal.deleted': '刪除公司印鑑',
+    'company_seal.disabled': '停用公司印鑑',
     'budget_code.created': '新增預算編號',
     'budget_code.updated': '更新預算編號',
     'budget_code.deleted': '刪除預算編號',
+    'budget_code.analysis_published': '發布預算分析',
     'project.created': '新增專案資料',
     'project.updated': '更新專案資料',
     'asset_field.created': '新增資產自訂欄位',
     'asset_field.updated': '更新資產自訂欄位',
+    'asset_field.hide': '隱藏資產自訂欄位',
     'asset_field.Archived': '封存資產自訂欄位',
     'asset_field.restored': '恢復資產自訂欄位',
     'asset_field.purged': '永久清除資產自訂欄位',
+    'asset_inventory_form.created': '建立財產清點單',
+    'asset_inventory_form.updated': '更新財產清點單',
+    'asset_inventory_form.locked': '結案財產清點單',
+    'asset_inventory_form.voided': '作廢財產清點單',
+    'asset_inventory_form.reassigned': '改派財產清點單保管人',
+    'asset_inventory_line.updated': '更新清點明細',
+    'seal_fulfillment.assigned': '派送用印任務',
+    'seal_fulfillment.claimed': '承接用印任務',
+    'seal_fulfillment.edition_delivered': '寄送用印版次',
+    'seal_fulfillment.completed': '完成用印任務',
+    'announcement.acknowledge': '確認已讀公司公告',
+    'form_definition.archived': '封存表單定義',
+    'form_definition.unarchived': '取消封存表單定義',
+    'org.delegation.revoked': '撤銷簽核代理設定',
+    'org.filing_agent.created': '新增代填經辦設定',
+    'org.filing_agent.updated': '修改代填經辦設定',
+    'org.filing_agent.deleted': '刪除代填經辦設定',
+    'feature_flags.license_applied': '套用系統授權碼',
+    'feature_flags.toggled': '切換功能授權開關',
+    'feature_flags.updated': '更新功能授權設定',
+    'email_settings.connection_updated': '更新系統信箱連線設定',
+    'email_settings.template_updated': '更新通知信件模板',
+    'email_settings.test_sent': '發送測試信',
     // 登入登出
     'auth.login_succeeded': '登入成功 (Google OIDC)',
     'auth.dev_login': '登入成功 (開發測試模式)',
+    'auth.qa_test_login': '登入成功 (QA 測試帳號)',
+    'auth.qa_test_login_failed': '登入失敗 (QA 測試帳號)',
     'auth.logout': '登出系統',
     'auth.login_denied': '登入遭拒',
     'identity.link_requested': '首次登入送出綁定申請',
@@ -161,6 +194,7 @@ export type PermissionAuditItem = {
 
 const PERMISSION_ACTIONS = [
   'employee.role_changed',
+  'employee.roles_changed',
   'employee.access_enabled',
   'employee.access_disabled',
   'identity.linked',
@@ -214,15 +248,21 @@ function summarizePermissionChange(
     return `${roleLabel(code)} (${code})`;
   };
 
-  if (row.action === 'employee.role_changed') {
-    const fromRole = resolveRole(d.from);
-    const toRole = resolveRole(d.to);
+  if (row.action === 'employee.role_changed' || row.action === 'employee.roles_changed') {
+    const fromRaw = d.from ?? d.fromRoles;
+    const toRaw = d.to ?? d.toRoles;
+    const formatRoles = (raw: unknown): string => {
+      if (Array.isArray(raw)) {
+        return raw.map((code) => resolveRole(code)).join('、') || '—';
+      }
+      return resolveRole(raw);
+    };
     return {
       targetType: 'employee',
       targetName: row.target_emp_name ?? '未知員工',
       targetCode: row.target_emp_code,
       targetDepartment: row.target_emp_dept,
-      summary: `權限角色由「${fromRole}」變更為「${toRole}」`,
+      summary: `權限角色由「${formatRoles(fromRaw)}」變更為「${formatRoles(toRaw)}」`,
     };
   }
 
@@ -365,13 +405,39 @@ function summarizePermissionChange(
   };
 }
 
+/** ISS-020: 共用日期區間條件；起訖顛倒時回傳錯誤訊息字串 */
+export function buildOccurredAtRangeCond(dateFrom?: string, dateTo?: string): {
+  ok: true;
+  cond: ReturnType<typeof sql> | undefined;
+} | { ok: false; error: string } {
+  const from = dateFrom?.trim() || '';
+  const to = dateTo?.trim() || '';
+  if (from && to && from > to) {
+    return { ok: false, error: '起始日期不可晚於結束日期' };
+  }
+  if (from && to) {
+    return {
+      ok: true,
+      cond: sql`and ae.occurred_at >= ${from}::date and ae.occurred_at < (${to}::date + interval '1 day')`,
+    };
+  }
+  if (from) return { ok: true, cond: sql`and ae.occurred_at >= ${from}::date` };
+  if (to) {
+    return { ok: true, cond: sql`and ae.occurred_at < (${to}::date + interval '1 day')` };
+  }
+  return { ok: true, cond: undefined };
+}
+
 export async function listPermissionAuditLogs(
-  opts: { query?: string; actionFilter?: string; limit?: number } = {}
+  opts: { query?: string; actionFilter?: string; limit?: number; dateFrom?: string; dateTo?: string } = {}
 ): Promise<PermissionAuditItem[]> {
   const db = getDb();
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 300);
   const q = opts.query?.trim() ?? '';
   const filter = opts.actionFilter?.trim() ?? '';
+  const range = buildOccurredAtRangeCond(opts.dateFrom, opts.dateTo);
+  if (!range.ok) return [];
+  const dateCond = range.cond ?? sql``;
 
   const roleRows = await db.execute<{ code: string; name: string }>(
     sql`select code, name from access_roles`
@@ -388,7 +454,7 @@ export async function listPermissionAuditLogs(
 
   const filterCond =
     filter === 'role_change'
-      ? sql`and ae.action = 'employee.role_changed'`
+      ? sql`and ae.action in ('employee.role_changed', 'employee.roles_changed')`
       : filter === 'access_toggle'
         ? sql`and ae.action in ('employee.access_enabled', 'employee.access_disabled')`
         : filter === 'identity'
@@ -446,6 +512,7 @@ export async function listPermissionAuditLogs(
     where ae.action in (${actionsSql})
     ${filterCond}
     ${searchCond}
+    ${dateCond}
     order by ae.occurred_at desc, ae.id desc
     limit ${limit}
   `);
@@ -677,12 +744,15 @@ function summarizeSystemOp(row: RawSystemOpRow): { targetTitle: string; summary:
 }
 
 export async function listSystemOperationAuditLogs(
-  opts: { query?: string; category?: string; limit?: number } = {}
+  opts: { query?: string; category?: string; limit?: number; dateFrom?: string; dateTo?: string } = {}
 ): Promise<SystemOperationAuditItem[]> {
   const db = getDb();
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 300);
   const q = opts.query?.trim() ?? '';
   const cat = (opts.category?.trim() ?? 'all') as SystemOperationCategory;
+  const range = buildOccurredAtRangeCond(opts.dateFrom, opts.dateTo);
+  if (!range.ok) return [];
+  const dateCond = range.cond ?? sql``;
 
   const categoryCond =
     cat === 'announcement'
@@ -696,7 +766,19 @@ export async function listSystemOperationAuditLogs(
             : cat === 'org'
               ? sql`and (ae.action like 'org.%' or ae.action in ('employee.created', 'employee.updated', 'employee.directory_updated') or ae.action like 'directory.%')`
               : cat === 'master'
-                ? sql`and (ae.action like 'company_profile.%' or ae.action like 'budget_code.%' or ae.action like 'project.%' or ae.action like 'asset_field.%' or ae.action like 'asset.%')`
+                ? sql`and (
+                    ae.action like 'company_profile.%'
+                    or ae.action like 'company_seal.%'
+                    or ae.action like 'budget_code.%'
+                    or ae.action like 'project.%'
+                    or ae.action like 'asset_field.%'
+                    or ae.action like 'asset.%'
+                    or ae.action like 'asset_inventory_form.%'
+                    or ae.action like 'asset_inventory_line.%'
+                    or ae.action like 'seal_fulfillment.%'
+                    or ae.action like 'feature_flags.%'
+                    or ae.action like 'email_settings.%'
+                  )`
                 : sql`and (
                     ae.action like 'announcement.%'
                     or ae.action like 'survey.%'
@@ -707,10 +789,16 @@ export async function listSystemOperationAuditLogs(
                     or ae.action in ('employee.created', 'employee.updated', 'employee.directory_updated')
                     or ae.action like 'directory.%'
                     or ae.action like 'company_profile.%'
+                    or ae.action like 'company_seal.%'
                     or ae.action like 'budget_code.%'
                     or ae.action like 'project.%'
                     or ae.action like 'asset_field.%'
                     or ae.action like 'asset.%'
+                    or ae.action like 'asset_inventory_form.%'
+                    or ae.action like 'asset_inventory_line.%'
+                    or ae.action like 'seal_fulfillment.%'
+                    or ae.action like 'feature_flags.%'
+                    or ae.action like 'email_settings.%'
                   )`;
 
   const searchCond = q
@@ -783,6 +871,7 @@ export async function listSystemOperationAuditLogs(
     where true
     ${categoryCond}
     ${searchCond}
+    ${dateCond}
     order by ae.occurred_at desc, ae.id desc
     limit ${limit}
   `);
@@ -845,21 +934,24 @@ type RawAuthRow = {
 };
 
 export async function listAuthAuditLogs(
-  opts: { query?: string; statusFilter?: string; limit?: number } = {}
+  opts: { query?: string; statusFilter?: string; limit?: number; dateFrom?: string; dateTo?: string } = {}
 ): Promise<AuthAuditItem[]> {
   const db = getDb();
   const limit = Math.min(Math.max(opts.limit ?? 120, 1), 400);
   const q = opts.query?.trim() ?? '';
   const statusFilter = opts.statusFilter?.trim() ?? 'all';
+  const range = buildOccurredAtRangeCond(opts.dateFrom, opts.dateTo);
+  if (!range.ok) return [];
+  const dateCond = range.cond ?? sql``;
 
   const statusCond =
     statusFilter === 'login'
-      ? sql`and ae.action in ('auth.login_succeeded', 'auth.dev_login')`
+      ? sql`and ae.action in ('auth.login_succeeded', 'auth.dev_login', 'auth.qa_test_login')`
       : statusFilter === 'logout'
         ? sql`and ae.action = 'auth.logout'`
         : statusFilter === 'denied'
-          ? sql`and ae.action in ('auth.login_denied', 'identity.link_requested')`
-          : sql`and ae.action in ('auth.login_succeeded', 'auth.dev_login', 'auth.logout', 'auth.login_denied', 'identity.link_requested')`;
+          ? sql`and ae.action in ('auth.login_denied', 'auth.qa_test_login_failed', 'identity.link_requested')`
+          : sql`and ae.action in ('auth.login_succeeded', 'auth.dev_login', 'auth.qa_test_login', 'auth.qa_test_login_failed', 'auth.logout', 'auth.login_denied', 'identity.link_requested')`;
 
   const searchCond = q
     ? sql`and (
@@ -899,6 +991,7 @@ export async function listAuthAuditLogs(
     where true
     ${statusCond}
     ${searchCond}
+    ${dateCond}
     order by ae.occurred_at desc, ae.id desc
     limit ${limit}
   `);

@@ -84,9 +84,11 @@ export const ASSET_TRANSFER_FLOW: FlowDef = {
             unitManager('disposal_original_manager', '原保管單位主管', 'originalCustodianEmployeeId'),
             unitManager('disposal_new_manager', '新保管單位主管', 'newCustodianEmployeeId'),
             onlyWithOther('disposal_has_other_manager', '其他保管單位主管', unitManager('disposal_other_manager', '其他保管單位主管', 'otherCustodianEmployeeId')),
+            // ISS-039: 處分類異動加入總務關；未設定 general_affairs 職務時 skip（請於組織設定綁定總務）
+            approver('disposal_general_affairs', '總務', { kind: 'job_role', jobRole: 'general_affairs', scope: 'company' }, { onUnresolved: 'skip' }),
             approver('disposal_general_manager', '總經理', { kind: 'job_role', jobRole: 'general_manager', scope: 'company' }),
             approver('disposal_chairman', '董事長', { kind: 'job_role', jobRole: 'chairman', scope: 'company' }, {
-              fallbackFor: ['disposal_original_manager', 'disposal_new_manager', 'disposal_other_manager', 'disposal_general_manager'],
+              fallbackFor: ['disposal_original_manager', 'disposal_new_manager', 'disposal_other_manager', 'disposal_general_affairs', 'disposal_general_manager'],
             }),
           ],
         },
@@ -100,8 +102,10 @@ export const ASSET_TRANSFER_FLOW: FlowDef = {
           unitManager('new_manager', '新保管單位主管', 'newCustodianEmployeeId'),
           onlyWithOther('has_other_custodian', '其他保管人', custodian('other_custodian', '其他保管人', 'otherCustodianEmployeeId')),
           onlyWithOther('has_other_manager', '其他保管單位主管', unitManager('other_manager', '其他保管單位主管', 'otherCustodianEmployeeId')),
-          approver('general_manager', '總經理', { kind: 'job_role', jobRole: 'general_manager', scope: 'company' }, { onUnresolved: 'skip', fallbackFor: MANAGERS }),
-          approver('chairman', '董事長', { kind: 'job_role', jobRole: 'chairman', scope: 'company' }, { fallbackFor: [...MANAGERS, 'general_manager'] }),
+          // ISS-039: 規格總務關；組織需綁定 job_role=general_affairs，未綁定則 skip 以免鎖死流程
+          approver('general_affairs', '總務', { kind: 'job_role', jobRole: 'general_affairs', scope: 'company' }, { onUnresolved: 'skip' }),
+          approver('general_manager', '總經理', { kind: 'job_role', jobRole: 'general_manager', scope: 'company' }, { onUnresolved: 'skip', fallbackFor: [...MANAGERS, 'general_affairs'] }),
+          approver('chairman', '董事長', { kind: 'job_role', jobRole: 'chairman', scope: 'company' }, { fallbackFor: [...MANAGERS, 'general_affairs', 'general_manager'] }),
         ],
       },
     },

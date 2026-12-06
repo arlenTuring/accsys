@@ -13,6 +13,13 @@ export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
   if (!employee) return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
 
+  // ISS-051
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const featureFlags = await getSystemFeatureFlags();
+  if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
+    return NextResponse.json({ error: 'AI 助手功能目前未開放' }, { status: 403 });
+  }
+
   let form: FormData;
   try {
     form = await request.formData();

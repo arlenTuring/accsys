@@ -247,6 +247,14 @@ export function GlobalAssistant({ enabled }: Props) {
           clientMessageId,
           conversationId: id,
           locale: getClientActiveLocale(locale),
+          // ISS-054
+          pagePath: pathname,
+          pageTitle: typeof document !== 'undefined' ? document.title : null,
+          source: 'floating',
+        } as Parameters<typeof sendAiChatMessage>[0] & {
+          pagePath?: string;
+          pageTitle?: string | null;
+          source?: string;
         });
         if (!res.ok) {
           setError(res.error);

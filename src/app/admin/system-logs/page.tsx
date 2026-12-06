@@ -110,6 +110,8 @@ export default async function SystemLogsIndexPage({
     filter?: string;
     category?: string;
     status?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }>;
 }) {
   const employee = await getCurrentEmployee();
@@ -122,8 +124,17 @@ export default async function SystemLogsIndexPage({
   const filter = typeof sp.filter === 'string' ? sp.filter.trim() : 'all';
   const category = typeof sp.category === 'string' ? sp.category.trim() : 'all';
   const statusFilter = typeof sp.status === 'string' ? sp.status.trim() : 'all';
+  const dateFrom = typeof sp.dateFrom === 'string' ? sp.dateFrom.trim() : '';
+  const dateTo = typeof sp.dateTo === 'string' ? sp.dateTo.trim() : '';
+  // ISS-020
+  const dateRangeError =
+    dateFrom && dateTo && dateFrom > dateTo ? '起始日期不可晚於結束日期' : null;
 
   const currentTabMeta = TABS.find((t) => t.key === activeTab) ?? TABS[0];
+
+  const dateOpts = dateRangeError
+    ? {}
+    : { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined };
 
   const [permissionLogs, operationLogs, authLogs, aiUsers] = await Promise.all([
     activeTab === 'permissions'
@@ -131,6 +142,7 @@ export default async function SystemLogsIndexPage({
           query: q || undefined,
           actionFilter: filter !== 'all' ? filter : undefined,
           limit: 120,
+          ...dateOpts,
         })
       : Promise.resolve([]),
     activeTab === 'operations'
@@ -138,6 +150,7 @@ export default async function SystemLogsIndexPage({
           query: q || undefined,
           category: category !== 'all' ? category : undefined,
           limit: 120,
+          ...dateOpts,
         })
       : Promise.resolve([]),
     activeTab === 'auth'
@@ -145,6 +158,7 @@ export default async function SystemLogsIndexPage({
           query: q || undefined,
           statusFilter: statusFilter !== 'all' ? statusFilter : undefined,
           limit: 150,
+          ...dateOpts,
         })
       : Promise.resolve([]),
     activeTab === 'ai'
@@ -161,6 +175,47 @@ export default async function SystemLogsIndexPage({
           <p className="mt-1 text-sm text-td-muted">{currentTabMeta.subtitle}</p>
         </div>
       </section>
+
+      {/* ISS-020: 日期區間篩選（各頁籤共用） */}
+      <form
+        method="get"
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-3"
+      >
+        <input type="hidden" name="tab" value={activeTab} />
+        {filter !== 'all' ? <input type="hidden" name="filter" value={filter} /> : null}
+        {category !== 'all' ? <input type="hidden" name="category" value={category} /> : null}
+        {statusFilter !== 'all' ? <input type="hidden" name="status" value={statusFilter} /> : null}
+        {q ? <input type="hidden" name="q" value={q} /> : null}
+        <label className="text-xs font-medium text-slate-700">
+          起始日期
+          <input
+            type="date"
+            name="dateFrom"
+            defaultValue={dateFrom}
+            className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          結束日期
+          <input
+            type="date"
+            name="dateTo"
+            defaultValue={dateTo}
+            className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <button type="submit" className="btn-secondary text-xs">
+          套用日期
+        </button>
+        {(dateFrom || dateTo) && (
+          <Link href={`/admin/system-logs?tab=${activeTab}`} className="text-xs font-semibold text-td-blue hover:underline">
+            清除日期
+          </Link>
+        )}
+        {dateRangeError ? (
+          <p className="w-full text-sm text-amber-800">{dateRangeError}</p>
+        ) : null}
+      </form>
 
       {/* 四大日誌分頁導覽 */}
       <nav

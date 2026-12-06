@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { ADMIN_NAV_PERMISSIONS, hasAnyPermission } from '@/lib/authz/permissions';
 import { getEmailSystemConfig, toPublicEmailConfig } from '@/lib/email/config';
 import { EMAIL_CATEGORIES } from '@/lib/email/templates';
 import { WORK_SCENARIOS } from '@/lib/email/work-scenarios';
@@ -9,10 +8,8 @@ import { EmailSettingsClient } from './email-settings-client';
 export default async function AdminEmailSettingsPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?returnTo=/admin/email-settings');
-  if (
-    employee.role !== 'admin' &&
-    !hasAnyPermission(employee.permissions, ADMIN_NAV_PERMISSIONS)
-  ) {
+  // ISS-017: 信箱金鑰／模板僅限系統管理員；不得以 ADMIN_NAV_PERMISSIONS 放行財會
+  if (employee.role !== 'admin') {
     redirect('/dashboard');
   }
 
