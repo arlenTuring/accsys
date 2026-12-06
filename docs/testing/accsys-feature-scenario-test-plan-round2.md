@@ -1,7 +1,7 @@
 # ACCSYS 系統功能 × 情境測試計畫（第二輪）
 
-- 文件版本：v2.0（第二輪，2026-12-06）
-- 適用系統：ACCSYS 台灣智慧駕駛 電子採購與簽核系統，`main` 分支。HEAD 仍為 `bc5b747`，但工作目錄有 157 項未提交變更，包含第一輪 ISS-001～ISS-060 的修正、電子簽名與印鑑、複數角色、供應商主檔等（見 ISS-001、ISS-068）。
+- 文件版本：v2.1（第二輪，2026-12-06 撰寫，2026-12-07 更新測試基準）
+- 適用系統：ACCSYS 台灣智慧駕駛 電子採購與簽核系統，`main` 分支。測試基準 commit 為 `709f9df`（2026-12-07 已推送 `origin/main`，工作目錄無未提交變更），包含第一輪 ISS-001～ISS-060 的修正、電子簽名與印鑑、複數角色、供應商主檔等。
 - 前一輪文件：`docs/testing/accsys-feature-scenario-test-plan.md`（第一輪計畫與執行紀錄）、`docs/testing/accsys-issue-remediation-report.md`（第一輪問題修正報告）。
 - 文件性質：第二輪完整重做的測試規劃、輔助文件與紀錄範本。**本計畫各步驟發現的任何問題只記錄，不修改程式碼。**
 
@@ -43,6 +43,7 @@
 | 功能數 a | 40 | 42（新增 F41 個人電子簽名、F42 公司印鑑與用印版次；F02 納入複數角色、F03 納入攔截頁、F10 納入供應商主檔、F36 納入手寫／印章／頁碼範圍匯出） |
 | 情境數 b | 12 | 14（新增 S13 第一輪問題回歸、S14 行動版與瀏覽器相容；S06 擴充為含複數角色） |
 | 矩陣格數 | 480（適用 351） | 588（適用 443） |
+| 測試基準 | `bc5b747`＋57 項未提交 | `709f9df`（已推送，0 項未提交） |
 | 預計成果 | 依原設計 | 依第一輪 60 筆問題的修正方向更新（例：郵件簽核 GET 不寫入、登入者須等於簽核人、模組關閉需攔 API、統編不得截斷、財產編號重複不得覆寫） |
 | 基準自動化檢查 | 型別檢查通過；1167 測試通過；lint 142 警告 | 型別檢查**失敗**；1237 測試通過；lint 139 警告（見 7.1） |
 
@@ -1142,7 +1143,7 @@
 
 | 執行編號 | 案例編號 | 輪次 | 執行日期時間 | 測試人 | 角色 | 環境／commit／未提交數 | 實際結果 | 判定 | 證據（截圖、log、檔名） | 問題編號 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| R2-0001 | TC2-F01-S01 | 1 | 2026-12-__ __:__ |  | staff | local／bc5b747／157 |  |  |  |  |
+| R2-0001 | TC2-F01-S01 | 1 | 2026-12-__ __:__ |  | staff | local／709f9df／0 |  |  |  |  |
 
 判定：通過＝完全符合預計成果；失敗＝與預計成果不符；阻擋＝前置條件或其他問題使案例無法執行；略過＝經測試負責人同意暫不執行（需寫原因）。
 
@@ -1349,15 +1350,15 @@ TC2-F01-S10、TC2-F01-S11、TC2-F01-S14、TC2-F02-S10、TC2-F02-S11、TC2-F02-S1
 | 程式碼檢查 | `npx eslint .` | 0 錯誤、142 警告 | 0 錯誤、139 警告（`no-unused-vars` 73、`react-hooks/set-state-in-effect` 34、`exhaustive-deps` 12、`react-hooks/refs` 7、`no-img-element` 7、`no-location-assign-relative-destination` 4、`react-hooks/purity` 2 等） |
 | 整合測試 | `npm run test:integration` | 未執行 | **無法執行**：本機沒有 `docker` 指令，127.0.0.1:25432 未開，見 ISS-063 |
 | 開發伺服器 | `curl localhost:3001/login` | 可連線 | **無回應**；3000、3100 的 /login 回 404，見 ISS-064 |
-| 工作目錄 | `git status --short` | 57 項 | 157 項（HEAD 仍為 `bc5b747`） |
+| 工作目錄 | `git status --short` | 57 項 | 撰寫時 157 項（HEAD 為 `bc5b747`）；2026-12-07 提交為 `709f9df` 後為 0 項 |
 
 ### 7.2 第一輪問題（ISS-001～ISS-060）回歸狀態
 
-第一輪修正報告宣稱 60 筆全數閉環，但修正都還在未提交的工作目錄中。第二輪以 S13 逐筆實測；下表「靜態檢視」只是計畫撰寫時的程式碼或環境觀察，**不代表已通過**。
+第一輪修正報告宣稱 60 筆全數閉環，修正已於 2026-12-07 隨 `709f9df` 提交。第二輪以 S13 逐筆實測；下表「靜態檢視」只是計畫撰寫時的程式碼或環境觀察，**不代表已通過**。
 
 | 問題編號 | 原等級 | 標題 | 回歸案例 | 計畫撰寫時靜態檢視 | 第二輪狀態 |
 |---|---|---|---|---|---|
-| ISS-001 | 輕微 | 工作目錄大量未提交變更影響測試基準 | 5.1 環境檢查表 | 工作目錄由 57 項增為 157 項，HEAD 仍為 bc5b747 | 重測仍存在 |
+| ISS-001 | 輕微 | 工作目錄大量未提交變更影響測試基準 | 5.1 環境檢查表 | 撰寫時由 57 項增為 157 項；2026-12-07 全部提交為 709f9df 後為 0 項 | 重測未再出現 |
 | ISS-002 | 輕微 | ESLint 警告累積 142 個 | 5.1 環境檢查表 | lint 警告 142 → 139，新增 set-state-in-effect 等規則類型 | 重測仍存在 |
 | ISS-003 | 嚴重 | OAuth 回呼 postMessage 目標為 `*` | TC2-F01-S13 | `src/app/auth/callback/route.ts` 的 postMessage 目標已改為 `cfg.appOrigin` | 待實測 |
 | ISS-004 | 中等 | Drive／Gmail 發送覆寫全域 DNS lookup | TC2-F35-S13、TC2-F39-S13 | `drive-doc-writer.ts`、`gmail-sender.ts` 仍覆寫 `dns.lookup`（修正報告標示「已緩和」） | 重測仍存在（已緩和，待實測影響） |
@@ -1426,10 +1427,10 @@ TC2-F01-S10、TC2-F01-S11、TC2-F01-S14、TC2-F02-S10、TC2-F02-S11、TC2-F02-S1
 | ISS-062 | 一般 | 部分修正回歸測試沒有測到正式程式碼 | `medium-severity.fix.test.ts` 中 ISS-037、ISS-038 等測試只比對自己寫的字串常數（例：`expect('請至少選擇一位收件人...').toMatch(/收件人/)`、`'form' !== 'ai'`），即使正式程式碼退化也會通過，無法證明修正有效。 | 程式碼檢視 | TC2-F21-S13、TC2-F18-S13、TC2-F42-S13 | 已記錄（未修正） |
 | ISS-063 | 一般 | 整合測試環境無法啟動 | 本機沒有 `docker` 指令（`command not found`），`accsys_test`（127.0.0.1:25432）未開，`npm run test:db:up` 與 `test:integration` 都無法執行。 | `docker ps`、`nc -z 127.0.0.1 25432` | E05；所有 S10、S12 的資料層驗證 | 已記錄（未修正） |
 | ISS-064 | 一般 | 開發伺服器無法連線 | `localhost:3001/login` 無回應（HTTP 000）；3000、3100 的 `/login` 回 404。UI 案例目前全部會是「阻擋」。 | `curl`（2026-12-06） | E01；全部 UI 案例 | 已記錄（未修正） |
-| ISS-065 | 一般 | 新增資料庫 migration 未納入版本控制 | `drizzle/0047_electronic_signatures_and_seals.sql`、`0048_attachment_seal_placements.sql`、`0049_multi_roles_and_seal_workflow.sql` 與快照都是未追蹤檔案，`_journal.json` 與 `schema.ts` 也未提交；其他環境無法重現相同資料庫結構。 | `git status` | E06；F02、F41、F42 全部案例 | 已記錄（未修正） |
+| ISS-065 | 一般 | 新增資料庫 migration 未納入版本控制 | `drizzle/0047_electronic_signatures_and_seals.sql`、`0048_attachment_seal_placements.sql`、`0049_multi_roles_and_seal_workflow.sql` 與快照都是未追蹤檔案，`_journal.json` 與 `schema.ts` 也未提交；其他環境無法重現相同資料庫結構。 | `git status` | E06；F02、F41、F42 全部案例 | 重測未再出現（2026-12-07 已隨 709f9df 提交） |
 | ISS-066 | 輕微 | lint 出現新類型警告 | 新增 `react-hooks/set-state-in-effect` 34 個、`react-hooks/refs` 7 個、`react-hooks/purity` 2 個、`no-location-assign-relative-destination` 4 個，可能代表重新渲染或導頁問題。 | `npx eslint .` | TC2-*-S14（Hydration 與渲染相關） | 已記錄（未修正） |
 | ISS-067 | 一般 | 第一輪閉環缺少可追溯證據 | 修正報告宣稱 60 筆全數閉環，但 `docs/testing/evidence/` 只有 7 張截圖（第 5、6 階段），第 1–4 階段與多數修正沒有截圖或 log 可對照。 | `ls docs/testing/evidence` | 全部 S13；5.5 證據規則 | 已記錄（未修正） |
-| ISS-068 | 嚴重 | 第一輪 60 筆修正全部未提交 | HEAD 仍為 `bc5b747`（第一輪基準），所有修正、新功能與修正用測試只存在工作目錄，尚未 commit 或推送；工作目錄遺失或被重置就會全部消失，也無法以 commit 標示「第二輪測試對象」。 | `git log`、`git status` | 全部案例的「環境／commit」欄 | 已記錄（未修正） |
+| ISS-068 | 嚴重 | 第一輪 60 筆修正全部未提交 | HEAD 仍為 `bc5b747`（第一輪基準），所有修正、新功能與修正用測試只存在工作目錄，尚未 commit 或推送；工作目錄遺失或被重置就會全部消失，也無法以 commit 標示「第二輪測試對象」。 | `git log`、`git status` | 全部案例的「環境／commit」欄 | 重測未再出現（2026-12-07 已提交並推送為 709f9df） |
 
 執行各階段時，新問題從 ISS-069 接續編號，填入 5.6 問題紀錄表；第一輪問題的複測結果填入 5.7。
 
