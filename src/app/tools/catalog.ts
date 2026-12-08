@@ -31,7 +31,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     href: '/tools/3d-viewer',
     title: '3D 模型檢視器（3DXML / CAD）',
     description:
-      '本機零上傳開啟 Dassault .3dxml、STEP（.stp）、IGES、GLB、STL 與 OBJ，支援 BOM 零件獨顯、尺寸量測、X/Y/Z 動態剖面、單檔離線 3D HTML 匯出與單據安全分享。',
+      '本機零上傳開啟 Dassault .3dxml、STEP（.stp / .step）、IGES、GLB、STL 與 OBJ，支援轉出 .STP / .STEP / GLB / STL / 3MF、BOM 零件獨顯、尺寸量測、X/Y/Z 動態剖面與單檔離線 3D HTML。',
     status: 'ready',
     badge: '本機零上傳',
   },

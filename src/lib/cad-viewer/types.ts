@@ -48,6 +48,8 @@ export type CadMeasurement = {
 };
 
 export type CadExportFormat =
+  | 'stp'
+  | 'step'
   | 'glb'
   | 'stl'
   | 'obj'

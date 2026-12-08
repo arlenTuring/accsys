@@ -1,6 +1,7 @@
 import { inflateSync, unzipSync } from 'fflate';
 import { parse3dxmlEntries } from './parse-3dxml';
 import { parseGlbOrGltfBuffer } from './parse-glb';
+import { parseFacetedStepBlob } from './parse-step-faceted';
 import {
   parseStepIgesOrBrepBuffer,
   type BRepCadKind,
@@ -17,6 +18,10 @@ export const MAX_UNZIPPED_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB ZIP-bomb pro
 
 /** Threshold above which `Blob` inputs use `Blob.slice()` random-access / chunked readers instead of single `Blob.arrayBuffer()`. */
 const STREAMING_BLOB_THRESHOLD_BYTES = 128 * 1024 * 1024; // 128 MB
+/** Threshold above which STEP files stream via `parseFacetedStepBlob` (`Blob.slice`) instead of 32-bit OpenCASCADE WASM heap. */
+const STREAMING_STEP_THRESHOLD_BYTES = 64 * 1024 * 1024; // 64 MB
+/** Chromium / V8 single contiguous `Blob.arrayBuffer()` limit (~2 GiB - 1). */
+const MAX_SINGLE_ARRAYBUFFER_BYTES = 2_147_483_647;
 
 function isZipMagic(bytes: Uint8Array): boolean {
   return (
@@ -524,7 +529,16 @@ function wrapMemoryRangeError(err: unknown, fileName: string): never {
       ))
   ) {
     throw new Error(
-      `載入「${fileName}」時超出目前瀏覽器分頁或 WebAssembly 單一記憶體區塊上限（系統已開放至 5 GB；超大型單體 STEP/GLB 受瀏覽器引擎單一緩衝區 2 GB～4 GB 實體記憶體限制，建議以 .3dxml／.zip 組裝封裝或分件開啟）。`,
+      `載入「${fileName}」時超出目前瀏覽器分頁或 WebAssembly 單一記憶體區塊上限（系統已開放至 5 GB；超大型單體二進位檔受瀏覽器單一緩衝區 2 GB～4 GB 實體記憶體限制，建議以 .3dxml／.step／.zip 組裝封裝或分件開啟）。`,
+    );
+  }
+  if (
+    err instanceof Error &&
+    (err.name === 'NotReadableError' ||
+      /could not be read|permission problems/i.test(err.message))
+  ) {
+    throw new Error(
+      `瀏覽器無法讀取「${fileName}」的本機檔案控制代碼（可能原因：檔案剛下載尚未完成寫入、檔案已被移動／重新命名、位於尚未同步完成的雲端資料夾，或超過瀏覽器單一緩衝區限制）。請確認檔案下載完成後重新點擊「選擇本機 3D / CAD 檔案」載入。`,
     );
   }
   throw err;
@@ -639,6 +653,15 @@ export async function loadCadModelFromFile(
       await file.slice(0, Math.min(file.size, 1024)).arrayBuffer(),
     );
     const lowerName = fileName.toLowerCase().trim();
+    const headText = peekLeadingText(headBytes, 1024);
+    const brepKind =
+      detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName);
+
+    // Large STEP (.step / .stp > 64 MB, up to 5 GB): stream via 16 MiB Blob.slice() chunks
+    // to bypass both Chromium's 2 GiB `File.arrayBuffer()` NotReadableError and 32-bit OCCT WASM heap limits.
+    if (brepKind === 'step' && file.size > STREAMING_STEP_THRESHOLD_BYTES) {
+      return await parseFacetedStepBlob(file, fileName);
+    }
 
     if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {
       if (isZipMagic(headBytes)) {
@@ -646,12 +669,8 @@ export async function loadCadModelFromFile(
         return await dispatchUnzippedCadEntries(entries, fileName, file.size);
       }
 
-      const headText = peekLeadingText(headBytes, 1024);
-      const isBrep =
-        (detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName)) !==
-        null;
       if (
-        !isBrep &&
+        brepKind === null &&
         !isGlbMagic(headBytes) &&
         !lowerName.endsWith('.stl') &&
         (lowerName.endsWith('.obj') || /(?:^|\r?\n)v\s+[+-]?\d/.test(headText))
@@ -660,7 +679,25 @@ export async function loadCadModelFromFile(
       }
     }
 
+    if (file.size > MAX_SINGLE_ARRAYBUFFER_BYTES) {
+      throw new RangeError(
+        `File size ${file.size} exceeds single ArrayBuffer limit`,
+      );
+    }
+
     const buffer = await file.arrayBuffer();
+    if (brepKind === 'step') {
+      try {
+        return await loadCadModelFromBuffer(buffer, fileName);
+      } catch (stepErr) {
+        // Fallback to faceted STEP reader if OCCT WASM fails on a dense faceted mesh
+        try {
+          return await parseFacetedStepBlob(file, fileName);
+        } catch {
+          throw stepErr;
+        }
+      }
+    }
     return await loadCadModelFromBuffer(buffer, fileName);
   } catch (err) {
     wrapMemoryRangeError(err, fileName);

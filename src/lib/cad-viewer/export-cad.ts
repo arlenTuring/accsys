@@ -3,6 +3,11 @@ import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import * as THREE from 'three';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
 import { buildStandaloneCadHtml } from './export-standalone-html';
+import {
+  exportBakedPartsToStepAsync,
+  type StepExportResult,
+  type StepFileExtension,
+} from './export-step';
 import { transformPointMat4 } from './matrix';
 import type {
   CadExportFormat,
@@ -32,6 +37,10 @@ export type BakedCadPart = {
 
 export type CadExportArtifact = {
   bytes: Uint8Array;
+  /** Pre-chunked Blob for streaming large CAD exports without contiguous ArrayBuffer limits. */
+  blob?: Blob;
+  /** Total exported byte count across `blob` or `bytes`. */
+  byteLength?: number;
   mimeType: string;
   extension: CadExportFormat;
   suggestedFileName: string;
@@ -1119,8 +1128,36 @@ export function exportModelToStandaloneHtml(params: {
 }
 
 /**
- * Unified dispatcher returning `{ bytes, mimeType, extension, suggestedFileName }`
- * for all 8 client-side CAD/3D & offline HTML export formats.
+ * 8. ISO 10303-214 (STEP AP214 `.stp` / `.step`) B-Rep Surface & Assembly Exporter.
+ * Preserves 1:1 millimetre units, BOM assembly product hierarchy, CJK Unicode names (`\X2\...\X0\`),
+ * welded topological vertices, coplanar PLANE sharing, and per-part surface RGB styling.
+ */
+export async function exportModelToStep(params: {
+  model: CadModel;
+  visibleOccurrenceIds?: ReadonlySet<string>;
+  extension?: StepFileExtension;
+  onProgress?: (percent: number) => void;
+}): Promise<StepExportResult> {
+  const parts = collectBakedVisibleParts(
+    params.model,
+    params.visibleOccurrenceIds,
+  );
+  const fileNameStem =
+    params.model.fileName.replace(/\.[^.]+$/, '') || 'CAD_Assembly';
+  const assemblyName =
+    params.model.rootNode.name.trim() || fileNameStem || 'CAD_Assembly';
+  return exportBakedPartsToStepAsync({
+    parts,
+    assemblyName,
+    fileNameStem,
+    extension: params.extension ?? 'stp',
+    onProgress: params.onProgress,
+  });
+}
+
+/**
+ * Unified dispatcher returning `{ bytes, blob, byteLength, mimeType, extension, suggestedFileName }`
+ * for all 10 client-side CAD/3D & offline HTML export formats.
  */
 export async function exportCadModel(params: {
   format: CadExportFormat;
@@ -1130,6 +1167,7 @@ export async function exportCadModel(params: {
   sectionPlane?: CadSectionPlaneState;
   measurements?: CadMeasurement[];
   viewportPngDataUrl?: string | null;
+  onProgress?: (percent: number) => void;
 }): Promise<CadExportArtifact> {
   const {
     format,
@@ -1139,6 +1177,7 @@ export async function exportCadModel(params: {
     sectionPlane,
     measurements = [],
     viewportPngDataUrl = null,
+    onProgress,
   } = params;
 
   const stem = model.fileName.replace(/\.[^.]+$/, '') || 'cad-model';
@@ -1147,6 +1186,23 @@ export async function exportCadModel(params: {
     : model.occurrences.length;
 
   switch (format) {
+    case 'stp':
+    case 'step': {
+      const stepRes = await exportModelToStep({
+        model,
+        visibleOccurrenceIds,
+        extension: format,
+        onProgress,
+      });
+      return {
+        bytes: stepRes.bytes,
+        blob: stepRes.blob,
+        byteLength: stepRes.byteLength,
+        mimeType: 'application/step',
+        extension: format,
+        suggestedFileName: `${stem}.${format}`,
+      };
+    }
     case 'glb':
       return {
         bytes: exportModelToGlb(model, visibleOccurrenceIds, upAxis),

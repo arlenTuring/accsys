@@ -71,6 +71,20 @@ type ExportOptionMeta = {
 
 const EXPORT_FORMAT_OPTIONS: ExportOptionMeta[] = [
   {
+    id: 'stp',
+    extLabel: '.STP',
+    title: 'STEP AP214 工業 CAD 交換檔',
+    desc: '1:1 毫米（mm）B-Rep 曲面殼體、保留 BOM 組裝階層與色彩（SOLIDWORKS / CATIA / NX）',
+    category: 'mesh',
+  },
+  {
+    id: 'step',
+    extLabel: '.STEP',
+    title: 'ISO 10303-21 STEP 標準模型',
+    desc: '國際標準 .step 副檔名（AP214），完整保留中文零件名稱、座標與表面 RGB 色彩',
+    category: 'mesh',
+  },
+  {
     id: 'glb',
     extLabel: '.GLB',
     title: 'glTF 2.0 二進位模型',
@@ -153,16 +167,25 @@ function formatMm(val: number): string {
   return Math.abs(val) >= 100 ? val.toFixed(1) : val.toFixed(2);
 }
 
-function triggerBrowserDownload(bytes: Uint8Array, mimeType: string, fileName: string) {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const blob = new Blob([copy.buffer], { type: mimeType });
+function triggerBrowserDownload(
+  payload: Uint8Array | Blob,
+  mimeType: string,
+  fileName: string,
+) {
+  let blob: Blob;
+  if (payload instanceof Blob) {
+    blob = payload;
+  } else {
+    const copy = new Uint8Array(payload.byteLength);
+    copy.set(payload);
+    blob = new Blob([copy.buffer], { type: mimeType });
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
   a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 function collectExpandableNodeIds(
@@ -633,8 +656,11 @@ export function CadViewerApp({
 
   // Stage 2 & 3: Multi-Format Export Dialog
   const [selectedExportFormat, setSelectedExportFormat] =
-    useState<CadExportFormat>('glb');
+    useState<CadExportFormat>('stp');
   const [exportingBusy, setExportingBusy] = useState(false);
+  const [exportProgressPercent, setExportProgressPercent] = useState<
+    number | null
+  >(null);
 
   // Stage 3: Internal Expiring Share Link Dialog & Accessible Copy Feedback
   const [shareTtlHours, setShareTtlHours] = useState(168);
@@ -654,7 +680,9 @@ export function CadViewerApp({
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileBomOpen, setMobileBomOpen] = useState(false);
 
-  // Modern Web Guidance `light-dismiss-a-dialog` Safari fallback when `closedBy` is unsupported
+  // Modern Web Guidance `dialog` Safari fallback when `closedBy` is unsupported:
+  // test pointer coordinates against getBoundingClientRect() and require BOTH pointerdown and pointerup
+  // outside so text-selection drags ending on the backdrop do not accidentally dismiss the modal.
   useEffect(() => {
     if ('closedBy' in HTMLDialogElement.prototype) return;
     const dialogs = [exportDialogRef.current, shareDialogRef.current].filter(
@@ -662,22 +690,37 @@ export function CadViewerApp({
     );
     if (dialogs.length === 0) return;
 
-    const handleBackdropClick = (event: MouseEvent) => {
-      const dialog = event.currentTarget as HTMLDialogElement;
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const isDialogContent =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (isDialogContent) return;
-      dialog.close();
+    const isOutside = (ev: PointerEvent, dialog: HTMLDialogElement) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        ev.clientX < r.left ||
+        ev.clientX > r.right ||
+        ev.clientY < r.top ||
+        ev.clientY > r.bottom
+      );
     };
 
-    for (const d of dialogs) d.addEventListener('click', handleBackdropClick);
+    const cleanups = dialogs.map((dialog) => {
+      let pressedOutside = false;
+      const onDown = (ev: PointerEvent) => {
+        pressedOutside = isOutside(ev, dialog);
+      };
+      const onUp = (ev: PointerEvent) => {
+        if (pressedOutside && isOutside(ev, dialog)) {
+          dialog.close();
+        }
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', onDown);
+      dialog.addEventListener('pointerup', onUp);
+      return () => {
+        dialog.removeEventListener('pointerdown', onDown);
+        dialog.removeEventListener('pointerup', onUp);
+      };
+    });
+
     return () => {
-      for (const d of dialogs) d.removeEventListener('click', handleBackdropClick);
+      for (const fn of cleanups) fn();
     };
   }, [model]);
 
@@ -1019,6 +1062,18 @@ export function CadViewerApp({
     return set;
   }, [model, hiddenOccIds]);
 
+  const visibleTriangleCount = useMemo(() => {
+    if (!model) return 0;
+    let count = 0;
+    for (const occ of model.occurrences) {
+      if (!hiddenOccIds.has(occ.id)) {
+        const proto = model.prototypes[occ.prototypeId];
+        if (proto) count += proto.triangleCount;
+      }
+    }
+    return count;
+  }, [model, hiddenOccIds]);
+
   const selectedTreeNode = useMemo(() => {
     if (!model || !selectedNodeId) return null;
     return findTreeNodeById(model.rootNode, selectedNodeId);
@@ -1306,7 +1361,7 @@ export function CadViewerApp({
         measurements,
       });
       triggerBrowserDownload(
-        artifact.bytes,
+        artifact.blob ?? artifact.bytes,
         artifact.mimeType,
         artifact.suggestedFileName,
       );
@@ -1331,6 +1386,11 @@ export function CadViewerApp({
   const handleConfirmFormatExport = useCallback(async () => {
     if (!model || exportingBusy) return;
     setExportingBusy(true);
+    setExportProgressPercent(
+      selectedExportFormat === 'stp' || selectedExportFormat === 'step'
+        ? 0
+        : null,
+    );
     setErrorMessage(null);
     try {
       await new Promise((r) => window.setTimeout(r, 16));
@@ -1347,10 +1407,11 @@ export function CadViewerApp({
         sectionPlane,
         measurements,
         viewportPngDataUrl: snapshotDataUrl,
+        onProgress: (pct) => setExportProgressPercent(pct),
       });
 
       triggerBrowserDownload(
-        artifact.bytes,
+        artifact.blob ?? artifact.bytes,
         artifact.mimeType,
         artifact.suggestedFileName,
       );
@@ -1362,6 +1423,7 @@ export function CadViewerApp({
       closeExportDialog();
     } finally {
       setExportingBusy(false);
+      setExportProgressPercent(null);
     }
   }, [
     model,
@@ -1770,10 +1832,10 @@ export function CadViewerApp({
               </div>
               <div className="rounded-lg bg-[#F8FAFC] p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
-                  8 種格式轉檔、離線 HTML 與安全分享
+                  10 種格式轉檔（含 .STP / .STEP）、離線 HTML 與安全分享
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-td-muted">
-                  可轉出 GLB、STL、3MF、OBJ、PLY、USDZ、A4 PDF 與零網路單檔離線互動 HTML，並無縫串接單據附件時效分享連結。
+                  可轉出 STP、STEP、GLB、STL、3MF、OBJ、PLY、USDZ、A4 PDF 與零網路單檔離線互動 HTML，並無縫串接單據附件時效分享連結。
                 </p>
               </div>
             </div>
@@ -2548,7 +2610,7 @@ export function CadViewerApp({
               <div className="max-h-[65dvh] space-y-4 overflow-y-auto px-5 py-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-td-muted">
-                    3D 網格／積層製造／AR 轉檔（純瀏覽器本機運算）
+                    工業 CAD 交換（STEP）／3D 網格／積層製造轉檔（純瀏覽器本機運算）
                   </p>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {EXPORT_FORMAT_OPTIONS.map((opt) => {
@@ -2589,6 +2651,27 @@ export function CadViewerApp({
                     })}
                   </div>
                 </div>
+
+                {(selectedExportFormat === 'stp' ||
+                  selectedExportFormat === 'step') &&
+                  visibleTriangleCount > 250_000 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+                      <p className="font-semibold">
+                        大型曲面組裝提示（目前可見{' '}
+                        <span className="font-mono">
+                          {visibleTriangleCount.toLocaleString()}
+                        </span>{' '}
+                        個三角面，預估 STEP 約{' '}
+                        <span className="font-mono">
+                          {formatBytes(visibleTriangleCount * 165)}
+                        </span>
+                        ）
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-amber-900/90">
+                        本工具採用串流分塊寫入，可完整轉出大型檔案；惟 SOLIDWORKS / CATIA 載入超過 25 萬個 STEP B-Rep 曲面時耗時較長。若僅需特定機構件或感測器，建議先於左側 BOM 零件樹隱藏外殼或「獨顯」目標零件後再匯出。
+                      </p>
+                    </div>
+                  )}
 
                 {/* Quick PNG Screenshot Strip inside Export Modal */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
@@ -2635,7 +2718,9 @@ export function CadViewerApp({
                   className="btn-primary px-4 py-1.5 text-xs disabled:opacity-50"
                 >
                   {exportingBusy
-                    ? '正在本機封裝轉檔…'
+                    ? exportProgressPercent !== null
+                      ? `正在本機封裝 .${selectedExportFormat.toUpperCase()}（${exportProgressPercent}%）…`
+                      : '正在本機封裝轉檔…'
                     : `立即轉出 .${selectedExportFormat.toUpperCase()} 檔案`}
                 </button>
               </div>

@@ -4,7 +4,15 @@ import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { exportCadModel } from '@/lib/cad-viewer/export-cad';
-import { loadCadModelFromBuffer } from '@/lib/cad-viewer/load-cad-file';
+import {
+  encodeStepString,
+  formatStepReal,
+} from '@/lib/cad-viewer/export-step';
+import { loadCadModelFromBuffer, loadCadModelFromFile } from '@/lib/cad-viewer/load-cad-file';
+import {
+  decodeStepStringBody,
+  parseFacetedStepBlob,
+} from '@/lib/cad-viewer/parse-step-faceted';
 import {
   cadPointToScenePoint,
   computeSectionClippingPlane,
@@ -323,6 +331,157 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
     const { width, height } = parsedPdf.getPage(0).getSize();
     expect(width).toBeCloseTo(595.28, 1);
     expect(height).toBeCloseTo(841.89, 1);
+  });
+
+  it('exports .stp and .step (ISO 10303-214 STEP AP214) with CJK Unicode names, BOM assembly hierarchy, RGB colors, and 1:1 mm OpenCASCADE round-trip fidelity', async () => {
+    // Verify strict ISO 10303-21 REAL and \X2\...\X0\ string formatting edge cases
+    expect(formatStepReal(0)).toBe('0.');
+    expect(formatStepReal(-0)).toBe('0.');
+    expect(formatStepReal(240)).toBe('240.');
+    expect(formatStepReal(1e-6)).toBe('1.E-6');
+    expect(formatStepReal(-2.5e-5)).toBe('-2.5E-5');
+    expect(encodeStepString("毫米波'A\\B")).toBe(
+      "'\\X2\\6BEB7C736CE2\\X0\\''A\\\\B'",
+    );
+
+    const sampleModel = await loadCadModelFromBuffer(
+      toExactBuffer(buildSampleTuringDrive3dxmlBytes()),
+      '車頂光達支架_Assy.3dxml',
+    );
+    // Assign a CJK BOM part name to verify ISO 10303-21 \X2\...\X0\ round-trip decoding in OpenCASCADE
+    sampleModel.occurrences[0].name = '毫米波雷達_鋁合金底座';
+    const subAssy = sampleModel.rootNode.children[0];
+    const isolatedIds = new Set(subAssy.occurrenceIds);
+
+    // 1. BOM-isolated .stp export -> OpenCASCADE ReadStepFile round-trip
+    let lastProgress = 0;
+    const stpArt = await exportCadModel({
+      format: 'stp',
+      model: sampleModel,
+      visibleOccurrenceIds: isolatedIds,
+      onProgress: (pct) => {
+        lastProgress = pct;
+      },
+    });
+    expect(lastProgress).toBe(100);
+    expect(stpArt.extension).toBe('stp');
+    expect(stpArt.mimeType).toBe('application/step');
+    expect(stpArt.suggestedFileName).toBe('車頂光達支架_Assy.stp');
+    expect(stpArt.blob?.size).toBe(stpArt.bytes.byteLength);
+
+    const stpText = strFromU8(stpArt.bytes);
+    expect(stpText.startsWith('ISO-10303-21;\nHEADER;')).toBe(true);
+    expect(stpText).toContain(
+      "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
+    );
+    expect(stpText).toContain('\\X2\\');
+    expect(stpText.trimEnd().endsWith('END-ISO-10303-21;')).toBe(true);
+
+    const reimportedStp = await loadCadModelFromBuffer(
+      toExactBuffer(stpArt.bytes),
+      stpArt.suggestedFileName,
+    );
+    expect(reimportedStp.format).toBe('step');
+    expect(reimportedStp.stats.occurrenceCount).toBe(isolatedIds.size);
+    expect(reimportedStp.bounds.size[0]).toBeCloseTo(240, 1);
+
+    // Verify Chinese part names round-trip cleanly without mojibake
+    const expectedChinesePartName = sampleModel.occurrences.find((o) =>
+      isolatedIds.has(o.id),
+    )!.name;
+    expect(
+      reimportedStp.occurrences.some((o) => o.name === expectedChinesePartName),
+    ).toBe(true);
+
+    // 2. Full multi-part assembly .step export -> OpenCASCADE ReadStepFile round-trip
+    const stepArt = await exportCadModel({
+      format: 'step',
+      model: sampleModel,
+    });
+    expect(stepArt.extension).toBe('step');
+    expect(stepArt.suggestedFileName).toBe('車頂光達支架_Assy.step');
+
+    const reimportedStep = await loadCadModelFromBuffer(
+      toExactBuffer(stepArt.bytes),
+      stepArt.suggestedFileName,
+    );
+    expect(reimportedStep.format).toBe('step');
+    expect(reimportedStep.stats.occurrenceCount).toBe(
+      sampleModel.stats.occurrenceCount,
+    );
+    expect(reimportedStep.bounds.size[0]).toBeCloseTo(
+      sampleModel.bounds.size[0],
+      1,
+    );
+    expect(reimportedStep.bounds.size[1]).toBeCloseTo(
+      sampleModel.bounds.size[1],
+      1,
+    );
+    expect(reimportedStep.bounds.size[2]).toBeCloseTo(
+      sampleModel.bounds.size[2],
+      1,
+    );
+
+    // 3. Single-part .step export (direct single PRODUCT without redundant wrapper assembly)
+    const singleId = new Set([sampleModel.occurrences[0].id]);
+    const singleStepArt = await exportCadModel({
+      format: 'step',
+      model: sampleModel,
+      visibleOccurrenceIds: singleId,
+    });
+    const reimportedSingle = await loadCadModelFromBuffer(
+      toExactBuffer(singleStepArt.bytes),
+      singleStepArt.suggestedFileName,
+    );
+    expect(reimportedSingle.stats.occurrenceCount).toBe(1);
+    expect(reimportedSingle.occurrences[0].name).toBe(
+      sampleModel.occurrences[0].name,
+    );
+
+    // 4. Streaming Blob.slice() faceted STEP parser (`parseFacetedStepBlob`) — used for >64 MB / multi-GB .step/.stp files
+    expect(decodeStepStringBody("\\X2\\6BEB7C736CE2\\X0\\''A\\\\B")).toBe(
+      "毫米波'A\\B",
+    );
+    const streamedStepModel = await parseFacetedStepBlob(
+      stepArt.blob!,
+      '車頂光達支架_Assy.step',
+    );
+    expect(streamedStepModel.format).toBe('step');
+    expect(streamedStepModel.stats.occurrenceCount).toBe(
+      sampleModel.stats.occurrenceCount,
+    );
+    expect(streamedStepModel.stats.totalTriangles).toBe(
+      sampleModel.stats.totalTriangles,
+    );
+    expect(streamedStepModel.bounds.size[0]).toBeCloseTo(
+      sampleModel.bounds.size[0],
+      1,
+    );
+    expect(
+      streamedStepModel.occurrences.some(
+        (o) => o.name === '毫米波雷達_鋁合金底座',
+      ),
+    ).toBe(true);
+
+    // 5. Verify Chromium NotReadableError is translated into clear Traditional Chinese guidance
+    const brokenBlob = {
+      size: 1024,
+      slice() {
+        return {
+          async arrayBuffer(): Promise<ArrayBuffer> {
+            const err = new Error(
+              'The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.',
+            );
+            err.name = 'NotReadableError';
+            throw err;
+          },
+        };
+      },
+    } as unknown as Blob;
+
+    await expect(
+      loadCadModelFromFile(brokenBlob, 'T4_20260407.step'),
+    ).rejects.toThrow(/瀏覽器無法讀取「T4_20260407\.step」/);
   });
 
   it('scopes wasm-unsafe-eval strictly to routes opting into allowWasm without loosening global production CSP', () => {
