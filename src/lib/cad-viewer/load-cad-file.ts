@@ -80,24 +80,235 @@ function detectBRepKindFromHead(head: string): BRepCadKind | null {
   return null;
 }
 
-function safeUnzip(bytes: Uint8Array): Record<string, Uint8Array> {
-  let totalUncompressed = 0;
-  return unzipSync(bytes, {
-    filter(file) {
-      if (file.name.endsWith('/')) return false;
-      totalUncompressed += file.originalSize;
-      if (totalUncompressed > MAX_UNZIPPED_BYTES) {
-        throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
+const utf8NonFatal = new TextDecoder('utf-8', { fatal: false });
+const utf8Strict = new TextDecoder('utf-8', { fatal: true });
+let cachedGb18030Decoder: TextDecoder | null = null;
+let cachedBig5Decoder: TextDecoder | null = null;
+
+function countReplacementChars(s: string): number {
+  let c = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 0xfffd) c++;
+  }
+  return c;
+}
+
+/**
+ * Decodes ZIP entry filenames accurately across modern UTF-8 archives AND legacy Windows CAD exporters
+ * (e.g., Datakit CrossManager / CATIA / WinRAR on Simplified or Traditional Chinese Windows where General Purpose
+ * Bit 11 is unset and filenames are stored in GBK/GB18030 or Big5).
+ */
+export function decodeZipEntryFileName(
+  nameBytes: Uint8Array,
+  gpFlags: number,
+  extraBytes?: Uint8Array,
+): string {
+  // 1. Info-ZIP Unicode Path Extra Field (0x7075): [version=1 (1B), nameCRC32 (4B), utf8Name...]
+  if (extraBytes && extraBytes.byteLength >= 6) {
+    const dv = new DataView(
+      extraBytes.buffer,
+      extraBytes.byteOffset,
+      extraBytes.byteLength,
+    );
+    let ep = 0;
+    while (ep + 4 <= extraBytes.byteLength) {
+      const headerId = dv.getUint16(ep, true);
+      const dataSize = dv.getUint16(ep + 2, true);
+      const dataStart = ep + 4;
+      const dataEnd = Math.min(extraBytes.byteLength, dataStart + dataSize);
+      if (headerId === 0x7075 && dataEnd - dataStart >= 6 && extraBytes[dataStart] === 1) {
+        return utf8NonFatal.decode(extraBytes.subarray(dataStart + 5, dataEnd));
       }
-      return true;
-    },
-  });
+      ep += 4 + dataSize;
+    }
+  }
+
+  // 2. Explicit UTF-8 bit flag (Bit 11 = 0x0800)
+  if ((gpFlags & 0x0800) !== 0) {
+    return utf8NonFatal.decode(nameBytes);
+  }
+
+  // 3. Fast ASCII check
+  let allAscii = true;
+  for (let i = 0; i < nameBytes.byteLength; i++) {
+    if (nameBytes[i] >= 0x80) {
+      allAscii = false;
+      break;
+    }
+  }
+  if (allAscii) {
+    return utf8NonFatal.decode(nameBytes);
+  }
+
+  // 4. Try strict UTF-8 (some tools write UTF-8 without setting bit 11)
+  try {
+    return utf8Strict.decode(nameBytes);
+  } catch {
+    // Not valid UTF-8 -> Legacy Windows codepage (GB18030/GBK/CP936 or Big5/CP950)
+  }
+
+  try {
+    if (!cachedGb18030Decoder) {
+      cachedGb18030Decoder = new TextDecoder('gb18030', { fatal: false });
+    }
+    const gbkDecoded = cachedGb18030Decoder.decode(nameBytes);
+    const gbkRepl = countReplacementChars(gbkDecoded);
+    if (gbkRepl === 0) {
+      return gbkDecoded;
+    }
+    if (!cachedBig5Decoder) {
+      cachedBig5Decoder = new TextDecoder('big5', { fatal: false });
+    }
+    const big5Decoded = cachedBig5Decoder.decode(nameBytes);
+    return countReplacementChars(big5Decoded) < gbkRepl ? big5Decoded : gbkDecoded;
+  } catch {
+    return utf8NonFatal.decode(nameBytes);
+  }
 }
 
 function readUint64AsSafeNumber(dv: DataView, byteOffset: number): number {
   const lo = dv.getUint32(byteOffset, true);
   const hi = dv.getUint32(byteOffset + 4, true);
   return hi * 4294967296 + lo;
+}
+
+function safeUnzip(bytes: Uint8Array): Record<string, Uint8Array> {
+  const totalSize = bytes.byteLength;
+  const tailLen = Math.min(totalSize, 65557 + 128);
+  const tailStart = totalSize - tailLen;
+  let eocdOffset = -1;
+  for (let i = totalSize - 22; i >= tailStart; i--) {
+    if (
+      bytes[i] === 0x50 &&
+      bytes[i + 1] === 0x4b &&
+      bytes[i + 2] === 0x05 &&
+      bytes[i + 3] === 0x06
+    ) {
+      eocdOffset = i;
+      break;
+    }
+  }
+
+  // Fallback to fflate unzipSync only if standard Central Directory EOCD is absent
+  if (eocdOffset === -1) {
+    let totalUncompressed = 0;
+    return unzipSync(bytes, {
+      filter(file) {
+        if (file.name.endsWith('/')) return false;
+        totalUncompressed += file.originalSize;
+        if (totalUncompressed > MAX_UNZIPPED_BYTES) {
+          throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
+        }
+        return true;
+      },
+    });
+  }
+
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let cdSize = dv.getUint32(eocdOffset + 12, true);
+  let cdOffset = dv.getUint32(eocdOffset + 16, true);
+
+  const zip64LocPos = eocdOffset - 20;
+  if (zip64LocPos >= 0 && dv.getUint32(zip64LocPos, true) === 0x07064b50) {
+    const z64Off = readUint64AsSafeNumber(dv, zip64LocPos + 8);
+    if (z64Off + 56 <= totalSize && dv.getUint32(z64Off, true) === 0x06064b50) {
+      cdSize = readUint64AsSafeNumber(dv, z64Off + 40);
+      cdOffset = readUint64AsSafeNumber(dv, z64Off + 48);
+    }
+  }
+
+  const out: Record<string, Uint8Array> = {};
+  let totalUncompressed = 0;
+  let p = cdOffset;
+  const cdEnd = Math.min(totalSize, cdOffset + cdSize);
+
+  while (p + 46 <= cdEnd && dv.getUint32(p, true) === 0x02014b50) {
+    const gpFlags = dv.getUint16(p + 8, true);
+    const method = dv.getUint16(p + 10, true);
+    let compressedSize = dv.getUint32(p + 20, true);
+    let uncompressedSize = dv.getUint32(p + 24, true);
+    const nameLen = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 30, true);
+    const commentLen = dv.getUint16(p + 32, true);
+    let localHeaderOffset = dv.getUint32(p + 42, true);
+
+    const nameStart = p + 46;
+    const extraStart = nameStart + nameLen;
+    const extraEnd = extraStart + extraLen;
+    if (extraEnd > cdEnd) break;
+
+    const name = decodeZipEntryFileName(
+      bytes.subarray(nameStart, extraStart),
+      gpFlags,
+      extraLen > 0 ? bytes.subarray(extraStart, extraEnd) : undefined,
+    );
+
+    if (
+      uncompressedSize === 0xffffffff ||
+      compressedSize === 0xffffffff ||
+      localHeaderOffset === 0xffffffff
+    ) {
+      let ep = extraStart;
+      while (ep + 4 <= extraEnd) {
+        const headerId = dv.getUint16(ep, true);
+        const dataSize = dv.getUint16(ep + 2, true);
+        let zp = ep + 4;
+        const zEnd = Math.min(extraEnd, zp + dataSize);
+        if (headerId === 0x0001) {
+          if (uncompressedSize === 0xffffffff && zp + 8 <= zEnd) {
+            uncompressedSize = readUint64AsSafeNumber(dv, zp);
+            zp += 8;
+          }
+          if (compressedSize === 0xffffffff && zp + 8 <= zEnd) {
+            compressedSize = readUint64AsSafeNumber(dv, zp);
+            zp += 8;
+          }
+          if (localHeaderOffset === 0xffffffff && zp + 8 <= zEnd) {
+            localHeaderOffset = readUint64AsSafeNumber(dv, zp);
+            zp += 8;
+          }
+          break;
+        }
+        ep += 4 + dataSize;
+      }
+    }
+
+    p = extraEnd + commentLen;
+    if (name.endsWith('/')) continue;
+
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_UNZIPPED_BYTES) {
+      throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
+    }
+
+    if (localHeaderOffset + 30 > totalSize || dv.getUint32(localHeaderOffset, true) !== 0x04034b50) {
+      throw new Error(`ZIP 條目「${name}」標頭不完整。`);
+    }
+    const lhNameLen = dv.getUint16(localHeaderOffset + 26, true);
+    const lhExtraLen = dv.getUint16(localHeaderOffset + 28, true);
+    const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > totalSize) {
+      throw new Error(`ZIP 條目「${name}」壓縮區段超出檔案結尾。`);
+    }
+
+    const rawSlice = bytes.subarray(dataStart, dataEnd);
+    if (method === 0) {
+      out[name] = rawSlice.slice();
+    } else if (method === 8) {
+      const target =
+        uncompressedSize > 0 && uncompressedSize <= 2_147_483_647
+          ? new Uint8Array(uncompressedSize)
+          : undefined;
+      out[name] = inflateSync(rawSlice, target ? { out: target } : undefined);
+    } else {
+      throw new Error(
+        `ZIP 條目「${name}」使用了瀏覽器不支援的壓縮演算法（method=${method}）。`,
+      );
+    }
+  }
+
+  return out;
 }
 
 /**
@@ -159,7 +370,6 @@ export async function unzipBlobRandomAccess(
   const cdBuf = await blob.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
   const cdBytes = new Uint8Array(cdBuf);
   const cdDv = new DataView(cdBuf);
-  const utf8 = new TextDecoder('utf-8', { fatal: false });
 
   type ZipEntryMeta = {
     name: string;
@@ -177,6 +387,7 @@ export async function unzipBlobRandomAccess(
     if (cdDv.getUint32(p, true) !== 0x02014b50) {
       break;
     }
+    const gpFlags = cdDv.getUint16(p + 8, true);
     const method = cdDv.getUint16(p + 10, true);
     let compressedSize = cdDv.getUint32(p + 20, true);
     let uncompressedSize = cdDv.getUint32(p + 24, true);
@@ -189,7 +400,13 @@ export async function unzipBlobRandomAccess(
     const extraStart = nameStart + nameLen;
     if (extraStart + extraLen > cdBytes.byteLength) break;
 
-    const name = utf8.decode(cdBytes.subarray(nameStart, extraStart));
+    const name = decodeZipEntryFileName(
+      cdBytes.subarray(nameStart, extraStart),
+      gpFlags,
+      extraLen > 0
+        ? cdBytes.subarray(extraStart, extraStart + extraLen)
+        : undefined,
+    );
 
     // Parse ZIP64 Extra Field (0x0001) when 32-bit fields hold 0xFFFFFFFF sentinel
     if (

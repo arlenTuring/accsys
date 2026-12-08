@@ -602,4 +602,134 @@ describe('3D CAD Viewer — Stage 3 (Offline Standalone HTML, ClamAV CAD Sniffin
       loadCadModelFromFile(overFiveGbStub, 'mega_assembly.3dxml'),
     ).rejects.toThrow(/5 GB/);
   });
+
+  it('decodes legacy GBK-named .3dxml ZIP entries and multi-Rep streaming .3DRep assemblies accurately', async () => {
+    // Build a minimal stored ZIP archive whose Central Directory uses raw GBK filename bytes (`总.3dxml` = 0xD7,0xDC; `总.3DRep`)
+    // while `总.3dxml` inside is UTF-8 referencing `urn:3DXML:总.3DRep` — reproducing Datakit CrossManager's exact encoding behavior.
+    const gbkZong = new Uint8Array([0xd7, 0xdc]); // "总" in GBK
+    const concatBytes = (...parts: Uint8Array[]) => {
+      const total = parts.reduce((acc, p) => acc + p.byteLength, 0);
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const p of parts) {
+        out.set(p, off);
+        off += p.byteLength;
+      }
+      return out;
+    };
+    const ascii = (s: string) => new TextEncoder().encode(s);
+    const utf8 = (s: string) => new TextEncoder().encode(s);
+
+    const manifestName = ascii('Manifest.xml');
+    const manifestData = concatBytes(
+      ascii('<?xml version="1.0" encoding="utf-8"?><Manifest><Root>'),
+      gbkZong,
+      ascii('.3dxml</Root></Manifest>'),
+    );
+
+    const rootXmlName = concatBytes(gbkZong, ascii('.3dxml'));
+    const rootXmlData = utf8(`<?xml version="1.0" encoding="utf-8"?>
+<Model_3dxml>
+  <ProductStructure root="1">
+    <Reference3D id="1" name="总"/>
+    <Reference3D id="2" name="_"/>
+    <Reference3D id="6" name="____Copy_(2)_of_____CAMERA_2"/>
+    <ReferenceRep id="3" name="_" format="TESSELLATED" associatedFile="urn:3DXML:总.3DRep"/>
+    <ReferenceRep id="7" name="____Copy_(2)_of_____CAMERA_2" format="TESSELLATED" associatedFile="urn:3DXML:左摄像头Copy (2) of 左摄像头CAMERA_2.3DRep"/>
+    <InstanceRep id="4" name="RepInst"><IsAggregatedBy>2</IsAggregatedBy><IsInstanceOf>3</IsInstanceOf></InstanceRep>
+    <InstanceRep id="8" name="RepInst2"><IsAggregatedBy>6</IsAggregatedBy><IsInstanceOf>7</IsInstanceOf></InstanceRep>
+    <Instance3D id="5" name="_"><IsAggregatedBy>1</IsAggregatedBy><IsInstanceOf>2</IsInstanceOf><RelativeMatrix>1 0 0 0 1 0 0 0 1 0 0 0</RelativeMatrix></Instance3D>
+    <Instance3D id="9" name="____Copy_(2)_of_____CAMERA_2"><IsAggregatedBy>1</IsAggregatedBy><IsInstanceOf>6</IsInstanceOf><RelativeMatrix>1 0 0 0 1 0 0 0 1 10 0 0</RelativeMatrix></Instance3D>
+  </ProductStructure>
+</Model_3dxml>`);
+
+    const repName = concatBytes(gbkZong, ascii('.3DRep'));
+    const repData = utf8(`<?xml version="1.0" encoding="utf-8"?>
+<XMLRepresentation version="1.2">
+  <Root xsi:type="BagRepType" id="1">
+    <Rep xsi:type="PolygonalRepType" id="2" solid="0">
+      <Faces>
+        <Face triangles="0 1 2 0 2 3">
+          <SurfaceAttributes><Color red="0.4" green="0.5" blue="0.6" alpha="1"/></SurfaceAttributes>
+        </Face>
+      </Faces>
+      <VertexBuffer>
+        <Positions>0 0 0, 100 0 0, 100 50 0, 0 50 0</Positions>
+        <Normals>0 0 1, 0 0 1, 0 0 1, 0 0 1</Normals>
+      </VertexBuffer>
+    </Rep>
+  </Root>
+</XMLRepresentation>`);
+
+    // "左摄像头" in GBK = D7 F3 C9 E3 CF F1 CD B7
+    const gbkLeftCam = new Uint8Array([
+      0xd7, 0xf3, 0xc9, 0xe3, 0xcf, 0xf1, 0xcd, 0xb7,
+    ]);
+    const camRepName = concatBytes(
+      gbkLeftCam,
+      ascii('Copy (2) of '),
+      gbkLeftCam,
+      ascii('CAMERA_2.3DRep'),
+    );
+
+    // Assemble valid Stored (method=0, gpFlags=0) ZIP archive
+    const entries = [
+      { name: manifestName, data: manifestData },
+      { name: rootXmlName, data: rootXmlData },
+      { name: repName, data: repData },
+      { name: camRepName, data: repData },
+    ];
+    const localChunks: Uint8Array[] = [];
+    const cdChunks: Uint8Array[] = [];
+    let offset = 0;
+    for (const e of entries) {
+      const lh = new Uint8Array(30 + e.name.byteLength);
+      const ldv = new DataView(lh.buffer);
+      ldv.setUint32(0, 0x04034b50, true);
+      ldv.setUint16(4, 20, true);
+      ldv.setUint16(6, 0, true); // gpFlags = 0 (no UTF-8 flag!)
+      ldv.setUint16(8, 0, true); // method = 0 (Stored)
+      ldv.setUint32(18, e.data.byteLength, true);
+      ldv.setUint32(22, e.data.byteLength, true);
+      ldv.setUint16(26, e.name.byteLength, true);
+      lh.set(e.name, 30);
+      localChunks.push(lh, e.data);
+
+      const cd = new Uint8Array(46 + e.name.byteLength);
+      const cdv = new DataView(cd.buffer);
+      cdv.setUint32(0, 0x02014b50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0, true); // gpFlags = 0
+      cdv.setUint16(10, 0, true); // method = 0
+      cdv.setUint32(20, e.data.byteLength, true);
+      cdv.setUint32(24, e.data.byteLength, true);
+      cdv.setUint16(28, e.name.byteLength, true);
+      cdv.setUint32(42, offset, true);
+      cd.set(e.name, 46);
+      cdChunks.push(cd);
+
+      offset += lh.byteLength + e.data.byteLength;
+    }
+    const cdAll = concatBytes(...cdChunks);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(8, entries.length, true);
+    edv.setUint16(10, entries.length, true);
+    edv.setUint32(12, cdAll.byteLength, true);
+    edv.setUint32(16, offset, true);
+
+    const gbkZipBytes = concatBytes(...localChunks, cdAll, eocd);
+    const parsedGbkModel = await loadCadModelFromBuffer(
+      gbkZipBytes.buffer,
+      'gbk_datakit.3dxml',
+    );
+    expect(parsedGbkModel.occurrences).toHaveLength(2);
+    expect(parsedGbkModel.occurrences[0].name).toBe('总');
+    expect(parsedGbkModel.occurrences[1].name).toBe(
+      '左摄像头Copy (2) of 左摄像头CAMERA_2',
+    );
+    expect(parsedGbkModel.stats.totalTriangles).toBe(4);
+  });
 });
