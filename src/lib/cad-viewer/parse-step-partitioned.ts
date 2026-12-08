@@ -1,0 +1,2524 @@
+import type {
+  OcctMesh,
+  OcctNode,
+  OcctTriangulationParams,
+} from 'occt-import-js';
+import {
+  computeBoundsFromPositions,
+  computeVertexNormals,
+  IDENTITY_MAT4,
+  mergeBounds,
+  multiplyMat4,
+  transformBounds,
+} from './matrix';
+import { decodeStepStringBody } from './parse-step-faceted';
+import { getOcctInstance, resetOcctInstance } from './parse-step-iges';
+import type {
+  CadBoundingBox,
+  CadMeshPrototype,
+  CadModel,
+  CadOccurrence,
+  CadTreeNode,
+  Mat4Tuple,
+} from './types';
+
+const STREAM_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MiB streaming chunks
+const TARGET_BATCH_BYTES = 20 * 1024 * 1024; // ~20 MiB per mini-STEP batch (keeps OCCT WASM heap < 460 MB)
+const MAX_SINGLE_JOB_BYTES = 20 * 1024 * 1024; // Split multi-solid representations exceeding 20 MiB
+const COALESCE_GAP_BYTES = 512 * 1024; // Coalesce nearby Blob.slice() ranges within 512 KiB
+const DEFAULT_CAD_RGB: [number, number, number] = [0.76, 0.8, 0.85];
+
+const LEAF_SHAPE_REP_TYPES = new Set([
+  'ADVANCED_BREP_SHAPE_REPRESENTATION',
+  'MANIFOLD_SURFACE_SHAPE_REPRESENTATION',
+  'GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION',
+  'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION',
+  'FACETED_BREP_SHAPE_REPRESENTATION',
+  'TESSELLATED_SHAPE_REPRESENTATION',
+]);
+
+const BREP_ITEM_TYPES = new Set([
+  'MANIFOLD_SOLID_BREP',
+  'BREP_WITH_VOIDS',
+  'SHELL_BASED_SURFACE_MODEL',
+  'FACE_BASED_SURFACE_MODEL',
+  'FACETED_BREP',
+  'GEOMETRIC_SET',
+  'GEOMETRIC_CURVE_SET',
+  'TESSELLATED_SOLID',
+  'TESSELLATED_SHELL',
+  'TRIANGULATED_FACE',
+  'COMPLEX_TRIANGULATED_FACE',
+]);
+
+export type StepProgressCallback = (label: string) => void;
+
+class StepCsrGraph {
+  stmtOff: Float64Array;
+  stmtLen: Uint32Array;
+  refStart: Uint32Array;
+  refCount: Uint32Array;
+  refTargets: Uint32Array;
+  maxId = 0;
+  totalRefs = 0;
+
+  constructor(initialMaxId = 1_048_576, initialRefCap = 2_097_152) {
+    this.stmtOff = new Float64Array(initialMaxId);
+    this.stmtLen = new Uint32Array(initialMaxId);
+    this.refStart = new Uint32Array(initialMaxId);
+    this.refCount = new Uint32Array(initialMaxId);
+    this.refTargets = new Uint32Array(initialRefCap);
+  }
+
+  ensureId(id: number): void {
+    if (id < this.stmtOff.length) {
+      if (id > this.maxId) this.maxId = id;
+      return;
+    }
+    let nextCap = this.stmtOff.length;
+    while (nextCap <= id) {
+      nextCap = Math.min(134_217_728, Math.max(id + 1, Math.floor(nextCap * 1.75)));
+      if (nextCap <= id) nextCap = id + 1024;
+    }
+    const nextOff = new Float64Array(nextCap);
+    nextOff.set(this.stmtOff);
+    this.stmtOff = nextOff;
+
+    const nextLen = new Uint32Array(nextCap);
+    nextLen.set(this.stmtLen);
+    this.stmtLen = nextLen;
+
+    const nextStart = new Uint32Array(nextCap);
+    nextStart.set(this.refStart);
+    this.refStart = nextStart;
+
+    const nextCount = new Uint32Array(nextCap);
+    nextCount.set(this.refCount);
+    this.refCount = nextCount;
+
+    if (id > this.maxId) this.maxId = id;
+  }
+
+  pushRef(targetId: number): void {
+    if (this.totalRefs >= this.refTargets.length) {
+      const nextCap = Math.min(
+        268_435_456,
+        Math.max(this.totalRefs + 1, Math.floor(this.refTargets.length * 1.75)),
+      );
+      const next = new Uint32Array(nextCap);
+      next.set(this.refTargets);
+      this.refTargets = next;
+    }
+    this.refTargets[this.totalRefs++] = targetId;
+  }
+}
+
+type ProductRec = { idStr: string; name: string };
+type NauoRec = {
+  id: number;
+  instanceName: string;
+  relatingPd: number;
+  relatedPd: number;
+};
+type RrRec = {
+  id: number;
+  rep1: number;
+  rep2: number;
+  transformId: number;
+  hasTransform: boolean;
+};
+type IdtRec = { axis1: number; axis2: number };
+type Axis3dRec = { pointId: number; zDirId: number; xDirId: number };
+type Cto3dRec = {
+  xDirId: number;
+  yDirId: number;
+  originId: number;
+  scale: number;
+  zDirId: number;
+};
+type RepRec = {
+  id: number;
+  entityType: string;
+  name: string;
+  items: number[];
+  contextId: number;
+};
+type RepMapRec = { originId: number; mappedRepId: number };
+type MappedItemRec = { repMapId: number; targetId: number };
+
+type PackedWorkerMesh = {
+  name: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  indices: Uint32Array;
+  edgePositions: Float32Array;
+};
+
+type TessellationJob = {
+  jobKey: string;
+  repId: number;
+  entityType: string;
+  items: number[];
+  contextId: number;
+  closureIds: Uint32Array;
+  estimatedBytes: number;
+};
+
+const latin1Decoder = new TextDecoder('iso-8859-1');
+
+function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 0.78;
+  return Math.max(0, Math.min(1, n));
+}
+
+function formatMb(bytes: number): string {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Extracts top-level comma-separated arguments inside `ENTITY_NAME(arg0, arg1, ...)`. */
+function parseEntityTopArgs(bodyAfterParen: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let inQuote = false;
+  let start = 0;
+  const n = bodyAfterParen.length;
+
+  for (let i = 0; i < n; i++) {
+    const c = bodyAfterParen.charCodeAt(i);
+    if (inQuote) {
+      if (c === 39 /* ' */) {
+        if (i + 1 < n && bodyAfterParen.charCodeAt(i + 1) === 39) {
+          i++;
+        } else {
+          inQuote = false;
+        }
+      }
+      continue;
+    }
+    if (c === 39 /* ' */) {
+      inQuote = true;
+    } else if (c === 40 /* ( */) {
+      depth++;
+    } else if (c === 41 /* ) */) {
+      if (depth === 0) {
+        args.push(bodyAfterParen.slice(start, i).trim());
+        return args;
+      }
+      depth--;
+    } else if (c === 44 /* , */ && depth === 0) {
+      args.push(bodyAfterParen.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const tail = bodyAfterParen.slice(start).trim();
+  if (tail) args.push(tail);
+  return args;
+}
+
+function parseStepRefArg(arg: string | undefined): number {
+  if (!arg) return 0;
+  const idx = arg.indexOf('#');
+  if (idx === -1) return 0;
+  let num = 0;
+  for (let i = idx + 1; i < arg.length; i++) {
+    const c = arg.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      num = num * 10 + (c - 48);
+    } else {
+      break;
+    }
+  }
+  return num;
+}
+
+function parseStepRefList(arg: string | undefined): number[] {
+  if (!arg) return [];
+  const out: number[] = [];
+  let i = 0;
+  const n = arg.length;
+  while (i < n) {
+    if (arg.charCodeAt(i) === 35 /* # */) {
+      i++;
+      let num = 0;
+      let digits = 0;
+      while (i < n) {
+        const c = arg.charCodeAt(i);
+        if (c >= 48 && c <= 57) {
+          num = num * 10 + (c - 48);
+          digits++;
+          i++;
+        } else {
+          break;
+        }
+      }
+      if (digits > 0 && num > 0) out.push(num);
+    } else {
+      i++;
+    }
+  }
+  return out;
+}
+
+function parseStepQuotedString(arg: string | undefined): string {
+  if (!arg) return '';
+  const first = arg.indexOf("'");
+  const last = arg.lastIndexOf("'");
+  if (first === -1 || last <= first) return '';
+  return decodeStepStringBody(arg.slice(first + 1, last))
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+}
+
+function parseTripleNumbers(stmtText: string): [number, number, number] | null {
+  const firstParen = stmtText.indexOf('(');
+  if (firstParen === -1) return null;
+  const innerParen = stmtText.indexOf('(', firstParen + 1);
+  if (innerParen === -1) return null;
+  const closeParen = stmtText.indexOf(')', innerParen + 1);
+  if (closeParen === -1) return null;
+  const parts = stmtText.slice(innerParen + 1, closeParen).split(',');
+  if (parts.length < 3) return null;
+  const x = Number.parseFloat(parts[0]);
+  const y = Number.parseFloat(parts[1]);
+  const z = Number.parseFloat(parts[2]);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+    return null;
+  }
+  return [x, y, z];
+}
+
+function normalizeVec3(
+  v: [number, number, number],
+  fallback: [number, number, number],
+): [number, number, number] {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  if (len < 1e-12) return fallback;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function crossVec3(
+  a: [number, number, number],
+  b: [number, number, number],
+): [number, number, number] {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function dotVec3(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/** Inverts a general 4x4 affine transformation matrix (column-major). */
+function invertAffineMat4(m: Mat4Tuple): Mat4Tuple {
+  const a00 = m[0], a01 = m[4], a02 = m[8],  tx = m[12];
+  const a10 = m[1], a11 = m[5], a12 = m[9],  ty = m[13];
+  const a20 = m[2], a21 = m[6], a22 = m[10], tz = m[14];
+
+  const c00 = a11 * a22 - a12 * a21;
+  const c01 = a02 * a21 - a01 * a22;
+  const c02 = a01 * a12 - a02 * a11;
+
+  const c10 = a12 * a20 - a10 * a22;
+  const c11 = a00 * a22 - a02 * a20;
+  const c12 = a02 * a10 - a00 * a12;
+
+  const c20 = a10 * a21 - a11 * a20;
+  const c21 = a01 * a20 - a00 * a21;
+  const c22 = a00 * a11 - a01 * a10;
+
+  const det = a00 * c00 + a10 * c01 + a20 * c02;
+  if (Math.abs(det) < 1e-14) {
+    return [...IDENTITY_MAT4] as Mat4Tuple;
+  }
+  const invDet = 1 / det;
+
+  const r00 = c00 * invDet, r01 = c01 * invDet, r02 = c02 * invDet;
+  const r10 = c10 * invDet, r11 = c11 * invDet, r12 = c12 * invDet;
+  const r20 = c20 * invDet, r21 = c21 * invDet, r22 = c22 * invDet;
+
+  const itx = -(r00 * tx + r01 * ty + r02 * tz);
+  const ity = -(r10 * tx + r11 * ty + r12 * tz);
+  const itz = -(r20 * tx + r21 * ty + r22 * tz);
+
+  return [
+    r00, r10, r20, 0,
+    r01, r11, r21, 0,
+    r02, r12, r22, 0,
+    itx, ity, itz, 1,
+  ];
+}
+
+function detectContextScaleToMm(
+  contextId: number,
+  graph: StepCsrGraph,
+  unitStmtById: Map<number, string>,
+): number {
+  if (contextId <= 0 || contextId > graph.maxId) return 1;
+  const start = graph.refStart[contextId];
+  const count = graph.refCount[contextId];
+  for (let i = 0; i < count; i++) {
+    const refId = graph.refTargets[start + i];
+    const uText = unitStmtById.get(refId);
+    if (!uText) continue;
+    if (!uText.includes('LENGTH_UNIT')) continue;
+    if (uText.includes('CONVERSION_BASED_UNIT')) {
+      if (/INCH/i.test(uText)) return 25.4;
+      if (/FOOT|FEET/i.test(uText)) return 304.8;
+    }
+    if (uText.includes('.MILLI.')) return 1;
+    if (uText.includes('.CENTI.')) return 10;
+    if (uText.includes('.DECI.')) return 100;
+    if (uText.includes('.MICRO.')) return 0.001;
+    if (uText.includes('.KILO.')) return 1_000_000;
+    if (uText.includes('.METRE.')) return 1000;
+  }
+  return 1;
+}
+
+/** Coalesces sorted statement IDs into minimal `Blob.slice()` reads and returns concatenated mini-STEP bytes. */
+async function readStatementsSubsetBytes(
+  file: Blob,
+  graph: StepCsrGraph,
+  sortedIds: Uint32Array,
+  headerBytes: Uint8Array,
+  syntheticFooterText: string,
+): Promise<Uint8Array> {
+  type ByteSpan = { start: number; end: number; ids: number[] };
+  const spans: ByteSpan[] = [];
+
+  for (let i = 0; i < sortedIds.length; i++) {
+    const id = sortedIds[i];
+    const off = graph.stmtOff[id];
+    const len = graph.stmtLen[id];
+    if (len === 0) continue;
+    const end = off + len;
+    const prev = spans[spans.length - 1];
+    if (
+      prev &&
+      off >= prev.end &&
+      off - prev.end <= COALESCE_GAP_BYTES &&
+      end - prev.start <= STREAM_CHUNK_BYTES
+    ) {
+      prev.end = end;
+      prev.ids.push(id);
+    } else {
+      spans.push({ start: off, end, ids: [id] });
+    }
+  }
+
+  const footerBytes = new TextEncoder().encode(syntheticFooterText);
+  let totalOutLen = headerBytes.byteLength + footerBytes.byteLength;
+  for (let i = 0; i < sortedIds.length; i++) {
+    const len = graph.stmtLen[sortedIds[i]];
+    if (len > 0) totalOutLen += len + 1; // + '\n'
+  }
+
+  const out = new Uint8Array(totalOutLen);
+  let wp = 0;
+  out.set(headerBytes, wp);
+  wp += headerBytes.byteLength;
+
+  for (const span of spans) {
+    const buf = new Uint8Array(await file.slice(span.start, span.end).arrayBuffer());
+    for (const id of span.ids) {
+      const localStart = graph.stmtOff[id] - span.start;
+      const len = graph.stmtLen[id];
+      out.set(buf.subarray(localStart, localStart + len), wp);
+      wp += len;
+      out[wp++] = 10; // '\n'
+    }
+  }
+
+  out.set(footerBytes, wp);
+  wp += footerBytes.byteLength;
+  return wp === out.byteLength ? out : out.subarray(0, wp);
+}
+
+/** Packs an in-process `OcctMesh` into the same compact typed-array structure produced by `occt-step-worker.js`. */
+function packOcctMeshInProcess(
+  mesh: OcctMesh,
+  skipEdges = false,
+): PackedWorkerMesh | null {
+  const srcPos = mesh.attributes?.position?.array;
+  const srcIdx = mesh.index?.array;
+  if (!srcPos || !srcIdx || srcPos.length < 9 || srcIdx.length < 3) {
+    return null;
+  }
+
+  const srcVertexCount = Math.floor(srcPos.length / 3);
+  const triCount = Math.floor(srcIdx.length / 3);
+  const srcNorm = mesh.attributes?.normal?.array;
+  const hasValidNormals = Boolean(srcNorm && srcNorm.length === srcPos.length);
+  const defaultRgb: [number, number, number] = mesh.color
+    ? [clamp01(mesh.color[0]), clamp01(mesh.color[1]), clamp01(mesh.color[2])]
+    : DEFAULT_CAD_RGB;
+
+  const brepFaces = mesh.brep_faces ?? [];
+  const hasDistinctFaceColors = brepFaces.some(
+    (f) =>
+      f.color !== null &&
+      (Math.abs(f.color[0] - defaultRgb[0]) > 1e-3 ||
+        Math.abs(f.color[1] - defaultRgb[1]) > 1e-3 ||
+        Math.abs(f.color[2] - defaultRgb[2]) > 1e-3),
+  );
+
+  let positions: Float32Array;
+  let normals: Float32Array;
+  let colors: Float32Array;
+  let indices: Uint32Array;
+
+  if (!hasDistinctFaceColors) {
+    positions = Float32Array.from(srcPos);
+    indices = Uint32Array.from(
+      srcIdx.length === triCount * 3 ? srcIdx : srcIdx.slice(0, triCount * 3),
+    );
+    normals = hasValidNormals
+      ? Float32Array.from(srcNorm!)
+      : computeVertexNormals(positions, indices);
+    colors = new Float32Array(srcVertexCount * 3);
+    for (let v = 0; v < srcVertexCount; v++) {
+      colors[v * 3] = defaultRgb[0];
+      colors[v * 3 + 1] = defaultRgb[1];
+      colors[v * 3 + 2] = defaultRgb[2];
+    }
+  } else {
+    const triR = new Float32Array(triCount).fill(defaultRgb[0]);
+    const triG = new Float32Array(triCount).fill(defaultRgb[1]);
+    const triB = new Float32Array(triCount).fill(defaultRgb[2]);
+    for (const face of brepFaces) {
+      if (!face.color) continue;
+      const r = clamp01(face.color[0]);
+      const g = clamp01(face.color[1]);
+      const b = clamp01(face.color[2]);
+      const start = Math.max(0, face.first);
+      const end = Math.min(triCount - 1, face.last);
+      for (let t = start; t <= end; t++) {
+        triR[t] = r;
+        triG[t] = g;
+        triB[t] = b;
+      }
+    }
+
+    const outPos: number[] = [];
+    const outNorm: number[] = [];
+    const outCol: number[] = [];
+    indices = new Uint32Array(triCount * 3);
+    const splitMap = new Map<number, number>();
+
+    for (let t = 0; t < triCount; t++) {
+      const r = triR[t];
+      const g = triG[t];
+      const b = triB[t];
+      const cKey =
+        ((Math.round(r * 255) << 16) |
+          (Math.round(g * 255) << 8) |
+          Math.round(b * 255)) >>>
+        0;
+      for (let c = 0; c < 3; c++) {
+        const sv = srcIdx[t * 3 + c];
+        const mapKey = sv * 16_777_216 + cKey;
+        let nv = splitMap.get(mapKey);
+        if (nv === undefined) {
+          nv = outPos.length / 3;
+          splitMap.set(mapKey, nv);
+          outPos.push(srcPos[sv * 3], srcPos[sv * 3 + 1], srcPos[sv * 3 + 2]);
+          if (hasValidNormals) {
+            outNorm.push(
+              srcNorm![sv * 3],
+              srcNorm![sv * 3 + 1],
+              srcNorm![sv * 3 + 2],
+            );
+          }
+          outCol.push(r, g, b);
+        }
+        indices[t * 3 + c] = nv;
+      }
+    }
+
+    positions = new Float32Array(outPos);
+    normals = hasValidNormals
+      ? new Float32Array(outNorm)
+      : computeVertexNormals(positions, indices);
+    colors = new Float32Array(outCol);
+  }
+
+  let edgePositions: Float32Array;
+  if (!skipEdges && triCount <= 120_000 && brepFaces.length > 0) {
+    const outEdges: number[] = [];
+    for (const face of brepFaces) {
+      const first = Math.max(0, face.first);
+      const last = Math.min(triCount - 1, face.last);
+      if (last < first) continue;
+      const edgeCounts = new Map<number, number>();
+      for (let t = first; t <= last; t++) {
+        const i0 = srcIdx[t * 3];
+        const i1 = srcIdx[t * 3 + 1];
+        const i2 = srcIdx[t * 3 + 2];
+        const a0 = i0 < i1 ? i0 * srcVertexCount + i1 : i1 * srcVertexCount + i0;
+        const a1 = i1 < i2 ? i1 * srcVertexCount + i2 : i2 * srcVertexCount + i1;
+        const a2 = i2 < i0 ? i2 * srcVertexCount + i0 : i0 * srcVertexCount + i2;
+        edgeCounts.set(a0, (edgeCounts.get(a0) ?? 0) + 1);
+        edgeCounts.set(a1, (edgeCounts.get(a1) ?? 0) + 1);
+        edgeCounts.set(a2, (edgeCounts.get(a2) ?? 0) + 1);
+      }
+      for (const [ek, count] of edgeCounts.entries()) {
+        if (count !== 1) continue;
+        const va = Math.floor(ek / srcVertexCount);
+        const vb = ek - va * srcVertexCount;
+        outEdges.push(
+          srcPos[va * 3],
+          srcPos[va * 3 + 1],
+          srcPos[va * 3 + 2],
+          srcPos[vb * 3],
+          srcPos[vb * 3 + 1],
+          srcPos[vb * 3 + 2],
+        );
+      }
+    }
+    edgePositions = new Float32Array(outEdges);
+  } else {
+    edgePositions = new Float32Array(0);
+  }
+
+  return {
+    name: mesh.name?.trim() || '',
+    positions,
+    normals,
+    colors,
+    indices,
+    edgePositions,
+  };
+}
+
+function collectNodeMeshes(node: OcctNode, out: number[]): void {
+  for (const m of node.meshes ?? []) out.push(m);
+  for (const child of node.children ?? []) collectNodeMeshes(child, out);
+}
+
+function mapOcctRepNodes(node: OcctNode, byKey: Map<string, number[]>): void {
+  const name = (node.name ?? '').trim();
+  if (name.startsWith('__REP_') && name.endsWith('__')) {
+    const key = name.slice(6, -2);
+    const list = byKey.get(key) ?? [];
+    collectNodeMeshes(node, list);
+    byKey.set(key, list);
+    return;
+  }
+  for (const child of node.children ?? []) {
+    mapOcctRepNodes(child, byKey);
+  }
+}
+
+/** Merges 1 or more packed meshes belonging to a representation into a single GPU-instancing `CadMeshPrototype`. */
+function mergePackedMeshesToPrototype(
+  protoId: string,
+  name: string,
+  meshes: PackedWorkerMesh[],
+): CadMeshPrototype | null {
+  if (meshes.length === 0) return null;
+
+  if (meshes.length === 1) {
+    const m = meshes[0];
+    const vertexCount = Math.floor(m.positions.length / 3);
+    const triangleCount = Math.floor(m.indices.length / 3);
+    if (vertexCount === 0 || triangleCount === 0) return null;
+    return {
+      id: protoId,
+      name: name || m.name || protoId,
+      positions: m.positions,
+      normals: m.normals,
+      colors: m.colors,
+      indices: m.indices,
+      edgeSegments: m.edgePositions,
+      triangleCount,
+      vertexCount,
+      localBounds: computeBoundsFromPositions(m.positions),
+    };
+  }
+
+  let totalPosLen = 0;
+  let totalIdxLen = 0;
+  let totalEdgeLen = 0;
+  for (const m of meshes) {
+    totalPosLen += m.positions.length;
+    totalIdxLen += m.indices.length;
+    totalEdgeLen += m.edgePositions.length;
+  }
+  if (totalPosLen < 9 || totalIdxLen < 3) return null;
+
+  const positions = new Float32Array(totalPosLen);
+  const normals = new Float32Array(totalPosLen);
+  const colors = new Float32Array(totalPosLen);
+  const indices = new Uint32Array(totalIdxLen);
+  const edgeSegments = new Float32Array(totalEdgeLen);
+
+  let posOff = 0;
+  let idxOff = 0;
+  let edgeOff = 0;
+  let vertexBase = 0;
+
+  for (const m of meshes) {
+    positions.set(m.positions, posOff);
+    normals.set(m.normals, posOff);
+    colors.set(m.colors, posOff);
+    posOff += m.positions.length;
+
+    for (let i = 0; i < m.indices.length; i++) {
+      indices[idxOff + i] = m.indices[i] + vertexBase;
+    }
+    idxOff += m.indices.length;
+    vertexBase += Math.floor(m.positions.length / 3);
+
+    if (m.edgePositions.length > 0) {
+      edgeSegments.set(m.edgePositions, edgeOff);
+      edgeOff += m.edgePositions.length;
+    }
+  }
+
+  return {
+    id: protoId,
+    name,
+    positions,
+    normals,
+    colors,
+    indices,
+    edgeSegments,
+    triangleCount: Math.floor(indices.length / 3),
+    vertexCount: Math.floor(positions.length / 3),
+    localBounds: computeBoundsFromPositions(positions),
+  };
+}
+
+/** Browser Web Worker client with automatic crash recovery for a single worker slot. */
+class BrowserOcctWorkerSlot {
+  private worker: Worker | null = null;
+  private reqSeq = 1;
+
+  private ensureWorker(): Worker {
+    if (!this.worker) {
+      this.worker = new Worker('/occt-step-worker.js');
+    }
+    return this.worker;
+  }
+
+  reset(): void {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+  }
+
+  runBatch(
+    bytes: Uint8Array,
+    jobKeys: string[],
+    params: OcctTriangulationParams,
+    skipEdges = false,
+  ): Promise<Map<string, PackedWorkerMesh[]>> {
+    return new Promise((resolve, reject) => {
+      let w: Worker;
+      try {
+        w = this.ensureWorker();
+      } catch (err) {
+        reject(err);
+        return;
+      }
+
+      const id = this.reqSeq++;
+      const cleanup = () => {
+        w.removeEventListener('message', onMsg);
+        w.removeEventListener('error', onErr);
+      };
+
+      const onMsg = (ev: MessageEvent) => {
+        const data = ev.data as
+          | {
+              id: number;
+              ok: true;
+              jobs: Array<{ jobKey: string; meshes: PackedWorkerMesh[] }>;
+            }
+          | { id: number; ok: false; error: string };
+        if (!data || data.id !== id) return;
+        cleanup();
+        if (!data.ok) {
+          this.reset();
+          reject(new Error(data.error || 'OCCT worker batch failed'));
+          return;
+        }
+        const out = new Map<string, PackedWorkerMesh[]>();
+        for (const j of data.jobs) {
+          out.set(j.jobKey, j.meshes);
+        }
+        resolve(out);
+      };
+
+      const onErr = (ev: ErrorEvent) => {
+        cleanup();
+        this.reset();
+        reject(new Error(ev.message || 'OCCT Web Worker initialization/runtime error'));
+      };
+
+      w.addEventListener('message', onMsg);
+      w.addEventListener('error', onErr);
+
+      const copy =
+        bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+          ? bytes
+          : bytes.slice();
+      w.postMessage(
+        { id, bytes: copy, jobKeys, params, skipEdges },
+        [copy.buffer],
+      );
+    });
+  }
+}
+
+async function runBatchInProcess(
+  bytes: Uint8Array,
+  jobKeys: string[],
+  params: OcctTriangulationParams,
+  skipEdges = false,
+): Promise<Map<string, PackedWorkerMesh[]>> {
+  try {
+    const occt = await getOcctInstance();
+    const res = occt.ReadStepFile(bytes, params);
+    if (!res?.success) {
+      throw new Error('OpenCASCADE ReadStepFile returned unsuccessful');
+    }
+    const byKey = new Map<string, number[]>();
+    if (res.root) {
+      mapOcctRepNodes(res.root, byKey);
+    }
+    if (byKey.size === 0 && jobKeys.length === 1 && res.meshes.length > 0) {
+      byKey.set(
+        jobKeys[0],
+        res.meshes.map((_, idx) => idx),
+      );
+    }
+
+    const out = new Map<string, PackedWorkerMesh[]>();
+    for (const [key, idxs] of byKey.entries()) {
+      const packedList: PackedWorkerMesh[] = [];
+      const seen = new Set<number>();
+      for (const mIdx of idxs) {
+        if (seen.has(mIdx)) continue;
+        seen.add(mIdx);
+        const mesh = res.meshes[mIdx];
+        if (!mesh) continue;
+        const packed = packOcctMeshInProcess(mesh, skipEdges);
+        if (packed) packedList.push(packed);
+      }
+      out.set(key, packedList);
+    }
+    return out;
+  } catch (err) {
+    resetOcctInstance();
+    throw err;
+  }
+}
+
+/**
+ * Partitioned Streaming B-Rep / NURBS STEP Assembly Parser (`Blob.slice()` + CSR Dependency Closure + Multi-Worker OCCT WASM).
+ *
+ * Designed specifically for large exact NURBS STEP AP203 / AP214 / AP242 assemblies (64 MB up to 5 GB, e.g. 600+ MB CATIA V5
+ * full-vehicle assemblies with millions of `CARTESIAN_POINT` / `B_SPLINE_SURFACE` / `ADVANCED_FACE` entities) that exceed
+ * a single 32-bit OpenCASCADE WebAssembly 2 GiB heap when read monolithically.
+ */
+export async function parsePartitionedStepBlob(
+  file: Blob,
+  fileName: string,
+  onProgress?: StepProgressCallback,
+): Promise<CadModel> {
+  const startedAt = performance.now();
+  const totalBytes = file.size;
+
+  const graph = new StepCsrGraph(
+    Math.min(33_554_432, Math.max(65_536, Math.ceil(totalBytes / 60))),
+    Math.min(67_108_864, Math.max(131_072, Math.ceil(totalBytes / 45))),
+  );
+
+  // Assembly, placement, unit & styling tables captured during Pass 1 streaming scan
+  const products = new Map<number, ProductRec>();
+  const pdfToProduct = new Map<number, number>();
+  const pdToPdf = new Map<number, number>();
+  const pdsToDef = new Map<number, number>(); // #pds -> #pd OR #nauo
+  const sdrList: Array<{ pdsId: number; repId: number }> = [];
+  const nauos: NauoRec[] = [];
+  const nauoById = new Map<number, NauoRec>();
+  const cdsrList: Array<{ rrId: number; pdsId: number }> = [];
+  const rrs = new Map<number, RrRec>();
+  const idts = new Map<number, IdtRec>();
+  const axis3ds = new Map<number, Axis3dRec>();
+  const cto3ds = new Map<number, Cto3dRec>();
+  const repMaps = new Map<number, RepMapRec>();
+  const mappedItems = new Map<number, MappedItemRec>();
+  const reps = new Map<number, RepRec>();
+  const candidateBrepItems = new Set<number>();
+  const styledTargetAssignments = new Map<number, number[]>(); // geometryTargetId -> PRESENTATION_STYLE_ASSIGNMENT ref IDs
+  const unitStmtById = new Map<number, string>();
+  const neededPointIds = new Set<number>();
+  const neededDirIds = new Set<number>();
+
+  let headerText = '';
+  let inDataSection = false;
+  let carry = new Uint8Array(0);
+  let carryBaseOffset = 0;
+
+  // ============================================================================
+  // PASS 1: Streaming 16 MiB CSR Statement & Assembly Graph Indexer
+  // ============================================================================
+  for (let offset = 0; offset < totalBytes; offset += STREAM_CHUNK_BYTES) {
+    const end = Math.min(totalBytes, offset + STREAM_CHUNK_BYTES);
+    const sliceBytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+
+    let buf: Uint8Array;
+    let bufBaseOffset: number;
+    if (carry.byteLength > 0) {
+      buf = new Uint8Array(carry.byteLength + sliceBytes.byteLength);
+      buf.set(carry, 0);
+      buf.set(sliceBytes, carry.byteLength);
+      bufBaseOffset = carryBaseOffset;
+    } else {
+      buf = sliceBytes;
+      bufBaseOffset = offset;
+    }
+
+    const len = buf.byteLength;
+    let stmtStart = 0;
+    let inQuote = false;
+    let inComment = false;
+
+    for (let i = 0; i < len; i++) {
+      const b = buf[i];
+      if (inComment) {
+        if (b === 42 /* * */ && i + 1 < len && buf[i + 1] === 47 /* / */) {
+          inComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (inQuote) {
+        if (b === 39 /* ' */) {
+          if (i + 1 < len && buf[i + 1] === 39) {
+            i++;
+          } else {
+            inQuote = false;
+          }
+        }
+        continue;
+      }
+      if (b === 47 /* / */ && i + 1 < len && buf[i + 1] === 42 /* * */) {
+        inComment = true;
+        i++;
+        continue;
+      }
+      if (b === 39 /* ' */) {
+        inQuote = true;
+        continue;
+      }
+      if (b !== 59 /* ; */) {
+        continue;
+      }
+
+      // Complete STEP statement [stmtStart .. i] inclusive of ';'
+      let s = stmtStart;
+      while (s <= i && buf[s] <= 32) s++;
+      const e = i + 1;
+      stmtStart = e;
+      if (s >= e) continue;
+
+      if (!inDataSection) {
+        const token = latin1Decoder.decode(buf.subarray(s, Math.min(e, s + 64))).trim();
+        if (/^DATA\s*;$/i.test(token)) {
+          if (!headerText) {
+            const rawHeader = latin1Decoder.decode(
+              buf.subarray(0, Math.min(len, e)),
+            );
+            const dataPos = rawHeader.toUpperCase().lastIndexOf('DATA');
+            headerText =
+              dataPos > 0
+                ? `${rawHeader.slice(0, dataPos).trim()}\nDATA;\n`
+                : 'ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((\'ACCSYS STEP Slice\'),\'2;1\');\nFILE_NAME(\'slice.stp\',\'2026-01-01\',(\'\'),(\'\'),\'\',\'\',\'\');\nFILE_SCHEMA((\'AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF\'));\nENDSEC;\nDATA;\n';
+          }
+          inDataSection = true;
+        }
+        continue;
+      }
+
+      if (buf[s] !== 35 /* # */) {
+        const kw = latin1Decoder.decode(buf.subarray(s, Math.min(e, s + 16))).trim();
+        if (/^ENDSEC\s*;$/i.test(kw)) {
+          inDataSection = false;
+        }
+        continue;
+      }
+
+      // Parse `#<id> = ... ;`
+      let p = s + 1;
+      let id = 0;
+      while (p < e) {
+        const c = buf[p];
+        if (c >= 48 && c <= 57) {
+          id = id * 10 + (c - 48);
+          p++;
+        } else {
+          break;
+        }
+      }
+      if (id <= 0) continue;
+      while (p < e && (buf[p] <= 32 || buf[p] === 61 /* = */)) p++;
+      if (p >= e) continue;
+
+      graph.ensureId(id);
+      graph.stmtOff[id] = bufBaseOffset + s;
+      graph.stmtLen[id] = e - s;
+
+      // Extract leading entity keyword (or '(' for complex entity instances)
+      const isComplex = buf[p] === 40 /* ( */;
+      let kwStart = p;
+      if (isComplex) {
+        kwStart++;
+        while (kwStart < e && buf[kwStart] <= 32) kwStart++;
+      }
+      let kwEnd = kwStart;
+      while (kwEnd < e) {
+        const c = buf[kwEnd];
+        if (
+          (c >= 65 && c <= 90) ||
+          (c >= 97 && c <= 122) ||
+          (c >= 48 && c <= 57) ||
+          c === 95 /* _ */
+        ) {
+          kwEnd++;
+        } else {
+          break;
+        }
+      }
+
+      // Scan outgoing `#ref` edges outside single quotes & comments
+      const refStartIdx = graph.totalRefs;
+      let rq = false;
+      let rc = false;
+      for (let k = p; k < e; k++) {
+        const cb = buf[k];
+        if (rc) {
+          if (cb === 42 && k + 1 < e && buf[k + 1] === 47) {
+            rc = false;
+            k++;
+          }
+          continue;
+        }
+        if (rq) {
+          if (cb === 39) {
+            if (k + 1 < e && buf[k + 1] === 39) k++;
+            else rq = false;
+          }
+          continue;
+        }
+        if (cb === 47 && k + 1 < e && buf[k + 1] === 42) {
+          rc = true;
+          k++;
+          continue;
+        }
+        if (cb === 39) {
+          rq = true;
+          continue;
+        }
+        if (cb === 35 /* # */) {
+          let rNum = 0;
+          let rDigits = 0;
+          let rk = k + 1;
+          while (rk < e) {
+            const d = buf[rk];
+            if (d >= 48 && d <= 57) {
+              rNum = rNum * 10 + (d - 48);
+              rDigits++;
+              rk++;
+            } else {
+              break;
+            }
+          }
+          if (rDigits > 0 && rNum > 0) {
+            graph.pushRef(rNum);
+          }
+          k = rk - 1;
+        }
+      }
+      graph.refStart[id] = refStartIdx;
+      graph.refCount[id] = graph.totalRefs - refStartIdx;
+
+      // Tight byte-level (firstChar, kwLen) prefilter: skips 99.5% of bulk geometry entities
+      // (4.6M CARTESIAN_POINT, 800k ORIENTED_EDGE, 450k EDGE_CURVE, 350k B_SPLINE_*, 140k ADVANCED_FACE, 250k LINE)
+      // without invoking TextDecoder.decode!
+      const firstChar = buf[kwStart];
+      const kwLen = kwEnd - kwStart;
+      if (!isComplex && kwLen < 7) continue;
+
+      let mayMatchMetadata = isComplex;
+      if (!mayMatchMetadata) {
+        switch (firstChar) {
+          case 80 /* P */:
+            mayMatchMetadata =
+              kwLen === 7 || kwLen === 18 || kwLen === 24 || kwLen === 28 || kwLen === 50;
+            break;
+          case 83 /* S */:
+            mayMatchMetadata =
+              kwLen === 11 || kwLen === 20 || kwLen === 25 || kwLen === 31 || kwLen === 33;
+            break;
+          case 78 /* N */:
+            mayMatchMetadata = kwLen === 30;
+            break;
+          case 67 /* C */:
+            mayMatchMetadata = kwLen === 25 || kwLen === 36 || kwLen === 38;
+            break;
+          case 82 /* R */:
+            mayMatchMetadata = kwLen === 18 || kwLen === 27;
+            break;
+          case 73 /* I */:
+            mayMatchMetadata = kwLen === 27;
+            break;
+          case 65 /* A */:
+            mayMatchMetadata = kwLen === 18 || kwLen === 34;
+            break;
+          case 77 /* M */:
+            mayMatchMetadata = kwLen === 11 || kwLen === 19 || kwLen === 37;
+            break;
+          case 71 /* G */:
+            mayMatchMetadata =
+              kwLen === 13 || kwLen === 19 || kwLen === 50 || kwLen === 52;
+            break;
+          case 70 /* F */:
+            mayMatchMetadata =
+              (kwLen === 12 && buf[kwStart + 4] === 84 /* T in FACETED_BREP */) ||
+              kwLen === 24 ||
+              kwLen === 33;
+            break;
+          case 84 /* T */:
+            mayMatchMetadata = kwLen === 17 || kwLen === 32;
+            break;
+          case 79 /* O */:
+            mayMatchMetadata = kwLen === 23;
+            break;
+          case 66 /* B */:
+            mayMatchMetadata = kwLen === 15 && buf[kwStart + 1] === 82 /* R in BREP_WITH_VOIDS */;
+            break;
+          case 76 /* L */:
+            mayMatchMetadata = kwLen === 11;
+            break;
+          default:
+            mayMatchMetadata = false;
+        }
+      }
+
+      if (mayMatchMetadata) {
+        const kw = latin1Decoder.decode(buf.subarray(kwStart, kwEnd));
+        if (isComplex) {
+          const stmtText = latin1Decoder.decode(buf.subarray(p, e - 1));
+          if (stmtText.includes('REPRESENTATION_RELATIONSHIP')) {
+            const rrIdx = stmtText.indexOf('REPRESENTATION_RELATIONSHIP(');
+            if (rrIdx !== -1) {
+              const rrArgs = parseEntityTopArgs(
+                stmtText.slice(rrIdx + 'REPRESENTATION_RELATIONSHIP('.length),
+              );
+              const rep1 = parseStepRefArg(rrArgs[2]);
+              const rep2 = parseStepRefArg(rrArgs[3]);
+              let transformId = 0;
+              let hasTransform = false;
+              const trIdx = stmtText.indexOf(
+                'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(',
+              );
+              if (trIdx !== -1) {
+                const trArgs = parseEntityTopArgs(
+                  stmtText.slice(
+                    trIdx +
+                      'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION('.length,
+                  ),
+                );
+                transformId = parseStepRefArg(trArgs[0]);
+                hasTransform = transformId > 0;
+              }
+              if (rep1 > 0 && rep2 > 0) {
+                rrs.set(id, { id, rep1, rep2, transformId, hasTransform });
+              }
+            }
+          } else if (stmtText.includes('LENGTH_UNIT')) {
+            unitStmtById.set(id, stmtText);
+          } else if (stmtText.includes('SHAPE_REPRESENTATION')) {
+            const srIdx = stmtText.indexOf('SHAPE_REPRESENTATION(');
+            if (srIdx !== -1) {
+              const srArgs = parseEntityTopArgs(
+                stmtText.slice(srIdx + 'SHAPE_REPRESENTATION('.length),
+              );
+              reps.set(id, {
+                id,
+                entityType: 'SHAPE_REPRESENTATION',
+                name: parseStepQuotedString(srArgs[0]),
+                items: parseStepRefList(srArgs[1]),
+                contextId: parseStepRefArg(srArgs[2]),
+              });
+            }
+          }
+          continue;
+        }
+
+        if (kw === 'PRODUCT') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          products.set(id, {
+            idStr: parseStepQuotedString(args[0]),
+            name: parseStepQuotedString(args[1]),
+          });
+        } else if (
+          kw === 'PRODUCT_DEFINITION_FORMATION' ||
+          kw === 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE'
+        ) {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const prodId = parseStepRefArg(args[2]);
+          if (prodId > 0) pdfToProduct.set(id, prodId);
+        } else if (kw === 'PRODUCT_DEFINITION') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const pdfId = parseStepRefArg(args[2]);
+          if (pdfId > 0) pdToPdf.set(id, pdfId);
+        } else if (kw === 'PRODUCT_DEFINITION_SHAPE') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const defId = parseStepRefArg(args[2]);
+          if (defId > 0) pdsToDef.set(id, defId);
+        } else if (kw === 'SHAPE_DEFINITION_REPRESENTATION') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const pdsId = parseStepRefArg(args[0]);
+          const repId = parseStepRefArg(args[1]);
+          if (pdsId > 0 && repId > 0) sdrList.push({ pdsId, repId });
+        } else if (kw === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const relatingPd = parseStepRefArg(args[3]);
+          const relatedPd = parseStepRefArg(args[4]);
+          if (relatingPd > 0 && relatedPd > 0) {
+            const rec: NauoRec = {
+              id,
+              instanceName:
+                parseStepQuotedString(args[1]) ||
+                parseStepQuotedString(args[0]),
+              relatingPd,
+              relatedPd,
+            };
+            nauos.push(rec);
+            nauoById.set(id, rec);
+          }
+        } else if (kw === 'CONTEXT_DEPENDENT_SHAPE_REPRESENTATION') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const rrId = parseStepRefArg(args[0]);
+          const pdsId = parseStepRefArg(args[1]);
+          if (rrId > 0 && pdsId > 0) cdsrList.push({ rrId, pdsId });
+        } else if (
+          kw === 'SHAPE_REPRESENTATION_RELATIONSHIP' ||
+          kw === 'REPRESENTATION_RELATIONSHIP'
+        ) {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const rep1 = parseStepRefArg(args[2]);
+          const rep2 = parseStepRefArg(args[3]);
+          if (rep1 > 0 && rep2 > 0) {
+            rrs.set(id, {
+              id,
+              rep1,
+              rep2,
+              transformId: 0,
+              hasTransform: false,
+            });
+          }
+        } else if (kw === 'ITEM_DEFINED_TRANSFORMATION') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const axis1 = parseStepRefArg(args[2]);
+          const axis2 = parseStepRefArg(args[3]);
+          if (axis1 > 0 && axis2 > 0) idts.set(id, { axis1, axis2 });
+        } else if (kw === 'AXIS2_PLACEMENT_3D') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const pointId = parseStepRefArg(args[1]);
+          const zDirId = parseStepRefArg(args[2]);
+          const xDirId = parseStepRefArg(args[3]);
+          axis3ds.set(id, { pointId, zDirId, xDirId });
+        } else if (kw === 'CARTESIAN_TRANSFORMATION_OPERATOR_3D') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const xDirId = parseStepRefArg(args[2]);
+          const yDirId = parseStepRefArg(args[3]);
+          const originId = parseStepRefArg(args[4]);
+          const scaleParsed = args[5] ? Number.parseFloat(args[5]) : 1;
+          const zDirId = parseStepRefArg(args[6]);
+          cto3ds.set(id, {
+            xDirId,
+            yDirId,
+            originId,
+            scale: Number.isFinite(scaleParsed) && scaleParsed > 0 ? scaleParsed : 1,
+            zDirId,
+          });
+        } else if (kw === 'REPRESENTATION_MAP') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const originId = parseStepRefArg(args[0]);
+          const mappedRepId = parseStepRefArg(args[1]);
+          if (originId > 0 && mappedRepId > 0) {
+            repMaps.set(id, { originId, mappedRepId });
+          }
+        } else if (kw === 'MAPPED_ITEM') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const repMapId = parseStepRefArg(args[1]);
+          const targetId = parseStepRefArg(args[2]);
+          if (repMapId > 0 && targetId > 0) {
+            mappedItems.set(id, { repMapId, targetId });
+          }
+        } else if (kw === 'SHAPE_REPRESENTATION' || LEAF_SHAPE_REP_TYPES.has(kw)) {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          reps.set(id, {
+            id,
+            entityType: kw,
+            name: parseStepQuotedString(args[0]),
+            items: parseStepRefList(args[1]),
+            contextId: parseStepRefArg(args[2]),
+          });
+        } else if (BREP_ITEM_TYPES.has(kw)) {
+          candidateBrepItems.add(id);
+        } else if (kw === 'STYLED_ITEM') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const styleRefs = parseStepRefList(args[1]);
+          const targetId = parseStepRefArg(args[2]);
+          if (
+            targetId > 0 &&
+            styleRefs.length > 0 &&
+            !styledTargetAssignments.has(targetId)
+          ) {
+            styledTargetAssignments.set(targetId, styleRefs);
+          }
+        } else if (kw === 'OVER_RIDING_STYLED_ITEM') {
+          const args = parseEntityTopArgs(
+            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
+          );
+          const styleRefs = parseStepRefList(args[1]);
+          const targetId = parseStepRefArg(args[2]);
+          if (targetId > 0 && styleRefs.length > 0) {
+            // Override takes precedence over base STYLED_ITEM without pulling `over_ridden_style` parent representation into sub-slices
+            styledTargetAssignments.set(targetId, styleRefs);
+          }
+        } else if (kw === 'LENGTH_UNIT') {
+          unitStmtById.set(id, latin1Decoder.decode(buf.subarray(p, e - 1)));
+        }
+      }
+    }
+
+    if (end < totalBytes && stmtStart < len) {
+      carry = buf.slice(stmtStart);
+      carryBaseOffset = bufBaseOffset + stmtStart;
+    } else {
+      carry = new Uint8Array(0);
+      carryBaseOffset = end;
+    }
+
+    onProgress?.(
+      `正在索引 STEP 幾何相依圖（${formatMb(end)} / ${formatMb(totalBytes)}）…`,
+    );
+    await yieldToUi();
+  }
+
+  if (graph.maxId === 0 || reps.size === 0) {
+    throw new Error(
+      `此 STEP 檔案（${fileName}）未包含可解析的 SHAPE_REPRESENTATION 幾何定義。`,
+    );
+  }
+
+  if (!headerText) {
+    headerText =
+      "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ACCSYS STEP Slice'),'2;1');\nFILE_NAME('slice.stp','2026-01-01',(''),(''),'','','');\nFILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\nDATA;\n";
+  }
+  const headerBytes = new TextEncoder().encode(headerText);
+
+  // ============================================================================
+  // PASS 1.5: Resolve Assembly Placement Coordinates, Units & Leaf Representations
+  // ============================================================================
+  for (const idt of idts.values()) {
+    const a1 = axis3ds.get(idt.axis1);
+    const a2 = axis3ds.get(idt.axis2);
+    if (a1) {
+      if (a1.pointId > 0) neededPointIds.add(a1.pointId);
+      if (a1.zDirId > 0) neededDirIds.add(a1.zDirId);
+      if (a1.xDirId > 0) neededDirIds.add(a1.xDirId);
+    }
+    if (a2) {
+      if (a2.pointId > 0) neededPointIds.add(a2.pointId);
+      if (a2.zDirId > 0) neededDirIds.add(a2.zDirId);
+      if (a2.xDirId > 0) neededDirIds.add(a2.xDirId);
+    }
+  }
+  for (const rm of repMaps.values()) {
+    const a = axis3ds.get(rm.originId);
+    if (a) {
+      if (a.pointId > 0) neededPointIds.add(a.pointId);
+      if (a.zDirId > 0) neededDirIds.add(a.zDirId);
+      if (a.xDirId > 0) neededDirIds.add(a.xDirId);
+    }
+  }
+  for (const mi of mappedItems.values()) {
+    const a = axis3ds.get(mi.targetId);
+    if (a) {
+      if (a.pointId > 0) neededPointIds.add(a.pointId);
+      if (a.zDirId > 0) neededDirIds.add(a.zDirId);
+      if (a.xDirId > 0) neededDirIds.add(a.xDirId);
+    }
+    const c = cto3ds.get(mi.targetId);
+    if (c) {
+      if (c.originId > 0) neededPointIds.add(c.originId);
+      if (c.xDirId > 0) neededDirIds.add(c.xDirId);
+      if (c.yDirId > 0) neededDirIds.add(c.yDirId);
+      if (c.zDirId > 0) neededDirIds.add(c.zDirId);
+    }
+  }
+
+  // Batch-read only the ~thousands of CARTESIAN_POINT & DIRECTION statements used by assembly transforms
+  const coordsById = new Map<number, [number, number, number]>();
+  const placementCoordIds = Array.from(
+    new Set([...neededPointIds, ...neededDirIds]),
+  )
+    .filter((id) => id > 0 && id <= graph.maxId && graph.stmtLen[id] > 0)
+    .sort((a, b) => graph.stmtOff[a] - graph.stmtOff[b]);
+
+  if (placementCoordIds.length > 0) {
+    let i = 0;
+    while (i < placementCoordIds.length) {
+      const spanStart = graph.stmtOff[placementCoordIds[i]];
+      let spanEnd = spanStart + graph.stmtLen[placementCoordIds[i]];
+      const group: number[] = [placementCoordIds[i]];
+      i++;
+      while (i < placementCoordIds.length) {
+        const nextId = placementCoordIds[i];
+        const off = graph.stmtOff[nextId];
+        const end = off + graph.stmtLen[nextId];
+        if (
+          off - spanEnd <= COALESCE_GAP_BYTES &&
+          end - spanStart <= STREAM_CHUNK_BYTES
+        ) {
+          spanEnd = Math.max(spanEnd, end);
+          group.push(nextId);
+          i++;
+        } else {
+          break;
+        }
+      }
+      const chunk = new Uint8Array(
+        await file.slice(spanStart, spanEnd).arrayBuffer(),
+      );
+      for (const id of group) {
+        const ls = graph.stmtOff[id] - spanStart;
+        const text = latin1Decoder.decode(
+          chunk.subarray(ls, ls + graph.stmtLen[id]),
+        );
+        const triple = parseTripleNumbers(text);
+        if (triple) coordsById.set(id, triple);
+      }
+    }
+  }
+
+  // Per-representation unit scale factor to mm (because OCCT converts each mini-STEP to linearUnit: 'millimeter')
+  const contextScaleCache = new Map<number, number>();
+  const getRepScaleToMm = (repId: number): number => {
+    const rep = reps.get(repId);
+    if (!rep || rep.contextId <= 0) return 1;
+    let cached = contextScaleCache.get(rep.contextId);
+    if (cached === undefined) {
+      cached = detectContextScaleToMm(rep.contextId, graph, unitStmtById);
+      contextScaleCache.set(rep.contextId, cached);
+    }
+    return cached;
+  };
+
+  const buildAxisMat4 = (axisId: number, scaleToMm: number): Mat4Tuple => {
+    const ax = axis3ds.get(axisId);
+    if (!ax) return [...IDENTITY_MAT4] as Mat4Tuple;
+    const p = coordsById.get(ax.pointId) ?? [0, 0, 0];
+    const zAxis = normalizeVec3(
+      coordsById.get(ax.zDirId) ?? [0, 0, 1],
+      [0, 0, 1],
+    );
+    let xRaw = coordsById.get(ax.xDirId);
+    if (!xRaw) {
+      xRaw =
+        Math.abs(zAxis[0]) < 0.9
+          ? [1, 0, 0]
+          : [0, 1, 0];
+    }
+    // Gram-Schmidt orthogonalize X against Z per ISO 10303-42 `build_axes`
+    const dotZX = dotVec3(xRaw, zAxis);
+    const xProj: [number, number, number] = [
+      xRaw[0] - dotZX * zAxis[0],
+      xRaw[1] - dotZX * zAxis[1],
+      xRaw[2] - dotZX * zAxis[2],
+    ];
+    const xAxis = normalizeVec3(
+      xProj,
+      Math.abs(zAxis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0],
+    );
+    const yAxis = normalizeVec3(crossVec3(zAxis, xAxis), [0, 1, 0]);
+
+    return [
+      xAxis[0], xAxis[1], xAxis[2], 0,
+      yAxis[0], yAxis[1], yAxis[2], 0,
+      zAxis[0], zAxis[1], zAxis[2], 0,
+      p[0] * scaleToMm, p[1] * scaleToMm, p[2] * scaleToMm, 1,
+    ];
+  };
+
+  const buildTargetPlacementMat4 = (
+    targetId: number,
+    scaleToMm: number,
+  ): Mat4Tuple => {
+    if (axis3ds.has(targetId)) {
+      return buildAxisMat4(targetId, scaleToMm);
+    }
+    const cto = cto3ds.get(targetId);
+    if (!cto) return [...IDENTITY_MAT4] as Mat4Tuple;
+    const p = coordsById.get(cto.originId) ?? [0, 0, 0];
+    const zAxis = normalizeVec3(
+      coordsById.get(cto.zDirId) ?? [0, 0, 1],
+      [0, 0, 1],
+    );
+    const xAxis = normalizeVec3(
+      coordsById.get(cto.xDirId) ?? [1, 0, 0],
+      [1, 0, 0],
+    );
+    const yAxis = cto.yDirId
+      ? normalizeVec3(
+          coordsById.get(cto.yDirId) ?? crossVec3(zAxis, xAxis),
+          crossVec3(zAxis, xAxis),
+        )
+      : normalizeVec3(crossVec3(zAxis, xAxis), [0, 1, 0]);
+    const s = cto.scale;
+    return [
+      xAxis[0] * s, xAxis[1] * s, xAxis[2] * s, 0,
+      yAxis[0] * s, yAxis[1] * s, yAxis[2] * s, 0,
+      zAxis[0] * s, zAxis[1] * s, zAxis[2] * s, 0,
+      p[0] * scaleToMm, p[1] * scaleToMm, p[2] * scaleToMm, 1,
+    ];
+  };
+
+  // Identify geometric leaf representations:
+  // 1) Typed geometric shape representations (ADVANCED_BREP_SHAPE_REPRESENTATION, MANIFOLD_SURFACE_SHAPE_REPRESENTATION, ...)
+  // 2) Untyped SHAPE_REPRESENTATION whose items directly include B-Rep solids/shells/surfaces
+  const geometricLeafRepIds = new Set<number>();
+  for (const rep of reps.values()) {
+    const hasBrepItem = rep.items.some((itemId) => candidateBrepItems.has(itemId));
+    if (LEAF_SHAPE_REP_TYPES.has(rep.entityType)) {
+      const onlyMapped =
+        rep.items.length > 0 &&
+        !hasBrepItem &&
+        rep.items.every((it) => mappedItems.has(it) || axis3ds.has(it));
+      if (!onlyMapped) {
+        geometricLeafRepIds.add(rep.id);
+      }
+    } else if (hasBrepItem) {
+      geometricLeafRepIds.add(rep.id);
+    }
+  }
+
+  // Link neutral SHAPE_REPRESENTATION -> geometric leaf representations via non-transformed SHAPE_REPRESENTATION_RELATIONSHIP
+  const neutralRepLinks = new Map<number, number[]>();
+  const addNeutralLink = (a: number, b: number) => {
+    const list = neutralRepLinks.get(a);
+    if (list) {
+      if (!list.includes(b)) list.push(b);
+    } else {
+      neutralRepLinks.set(a, [b]);
+    }
+  };
+  for (const rr of rrs.values()) {
+    if (rr.hasTransform) continue;
+    addNeutralLink(rr.rep1, rr.rep2);
+    addNeutralLink(rr.rep2, rr.rep1);
+  }
+
+  // Map ProductDefinition -> associated Representations
+  const pdToReps = new Map<number, Set<number>>();
+  const repToPds = new Map<number, Set<number>>();
+  for (const { pdsId, repId } of sdrList) {
+    const defId = pdsToDef.get(pdsId);
+    if (!defId || nauoById.has(defId)) continue; // Skip NAUO PDS entries
+    let set = pdToReps.get(defId);
+    if (!set) {
+      set = new Set<number>();
+      pdToReps.set(defId, set);
+    }
+    set.add(repId);
+
+    let rSet = repToPds.get(repId);
+    if (!rSet) {
+      rSet = new Set<number>();
+      repToPds.set(repId, rSet);
+    }
+    rSet.add(defId);
+  }
+
+  const getProductLabel = (pdId: number): string => {
+    const pdfId = pdToPdf.get(pdId);
+    const prodId = pdfId ? pdfToProduct.get(pdfId) : undefined;
+    const prod = prodId ? products.get(prodId) : undefined;
+    if (!prod) return `Part_${pdId}`;
+    const idStr = prod.idStr.trim();
+    const nameStr = prod.name.trim();
+    if (idStr && nameStr && idStr !== nameStr && !idStr.includes(nameStr)) {
+      return `${idStr} — ${nameStr}`;
+    }
+    return idStr || nameStr || `Part_${pdId}`;
+  };
+
+  // Resolve any representation ID to its direct geometric leaf representations + MAPPED_ITEM child occurrences
+  const collectLeafRepsForRep = (
+    startRepId: number,
+    visited = new Set<number>(),
+  ): Array<{ leafRepId: number; localMatrix: Mat4Tuple }> => {
+    if (visited.has(startRepId)) return [];
+    visited.add(startRepId);
+
+    const out: Array<{ leafRepId: number; localMatrix: Mat4Tuple }> = [];
+    if (geometricLeafRepIds.has(startRepId)) {
+      out.push({
+        leafRepId: startRepId,
+        localMatrix: [...IDENTITY_MAT4] as Mat4Tuple,
+      });
+    }
+
+    const rep = reps.get(startRepId);
+    if (rep) {
+      const parentScale = getRepScaleToMm(startRepId);
+      for (const itemId of rep.items) {
+        const mi = mappedItems.get(itemId);
+        if (!mi) continue;
+        const rm = repMaps.get(mi.repMapId);
+        if (!rm) continue;
+        const childScale = getRepScaleToMm(rm.mappedRepId);
+        const originMat = buildAxisMat4(rm.originId, childScale);
+        const targetMat = buildTargetPlacementMat4(mi.targetId, parentScale);
+        const mapMat = multiplyMat4(targetMat, invertAffineMat4(originMat));
+        for (const sub of collectLeafRepsForRep(
+          rm.mappedRepId,
+          new Set(visited),
+        )) {
+          out.push({
+            leafRepId: sub.leafRepId,
+            localMatrix: multiplyMat4(mapMat, sub.localMatrix),
+          });
+        }
+      }
+    }
+
+    // Traverse neutral representation links ONLY if startRepId wasn't already a self-contained leaf
+    if (!geometricLeafRepIds.has(startRepId)) {
+      for (const neighborRepId of neutralRepLinks.get(startRepId) ?? []) {
+        if (visited.has(neighborRepId)) continue;
+        // Avoid crossing into another ProductDefinition's neutral assembly rep
+        const neighborOwners = repToPds.get(neighborRepId);
+        const myOwners = repToPds.get(startRepId);
+        if (
+          neighborOwners &&
+          myOwners &&
+          neighborOwners.size > 0 &&
+          myOwners.size > 0 &&
+          ![...neighborOwners].some((o) => myOwners.has(o))
+        ) {
+          continue;
+        }
+        for (const sub of collectLeafRepsForRep(
+          neighborRepId,
+          new Set(visited),
+        )) {
+          out.push(sub);
+        }
+      }
+    }
+
+    return out;
+  };
+
+  // Resolve NAUO assembly edges + transformation matrices from CDSR -> RRWT -> IDT
+  const nauoTransform = new Map<number, Mat4Tuple>();
+  for (const { rrId, pdsId } of cdsrList) {
+    const defId = pdsToDef.get(pdsId);
+    if (!defId) continue;
+    const nauo = nauoById.get(defId);
+    const rr = rrs.get(rrId);
+    if (!nauo || !rr || !rr.hasTransform) continue;
+    const idt = idts.get(rr.transformId);
+    if (!idt) continue;
+
+    const parentReps = pdToReps.get(nauo.relatingPd);
+    const childReps = pdToReps.get(nauo.relatedPd);
+    const rep1IsParent =
+      Boolean(parentReps?.has(rr.rep1)) && !childReps?.has(rr.rep1);
+    const rep2IsChild =
+      Boolean(childReps?.has(rr.rep2)) && !parentReps?.has(rr.rep2);
+
+    const scale1 = getRepScaleToMm(rr.rep1);
+    const scale2 = getRepScaleToMm(rr.rep2);
+    const mAxis1 = buildAxisMat4(idt.axis1, scale1);
+    const mAxis2 = buildAxisMat4(idt.axis2, scale2);
+
+    // ISO 10303-43: IDT(axis1, axis2) maps rep1 -> rep2 via M(axis2) * inv(M(axis1)).
+    // In CAx-IF / CATIA / SolidWorks / OCCT, rep1 = childRep & rep2 = parentRep -> childToParent = M(axis2)*inv(M(axis1)).
+    // If an exporter reversed RR(parentRep, childRep), invert direction -> M(axis1)*inv(M(axis2)).
+    const childToParent =
+      rep1IsParent || rep2IsChild
+        ? multiplyMat4(mAxis1, invertAffineMat4(mAxis2))
+        : multiplyMat4(mAxis2, invertAffineMat4(mAxis1));
+    nauoTransform.set(nauo.id, childToParent);
+  }
+
+  const childrenByPd = new Map<number, NauoRec[]>();
+  const childPdSet = new Set<number>();
+  for (const nauo of nauos) {
+    childPdSet.add(nauo.relatedPd);
+    const list = childrenByPd.get(nauo.relatingPd);
+    if (list) list.push(nauo);
+    else childrenByPd.set(nauo.relatingPd, [nauo]);
+  }
+
+  // Determine root ProductDefinition(s)
+  const allPds = new Set<number>([...pdToPdf.keys(), ...pdToReps.keys()]);
+  for (const nauo of nauos) {
+    allPds.add(nauo.relatingPd);
+    allPds.add(nauo.relatedPd);
+  }
+  let rootPds = [...allPds].filter((pd) => !childPdSet.has(pd));
+  if (rootPds.length === 0 && allPds.size > 0) {
+    rootPds = [Math.min(...allPds)];
+  }
+
+  // Cache per-PD resolved leaf representations
+  const pdLeafRepsCache = new Map<
+    number,
+    Array<{ leafRepId: number; localMatrix: Mat4Tuple }>
+  >();
+  const getLeafRepsForPd = (
+    pdId: number,
+  ): Array<{ leafRepId: number; localMatrix: Mat4Tuple }> => {
+    const cached = pdLeafRepsCache.get(pdId);
+    if (cached) return cached;
+    const seenLeaves = new Map<string, { leafRepId: number; localMatrix: Mat4Tuple }>();
+    for (const repId of pdToReps.get(pdId) ?? []) {
+      for (const item of collectLeafRepsForRep(repId)) {
+        const key = `${item.leafRepId}:${item.localMatrix.map((n) => n.toFixed(4)).join(',')}`;
+        if (!seenLeaves.has(key)) {
+          seenLeaves.set(key, item);
+        }
+      }
+    }
+    const list = [...seenLeaves.values()];
+    pdLeafRepsCache.set(pdId, list);
+    return list;
+  };
+
+  // ============================================================================
+  // PASS 2: Dependency Closure Slicing & Sub-Representation Job Planning
+  // ============================================================================
+  // Collect only leaf representations actually referenced by the assembly (or all leaf reps if flat STEP)
+  const activeLeafRepIds = new Set<number>();
+  const visitedActivePds = new Set<number>();
+  const markActivePds = (pdId: number) => {
+    if (visitedActivePds.has(pdId)) return;
+    visitedActivePds.add(pdId);
+    for (const item of getLeafRepsForPd(pdId)) {
+      activeLeafRepIds.add(item.leafRepId);
+    }
+    for (const nauo of childrenByPd.get(pdId) ?? []) {
+      markActivePds(nauo.relatedPd);
+    }
+  };
+  for (const rPd of rootPds) {
+    markActivePds(rPd);
+  }
+  if (activeLeafRepIds.size === 0) {
+    for (const repId of geometricLeafRepIds) {
+      activeLeafRepIds.add(repId);
+    }
+  }
+
+  const visitStamp = new Uint32Array(graph.maxId + 1);
+  let currentStamp = 1;
+  const bfsQueue = new Uint32Array(Math.min(graph.maxId + 1, 2_097_152));
+  let dynamicQueue: number[] | null = null;
+
+  /** Computes transitive `#id` closure + attached `STYLED_ITEM` / `OVER_RIDING_STYLED_ITEM` closures. */
+  const computeClosure = (
+    seedIds: readonly number[],
+  ): { ids: Uint32Array; styleIds: number[]; totalStmtBytes: number } => {
+    currentStamp++;
+    if (currentStamp >= 0xffffffff) {
+      visitStamp.fill(0);
+      currentStamp = 1;
+    }
+    const stamp = currentStamp;
+    const collected: number[] = [];
+    const styleIds: number[] = [];
+    let totalStmtBytes = 0;
+
+    let qHead = 0;
+    let qTail = 0;
+    dynamicQueue = null;
+
+    const enqueue = (id: number) => {
+      if (id <= 0 || id > graph.maxId) return;
+      if (visitStamp[id] === stamp) return;
+      if (graph.stmtLen[id] === 0) return;
+      visitStamp[id] = stamp;
+      collected.push(id);
+      totalStmtBytes += graph.stmtLen[id] + 1;
+      if (!dynamicQueue && qTail < bfsQueue.length) {
+        bfsQueue[qTail++] = id;
+      } else {
+        if (!dynamicQueue) {
+          dynamicQueue = Array.from(bfsQueue.subarray(qHead, qTail));
+          qHead = 0;
+        }
+        dynamicQueue.push(id);
+      }
+    };
+
+    for (const sId of seedIds) enqueue(sId);
+
+    const drainQueue = () => {
+      while (true) {
+        let curr = 0;
+        if (!dynamicQueue) {
+          if (qHead >= qTail) break;
+          curr = bfsQueue[qHead++];
+        } else {
+          if (qHead >= dynamicQueue.length) break;
+          curr = dynamicQueue[qHead++];
+        }
+        const rs = graph.refStart[curr];
+        const rc = graph.refCount[curr];
+        for (let i = 0; i < rc; i++) {
+          enqueue(graph.refTargets[rs + i]);
+        }
+      }
+    };
+
+    drainQueue();
+
+    // Pull in PRESENTATION_STYLE_ASSIGNMENT -> COLOUR_RGB chains (without traversing OVER_RIDING_STYLED_ITEM parent reps!)
+    let addedStyleRefs = false;
+    const geomSnapshotLen = collected.length;
+    for (let i = 0; i < geomSnapshotLen; i++) {
+      const psaList = styledTargetAssignments.get(collected[i]);
+      if (!psaList) continue;
+      for (const psaId of psaList) {
+        if (visitStamp[psaId] !== stamp) {
+          addedStyleRefs = true;
+          enqueue(psaId);
+        }
+      }
+    }
+    if (addedStyleRefs) {
+      drainQueue();
+    }
+
+    const sorted = new Uint32Array(collected);
+    sorted.sort();
+    return { ids: sorted, styleIds, totalStmtBytes };
+  };
+
+  // Build tessellation jobs (automatically splitting multi-solid representations > 14 MiB into sub-jobs!)
+  const repSubJobKeys = new Map<number, string[]>();
+  const allJobs: TessellationJob[] = [];
+
+  for (const repId of activeLeafRepIds) {
+    const rep = reps.get(repId);
+    if (!rep || rep.contextId <= 0) continue;
+
+    const fullClosure = computeClosure([repId]);
+    const geomItems = rep.items.filter((it) => !axis3ds.has(it));
+    const axisItems = rep.items.filter((it) => axis3ds.has(it));
+
+    if (
+      fullClosure.totalStmtBytes <= MAX_SINGLE_JOB_BYTES ||
+      geomItems.length <= 1
+    ) {
+      const jobKey = `${repId}`;
+      repSubJobKeys.set(repId, [jobKey]);
+      allJobs.push({
+        jobKey,
+        repId,
+        entityType: rep.entityType,
+        items: rep.items,
+        contextId: rep.contextId,
+        closureIds: fullClosure.ids,
+        estimatedBytes: fullClosure.totalStmtBytes,
+      });
+    } else {
+      // Oversized multi-solid leaf representation (e.g. 99 MB 53-solid compound):
+      // Partition its geometric items into <= 14 MiB sub-representations!
+      const subKeys: string[] = [];
+      let currentChunkItems: number[] = [];
+      let currentChunkBytes = 0;
+      let partIndex = 0;
+
+      const flushSubChunk = (itemsForChunk: number[]) => {
+        const jobKey = `${repId}_${partIndex++}`;
+        subKeys.push(jobKey);
+        const seeds = [...axisItems, ...itemsForChunk, rep.contextId];
+        const subClosure = computeClosure(seeds);
+        allJobs.push({
+          jobKey,
+          repId,
+          entityType: rep.entityType,
+          items: [...axisItems, ...itemsForChunk],
+          contextId: rep.contextId,
+          closureIds: subClosure.ids,
+          estimatedBytes: subClosure.totalStmtBytes,
+        });
+      };
+
+      for (const gItem of geomItems) {
+        const itemClosure = computeClosure([gItem, rep.contextId]);
+        if (
+          currentChunkItems.length > 0 &&
+          currentChunkBytes + itemClosure.totalStmtBytes > MAX_SINGLE_JOB_BYTES
+        ) {
+          flushSubChunk(currentChunkItems);
+          currentChunkItems = [];
+          currentChunkBytes = 0;
+        }
+        currentChunkItems.push(gItem);
+        currentChunkBytes += itemClosure.totalStmtBytes;
+      }
+      if (currentChunkItems.length > 0) {
+        flushSubChunk(currentChunkItems);
+      }
+      repSubJobKeys.set(repId, subKeys);
+    }
+  }
+
+  // Group jobs into ~14 MiB mini-STEP batches sorted by file offset for sequential disk/Blob locality
+  allJobs.sort((a, b) => {
+    const offA = a.closureIds.length > 0 ? graph.stmtOff[a.closureIds[0]] : 0;
+    const offB = b.closureIds.length > 0 ? graph.stmtOff[b.closureIds[0]] : 0;
+    return offA - offB;
+  });
+
+  const batches: TessellationJob[][] = [];
+  let pendingBatch: TessellationJob[] = [];
+  let pendingBytes = 0;
+  for (const job of allJobs) {
+    if (
+      pendingBatch.length > 0 &&
+      pendingBytes + job.estimatedBytes > TARGET_BATCH_BYTES
+    ) {
+      batches.push(pendingBatch);
+      pendingBatch = [];
+      pendingBytes = 0;
+    }
+    pendingBatch.push(job);
+    pendingBytes += job.estimatedBytes;
+  }
+  if (pendingBatch.length > 0) {
+    batches.push(pendingBatch);
+  }
+
+  // ============================================================================
+  // PASS 3: Parallel Multi-Worker (or In-Process Fallback) OpenCASCADE Tessellation
+  // ============================================================================
+  const buildBatchMiniStep = async (
+    batchJobs: TessellationJob[],
+  ): Promise<Uint8Array> => {
+    const unionSet = new Set<number>();
+    const originalRepIdsInBatch = new Set<number>();
+    for (const j of batchJobs) {
+      originalRepIdsInBatch.add(j.repId);
+    }
+    for (const j of batchJobs) {
+      for (let i = 0; i < j.closureIds.length; i++) {
+        const cid = j.closureIds[i];
+        // Exclude original top-level shape_representation statement because we emit synthetic named `__REP_<jobKey>__` bindings
+        if (!originalRepIdsInBatch.has(cid)) {
+          unionSet.add(cid);
+        }
+      }
+    }
+
+    // Also ensure any representation-level style assignments on job.repId have their PSA closures present
+    for (const j of batchJobs) {
+      const repPsa = styledTargetAssignments.get(j.repId);
+      if (repPsa) {
+        const psaClosure = computeClosure(repPsa);
+        for (let i = 0; i < psaClosure.ids.length; i++) {
+          unionSet.add(psaClosure.ids[i]);
+        }
+      }
+    }
+
+    const sortedUnion = new Uint32Array(unionSet);
+    sortedUnion.sort(); // Native C++ radix/timsort (100x faster than JS callback comparator)
+    let monotonic = true;
+    for (let i = 1; i < sortedUnion.length; i++) {
+      if (graph.stmtOff[sortedUnion[i]] < graph.stmtOff[sortedUnion[i - 1]]) {
+        monotonic = false;
+        break;
+      }
+    }
+    let orderedUnion = sortedUnion;
+    if (!monotonic) {
+      const asArr = Array.from(sortedUnion);
+      asArr.sort((a, b) => graph.stmtOff[a] - graph.stmtOff[b]);
+      orderedUnion = new Uint32Array(asArr);
+    }
+
+    let synId = graph.maxId + 100;
+    const footerLines: string[] = [];
+    const appCtxId = synId++;
+    const prodCtxId = synId++;
+    const pdCtxId = synId++;
+    footerLines.push(`#${appCtxId}=APPLICATION_CONTEXT('automotive design');`);
+    footerLines.push(`#${prodCtxId}=PRODUCT_CONTEXT('',#${appCtxId},'mechanical');`);
+    footerLines.push(
+      `#${pdCtxId}=PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtxId},'design');`,
+    );
+
+    const syntheticStyledIds: number[] = [];
+    for (const job of batchJobs) {
+      const prodId = synId++;
+      const pdfId = synId++;
+      const pdId = synId++;
+      const pdsId = synId++;
+      const repSynId = synId++;
+      const sdrId = synId++;
+      const tag = `__REP_${job.jobKey}__`;
+      const itemsExpr = job.items.map((x) => `#${x}`).join(',');
+
+      footerLines.push(`#${prodId}=PRODUCT('${tag}','${tag}','',(#${prodCtxId}));`);
+      footerLines.push(`#${pdfId}=PRODUCT_DEFINITION_FORMATION('','',#${prodId});`);
+      footerLines.push(`#${pdId}=PRODUCT_DEFINITION('design','',#${pdfId},#${pdCtxId});`);
+      footerLines.push(`#${pdsId}=PRODUCT_DEFINITION_SHAPE('','',#${pdId});`);
+      footerLines.push(
+        `#${repSynId}=${job.entityType}('${tag}',(${itemsExpr}),#${job.contextId});`,
+      );
+      footerLines.push(`#${sdrId}=SHAPE_DEFINITION_REPRESENTATION(#${pdsId},#${repSynId});`);
+
+      const repStyleRefs = styledTargetAssignments.get(job.repId);
+      if (repStyleRefs && repStyleRefs.length > 0) {
+        for (const itId of job.items) {
+          if (!axis3ds.has(itId) && !styledTargetAssignments.has(itId)) {
+            const stSynId = synId++;
+            syntheticStyledIds.push(stSynId);
+            footerLines.push(
+              `#${stSynId}=STYLED_ITEM('',(${repStyleRefs.map((r) => `#${r}`).join(',')}),#${itId});`,
+            );
+          }
+        }
+      }
+    }
+
+    // Always attach solid/shell/representation-level STYLED_ITEMs (O(1) in OpenCASCADE XCAFDoc_ColorTool).
+    // Only emit sub-shape (ADVANCED_FACE) STYLED_ITEMs on compact batches (<= 20,000 entities) to avoid
+    // OpenCASCADE's quadratic O(F^2) `XCAFDoc_ShapeTool::AddSubShape` scan on 100k-face CATIA assemblies.
+    let subShapeStyleCount = 0;
+    const MAX_SUBSHAPE_STYLES_PER_BATCH = orderedUnion.length <= 20_000 ? 400 : 0;
+    for (const cid of orderedUnion) {
+      const styleRefs = styledTargetAssignments.get(cid);
+      if (!styleRefs || styleRefs.length === 0) continue;
+      const isTopLevelSolid = candidateBrepItems.has(cid);
+      if (!isTopLevelSolid) {
+        if (subShapeStyleCount >= MAX_SUBSHAPE_STYLES_PER_BATCH) continue;
+        subShapeStyleCount++;
+      }
+      const stSynId = synId++;
+      syntheticStyledIds.push(stSynId);
+      footerLines.push(
+        `#${stSynId}=STYLED_ITEM('',(${styleRefs.map((r) => `#${r}`).join(',')}),#${cid});`,
+      );
+    }
+
+    if (syntheticStyledIds.length > 0 && batchJobs.length > 0) {
+      const mdgprId = synId++;
+      footerLines.push(
+        `#${mdgprId}=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${syntheticStyledIds
+          .map((s) => `#${s}`)
+          .join(',')}),#${batchJobs[0].contextId});`,
+      );
+    }
+
+    footerLines.push('ENDSEC;');
+    footerLines.push('END-ISO-10303-21;\n');
+
+    return readStatementsSubsetBytes(
+      file,
+      graph,
+      orderedUnion,
+      headerBytes,
+      footerLines.join('\n'),
+    );
+  };
+
+  // Estimate physical assembly span in mm from placement origins so large vehicle/machinery assemblies
+  // use a consistent physical chord tolerance (e.g. ~2 mm on a 12 m bus) rather than generating 40k triangles per M6 bolt.
+  let minPtX = Infinity, minPtY = Infinity, minPtZ = Infinity;
+  let maxPtX = -Infinity, maxPtY = -Infinity, maxPtZ = -Infinity;
+  const sampleUnitScale =
+    activeLeafRepIds.size > 0
+      ? getRepScaleToMm(activeLeafRepIds.values().next().value!)
+      : 1;
+  for (const ptId of neededPointIds) {
+    const pt = coordsById.get(ptId);
+    if (!pt) continue;
+    const x = pt[0] * sampleUnitScale;
+    const y = pt[1] * sampleUnitScale;
+    const z = pt[2] * sampleUnitScale;
+    if (x < minPtX) minPtX = x;
+    if (y < minPtY) minPtY = y;
+    if (z < minPtZ) minPtZ = z;
+    if (x > maxPtX) maxPtX = x;
+    if (y > maxPtY) maxPtY = y;
+    if (z > maxPtZ) maxPtZ = z;
+  }
+  const assemblySpanMm =
+    minPtX <= maxPtX
+      ? Math.hypot(maxPtX - minPtX, maxPtY - minPtY, maxPtZ - minPtZ)
+      : 0;
+
+  const defaultParams: OcctTriangulationParams =
+    activeLeafRepIds.size > 400 && assemblySpanMm > 500
+      ? {
+          linearUnit: 'millimeter',
+          linearDeflectionType: 'absolute_value',
+          linearDeflection: Math.max(0.8, Math.min(3.0, assemblySpanMm * 0.00018)),
+          angularDeflection: 0.65,
+        }
+      : activeLeafRepIds.size > 400
+        ? {
+            linearUnit: 'millimeter',
+            linearDeflectionType: 'bounding_box_ratio',
+            linearDeflection: 0.008,
+            angularDeflection: 0.65,
+          }
+        : {
+            linearUnit: 'millimeter',
+          };
+
+  const coarseRetryParams: OcctTriangulationParams = {
+    linearUnit: 'millimeter',
+    linearDeflectionType: 'bounding_box_ratio',
+    linearDeflection: 0.02,
+    angularDeflection: 0.85,
+  };
+
+  const skipEdges = activeLeafRepIds.size > 400;
+  const meshesByJobKey = new Map<string, PackedWorkerMesh[]>();
+  const canUseBrowserWorkers =
+    typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  const hwThreads =
+    typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+      ? navigator.hardwareConcurrency
+      : 4;
+  const workerCount = canUseBrowserWorkers
+    ? Math.max(1, Math.min(6, batches.length, Math.max(1, hwThreads - 1)))
+    : 0;
+
+  let completedBatches = 0;
+  let completedJobs = 0;
+  const totalJobsCount = allJobs.length;
+
+  const reportBatchProgress = () => {
+    onProgress?.(
+      `正在三角化 NURBS 曲面零件（批次 ${completedBatches} / ${batches.length}，已完成 ${completedJobs.toLocaleString()} / ${totalJobsCount.toLocaleString()} 件）…`,
+    );
+  };
+
+  const executeBatchWithFallbackSplit = async (
+    batchJobs: TessellationJob[],
+    runner: (
+      bytes: Uint8Array,
+      keys: string[],
+      params: OcctTriangulationParams,
+    ) => Promise<Map<string, PackedWorkerMesh[]>>,
+    useCoarse = false,
+  ): Promise<void> => {
+    const bytes = await buildBatchMiniStep(batchJobs);
+    const keys = batchJobs.map((j) => j.jobKey);
+    try {
+      const result = await runner(
+        bytes,
+        keys,
+        useCoarse ? coarseRetryParams : defaultParams,
+      );
+      for (const [k, v] of result.entries()) {
+        meshesByJobKey.set(k, v);
+      }
+      completedJobs += batchJobs.length;
+      return;
+    } catch {
+      if (batchJobs.length > 1) {
+        const mid = batchJobs.length >> 1;
+        await executeBatchWithFallbackSplit(
+          batchJobs.slice(0, mid),
+          runner,
+          useCoarse,
+        );
+        await executeBatchWithFallbackSplit(
+          batchJobs.slice(mid),
+          runner,
+          useCoarse,
+        );
+        return;
+      }
+      if (!useCoarse) {
+        try {
+          const singleRes = await runner(bytes, keys, coarseRetryParams);
+          for (const [k, v] of singleRes.entries()) {
+            meshesByJobKey.set(k, v);
+          }
+        } catch {
+          // Skip individual corrupted B-Rep solid while preserving the remaining assembly
+        }
+      }
+      completedJobs += 1;
+    }
+  };
+
+  let ranWithWorkers = false;
+  if (workerCount > 0 && batches.length > 0) {
+    const slots = Array.from(
+      { length: workerCount },
+      () => new BrowserOcctWorkerSlot(),
+    );
+    try {
+      // Probe first batch on slot 0 to confirm `/occt-step-worker.js` is reachable (e.g. falls back gracefully in unit test mocks)
+      const firstBatch = batches[0];
+      const firstBytes = await buildBatchMiniStep(firstBatch);
+      const firstMap = await slots[0].runBatch(
+        firstBytes,
+        firstBatch.map((j) => j.jobKey),
+        defaultParams,
+        skipEdges,
+      );
+      for (const [k, v] of firstMap.entries()) {
+        meshesByJobKey.set(k, v);
+      }
+      completedBatches = 1;
+      completedJobs += firstBatch.length;
+      reportBatchProgress();
+      ranWithWorkers = true;
+
+      let nextBatchIdx = 1;
+      const runSlotLoop = async (slot: BrowserOcctWorkerSlot) => {
+        while (nextBatchIdx < batches.length) {
+          const bIdx = nextBatchIdx++;
+          const batchJobs = batches[bIdx];
+          await executeBatchWithFallbackSplit(batchJobs, (b, keys, params) =>
+            slot.runBatch(b, keys, params, skipEdges),
+          );
+          completedBatches++;
+          reportBatchProgress();
+        }
+      };
+
+      await Promise.all(slots.map((slot) => runSlotLoop(slot)));
+    } catch {
+      if (!ranWithWorkers) {
+        // Worker script unavailable (e.g. non-HTTP test runner) -> transparent in-process fallback below
+        meshesByJobKey.clear();
+        completedBatches = 0;
+        completedJobs = 0;
+      }
+    } finally {
+      for (const s of slots) s.reset();
+    }
+  }
+
+  if (!ranWithWorkers) {
+    for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+      const batchJobs = batches[bIdx];
+      await executeBatchWithFallbackSplit(batchJobs, (b, keys, params) =>
+        runBatchInProcess(b, keys, params, skipEdges),
+      );
+      completedBatches = bIdx + 1;
+      reportBatchProgress();
+      await yieldToUi();
+    }
+  }
+
+  // ============================================================================
+  // PASS 4: Assemble Prototypes, Hierarchical BOM Tree & World Occurrences
+  // ============================================================================
+  onProgress?.('正在組裝 3D 零件階層與世界座標矩陣…');
+  await yieldToUi();
+
+  const prototypes: Record<string, CadMeshPrototype> = {};
+  const repToProtoId = new Map<number, string>();
+  let totalProtoTriangles = 0;
+
+  for (const [repId, subKeys] of repSubJobKeys.entries()) {
+    const collectedMeshes: PackedWorkerMesh[] = [];
+    for (const sk of subKeys) {
+      const mList = meshesByJobKey.get(sk);
+      if (mList) collectedMeshes.push(...mList);
+    }
+    if (collectedMeshes.length === 0) continue;
+    const rep = reps.get(repId);
+    const protoId = `step-rep-${repId}`;
+    const proto = mergePackedMeshesToPrototype(
+      protoId,
+      rep?.name || `Rep_${repId}`,
+      collectedMeshes,
+    );
+    if (proto) {
+      prototypes[protoId] = proto;
+      repToProtoId.set(repId, protoId);
+      totalProtoTriangles += proto.triangleCount;
+    }
+  }
+
+  if (Object.keys(prototypes).length === 0 || totalProtoTriangles === 0) {
+    throw new Error(
+      `OpenCASCADE 未能從「${fileName}」萃取出有效的 3D 曲面或實體網格。`,
+    );
+  }
+
+  const occurrences: CadOccurrence[] = [];
+  let nodeSeq = 1;
+  let occSeq = 1;
+
+  const buildPdTree = (
+    pdId: number,
+    displayName: string,
+    parentMatrix: Mat4Tuple,
+    ancestorPath: string[],
+    ancestorStack: Set<number>,
+  ): CadTreeNode | null => {
+    if (ancestorStack.has(pdId)) return null;
+    ancestorStack.add(pdId);
+
+    const currentPath = [...ancestorPath, displayName];
+    const directLeaves = getLeafRepsForPd(pdId).filter((l) =>
+      repToProtoId.has(l.leafRepId),
+    );
+    const childNauos = childrenByPd.get(pdId) ?? [];
+
+    const childNodes: CadTreeNode[] = [];
+    const descendantOccIds: string[] = [];
+
+    // Direct leaf representations owned by this ProductDefinition
+    if (directLeaves.length === 1 && childNauos.length === 0) {
+      const leaf = directLeaves[0];
+      const protoId = repToProtoId.get(leaf.leafRepId)!;
+      const proto = prototypes[protoId];
+      const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
+      const worldBounds = transformBounds(proto.localBounds, worldMatrix);
+      const nodeId = `step-node-${nodeSeq++}`;
+      const occId = `step-occ-${occSeq++}`;
+
+      occurrences.push({
+        id: occId,
+        treeNodeId: nodeId,
+        name: displayName,
+        path: currentPath,
+        prototypeId: protoId,
+        worldMatrix,
+        overrideColor: null,
+        worldBounds,
+      });
+      ancestorStack.delete(pdId);
+      return {
+        id: nodeId,
+        name: displayName,
+        kind: 'part',
+        occurrenceId: occId,
+        occurrenceIds: [occId],
+        children: [],
+      };
+    }
+
+    for (let i = 0; i < directLeaves.length; i++) {
+      const leaf = directLeaves[i];
+      const protoId = repToProtoId.get(leaf.leafRepId)!;
+      const proto = prototypes[protoId];
+      const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
+      const worldBounds = transformBounds(proto.localBounds, worldMatrix);
+      const partName =
+        directLeaves.length === 1
+          ? displayName
+          : `${displayName} [${i + 1}]`;
+      const nodeId = `step-node-${nodeSeq++}`;
+      const occId = `step-occ-${occSeq++}`;
+
+      occurrences.push({
+        id: occId,
+        treeNodeId: nodeId,
+        name: partName,
+        path: [...currentPath, ...(directLeaves.length > 1 ? [partName] : [])],
+        prototypeId: protoId,
+        worldMatrix,
+        overrideColor: null,
+        worldBounds,
+      });
+      descendantOccIds.push(occId);
+      childNodes.push({
+        id: nodeId,
+        name: partName,
+        kind: 'part',
+        occurrenceId: occId,
+        occurrenceIds: [occId],
+        children: [],
+      });
+    }
+
+    // Assembly child occurrences via NEXT_ASSEMBLY_USAGE_OCCURRENCE
+    for (const nauo of childNauos) {
+      const relMat =
+        nauoTransform.get(nauo.id) ?? ([...IDENTITY_MAT4] as Mat4Tuple);
+      const childWorld = multiplyMat4(parentMatrix, relMat);
+      const baseChildName = getProductLabel(nauo.relatedPd);
+      const childNode = buildPdTree(
+        nauo.relatedPd,
+        baseChildName,
+        childWorld,
+        currentPath,
+        ancestorStack,
+      );
+      if (childNode) {
+        childNodes.push(childNode);
+        descendantOccIds.push(...childNode.occurrenceIds);
+      }
+    }
+
+    ancestorStack.delete(pdId);
+    if (descendantOccIds.length === 0) return null;
+
+    return {
+      id: `step-node-${nodeSeq++}`,
+      name: displayName,
+      kind: 'assembly',
+      occurrenceId: null,
+      occurrenceIds: descendantOccIds,
+      children: childNodes,
+    };
+  };
+
+  const topNodes: CadTreeNode[] = [];
+  for (const rPd of rootPds) {
+    const built = buildPdTree(
+      rPd,
+      getProductLabel(rPd),
+      [...IDENTITY_MAT4] as Mat4Tuple,
+      [],
+      new Set<number>(),
+    );
+    if (built) topNodes.push(built);
+  }
+
+  // Fallback for flat STEP files without PRODUCT_DEFINITION / SDR bindings
+  if (occurrences.length === 0) {
+    for (const [repId, protoId] of repToProtoId.entries()) {
+      const proto = prototypes[protoId];
+      const partName = proto.name || `Part_${repId}`;
+      const nodeId = `step-node-${nodeSeq++}`;
+      const occId = `step-occ-${occSeq++}`;
+      const worldMatrix = [...IDENTITY_MAT4] as Mat4Tuple;
+      const worldBounds: CadBoundingBox = proto.localBounds;
+      occurrences.push({
+        id: occId,
+        treeNodeId: nodeId,
+        name: partName,
+        path: [fileName, partName],
+        prototypeId: protoId,
+        worldMatrix,
+        overrideColor: null,
+        worldBounds,
+      });
+      topNodes.push({
+        id: nodeId,
+        name: partName,
+        kind: 'part',
+        occurrenceId: occId,
+        occurrenceIds: [occId],
+        children: [],
+      });
+    }
+  }
+
+  const rootNode: CadTreeNode =
+    topNodes.length === 1
+      ? topNodes[0]
+      : {
+          id: 'step-root',
+          name: fileName.replace(/\.[^.]+$/, '') || fileName,
+          kind: 'assembly',
+          occurrenceId: null,
+          occurrenceIds: occurrences.map((o) => o.id),
+          children: topNodes,
+        };
+
+  let totalTriangles = 0;
+  let totalVertices = 0;
+  for (const occ of occurrences) {
+    const p = prototypes[occ.prototypeId];
+    if (p) {
+      totalTriangles += p.triangleCount;
+      totalVertices += p.vertexCount;
+    }
+  }
+
+  const hasNonMmContext = [...contextScaleCache.values()].some(
+    (s) => Math.abs(s - 1) > 1e-3,
+  );
+
+  return {
+    fileName,
+    fileSizeBytes: totalBytes,
+    format: 'step',
+    defaultUpAxis: 'Z',
+    unitLabel: hasNonMmContext ? 'm (→mm)' : 'mm',
+    rootNode,
+    prototypes,
+    occurrences,
+    bounds: mergeBounds(occurrences.map((o) => o.worldBounds)),
+    stats: {
+      uniquePrototypeCount: Object.keys(prototypes).length,
+      occurrenceCount: occurrences.length,
+      totalTriangles,
+      totalVertices,
+      binarySkippedCount: 0,
+      parseDurationMs: Math.round(performance.now() - startedAt),
+    },
+    warnings: [],
+  };
+}

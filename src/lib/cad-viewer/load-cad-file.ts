@@ -7,6 +7,10 @@ import {
   type BRepCadKind,
 } from './parse-step-iges';
 import {
+  parsePartitionedStepBlob,
+  type StepProgressCallback,
+} from './parse-step-partitioned';
+import {
   parseObjBlob,
   parseObjBytes,
   parseStlBuffer,
@@ -587,9 +591,25 @@ async function dispatchUnzippedCadEntries(
   );
   if (brepEntryKey) {
     const brepKind = detectBRepKindFromName(brepEntryKey.toLowerCase())!;
+    const innerName = brepEntryKey.split('/').pop() || fileName;
+    const entryBytes = entries[brepEntryKey];
+    if (
+      brepKind === 'step' &&
+      entryBytes.byteLength > STREAMING_STEP_THRESHOLD_BYTES
+    ) {
+      const innerBlob = new Blob([toExactArrayBuffer(entryBytes)]);
+      if (await probeStepContainsCurvedBRep(innerBlob)) {
+        return parsePartitionedStepBlob(innerBlob, innerName);
+      }
+      try {
+        return await parseFacetedStepBlob(innerBlob, innerName);
+      } catch {
+        return parsePartitionedStepBlob(innerBlob, innerName);
+      }
+    }
     return parseStepIgesOrBrepBuffer(
-      toExactArrayBuffer(entries[brepEntryKey]),
-      brepEntryKey.split('/').pop() || fileName,
+      toExactArrayBuffer(entryBytes),
+      innerName,
       brepKind,
     );
   }
@@ -631,15 +651,41 @@ async function dispatchUnzippedCadEntries(
   );
 }
 
+const CURVED_NURBS_STEP_RE =
+  /ADVANCED_BREP_SHAPE_REPRESENTATION|ADVANCED_FACE|ORIENTED_EDGE|EDGE_CURVE|B_SPLINE_SURFACE|B_SPLINE_CURVE|CYLINDRICAL_SURFACE|CONICAL_SURFACE|SPHERICAL_SURFACE|TOROIDAL_SURFACE|PCURVE|SURFACE_OF_LINEAR_EXTRUSION|SURFACE_OF_REVOLUTION/;
+
+async function probeStepContainsCurvedBRep(file: Blob): Promise<boolean> {
+  const windowSize = 64 * 1024;
+  const ratios = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 0.97];
+  for (const r of ratios) {
+    const off = Math.max(0, Math.min(file.size - windowSize, Math.floor(file.size * r)));
+    const end = Math.min(file.size, off + windowSize);
+    if (end <= off) continue;
+    const sample = utf8NonFatal.decode(
+      new Uint8Array(await file.slice(off, end).arrayBuffer()),
+    );
+    if (CURVED_NURBS_STEP_RE.test(sample)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export type LoadCadFileOptions = {
+  onProgress?: StepProgressCallback;
+};
+
 /**
  * High-capacity `File` / `Blob` CAD loader (supports up to 5 GB):
  * - Validates the 5 GB limit before reading file bytes into RAM.
- * - Uses `Blob.slice()` random-access ZIP32/ZIP64 extraction for large `.3dxml` / `.zip` assemblies
- *   and streaming chunked decoding for large `.obj` files, bypassing single-`ArrayBuffer` and 512 MB string limits.
+ * - Uses `Blob.slice()` random-access ZIP32/ZIP64 extraction for large `.3dxml` / `.zip` assemblies,
+ *   partitioned CSR + multi-worker OpenCASCADE WASM tessellation for large exact NURBS `.step` / `.stp` assemblies,
+ *   streaming mesh extraction for multi-GB faceted `.step` / `.stp`, and chunked decoding for large `.obj` files.
  */
 export async function loadCadModelFromFile(
   file: Blob,
   fileName: string,
+  options?: LoadCadFileOptions,
 ): Promise<CadModel> {
   if (file.size === 0) {
     throw new Error('選取的檔案內容為空（0 Bytes）。');
@@ -657,10 +703,26 @@ export async function loadCadModelFromFile(
     const brepKind =
       detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName);
 
-    // Large STEP (.step / .stp > 64 MB, up to 5 GB): stream via 16 MiB Blob.slice() chunks
-    // to bypass both Chromium's 2 GiB `File.arrayBuffer()` NotReadableError and 32-bit OCCT WASM heap limits.
+    // Large STEP (.step / .stp > 64 MB, up to 5 GB):
+    // - Curved B-Rep / NURBS STEP assemblies (e.g. 636 MB CATIA V5 AP242 assemblies) -> partitioned CSR + multi-worker OpenCASCADE WASM tessellation.
+    // - Pure faceted POLY_LOOP STEP exports (e.g. 3.7 GB faceted exports) -> streaming faceted reader first, falling back to partitioned OCCT.
     if (brepKind === 'step' && file.size > STREAMING_STEP_THRESHOLD_BYTES) {
-      return await parseFacetedStepBlob(file, fileName);
+      if (await probeStepContainsCurvedBRep(file)) {
+        return await parsePartitionedStepBlob(
+          file,
+          fileName,
+          options?.onProgress,
+        );
+      }
+      try {
+        return await parseFacetedStepBlob(file, fileName);
+      } catch {
+        return await parsePartitionedStepBlob(
+          file,
+          fileName,
+          options?.onProgress,
+        );
+      }
     }
 
     if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {
@@ -690,11 +752,19 @@ export async function loadCadModelFromFile(
       try {
         return await loadCadModelFromBuffer(buffer, fileName);
       } catch (stepErr) {
-        // Fallback to faceted STEP reader if OCCT WASM fails on a dense faceted mesh
+        // Fallback to partitioned OpenCASCADE reader and faceted reader if monolithic OCCT WASM fails
         try {
-          return await parseFacetedStepBlob(file, fileName);
+          return await parsePartitionedStepBlob(
+            file,
+            fileName,
+            options?.onProgress,
+          );
         } catch {
-          throw stepErr;
+          try {
+            return await parseFacetedStepBlob(file, fileName);
+          } catch {
+            throw stepErr;
+          }
         }
       }
     }

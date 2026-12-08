@@ -991,7 +991,9 @@ export function CadViewerApp({
       setErrorMessage(null);
       try {
         await new Promise((r) => window.setTimeout(r, 16));
-        const parsed = await loadCadModelFromFile(file, fileName);
+        const parsed = await loadCadModelFromFile(file, fileName, {
+          onProgress: (progressLabel) => setLoadingLabel(progressLabel),
+        });
         applyLoadedModel(parsed);
       } catch (err) {
         setErrorMessage(

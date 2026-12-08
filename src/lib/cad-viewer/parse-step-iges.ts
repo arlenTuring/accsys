@@ -53,6 +53,10 @@ export async function getOcctInstance(): Promise<OcctModule> {
   return cachedOcctPromise;
 }
 
+export function resetOcctInstance(): void {
+  cachedOcctPromise = null;
+}
+
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0.78;
   return Math.max(0, Math.min(1, n));
