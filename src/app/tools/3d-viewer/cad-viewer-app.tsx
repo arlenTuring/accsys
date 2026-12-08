@@ -18,7 +18,10 @@ import {
   type ResolvedCadAttachmentSource,
 } from '@/lib/cad-viewer/actions';
 import { exportCadModel } from '@/lib/cad-viewer/export-cad';
-import { loadCadModelFromBuffer } from '@/lib/cad-viewer/load-cad-file';
+import {
+  loadCadModelFromBuffer,
+  loadCadModelFromFile,
+} from '@/lib/cad-viewer/load-cad-file';
 import {
   computeSectionClippingPlane,
   createCadMeasurement,
@@ -139,7 +142,10 @@ const SHARE_TTL_OPTIONS: { hours: number; label: string }[] = [
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function formatMm(val: number): string {
@@ -922,8 +928,9 @@ export function CadViewerApp({
     loadAuthorizedAttachmentSource,
   ]);
 
-  const handleLoadBuffer = useCallback(
-    async (buffer: ArrayBuffer, fileName: string) => {
+  const handleLoadFile = useCallback(
+    async (file: File) => {
+      const fileName = file.name;
       const lower = fileName.toLowerCase();
       const isOcct =
         lower.endsWith('.step') ||
@@ -931,15 +938,17 @@ export function CadViewerApp({
         lower.endsWith('.iges') ||
         lower.endsWith('.igs') ||
         lower.endsWith('.brep');
+      const sizeTag =
+        file.size >= 50 * 1024 * 1024 ? `（${formatBytes(file.size)}）` : '';
       setLoadingLabel(
         isOcct
-          ? `正在啟動 OpenCASCADE 幾何核心三角化 ${fileName}…`
-          : `正在於本機解碼 ${fileName}…`,
+          ? `正在啟動 OpenCASCADE 幾何核心三角化 ${fileName}${sizeTag}…`
+          : `正在於本機解碼 ${fileName}${sizeTag}…`,
       );
       setErrorMessage(null);
       try {
         await new Promise((r) => window.setTimeout(r, 16));
-        const parsed = await loadCadModelFromBuffer(buffer, fileName);
+        const parsed = await loadCadModelFromFile(file, fileName);
         applyLoadedModel(parsed);
       } catch (err) {
         setErrorMessage(
@@ -957,10 +966,9 @@ export function CadViewerApp({
       const file = ev.target.files?.[0];
       ev.target.value = '';
       if (!file) return;
-      const buf = await file.arrayBuffer();
-      await handleLoadBuffer(buf, file.name);
+      await handleLoadFile(file);
     },
-    [handleLoadBuffer],
+    [handleLoadFile],
   );
 
   const handleDrop = useCallback(
@@ -969,10 +977,9 @@ export function CadViewerApp({
       setIsDraggingOver(false);
       const file = ev.dataTransfer.files?.[0];
       if (!file) return;
-      const buf = await file.arrayBuffer();
-      await handleLoadBuffer(buf, file.name);
+      await handleLoadFile(file);
     },
-    [handleLoadBuffer],
+    [handleLoadFile],
   );
 
   const handleLoadSample = useCallback(async () => {

@@ -1,15 +1,22 @@
-import { unzipSync } from 'fflate';
+import { inflateSync, unzipSync } from 'fflate';
 import { parse3dxmlEntries } from './parse-3dxml';
 import { parseGlbOrGltfBuffer } from './parse-glb';
 import {
   parseStepIgesOrBrepBuffer,
   type BRepCadKind,
 } from './parse-step-iges';
-import { parseObjText, parseStlBuffer } from './parse-stl-obj';
+import {
+  parseObjBlob,
+  parseObjBytes,
+  parseStlBuffer,
+} from './parse-stl-obj';
 import type { CadModel } from './types';
 
-export const MAX_CAD_FILE_BYTES = 120 * 1024 * 1024; // 120 MB input archive cap
-export const MAX_UNZIPPED_BYTES = 350 * 1024 * 1024; // 350 MB ZIP-bomb protection cap
+export const MAX_CAD_FILE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB input file cap
+export const MAX_UNZIPPED_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB ZIP-bomb protection cap
+
+/** Threshold above which `Blob` inputs use `Blob.slice()` random-access / chunked readers instead of single `Blob.arrayBuffer()`. */
+const STREAMING_BLOB_THRESHOLD_BYTES = 128 * 1024 * 1024; // 128 MB
 
 function isZipMagic(bytes: Uint8Array): boolean {
   return (
@@ -80,23 +87,373 @@ function safeUnzip(bytes: Uint8Array): Record<string, Uint8Array> {
       if (file.name.endsWith('/')) return false;
       totalUncompressed += file.originalSize;
       if (totalUncompressed > MAX_UNZIPPED_BYTES) {
-        throw new Error('壓縮封裝解壓後超過 350 MB 安全上限，已中止本機載入。');
+        throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
       }
       return true;
     },
   });
 }
 
+function readUint64AsSafeNumber(dv: DataView, byteOffset: number): number {
+  const lo = dv.getUint32(byteOffset, true);
+  const hi = dv.getUint32(byteOffset + 4, true);
+  return hi * 4294967296 + lo;
+}
+
+/**
+ * Random-access ZIP32 + ZIP64 extractor operating directly over `Blob.slice()` without
+ * allocating a single multi-GB contiguous `ArrayBuffer` in V8.
+ * Supports `.3dxml` and `.zip` archives up to 5 GB (including > 4 GiB ZIP64 central directories).
+ */
+export async function unzipBlobRandomAccess(
+  blob: Blob,
+): Promise<Record<string, Uint8Array>> {
+  const totalSize = blob.size;
+  const tailLen = Math.min(totalSize, 65557 + 128);
+  const tailStart = totalSize - tailLen;
+  const tailBuf = await blob.slice(tailStart, totalSize).arrayBuffer();
+  const tailBytes = new Uint8Array(tailBuf);
+  const tailDv = new DataView(tailBuf);
+
+  // Locate End of Central Directory (0x06054b50) scanning backward from end of file
+  let eocdPos = -1;
+  for (let i = tailLen - 22; i >= 0; i--) {
+    if (
+      tailBytes[i] === 0x50 &&
+      tailBytes[i + 1] === 0x4b &&
+      tailBytes[i + 2] === 0x05 &&
+      tailBytes[i + 3] === 0x06
+    ) {
+      eocdPos = i;
+      break;
+    }
+  }
+  if (eocdPos === -1) {
+    throw new Error('ZIP / 3DXML 封裝結尾目錄（EOCD）損毀或不完整，無法解壓縮。');
+  }
+
+  let cdSize = tailDv.getUint32(eocdPos + 12, true);
+  let cdOffset = tailDv.getUint32(eocdPos + 16, true);
+
+  // Check for ZIP64 End of Central Directory Locator (0x07064b50) 20 bytes immediately before EOCD
+  const zip64LocPos = eocdPos - 20;
+  if (
+    zip64LocPos >= 0 &&
+    tailDv.getUint32(zip64LocPos, true) === 0x07064b50
+  ) {
+    const zip64EocdOffset = readUint64AsSafeNumber(tailDv, zip64LocPos + 8);
+    const z64Buf = await blob
+      .slice(zip64EocdOffset, Math.min(totalSize, zip64EocdOffset + 56))
+      .arrayBuffer();
+    const z64Dv = new DataView(z64Buf);
+    if (z64Buf.byteLength >= 56 && z64Dv.getUint32(0, true) === 0x06064b50) {
+      cdSize = readUint64AsSafeNumber(z64Dv, 40);
+      cdOffset = readUint64AsSafeNumber(z64Dv, 48);
+    }
+  }
+
+  if (cdOffset < 0 || cdSize < 0 || cdOffset + cdSize > totalSize) {
+    throw new Error('ZIP / 3DXML 中央目錄偏移量超出檔案範圍。');
+  }
+
+  const cdBuf = await blob.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
+  const cdBytes = new Uint8Array(cdBuf);
+  const cdDv = new DataView(cdBuf);
+  const utf8 = new TextDecoder('utf-8', { fatal: false });
+
+  type ZipEntryMeta = {
+    name: string;
+    method: number;
+    compressedSize: number;
+    uncompressedSize: number;
+    localHeaderOffset: number;
+  };
+
+  const entriesMeta: ZipEntryMeta[] = [];
+  let totalUncompressed = 0;
+  let p = 0;
+
+  while (p + 46 <= cdBytes.byteLength) {
+    if (cdDv.getUint32(p, true) !== 0x02014b50) {
+      break;
+    }
+    const method = cdDv.getUint16(p + 10, true);
+    let compressedSize = cdDv.getUint32(p + 20, true);
+    let uncompressedSize = cdDv.getUint32(p + 24, true);
+    const nameLen = cdDv.getUint16(p + 28, true);
+    const extraLen = cdDv.getUint16(p + 30, true);
+    const commentLen = cdDv.getUint16(p + 32, true);
+    let localHeaderOffset = cdDv.getUint32(p + 42, true);
+
+    const nameStart = p + 46;
+    const extraStart = nameStart + nameLen;
+    if (extraStart + extraLen > cdBytes.byteLength) break;
+
+    const name = utf8.decode(cdBytes.subarray(nameStart, extraStart));
+
+    // Parse ZIP64 Extra Field (0x0001) when 32-bit fields hold 0xFFFFFFFF sentinel
+    if (
+      uncompressedSize === 0xffffffff ||
+      compressedSize === 0xffffffff ||
+      localHeaderOffset === 0xffffffff
+    ) {
+      let ep = extraStart;
+      const extraEnd = extraStart + extraLen;
+      while (ep + 4 <= extraEnd) {
+        const headerId = cdDv.getUint16(ep, true);
+        const dataSize = cdDv.getUint16(ep + 2, true);
+        let zp = ep + 4;
+        const zEnd = Math.min(extraEnd, zp + dataSize);
+        if (headerId === 0x0001) {
+          if (uncompressedSize === 0xffffffff && zp + 8 <= zEnd) {
+            uncompressedSize = readUint64AsSafeNumber(cdDv, zp);
+            zp += 8;
+          }
+          if (compressedSize === 0xffffffff && zp + 8 <= zEnd) {
+            compressedSize = readUint64AsSafeNumber(cdDv, zp);
+            zp += 8;
+          }
+          if (localHeaderOffset === 0xffffffff && zp + 8 <= zEnd) {
+            localHeaderOffset = readUint64AsSafeNumber(cdDv, zp);
+            zp += 8;
+          }
+          break;
+        }
+        ep += 4 + dataSize;
+      }
+    }
+
+    p = extraStart + extraLen + commentLen;
+
+    if (name.endsWith('/')) continue;
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_UNZIPPED_BYTES) {
+      throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
+    }
+
+    entriesMeta.push({
+      name,
+      method,
+      compressedSize,
+      uncompressedSize,
+      localHeaderOffset,
+    });
+  }
+
+  const out: Record<string, Uint8Array> = {};
+  for (let idx = 0; idx < entriesMeta.length; idx++) {
+    const entry = entriesMeta[idx];
+    const lhBuf = await blob
+      .slice(entry.localHeaderOffset, Math.min(totalSize, entry.localHeaderOffset + 30))
+      .arrayBuffer();
+    if (lhBuf.byteLength < 30) {
+      throw new Error(`ZIP 條目「${entry.name}」標頭不完整。`);
+    }
+    const lhDv = new DataView(lhBuf);
+    if (lhDv.getUint32(0, true) !== 0x04034b50) {
+      throw new Error(`ZIP 條目「${entry.name}」標頭簽章錯誤。`);
+    }
+    const localNameLen = lhDv.getUint16(26, true);
+    const localExtraLen = lhDv.getUint16(28, true);
+    const dataStart = entry.localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + entry.compressedSize;
+    if (dataEnd > totalSize) {
+      throw new Error(`ZIP 條目「${entry.name}」壓縮區段超出檔案結尾。`);
+    }
+
+    const rawSlice = new Uint8Array(await blob.slice(dataStart, dataEnd).arrayBuffer());
+    if (entry.method === 0) {
+      out[entry.name] = rawSlice;
+    } else if (entry.method === 8) {
+      const target =
+        entry.uncompressedSize > 0 && entry.uncompressedSize <= 2_147_483_647
+          ? new Uint8Array(entry.uncompressedSize)
+          : undefined;
+      out[entry.name] = inflateSync(rawSlice, target ? { out: target } : undefined);
+    } else {
+      throw new Error(
+        `ZIP 條目「${entry.name}」使用了瀏覽器不支援的壓縮演算法（method=${entry.method}，僅支援 Store/Deflate）。`,
+      );
+    }
+
+    // Yield periodically on multi-hundred-part assemblies so UI stays responsive
+    if (idx > 0 && idx % 40 === 0) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  return out;
+}
+
 function toExactArrayBuffer(u8: Uint8Array): ArrayBuffer {
+  if (
+    u8.byteOffset === 0 &&
+    u8.byteLength === u8.buffer.byteLength &&
+    u8.buffer instanceof ArrayBuffer
+  ) {
+    return u8.buffer;
+  }
   const copy = new Uint8Array(u8.byteLength);
   copy.set(u8);
   return copy.buffer;
 }
 
+function wrapMemoryRangeError(err: unknown, fileName: string): never {
+  if (
+    err instanceof RangeError ||
+    (err instanceof Error &&
+      /allocation failed|out of memory|invalid string length|invalid typed array length|offset is outside/i.test(
+        err.message,
+      ))
+  ) {
+    throw new Error(
+      `載入「${fileName}」時超出目前瀏覽器分頁或 WebAssembly 單一記憶體區塊上限（系統已開放至 5 GB；超大型單體 STEP/GLB 受瀏覽器引擎單一緩衝區 2 GB～4 GB 實體記憶體限制，建議以 .3dxml／.zip 組裝封裝或分件開啟）。`,
+    );
+  }
+  throw err;
+}
+
+async function dispatchUnzippedCadEntries(
+  entries: Record<string, Uint8Array>,
+  fileName: string,
+  archiveSizeBytes: number,
+): Promise<CadModel> {
+  const keys = Object.keys(entries);
+  const lowerName = fileName.toLowerCase().trim();
+
+  // Case 2a: Standard .3dxml package (contains Manifest.xml, .3DRep, or .3dxml XML)
+  const hasManifest = keys.some((k) => k.toLowerCase().endsWith('manifest.xml'));
+  const has3dRep = keys.some((k) => k.toLowerCase().endsWith('.3drep'));
+  const inner3dxmlKeys = keys.filter((k) => k.toLowerCase().endsWith('.3dxml'));
+
+  if (
+    !hasManifest &&
+    !has3dRep &&
+    inner3dxmlKeys.length === 1 &&
+    isZipMagic(entries[inner3dxmlKeys[0]])
+  ) {
+    const innerName = inner3dxmlKeys[0].split('/').pop() || fileName;
+    const innerEntries = safeUnzip(entries[inner3dxmlKeys[0]]);
+    return parse3dxmlEntries(
+      innerEntries,
+      innerName,
+      entries[inner3dxmlKeys[0]].byteLength,
+    );
+  }
+
+  if (
+    hasManifest ||
+    has3dRep ||
+    inner3dxmlKeys.length > 0 ||
+    lowerName.endsWith('.3dxml')
+  ) {
+    return parse3dxmlEntries(entries, fileName, archiveSizeBytes);
+  }
+
+  // Case 2b: ZIP containing STEP / IGES / BREP
+  const brepEntryKey = keys.find(
+    (k) => detectBRepKindFromName(k.toLowerCase()) !== null,
+  );
+  if (brepEntryKey) {
+    const brepKind = detectBRepKindFromName(brepEntryKey.toLowerCase())!;
+    return parseStepIgesOrBrepBuffer(
+      toExactArrayBuffer(entries[brepEntryKey]),
+      brepEntryKey.split('/').pop() || fileName,
+      brepKind,
+    );
+  }
+
+  // Case 2c: ZIP containing GLB / STL / OBJ (+ optional MTL)
+  const glbKey = keys.find((k) => k.toLowerCase().endsWith('.glb'));
+  if (glbKey) {
+    return parseGlbOrGltfBuffer(
+      toExactArrayBuffer(entries[glbKey]),
+      glbKey.split('/').pop() || fileName,
+      'glb',
+    );
+  }
+
+  const stlKey = keys.find((k) => k.toLowerCase().endsWith('.stl'));
+  if (stlKey) {
+    return parseStlBuffer(
+      toExactArrayBuffer(entries[stlKey]),
+      stlKey.split('/').pop() || fileName,
+    );
+  }
+
+  const objKey = keys.find((k) => k.toLowerCase().endsWith('.obj'));
+  if (objKey) {
+    const mtlKey = keys.find((k) => k.toLowerCase().endsWith('.mtl'));
+    const mtlText = mtlKey
+      ? new TextDecoder('utf-8', { fatal: false }).decode(entries[mtlKey])
+      : undefined;
+    return parseObjBytes(
+      entries[objKey],
+      objKey.split('/').pop() || fileName,
+      entries[objKey].byteLength,
+      mtlText,
+    );
+  }
+
+  throw new Error(
+    '壓縮檔內未偵測到支援的 3D 模型（.3dxml / .step / .stp / .iges / .igs / .glb / .stl / .obj）。',
+  );
+}
+
+/**
+ * High-capacity `File` / `Blob` CAD loader (supports up to 5 GB):
+ * - Validates the 5 GB limit before reading file bytes into RAM.
+ * - Uses `Blob.slice()` random-access ZIP32/ZIP64 extraction for large `.3dxml` / `.zip` assemblies
+ *   and streaming chunked decoding for large `.obj` files, bypassing single-`ArrayBuffer` and 512 MB string limits.
+ */
+export async function loadCadModelFromFile(
+  file: Blob,
+  fileName: string,
+): Promise<CadModel> {
+  if (file.size === 0) {
+    throw new Error('選取的檔案內容為空（0 Bytes）。');
+  }
+  if (file.size > MAX_CAD_FILE_BYTES) {
+    throw new Error('單一檔案大小超過 5 GB 瀏覽器本機載入上限。');
+  }
+
+  try {
+    const headBytes = new Uint8Array(
+      await file.slice(0, Math.min(file.size, 1024)).arrayBuffer(),
+    );
+    const lowerName = fileName.toLowerCase().trim();
+
+    if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {
+      if (isZipMagic(headBytes)) {
+        const entries = await unzipBlobRandomAccess(file);
+        return await dispatchUnzippedCadEntries(entries, fileName, file.size);
+      }
+
+      const headText = peekLeadingText(headBytes, 1024);
+      const isBrep =
+        (detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName)) !==
+        null;
+      if (
+        !isBrep &&
+        !isGlbMagic(headBytes) &&
+        !lowerName.endsWith('.stl') &&
+        (lowerName.endsWith('.obj') || /(?:^|\r?\n)v\s+[+-]?\d/.test(headText))
+      ) {
+        return await parseObjBlob(file, fileName);
+      }
+    }
+
+    const buffer = await file.arrayBuffer();
+    return await loadCadModelFromBuffer(buffer, fileName);
+  } catch (err) {
+    wrapMemoryRangeError(err, fileName);
+  }
+}
+
 /**
  * Universal client-side CAD & 3D mesh loader with content sniffing.
  * Supports:
- * - Dassault `.3dxml` (ZIP package or uncompressed XML, plus `.3dxml` wrapped inside `.zip`)
+ * - `.3dxml` (ZIP package or uncompressed XML, plus `.3dxml` wrapped inside `.zip`)
  * - `.step` / `.stp` (ISO 10303-21 AP203 / AP214 / AP242 via OpenCASCADE WASM)
  * - `.iges` / `.igs` & `.brep` (via OpenCASCADE WASM)
  * - `.glb` / `.gltf`
@@ -111,135 +468,75 @@ export async function loadCadModelFromBuffer(
     throw new Error('選取的檔案內容為空（0 Bytes）。');
   }
   if (buffer.byteLength > MAX_CAD_FILE_BYTES) {
-    throw new Error('單一檔案大小超過 120 MB 瀏覽器記憶體安全上限。');
+    throw new Error('單一檔案大小超過 5 GB 瀏覽器本機載入上限。');
   }
 
-  const bytes = new Uint8Array(buffer);
-  const lowerName = fileName.toLowerCase().trim();
+  try {
+    const bytes = new Uint8Array(buffer);
+    const lowerName = fileName.toLowerCase().trim();
 
-  // 1. Binary GLB magic ("glTF")
-  if (isGlbMagic(bytes)) {
-    return parseGlbOrGltfBuffer(buffer, fileName, 'glb');
-  }
-
-  // 2. ZIP container (.3dxml archive or .zip wrapper around .3dxml / .step / .iges / .glb / .stl / .obj)
-  if (isZipMagic(bytes)) {
-    const entries = safeUnzip(bytes);
-    const keys = Object.keys(entries);
-
-    // Case 2a: Standard .3dxml package (contains Manifest.xml, .3DRep, or .3dxml XML)
-    const hasManifest = keys.some((k) => k.toLowerCase().endsWith('manifest.xml'));
-    const has3dRep = keys.some((k) => k.toLowerCase().endsWith('.3drep'));
-    const inner3dxmlKeys = keys.filter((k) => k.toLowerCase().endsWith('.3dxml'));
-
-    if (!hasManifest && !has3dRep && inner3dxmlKeys.length === 1 && isZipMagic(entries[inner3dxmlKeys[0]])) {
-      const innerName = inner3dxmlKeys[0].split('/').pop() || fileName;
-      const innerEntries = safeUnzip(entries[inner3dxmlKeys[0]]);
-      return parse3dxmlEntries(innerEntries, innerName, entries[inner3dxmlKeys[0]].byteLength);
+    // 1. Binary GLB magic ("glTF")
+    if (isGlbMagic(bytes)) {
+      return parseGlbOrGltfBuffer(buffer, fileName, 'glb');
     }
 
-    if (hasManifest || has3dRep || inner3dxmlKeys.length > 0 || lowerName.endsWith('.3dxml')) {
-      return parse3dxmlEntries(entries, fileName, bytes.byteLength);
+    // 2. ZIP container (.3dxml archive or .zip wrapper around .3dxml / .step / .iges / .glb / .stl / .obj)
+    if (isZipMagic(bytes)) {
+      const entries = safeUnzip(bytes);
+      return await dispatchUnzippedCadEntries(entries, fileName, bytes.byteLength);
     }
 
-    // Case 2b: ZIP containing STEP / IGES / BREP
-    const brepEntryKey = keys.find((k) => detectBRepKindFromName(k.toLowerCase()) !== null);
-    if (brepEntryKey) {
-      const brepKind = detectBRepKindFromName(brepEntryKey.toLowerCase())!;
-      return parseStepIgesOrBrepBuffer(
-        toExactArrayBuffer(entries[brepEntryKey]),
-        brepEntryKey.split('/').pop() || fileName,
-        brepKind,
-      );
+    // 3. Text / B-Rep / XML / JSON / Binary-STL content sniffing
+    const head = peekLeadingText(bytes, 1024);
+
+    // STEP / IGES / BREP by header signature or file extension
+    const brepKind = detectBRepKindFromHead(head) ?? detectBRepKindFromName(lowerName);
+    if (brepKind) {
+      return await parseStepIgesOrBrepBuffer(buffer, fileName, brepKind);
     }
 
-    // Case 2c: ZIP containing GLB / STL / OBJ (+ optional MTL)
-    const glbKey = keys.find((k) => k.toLowerCase().endsWith('.glb'));
-    if (glbKey) {
-      return parseGlbOrGltfBuffer(
-        toExactArrayBuffer(entries[glbKey]),
-        glbKey.split('/').pop() || fileName,
-        'glb',
-      );
+    // Uncompressed XML .3dxml or .3DRep
+    if (
+      head.startsWith('<?xml') ||
+      head.startsWith('<Model_3dxml') ||
+      head.startsWith('<XMLRepresentation') ||
+      head.startsWith('<ProductStructure')
+    ) {
+      return parse3dxmlEntries({ [fileName]: bytes }, fileName, bytes.byteLength);
     }
 
-    const stlKey = keys.find((k) => k.toLowerCase().endsWith('.stl'));
-    if (stlKey) {
-      return parseStlBuffer(
-        toExactArrayBuffer(entries[stlKey]),
-        stlKey.split('/').pop() || fileName,
-      );
+    // JSON .gltf
+    if (head.startsWith('{') && head.includes('"asset"')) {
+      return parseGlbOrGltfBuffer(buffer, fileName, 'gltf');
     }
 
-    const objKey = keys.find((k) => k.toLowerCase().endsWith('.obj'));
-    if (objKey) {
-      const mtlKey = keys.find((k) => k.toLowerCase().endsWith('.mtl'));
-      const objText = new TextDecoder('utf-8', { fatal: false }).decode(entries[objKey]);
-      const mtlText = mtlKey
-        ? new TextDecoder('utf-8', { fatal: false }).decode(entries[mtlKey])
-        : undefined;
-      return parseObjText(
-        objText,
-        objKey.split('/').pop() || fileName,
-        entries[objKey].byteLength,
-        mtlText,
-      );
+    // STL by extension or ASCII "solid " + "facet" or exact binary STL byte formula
+    if (lowerName.endsWith('.stl')) {
+      return parseStlBuffer(buffer, fileName);
+    }
+    if (head.startsWith('solid') && head.includes('facet')) {
+      return parseStlBuffer(buffer, fileName);
+    }
+    if (bytes.byteLength >= 84) {
+      const dv = new DataView(buffer);
+      const triCount = dv.getUint32(80, true);
+      if (triCount > 0 && 84 + triCount * 50 === bytes.byteLength) {
+        return parseStlBuffer(buffer, fileName);
+      }
+    }
+
+    // Wavefront .obj by extension or `v ` / `f ` lines
+    if (
+      lowerName.endsWith('.obj') ||
+      /(?:^|\r?\n)v\s+[+-]?\d/.test(head)
+    ) {
+      return parseObjBytes(bytes, fileName, bytes.byteLength);
     }
 
     throw new Error(
-      '壓縮檔內未偵測到支援的 3D 模型（.3dxml / .step / .stp / .iges / .igs / .glb / .stl / .obj）。',
+      `無法辨識「${fileName}」的 3D 格式。目前支援 .3dxml（含 .zip 封裝）、.step / .stp、.iges / .igs、.brep、.glb、.gltf、.stl 與 .obj。`,
     );
+  } catch (err) {
+    wrapMemoryRangeError(err, fileName);
   }
-
-  // 3. Text / B-Rep / XML / JSON / Binary-STL content sniffing
-  const head = peekLeadingText(bytes, 1024);
-
-  // STEP / IGES / BREP by header signature or file extension
-  const brepKind = detectBRepKindFromHead(head) ?? detectBRepKindFromName(lowerName);
-  if (brepKind) {
-    return parseStepIgesOrBrepBuffer(buffer, fileName, brepKind);
-  }
-
-  // Uncompressed XML .3dxml or .3DRep
-  if (
-    head.startsWith('<?xml') ||
-    head.startsWith('<Model_3dxml') ||
-    head.startsWith('<XMLRepresentation') ||
-    head.startsWith('<ProductStructure')
-  ) {
-    return parse3dxmlEntries({ [fileName]: bytes }, fileName, bytes.byteLength);
-  }
-
-  // JSON .gltf
-  if (head.startsWith('{') && head.includes('"asset"')) {
-    return parseGlbOrGltfBuffer(buffer, fileName, 'gltf');
-  }
-
-  // STL by extension or ASCII "solid " + "facet" or exact binary STL byte formula
-  if (lowerName.endsWith('.stl')) {
-    return parseStlBuffer(buffer, fileName);
-  }
-  if (head.startsWith('solid') && head.includes('facet')) {
-    return parseStlBuffer(buffer, fileName);
-  }
-  if (bytes.byteLength >= 84) {
-    const dv = new DataView(buffer);
-    const triCount = dv.getUint32(80, true);
-    if (triCount > 0 && 84 + triCount * 50 === bytes.byteLength) {
-      return parseStlBuffer(buffer, fileName);
-    }
-  }
-
-  // Wavefront .obj by extension or `v ` / `f ` lines
-  if (
-    lowerName.endsWith('.obj') ||
-    /(?:^|\r?\n)v\s+[+-]?\d/.test(head)
-  ) {
-    const objText = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-    return parseObjText(objText, fileName, bytes.byteLength);
-  }
-
-  throw new Error(
-    `無法辨識「${fileName}」的 3D 格式。目前支援 .3dxml（含 .zip 封裝）、.step / .stp、.iges / .igs、.brep、.glb、.gltf、.stl 與 .obj。`,
-  );
 }

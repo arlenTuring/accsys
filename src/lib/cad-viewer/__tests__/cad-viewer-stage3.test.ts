@@ -15,7 +15,13 @@ import {
   exportModelToStandaloneHtml,
 } from '@/lib/cad-viewer/export-cad';
 import { serializeSafeJsonForScriptTag } from '@/lib/cad-viewer/export-standalone-html';
-import { loadCadModelFromBuffer } from '@/lib/cad-viewer/load-cad-file';
+import {
+  loadCadModelFromBuffer,
+  loadCadModelFromFile,
+  MAX_CAD_FILE_BYTES,
+  unzipBlobRandomAccess,
+} from '@/lib/cad-viewer/load-cad-file';
+import { parseObjBlob } from '@/lib/cad-viewer/parse-stl-obj';
 import { createCadMeasurement } from '@/lib/cad-viewer/measure-and-section';
 import {
   buildSampleTuringDrive3dxmlBytes,
@@ -551,5 +557,49 @@ describe('3D CAD Viewer — Stage 3 (Offline Standalone HTML, ClamAV CAD Sniffin
     mockState.canRead = false;
     const openedByOutsider = await resolveCadViewerShareTokenAction(tokenParam);
     expect(openedByOutsider.ok).toBe(false);
+  });
+
+  it('supports up to 5 GB file limit with Blob.slice() random-access ZIP/3DXML extraction and streaming OBJ decoding', async () => {
+    expect(MAX_CAD_FILE_BYTES).toBe(5 * 1024 * 1024 * 1024);
+
+    // 1. Random-access Blob.slice() ZIP extractor unpacks .3dxml without requiring a monolithic ArrayBuffer
+    const sampleZip = buildSampleTuringDrive3dxmlBytes();
+    const zipCopy = new Uint8Array(sampleZip.byteLength);
+    zipCopy.set(sampleZip);
+    const zipBlob = new Blob([zipCopy.buffer]);
+    const extracted = await unzipBlobRandomAccess(zipBlob);
+    expect(Object.keys(extracted)).toContain('Manifest.xml');
+
+    const loadedFromBlob = await loadCadModelFromFile(
+      zipBlob,
+      SAMPLE_3DXML_FILENAME,
+    );
+    expect(loadedFromBlob.format).toBe('3dxml');
+    expect(loadedFromBlob.occurrences.length).toBeGreaterThanOrEqual(8);
+
+    // 2. Streaming Blob.slice() OBJ parser handles multi-chunk OBJ geometries accurately
+    const objContent = [
+      '# Streaming OBJ test',
+      'o BracketBase',
+      'v 0 0 0',
+      'v 20 0 0',
+      'v 20 10 0',
+      'v 0 10 0',
+      'f 1 2 3 4',
+    ].join('\n');
+    const objModel = await parseObjBlob(new Blob([objContent]), 'bracket.obj');
+    expect(objModel.format).toBe('obj');
+    expect(objModel.stats.totalTriangles).toBe(2);
+
+    // 3. Virtual >5 GB Blob is rejected upfront before reading into RAM
+    const overFiveGbStub = {
+      size: 5 * 1024 * 1024 * 1024 + 1,
+      slice: () => new Blob([]),
+      arrayBuffer: async () => new ArrayBuffer(0),
+    } as unknown as Blob;
+
+    await expect(
+      loadCadModelFromFile(overFiveGbStub, 'mega_assembly.3dxml'),
+    ).rejects.toThrow(/5 GB/);
   });
 });

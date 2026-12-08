@@ -253,18 +253,18 @@ function parseMtlColors(mtlText: string): Map<string, [number, number, number]> 
   return map;
 }
 
-/**
- * Parses Wavefront `.obj` (and optional `.mtl` text) into a `CadModel`, splitting `o` / `g` groups into BOM parts.
- */
-export function parseObjText(
-  objText: string,
+const OBJ_STREAM_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB UTF-8 streaming slice (avoids V8 ~512 MB max string limit)
+
+function createObjParserSession(
   fileName: string,
   fileSizeBytes: number,
   mtlText?: string,
-): CadModel {
+) {
   const t0 = performance.now();
   const cleanRootName = fileName.replace(/\.[^.]+$/, '') || 'OBJ_Model';
-  const mtlColors = mtlText ? parseMtlColors(mtlText) : new Map<string, [number, number, number]>();
+  const mtlColors = mtlText
+    ? parseMtlColors(mtlText)
+    : new Map<string, [number, number, number]>();
 
   const globalPos: number[] = [];
   const globalPosColor: ([number, number, number] | null)[] = [];
@@ -300,9 +300,9 @@ export function parseObjText(
     return created;
   };
 
-  for (const rawLine of objText.split(/\r?\n/)) {
+  const feedLine = (rawLine: string) => {
     const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
+    if (!line || line.startsWith('#')) return;
 
     const sp = line.indexOf(' ');
     const kw = sp === -1 ? line : line.slice(0, sp);
@@ -334,7 +334,7 @@ export function parseObjText(
         activeGroup = ensureGroup(cleanRootName);
       }
       const tokens = rest.split(/\s+/).filter(Boolean);
-      if (tokens.length < 3) continue;
+      if (tokens.length < 3) return;
 
       const groupIdx = groups.indexOf(activeGroup);
       const defaultGroupRgb =
@@ -392,99 +392,187 @@ export function parseObjText(
         activeGroup.indices.push(polyVerts[0], polyVerts[k - 1], polyVerts[k]);
       }
     }
-  }
-
-  const nonEmptyGroups = groups.filter((g) => g.indices.length >= 3);
-  if (nonEmptyGroups.length === 0) {
-    throw new Error('此 OBJ 檔案未包含有效的面（Face）或頂點資料。');
-  }
-
-  const prototypes: Record<string, CadMeshPrototype> = {};
-  const occurrences: CadOccurrence[] = [];
-  const childNodes: CadTreeNode[] = [];
-
-  for (let i = 0; i < nonEmptyGroups.length; i++) {
-    const g = nonEmptyGroups[i];
-    const protoId = `obj_proto_${i + 1}`;
-    const positions = new Float32Array(g.positions);
-    const indices = new Uint32Array(g.indices);
-    const normals = g.hasExplicitNormals
-      ? new Float32Array(g.normals)
-      : computeVertexNormals(positions, indices);
-    const colors = new Float32Array(g.colors);
-
-    const proto: CadMeshPrototype = {
-      id: protoId,
-      name: g.name,
-      positions,
-      normals,
-      colors,
-      indices,
-      edgeSegments: extractCreaseEdges(positions, indices, 32),
-      triangleCount: Math.floor(indices.length / 3),
-      vertexCount: Math.floor(positions.length / 3),
-      localBounds: computeBoundsFromPositions(positions),
-    };
-    prototypes[protoId] = proto;
-
-    const occId = `occ_${i + 1}`;
-    const nodeId = `node_${i + 1}`;
-    const worldBounds = transformBounds(proto.localBounds, IDENTITY_MAT4);
-    occurrences.push({
-      id: occId,
-      treeNodeId: nodeId,
-      name: g.name,
-      path: nonEmptyGroups.length > 1 ? [cleanRootName, g.name] : [g.name],
-      prototypeId: protoId,
-      worldMatrix: [...IDENTITY_MAT4] as Mat4Tuple,
-      overrideColor: null,
-      worldBounds,
-    });
-    childNodes.push({
-      id: nodeId,
-      name: g.name,
-      kind: 'part',
-      occurrenceId: occId,
-      occurrenceIds: [occId],
-      children: [],
-    });
-  }
-
-  const rootNode: CadTreeNode =
-    childNodes.length === 1
-      ? childNodes[0]
-      : {
-          id: 'node_root',
-          name: cleanRootName,
-          kind: 'assembly',
-          occurrenceId: null,
-          occurrenceIds: occurrences.map((o) => o.id),
-          children: childNodes,
-        };
-
-  const bounds =
-    occurrences.length > 0
-      ? mergeBounds(occurrences.map((o) => o.worldBounds))
-      : createEmptyBounds();
-
-  return {
-    fileName,
-    fileSizeBytes,
-    format: 'obj',
-    defaultUpAxis: 'Y',
-    unitLabel: 'mm',
-    rootNode,
-    prototypes,
-    occurrences,
-    bounds,
-    stats: {
-      uniquePrototypeCount: Object.keys(prototypes).length,
-      occurrenceCount: occurrences.length,
-      totalTriangles: occurrences.reduce((acc, o) => acc + prototypes[o.prototypeId].triangleCount, 0),
-      totalVertices: occurrences.reduce((acc, o) => acc + prototypes[o.prototypeId].vertexCount, 0),
-      binarySkippedCount: 0,
-      parseDurationMs: Math.max(1, Math.round(performance.now() - t0)),
-    },
-    warnings: [],
   };
+
+  let carry = '';
+  const feedTextChunk = (chunk: string) => {
+    const combined = carry + chunk;
+    let start = 0;
+    let nl = combined.indexOf('\n', start);
+    while (nl !== -1) {
+      const slice =
+        nl > start && combined.charCodeAt(nl - 1) === 13
+          ? combined.slice(start, nl - 1)
+          : combined.slice(start, nl);
+      feedLine(slice);
+      start = nl + 1;
+      nl = combined.indexOf('\n', start);
+    }
+    carry = combined.slice(start);
+  };
+
+  const finish = (): CadModel => {
+    if (carry.length > 0) {
+      feedLine(carry);
+      carry = '';
+    }
+
+    const nonEmptyGroups = groups.filter((g) => g.indices.length >= 3);
+    if (nonEmptyGroups.length === 0) {
+      throw new Error('此 OBJ 檔案未包含有效的面（Face）或頂點資料。');
+    }
+
+    const prototypes: Record<string, CadMeshPrototype> = {};
+    const occurrences: CadOccurrence[] = [];
+    const childNodes: CadTreeNode[] = [];
+
+    for (let i = 0; i < nonEmptyGroups.length; i++) {
+      const g = nonEmptyGroups[i];
+      const protoId = `obj_proto_${i + 1}`;
+      const positions = new Float32Array(g.positions);
+      const indices = new Uint32Array(g.indices);
+      const normals = g.hasExplicitNormals
+        ? new Float32Array(g.normals)
+        : computeVertexNormals(positions, indices);
+      const colors = new Float32Array(g.colors);
+
+      const proto: CadMeshPrototype = {
+        id: protoId,
+        name: g.name,
+        positions,
+        normals,
+        colors,
+        indices,
+        edgeSegments: extractCreaseEdges(positions, indices, 32),
+        triangleCount: Math.floor(indices.length / 3),
+        vertexCount: Math.floor(positions.length / 3),
+        localBounds: computeBoundsFromPositions(positions),
+      };
+      prototypes[protoId] = proto;
+
+      const occId = `occ_${i + 1}`;
+      const nodeId = `node_${i + 1}`;
+      const worldBounds = transformBounds(proto.localBounds, IDENTITY_MAT4);
+      occurrences.push({
+        id: occId,
+        treeNodeId: nodeId,
+        name: g.name,
+        path: nonEmptyGroups.length > 1 ? [cleanRootName, g.name] : [g.name],
+        prototypeId: protoId,
+        worldMatrix: [...IDENTITY_MAT4] as Mat4Tuple,
+        overrideColor: null,
+        worldBounds,
+      });
+      childNodes.push({
+        id: nodeId,
+        name: g.name,
+        kind: 'part',
+        occurrenceId: occId,
+        occurrenceIds: [occId],
+        children: [],
+      });
+    }
+
+    const rootNode: CadTreeNode =
+      childNodes.length === 1
+        ? childNodes[0]
+        : {
+            id: 'node_root',
+            name: cleanRootName,
+            kind: 'assembly',
+            occurrenceId: null,
+            occurrenceIds: occurrences.map((o) => o.id),
+            children: childNodes,
+          };
+
+    const bounds =
+      occurrences.length > 0
+        ? mergeBounds(occurrences.map((o) => o.worldBounds))
+        : createEmptyBounds();
+
+    return {
+      fileName,
+      fileSizeBytes,
+      format: 'obj',
+      defaultUpAxis: 'Y',
+      unitLabel: 'mm',
+      rootNode,
+      prototypes,
+      occurrences,
+      bounds,
+      stats: {
+        uniquePrototypeCount: Object.keys(prototypes).length,
+        occurrenceCount: occurrences.length,
+        totalTriangles: occurrences.reduce(
+          (acc, o) => acc + prototypes[o.prototypeId].triangleCount,
+          0,
+        ),
+        totalVertices: occurrences.reduce(
+          (acc, o) => acc + prototypes[o.prototypeId].vertexCount,
+          0,
+        ),
+        binarySkippedCount: 0,
+        parseDurationMs: Math.max(1, Math.round(performance.now() - t0)),
+      },
+      warnings: [],
+    };
+  };
+
+  return { feedTextChunk, finish };
+}
+
+/**
+ * Parses Wavefront `.obj` (and optional `.mtl` text) into a `CadModel`, splitting `o` / `g` groups into BOM parts.
+ */
+export function parseObjText(
+  objText: string,
+  fileName: string,
+  fileSizeBytes: number,
+  mtlText?: string,
+): CadModel {
+  const session = createObjParserSession(fileName, fileSizeBytes, mtlText);
+  session.feedTextChunk(objText);
+  return session.finish();
+}
+
+/**
+ * Chunked UTF-8 byte decoder for large `.obj` buffers (> 512 MB V8 max string length safe).
+ */
+export function parseObjBytes(
+  objBytes: Uint8Array,
+  fileName: string,
+  fileSizeBytes = objBytes.byteLength,
+  mtlText?: string,
+): CadModel {
+  const session = createObjParserSession(fileName, fileSizeBytes, mtlText);
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  for (let offset = 0; offset < objBytes.byteLength; offset += OBJ_STREAM_CHUNK_BYTES) {
+    const end = Math.min(objBytes.byteLength, offset + OBJ_STREAM_CHUNK_BYTES);
+    const textChunk = decoder.decode(objBytes.subarray(offset, end), {
+      stream: end < objBytes.byteLength,
+    });
+    session.feedTextChunk(textChunk);
+  }
+  return session.finish();
+}
+
+/**
+ * Streaming `Blob.slice()` `.obj` parser for multi-GB `.obj` files up to 5 GB without allocating a single multi-GB ArrayBuffer.
+ */
+export async function parseObjBlob(
+  blob: Blob,
+  fileName: string,
+  mtlText?: string,
+): Promise<CadModel> {
+  const session = createObjParserSession(fileName, blob.size, mtlText);
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  for (let offset = 0; offset < blob.size; offset += OBJ_STREAM_CHUNK_BYTES) {
+    const end = Math.min(blob.size, offset + OBJ_STREAM_CHUNK_BYTES);
+    const sliceBuf = await blob.slice(offset, end).arrayBuffer();
+    const textChunk = decoder.decode(new Uint8Array(sliceBuf), {
+      stream: end < blob.size,
+    });
+    session.feedTextChunk(textChunk);
+  }
+  return session.finish();
 }
