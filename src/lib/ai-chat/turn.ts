@@ -44,7 +44,8 @@ export function openResourcesFromDraftBlocks(
   return mergeOpenResources(out);
 }
 
-export function resolveTurnLocale(uiLocale: Locale, _userMessage?: string): Locale {
+export function resolveTurnLocale(uiLocale: Locale, userMessage?: string): Locale {
+  void userMessage;
   return uiLocale;
 }
 
@@ -186,6 +187,8 @@ export type AssistantTurnInput = {
   /** ISS-054: 當前頁路徑，注入模型上下文（例如「這一頁怎麼填」） */
   pagePath?: string | null;
   pageTitle?: string | null;
+  /** ISS-051: 區分懸浮小幫手 ('floating') 與完整 AI 助手頁 ('page') 以精確套用功能開關 */
+  source?: 'floating' | 'page' | null;
 };
 
 /**

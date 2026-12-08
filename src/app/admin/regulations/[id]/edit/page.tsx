@@ -1,9 +1,15 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { RegulationEditorForm } from '@/app/admin/regulations/regulation-editor-form';
+import { RegulationVersionHistory } from '@/app/regulations/regulation-version-history';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { listRegulationAttachments } from '@/lib/regulations/attachments';
-import { canManageRegulations, getRegulationById } from '@/lib/regulations/service';
+import {
+  canManageRegulations,
+  getRegulationById,
+  listRegulationVersions,
+} from '@/lib/regulations/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +18,7 @@ export default async function EditRegulationPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await assertFeatureEnabledForPath('/admin/regulations');
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
   if (!(await canManageRegulations(employee))) redirect('/regulations');
@@ -20,7 +27,10 @@ export default async function EditRegulationPage({
   const reg = await getRegulationById({ id, manage: true });
   if (!reg) notFound();
 
-  const attachments = await listRegulationAttachments(reg.id);
+  const [attachments, versions] = await Promise.all([
+    listRegulationAttachments(reg.id),
+    listRegulationVersions(reg.id),
+  ]);
 
   return (
     <main className="page-shell space-y-6">
@@ -59,9 +69,12 @@ export default async function EditRegulationPage({
           status: (reg.status as 'draft' | 'published' | 'archived') || 'published',
           pinned: reg.pinned,
           sortOrder: reg.sortOrder,
+          revisionNumber: reg.revisionNumber,
         }}
         attachments={attachments}
       />
+
+      <RegulationVersionHistory versions={versions} />
     </main>
   );
 }

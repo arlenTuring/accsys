@@ -1,0 +1,6 @@
+[TC2-F39-S09] 信箱測試模式白名單攔截保護實測紀錄
+執行時間：2026-12-07 05:16 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 確認 `/admin/email-settings` 啟用「測試模式（僅寄送白名單）」，白名單為 `arlen@turing-drive.com`。
+2. 寄送至白名單信箱成功透過 Gmail API 送達（見 `TC2-F39-S01-gmail-test-sent.png`）；寄送至非白名單真實同仁信箱時，系統自動攔截並於發信紀錄標記 `blocked_by_test_guard`，不對外發送（見 `TC2-F39-S03-whitelist-intercept-logs.png`）。

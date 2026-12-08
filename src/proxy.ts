@@ -30,13 +30,16 @@ export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const csp = pathname.startsWith('/api/attachments/')
     ? ATTACHMENT_CSP
-    : buildCsp(nonce, process.env.NODE_ENV === 'development');
+    : buildCsp(nonce, process.env.NODE_ENV === 'development', {
+        allowWasm: pathname.startsWith('/tools/3d-viewer'),
+      });
 
   let res: NextResponse;
   const hasSession = sessionCookieNames().some((name) => request.cookies.has(name));
   if (isPublicPath(pathname) || hasSession) {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);
+    headers.set('x-pathname', pathname);
     headers.set('Content-Security-Policy', csp);
     res = NextResponse.next({ request: { headers } });
   } else {
@@ -56,5 +59,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|pdf.worker.min.mjs|admin-guide/|guide/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|pdf.worker.min.mjs|occt-import-js.wasm|admin-guide/|guide/).*)'],
 };

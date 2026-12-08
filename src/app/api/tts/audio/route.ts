@@ -107,11 +107,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { text?: string; targetLang?: SpeechLangCode };
+  let body: { text?: string; targetLang?: SpeechLangCode; source?: 'page' | 'floating' | 'project' };
   try {
-    body = (await request.json()) as { text?: string; targetLang?: SpeechLangCode };
+    body = (await request.json()) as {
+      text?: string;
+      targetLang?: SpeechLangCode;
+      source?: 'page' | 'floating' | 'project';
+    };
   } catch {
     return NextResponse.json({ ok: false, error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  // ISS-093 (複查加固): 語音朗讀合成端點須檢查 AI／懸浮小幫手／專案助手授權開關
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const flags = await getSystemFeatureFlags();
+  const source = body.source ?? request.headers.get('x-ai-source');
+  const allowed =
+    source === 'floating'
+      ? flags.global_floating_assistant
+      : source === 'page'
+        ? flags.ai_chat
+        : source === 'project'
+          ? flags.project_assistant
+          : flags.ai_chat || flags.global_floating_assistant || flags.project_assistant;
+  if (!allowed) {
+    return NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 403 });
   }
 
   const rawText = cleanTextForSpeech(body.text ?? '');

@@ -43,3 +43,34 @@ update departments set manager_employee_id = (select id from employees where emp
 update departments set manager_employee_id = (select id from employees where employee_code = '0065' limit 1) where code = 'AD';
 update departments set manager_employee_id = (select id from employees where employee_code = '0053' limit 1) where code in ('ADS', 'D&C');
 update departments set manager_employee_id = (select id from employees where employee_code = '0032' limit 1) where code = 'VD';
+
+-- ISS-025: 同步 employee_access_roles，移除 0001 / 0002 殘留之 admin 次要角色
+delete from employee_access_roles
+where role_code = 'admin'
+  and employee_id in (select id from employees where employee_code in ('0001', '0002'));
+
+insert into employee_access_roles (employee_id, role_code)
+select id, role from employees where employee_code in ('0001', '0002', '0009', '0017', '0032', '0046', '0053', '0060', '0065', '0075')
+on conflict (employee_id, role_code) do nothing;
+
+-- ISS-087 (複查加固): 為 0075 汪怡伶（general_affairs 測試人設）補綁 seal_custodian 複數角色與 seals.execute 權限
+insert into access_roles (code, name, description, is_system, active)
+values ('seal_custodian', '用印管理員', '負責簽核通過後之文件 AI 用印檢核、印鑑位置調整／新增、版次產出與寄送給申請人。', true, true)
+on conflict (code) do update set
+  name = excluded.name,
+  is_system = true,
+  active = true;
+
+delete from access_role_permissions
+where permission = 'forms.apply';
+
+insert into access_role_permissions (role_id, permission)
+select r.id, 'seals.execute'
+from access_roles r
+where r.code = 'seal_custodian'
+on conflict (role_id, permission) do nothing;
+
+insert into employee_access_roles (employee_id, role_code)
+select id, 'seal_custodian' from employees where employee_code = '0075'
+on conflict (employee_id, role_code) do nothing;
+

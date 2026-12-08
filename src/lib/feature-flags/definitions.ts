@@ -133,11 +133,11 @@ export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
   },
   {
     key: 'tools_workspace',
-    title: '工具區與 PDF 編輯器（實用工具箱）',
+    title: '工具區、PDF 編輯器與 3D 模型檢視器（實用工具箱）',
     category: '公司資訊與工具箱',
     description:
-      '左側主導覽列「工具區」，包含工具總覽、操作教學與線上 PDF 合併／拆分／簽名編輯器。',
-    affectedRoutes: ['/tools', '/tools/guide', '/tools/pdf-editor'],
+      '左側主導覽列「工具區」，包含工具總覽、操作教學、線上 PDF 合併／拆分／簽名編輯器與本機零上傳 3DXML／CAD 模型檢視器。',
+    affectedRoutes: ['/tools', '/tools/guide', '/tools/pdf-editor', '/tools/3d-viewer'],
     defaultEnabled: true,
   },
 ];
@@ -182,6 +182,7 @@ export function resolveFeatureFlagForFormKey(
 
   if (
     key === 'expense-claim' ||
+    key === 'unified-expense-claim' ||
     key === 'department-expense' ||
     key === 'department_expense' ||
     key === 'minor-expense' ||
@@ -264,26 +265,35 @@ export function resolveFeatureFlagForPath(
     return null;
   }
 
-  // 1. 專案助手（含獨立預覽器與所有 /api/projects/* API）
+  // 1. 專案助手（含獨立預覽器、所有 /api/projects/* API 與 /api/mcp/workspace 共編端點）
   if (
     pathname === '/tools/project-assistant' ||
     pathname.startsWith('/tools/project-assistant/') ||
-    pathname.startsWith('/api/projects/')
+    pathname.startsWith('/api/projects/') ||
+    pathname === '/api/mcp/workspace' ||
+    pathname.startsWith('/api/mcp/workspace/')
   ) {
     return 'project_assistant';
   }
 
-  // 2. AI 助手（含 /api/ai-chat/*）
+  // 2. AI 助手（含 /api/ai-chat/* 與 /api/teaching-ai）
   if (
     pathname === '/tools/ai-chat' ||
     pathname.startsWith('/tools/ai-chat/') ||
-    pathname.startsWith('/api/ai-chat/')
+    pathname.startsWith('/api/ai-chat/') ||
+    pathname === '/api/teaching-ai' ||
+    pathname.startsWith('/api/teaching-ai/')
   ) {
     return 'ai_chat';
   }
 
   // 3. 工具區與 PDF 編輯器（排除上面已優先判定的 ai-chat 與 project-assistant）
-  if (pathname === '/tools' || pathname.startsWith('/tools/')) {
+  if (
+    pathname === '/tools' ||
+    pathname.startsWith('/tools/') ||
+    pathname === '/pdf-editor' ||
+    pathname.startsWith('/pdf-editor/')
+  ) {
     return 'tools_workspace';
   }
 
@@ -348,6 +358,7 @@ export function resolveFeatureFlagForPath(
     pathname === '/travel-expenses' ||
     pathname.startsWith('/travel-expenses/') ||
     pathname.startsWith('/f/expense-claim') ||
+    pathname.startsWith('/f/unified-expense-claim') ||
     pathname.startsWith('/f/business-trip') ||
     pathname.startsWith('/f/standalone-payment') ||
     pathname.startsWith('/f/department-expense') ||
@@ -360,13 +371,14 @@ export function resolveFeatureFlagForPath(
     return 'expense_claim_module';
   }
 
-  // 9. 用印申請模組（含簽核後用印工作台與版次下載 API）
+  // 9. 用印申請模組（含簽核後用印工作台、版次下載與已用印附件合成下載 API）
   if (
     pathname === '/seal-requests' ||
     pathname.startsWith('/seal-requests/') ||
     pathname === '/seal-workbench' ||
     pathname.startsWith('/seal-workbench/') ||
     pathname.startsWith('/api/seal-editions/') ||
+    /^\/api\/attachments\/[^/]+\/stamped\/?$/.test(pathname) ||
     pathname.startsWith('/f/contract-seal') ||
     pathname.startsWith('/f/general-seal') ||
     pathname.startsWith('/f/invoice-seal')

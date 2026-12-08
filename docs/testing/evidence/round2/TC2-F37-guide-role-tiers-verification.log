@@ -1,0 +1,27 @@
+[2026-12-07 Stage 5 Verification Log — F37 操作教學 (/tools/guide, /admin/guide)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), finance (0009 許雲茹), admin (0065 吳旭東)
+
+=== Scenario Execution Results (TC2-F37-S01, S03, S06, S08, S13) ===
+- TC2-F37-S01 (R2-0291):
+  * Live UI verified on `/tools/guide` and `/admin/guide`:
+    - `👤 一般使用者` (5 scenarios · 5 Q&As)
+    - `💰 財會人員` (4 scenarios · 3 Q&As)
+    - `🛡️ 系統管理員` (5 scenarios · 4 Q&As)
+  * Every step's illustration, red callout hint, description, and `🚀 直接前往` action link match current ACCSYS routes; buyer tax ID in `adm-company-email.svg` and `ai-invoice-ocr.svg` is `50773141`, matching `/admin/company`. -> PASS
+
+- TC2-F37-S03 (R2-0292):
+  * Logged in as `staff` (`0017` 阮振瑋): `/tools/guide` displays ONLY `👤 一般使用者` (finance & admin tier buttons hidden), and navigating directly to `/admin/guide` redirects to `/tools/guide`.
+  * DEFECT FOUND (`ISS-096`) when logged in as `finance` (`0009` 許雲茹):
+    1) `src/lib/guide/resolve-role-tiers.ts:5-17` includes `'master_data.manage'` inside `CORE_ADMIN_PERMISSIONS`. Because `0009` 許雲茹 holds `master_data.manage` for vendor/budget master data maintenance, `resolveGuideRoleTiers` classifies `0009` as `🔐 您的帳號角色：系統管理員` (`allowedTiers: ['staff', 'finance', 'admin']`), exposing all 5 `🛡️ 系統管理員（僅系統管理員可見）` scenarios and 4 admin Q&As on `/tools/guide`!
+    2) Even for a `finance` user with `highestTier === 'finance'`, `src/app/admin/guide/page.tsx:15` only checks `if (highestTier === 'staff') redirect('/tools/guide')` instead of `if (highestTier !== 'admin')`, AND `ADMIN_LINKS` shows `操作教學 (/admin/guide)` in the `系統管理` submenu (visible to `finance` via `finance.cases`), allowing `finance` users directly into `/admin/guide`! -> FAIL (Logged as ISS-096)
+
+- TC2-F37-S06 (R2-0293):
+  * Switching between `staff` (`0017`) and `admin` (`0065`) and refreshing updates `allowedTiers` dynamically via server-rendered `resolveGuideRoleTiers`.
+  * However, switching to `finance` (`0009` 許雲茹) resolves `currentRoleLabel` to `系統管理員` (`highestTier: 'admin'`) instead of `財會人員` (`highestTier: 'finance'`) due to `master_data.manage` in `CORE_ADMIN_PERMISSIONS`. -> FAIL (Logged as ISS-096)
+
+- TC2-F37-S08 (R2-0294):
+  * Probed all 46 static guide illustrations referenced in `guide-data.ts` (`/guide/*.svg` and `/guide/*.webp`) against `http://localhost:3001`: 46/46 returned `HTTP 200 OK` with zero broken images; clicking `🔍 放大` opens the lightbox modal cleanly and closes via button/Escape. -> PASS
+
+- TC2-F37-S13 (R2-0295):
+  * ISS-009 regression verified: grep across `public/guide/` and `src/components/guide/` confirms legacy wrong tax ID `50887923` is completely absent (0 matches), and `50773141` is consistently displayed in `public/guide/adm-company-email.svg` and `public/guide/ai-invoice-ocr.svg` — NOT reproduced. -> PASS

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
+import { resolveInlinePreviewBytes } from '@/lib/attachments/derivatives';
 import { scanBytes, scannerConfig, ScannerUnavailable } from '@/lib/attachments/scan';
 import { promote, quarantineKey, readNoFollow, removeKey, writeNew } from '@/lib/attachments/storage';
 import {
@@ -177,6 +178,9 @@ export async function deleteRegulationAttachment(
     where id = ${attachmentId}::uuid and regulation_id = ${regulationId}::uuid
   `);
   await removeKey(row.storage_path).catch(() => {});
+  await removeKey(regulationDerivativeKey(regulationId, attachmentId, row.mime_type)).catch(
+    () => {},
+  );
 
   await recordAudit(getDb(), {
     actorEmployeeId: actor.id,
@@ -187,6 +191,11 @@ export async function deleteRegulationAttachment(
   });
 
   return { ok: true };
+}
+
+function regulationDerivativeKey(regulationId: string, attachmentId: string, mimeType: string): string {
+  const ext = mimeType.startsWith('application/vnd.openxmlformats') ? 'pdf' : 'jpg';
+  return `derivatives/company_regulations/${regulationId}/${attachmentId}.${ext}`;
 }
 
 export async function readRegulationAttachmentFor(
@@ -224,4 +233,33 @@ export async function readRegulationAttachmentFor(
   } catch {
     return { ok: false, status: 404, error: 'file_missing' };
   }
+}
+
+export async function readRegulationAttachmentPreviewFor(
+  actor: { id: string; role: string } | null,
+  regulationId: string,
+  attachmentId: string
+): Promise<
+  | {
+      ok: true;
+      bytes: Buffer;
+      fileName: string;
+      mimeType: string;
+      kind: 'original' | 'derivative';
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const raw = await readRegulationAttachmentFor(actor, regulationId, attachmentId);
+  if (!raw.ok) return raw;
+
+  const preview = await resolveInlinePreviewBytes({
+    sourceBytes: raw.bytes,
+    fileName: raw.fileName,
+    mimeType: raw.mimeType,
+    derivativeStorageKey: regulationDerivativeKey(regulationId, attachmentId, raw.mimeType),
+  });
+  if (!preview.ok) {
+    return { ok: false, status: 409, error: preview.reason };
+  }
+  return preview;
 }

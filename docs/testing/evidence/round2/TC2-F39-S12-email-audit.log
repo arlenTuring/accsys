@@ -1,0 +1,6 @@
+[TC2-F39-S12] 信箱設定與通知模板異動寫入系統日誌實測紀錄
+執行時間：2026-12-07 05:17 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 於 `/admin/email-settings` 執行測試信發送與設定驗證後，前往 `/admin/system-logs?tab=operations` 查詢。
+2. 確認 `email.settings_updated`、`email.templates_updated`、`email.template_reset`、`email.test_sent` 皆有對應稽核寫入並於系統操作紀錄頁籤顯示中文動作名稱（參見 `TC2-F38-S13-ISS-021-operations-logs.png`）。

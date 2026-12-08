@@ -17,15 +17,20 @@ import {
 import { MAX_CHAT_ATTACHMENTS } from '@/lib/attachments/policy';
 import { getDb } from '@/lib/db';
 import { aiChatStagedAttachments } from '@/lib/db/schema';
+import { checkAiAssistantFeatureEnabled } from '@/lib/feature-flags/assert-path';
 import { and, eq, isNull } from 'drizzle-orm';
 
 export async function analyzeStagedAttachmentAction(stagedId: string) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   return analyzeStagedAttachment({ ownerEmployeeId: employee.id, stagedId });
 }
 
 export async function getStagedAnalysisAction(stagedId: string) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const result = await getStagedAnalysis(employee.id, stagedId);
@@ -39,6 +44,8 @@ export async function confirmStagedInvoiceReminderAction(input: {
   draftId: string;
   userNote?: string | null;
 }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   return confirmStagedInvoiceReminder({
@@ -50,6 +57,8 @@ export async function confirmStagedInvoiceReminderAction(input: {
 }
 
 export async function getFileEditStateAction(input: { kind: EditKind; sourceId: string }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const state = await editState(input.kind, input.sourceId, employee.id);
@@ -57,6 +66,8 @@ export async function getFileEditStateAction(input: { kind: EditKind; sourceId: 
 }
 
 export async function restoreOriginalAction(input: { kind: EditKind; sourceId: string }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const res = await restoreOriginal({ ownerEmployeeId: employee.id, ...input });
@@ -65,6 +76,8 @@ export async function restoreOriginalAction(input: { kind: EditKind; sourceId: s
 
 /** Files the composer still holds, so a reload does not lose them. */
 export async function listPendingStagedAction(input: { conversationId: string }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   return { ok: true as const, items: await listPendingStaged(employee.id, input.conversationId) };
@@ -72,6 +85,8 @@ export async function listPendingStagedAction(input: { conversationId: string })
 
 /** Start AI analysis for scanned staged files (no confirm gate; draft optional). */
 export async function startStagedCheckAction(input: { stagedIds: string[]; targetDraftId?: string | null }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const ids = [...new Set(input.stagedIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, MAX_CHAT_ATTACHMENTS);
@@ -81,6 +96,8 @@ export async function startStagedCheckAction(input: { stagedIds: string[]; targe
 }
 
 export async function getStagedCheckStatesAction(input: { stagedIds: string[] }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   return { ok: true as const, states: await getStagedCheckStates(employee.id, input.stagedIds.slice(0, MAX_CHAT_ATTACHMENTS)) };
@@ -101,6 +118,8 @@ export async function attachStagedFilesToDraftAction(input: {
   /** If true, record「仍要夾帶」for any pending reminders then attach. */
   confirmReminders?: boolean;
 }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const draft = await getDraftForOwner(input.draftId, employee.id);

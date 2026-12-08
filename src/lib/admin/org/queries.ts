@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { actorHas } from '@/lib/authz/access';
 import { parseDefinition } from '@/lib/custom-forms/definition';
-import { getPickerOptions, type PickerOptions } from '@/lib/custom-forms/queries';
+import { ensureAssetTransferPublished, getPickerOptions, type PickerOptions } from '@/lib/custom-forms/queries';
 import type { FormSchema } from '@/lib/custom-forms/schema';
 import { getDb } from '@/lib/db';
 import {
@@ -23,7 +24,7 @@ import { taipeiToday } from '@/lib/taipei-date';
 import { referencesInUse } from './service';
 import { simulationInputs, type SimInput } from './simulate';
 
-export type OrgLevelRow = { id: string; code: string; name: string; rank: number; departmentCount: number };
+export type OrgLevelRow = { id: string; code: string; name: string; rank: number; approvalLimit: number | null; departmentCount: number };
 export type OrgDepartmentRow = {
   id: string;
   code: string;
@@ -80,20 +81,21 @@ export type OrgDirectory = {
   inUse: OrgInUse;
 };
 
-async function requireAdmin() {
+async function requireOrgManage() {
   const me = await getCurrentEmployee();
-  return me?.role === 'admin' ? me : null;
+  if (!me) return null;
+  return (await actorHas(me, 'org.manage')) ? me : null;
 }
 
 /** Everything the organisation screens show, or null for non-admins. */
 export async function getOrgDirectory(): Promise<OrgDirectory | null> {
-  if (!(await requireAdmin())) return null;
+  if (!(await requireOrgManage())) return null;
   const db = getDb();
   const today = taipeiToday();
   const creator = alias(employees, 'creator');
   const filingCreator = alias(employees, 'filing_creator');
   const [levels, depts, emps, roles, bindings, groups, members, delegations, filingAgentRows, forms, inUse] = await Promise.all([
-    db.select({ id: orgLevels.id, code: orgLevels.code, name: orgLevels.name, rank: orgLevels.rank }).from(orgLevels).orderBy(desc(orgLevels.rank)),
+    db.select({ id: orgLevels.id, code: orgLevels.code, name: orgLevels.name, rank: orgLevels.rank, approvalLimit: orgLevels.approvalLimit }).from(orgLevels).orderBy(desc(orgLevels.rank)),
     db
       .select({
         id: departments.id,
@@ -210,7 +212,10 @@ export type SimulatorData = { today: string; forms: SimulatorForm[]; options: Pi
 
 /** Published forms with the inputs their flows look at, for the flow simulator. */
 export async function getSimulatorData(): Promise<SimulatorData | null> {
-  if (!(await requireAdmin())) return null;
+  const me = await requireOrgManage();
+  if (!me) return null;
+  // ISS-081 (複查加固): 組織簽核流程模擬器載入前確保 asset-transfer 已升級至含總務簽核節點之生效版本
+  await ensureAssetTransferPublished(me.id);
   const rows = await getDb()
     .select({ key: formDefinitions.key, name: formDefinitions.name, schema: formDefinitionVersions.schema, flow: formDefinitionVersions.flow })
     .from(formDefinitions)

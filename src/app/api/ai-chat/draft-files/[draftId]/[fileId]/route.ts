@@ -15,6 +15,11 @@ export async function GET(
 ) {
   const employee = await getCurrentEmployee();
   if (!employee) return new NextResponse('Unauthorized', { status: 401 });
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const featureFlags = await getSystemFeatureFlags();
+  if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
+    return new NextResponse('Forbidden', { status: 403 });
+  }
   const { draftId, fileId } = await ctx.params;
   const draft = await getDraftForOwner(draftId, employee.id);
   if (!draft) return new NextResponse('Not found', { status: 404 });

@@ -9,6 +9,7 @@ import {
   getReadState,
 } from '@/lib/announcements/service';
 import { listAnnouncementAttachments } from '@/lib/announcements/attachments';
+import { formatAnnouncementDetailSubtitle } from '@/lib/announcements/labels';
 import { AnnouncementFiles } from '../announcement-files';
 import { AnnouncementViewerActions } from './viewer-actions';
 
@@ -50,13 +51,6 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
     listAnnouncementAttachments(id),
   ]);
 
-  const audienceLabel =
-    row.audienceType === 'company'
-      ? '全公司'
-      : row.audienceType === 'department'
-        ? `部門 ${row.audienceDepartmentIds?.length ?? 0} 個`
-        : `員工 ${row.audienceEmployeeIds?.length ?? 0} 人`;
-
   return (
     <main className="page-shell space-y-6">
       <p className="text-sm">
@@ -67,8 +61,7 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
       <article className="card space-y-4 p-4 sm:p-6">
         <header className="space-y-1">
           <p className="text-xs text-td-muted">
-            {row.category} · {row.status} · {row.priority}
-            {row.pinned ? ' · 置頂' : ''} · 受眾：{audienceLabel}
+            {formatAnnouncementDetailSubtitle(row)}
           </p>
           <h1 className="page-title text-xl sm:text-2xl">{row.title}</h1>
           {summary && <p className="text-sm text-td-muted">摘要：{summary}</p>}

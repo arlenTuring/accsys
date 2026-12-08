@@ -24,7 +24,7 @@ export default async function NewExpenseRequestPage({
   if (mode === 'standalone') {
     const [budgetCodes, suppliersResult] = await Promise.all([
       getBudgetCodeList(),
-      supabase.from('suppliers').select('id, name').order('name'),
+      supabase.from('suppliers').select('id, name').eq('is_active', true).order('name'),
     ]);
     return (
       <main className="page-shell-narrow">
@@ -60,7 +60,7 @@ export default async function NewExpenseRequestPage({
   const selected = eligible.find((o) => o.id === orderId);
   if (!selected) redirect('/expense-requests/new');
 
-  const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name');
+  const { data: suppliers } = await supabase.from('suppliers').select('id, name').eq('is_active', true).order('name');
 
   return (
     <main className="page-shell-narrow">

@@ -5,7 +5,6 @@ import {
   assetFieldDefinitions,
   assetFieldPurgeJobs,
   assetInventoryLines,
-  assets,
 } from '@/lib/db/schema';
 import {
   buildFieldPurgeBackup,

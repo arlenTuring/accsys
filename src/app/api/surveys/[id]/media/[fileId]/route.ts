@@ -9,6 +9,11 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string; fileId: string }> }
 ) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/surveys/media');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   const { id, fileId } = await params;
   const employee = await getCurrentEmployee();
   const result = await readSurveyMediaFor({

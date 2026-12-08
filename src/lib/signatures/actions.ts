@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import {
   getAttachmentSealPlacementConfig,
   saveAttachmentSealPlacement,
@@ -11,9 +12,17 @@ import {
   createEmployeeSignature,
   deleteCompanySeal,
   deleteEmployeeSignature,
+  listEmployeeSignatures,
   setDefaultEmployeeSignature,
   updateCompanySeal,
 } from '@/lib/signatures/service';
+
+export async function listMySignaturesAction() {
+  const actor = await getCurrentEmployee();
+  if (!actor) return { ok: false as const, error: '請先登入後再操作' };
+  const signatures = await listEmployeeSignatures(actor.id);
+  return { ok: true as const, signatures };
+}
 
 export async function createMySignatureAction(input: {
   label?: string;
@@ -87,6 +96,9 @@ export async function deleteCompanySealAction(sealId: string) {
 }
 
 export async function getAttachmentSealPlacementAction(attachmentId: string) {
+  const { checkFeatureFlagEnabled } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureFlagEnabled('seal_request_module');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   return getAttachmentSealPlacementConfig(attachmentId);
 }
 
@@ -96,6 +108,9 @@ export async function saveAttachmentSealPlacementAction(input: {
   enablePerforation: boolean;
   perforationSealId: string | null;
 }) {
+  const { checkFeatureFlagEnabled } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureFlagEnabled('seal_request_module');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const result = await saveAttachmentSealPlacement(input);
   if (result.ok) {
     revalidatePath('/', 'layout');

@@ -1,9 +1,15 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { notifyAiKnowledgeUpdated } from '@/lib/ai-chat/knowledge-sync';
 import { recordAudit } from '@/lib/audit/record';
 import { actorHas } from '@/lib/authz/access';
 import { getDb } from '@/lib/db';
-import { companyRegulations } from '@/lib/db/schema';
+import {
+  aiMessages,
+  companyRegulationAttachments,
+  companyRegulations,
+  companyRegulationVersions,
+  employees,
+} from '@/lib/db/schema';
 import {
   DEFAULT_COMPANY_REGULATIONS,
   getRegulationCategoryMeta,
@@ -13,7 +19,7 @@ import {
 
 export { REGULATION_CATEGORIES, getRegulationCategoryMeta, type RegulationCategoryKey };
 
-export type RegulationActor = { id: string; role: string } | null;
+export type RegulationActor = { id: string; role: string; permissions?: readonly string[] } | null;
 export type RegulationStatus = 'draft' | 'published' | 'archived';
 
 export type RegulationInput = {
@@ -111,27 +117,34 @@ export async function ensureRegulationsReady(): Promise<void> {
           .limit(1);
       }
 
-      // ISS-059: 獨立歷史版本表（進版前快照），與稽核 details 雙軌可回溯
-      await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS "company_regulation_versions" (
-          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-          "regulation_id" uuid NOT NULL REFERENCES "public"."company_regulations"("id") ON DELETE cascade,
-          "revision_number" integer NOT NULL,
-          "version_label" text NOT NULL DEFAULT '',
-          "effective_date" text NOT NULL DEFAULT '',
-          "status" text NOT NULL DEFAULT 'published',
-          "title" text NOT NULL,
-          "summary" text NOT NULL DEFAULT '',
-          "body" text NOT NULL,
-          "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
-          "created_by_employee_id" uuid,
-          "created_at" timestamp with time zone DEFAULT now() NOT NULL
-        )
-      `);
-      await db.execute(sql`
-        CREATE INDEX IF NOT EXISTS "company_regulation_versions_reg_rev_idx"
-          ON "company_regulation_versions" ("regulation_id", "revision_number" DESC)
-      `);
+      // ISS-059: 獨立歷史版本表已由 migration 0051 建立；僅在測試／未遷移環境無表時嘗試 fallback
+      try {
+        await db
+          .select({ id: companyRegulationVersions.id })
+          .from(companyRegulationVersions)
+          .limit(1);
+      } catch {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS "company_regulation_versions" (
+            "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+            "regulation_id" uuid NOT NULL REFERENCES "public"."company_regulations"("id") ON DELETE cascade,
+            "revision_number" integer NOT NULL,
+            "version_label" text NOT NULL DEFAULT '',
+            "effective_date" text NOT NULL DEFAULT '',
+            "status" text NOT NULL DEFAULT 'published',
+            "title" text NOT NULL,
+            "summary" text NOT NULL DEFAULT '',
+            "body" text NOT NULL,
+            "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+            "created_by_employee_id" uuid,
+            "created_at" timestamp with time zone DEFAULT now() NOT NULL
+          )
+        `);
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS "company_regulation_versions_reg_rev_idx"
+            ON "company_regulation_versions" ("regulation_id", "revision_number" DESC)
+        `);
+      }
 
       if (existing.length === 0) {
         await seedDefaultRegulationsInternal();
@@ -348,6 +361,31 @@ export async function createRegulation(actor: RegulationActor, input: Regulation
     })
     .returning();
 
+  await db.insert(companyRegulationVersions).values({
+    regulationId: inserted.id,
+    revisionNumber: inserted.revisionNumber,
+    versionLabel: inserted.versionLabel,
+    effectiveDate: inserted.effectiveDate ?? '',
+    status: inserted.status,
+    title: inserted.title,
+    summary: inserted.summary ?? '',
+    body: inserted.body,
+    snapshot: {
+      code: inserted.code,
+      title: inserted.title,
+      status: inserted.status,
+      versionLabel: inserted.versionLabel,
+      effectiveDate: inserted.effectiveDate,
+      summary: inserted.summary,
+      category: inserted.category,
+      ownerDepartment: inserted.ownerDepartment,
+      approverTitle: inserted.approverTitle,
+      relatedForms: inserted.relatedForms,
+      revisionNumber: inserted.revisionNumber,
+    },
+    createdByEmployeeId: actor.id,
+  });
+
   await recordAudit(db, {
     actorEmployeeId: actor.id,
     action: 'company_regulation.create',
@@ -358,6 +396,46 @@ export async function createRegulation(actor: RegulationActor, input: Regulation
 
   notifyAiKnowledgeUpdated('regulations', `create:${inserted.code}`);
   return { ok: true as const, regulation: inserted };
+}
+
+export type RegulationVersionItem = {
+  id: string;
+  revisionNumber: number;
+  versionLabel: string;
+  effectiveDate: string;
+  status: string;
+  title: string;
+  summary: string;
+  body: string;
+  snapshot: Record<string, unknown>;
+  createdAt: Date;
+  authorName: string | null;
+};
+
+export async function listRegulationVersions(regulationId: string): Promise<RegulationVersionItem[]> {
+  await ensureRegulationsReady();
+  if (!/^[0-9a-f-]{36}$/i.test(regulationId)) return [];
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: companyRegulationVersions.id,
+      revisionNumber: companyRegulationVersions.revisionNumber,
+      versionLabel: companyRegulationVersions.versionLabel,
+      effectiveDate: companyRegulationVersions.effectiveDate,
+      status: companyRegulationVersions.status,
+      title: companyRegulationVersions.title,
+      summary: companyRegulationVersions.summary,
+      body: companyRegulationVersions.body,
+      snapshot: companyRegulationVersions.snapshot,
+      createdAt: companyRegulationVersions.createdAt,
+      authorName: employees.name,
+    })
+    .from(companyRegulationVersions)
+    .leftJoin(employees, eq(employees.id, companyRegulationVersions.createdByEmployeeId))
+    .where(eq(companyRegulationVersions.regulationId, regulationId))
+    .orderBy(desc(companyRegulationVersions.revisionNumber), desc(companyRegulationVersions.createdAt))
+    .limit(100);
+  return rows;
 }
 
 export async function updateRegulation(
@@ -472,8 +550,20 @@ export async function updateRegulation(
         status === 'published' && !existing.publishedAt ? new Date() : existing.publishedAt,
       updatedAt: new Date(),
     })
-    .where(eq(companyRegulations.id, id))
+    .where(
+      and(
+        eq(companyRegulations.id, id),
+        eq(companyRegulations.revisionNumber, existing.revisionNumber)
+      )
+    )
     .returning();
+
+  if (!updated) {
+    return {
+      ok: false as const,
+      error: '規章已被其他人同時更新，請重新整理後再儲存',
+    };
+  }
 
   const beforeSnapshot = {
     code: existing.code,
@@ -490,32 +580,59 @@ export async function updateRegulation(
     revisionNumber: existing.revisionNumber,
   };
 
-  // ISS-059: 進版前寫入獨立 versions 表，並於稽核 details 保留完整 before／after
-  await db.execute(sql`
-    INSERT INTO "company_regulation_versions" (
-      "regulation_id",
-      "revision_number",
-      "version_label",
-      "effective_date",
-      "status",
-      "title",
-      "summary",
-      "body",
-      "snapshot",
-      "created_by_employee_id"
-    ) VALUES (
-      ${id}::uuid,
-      ${existing.revisionNumber},
-      ${existing.versionLabel},
-      ${existing.effectiveDate ?? ''},
-      ${existing.status},
-      ${existing.title},
-      ${existing.summary ?? ''},
-      ${existing.body},
-      ${JSON.stringify(beforeSnapshot)}::jsonb,
-      ${actor.id}::uuid
+  const afterSnapshot = {
+    code: updated.code,
+    title: updated.title,
+    status: updated.status,
+    versionLabel: updated.versionLabel,
+    effectiveDate: updated.effectiveDate,
+    summary: updated.summary,
+    category: updated.category,
+    ownerDepartment: updated.ownerDepartment,
+    approverTitle: updated.approverTitle,
+    relatedForms: updated.relatedForms,
+    revisionNumber: updated.revisionNumber,
+  };
+
+  // ISS-059: 確保進版前快照與進版後新版本皆存在於獨立 versions 表，並於稽核 details 保留完整 before／after
+  const [hasPrevRev] = await db
+    .select({ id: companyRegulationVersions.id })
+    .from(companyRegulationVersions)
+    .where(
+      and(
+        eq(companyRegulationVersions.regulationId, id),
+        eq(companyRegulationVersions.revisionNumber, existing.revisionNumber)
+      )
     )
-  `);
+    .limit(1);
+
+  if (!hasPrevRev) {
+    await db.insert(companyRegulationVersions).values({
+      regulationId: id,
+      revisionNumber: existing.revisionNumber,
+      versionLabel: existing.versionLabel,
+      effectiveDate: existing.effectiveDate ?? '',
+      status: existing.status,
+      title: existing.title,
+      summary: existing.summary ?? '',
+      body: existing.body,
+      snapshot: beforeSnapshot,
+      createdByEmployeeId: existing.updatedByEmployeeId ?? existing.createdByEmployeeId ?? actor.id,
+    });
+  }
+
+  await db.insert(companyRegulationVersions).values({
+    regulationId: id,
+    revisionNumber: updated.revisionNumber,
+    versionLabel: updated.versionLabel,
+    effectiveDate: updated.effectiveDate ?? '',
+    status: updated.status,
+    title: updated.title,
+    summary: updated.summary ?? '',
+    body: updated.body,
+    snapshot: afterSnapshot,
+    createdByEmployeeId: actor.id,
+  });
 
   await recordAudit(db, {
     actorEmployeeId: actor.id,
@@ -550,8 +667,29 @@ export async function deleteRegulation(actor: RegulationActor, id: string) {
   if (!existing) return { ok: false as const, error: '找不到該筆規章' };
 
   const db = getDb();
-  // ISS-050: 已發布／曾發布規章改為封存，禁止硬刪滅失歷史
-  if (existing.status === 'published' || existing.publishedAt) {
+  const [{ attachmentCount }] = await db
+    .select({ attachmentCount: count() })
+    .from(companyRegulationAttachments)
+    .where(eq(companyRegulationAttachments.regulationId, id));
+  const [aiCited] = await db
+    .select({ id: aiMessages.id })
+    .from(aiMessages)
+    .where(
+      or(
+        ilike(aiMessages.contentText, `%${id}%`),
+        ilike(aiMessages.contentText, `%${existing.code}%`)
+      )
+    )
+    .limit(1);
+
+  // ISS-050: 已發布／曾發布／已夾帶附件／已被 AI 對話引用／已有多次進版紀錄之規章一律改為封存，禁止硬刪滅失歷史
+  if (
+    existing.status === 'published' ||
+    existing.publishedAt ||
+    existing.revisionNumber > 1 ||
+    attachmentCount > 0 ||
+    Boolean(aiCited)
+  ) {
     await db
       .update(companyRegulations)
       .set({
@@ -565,7 +703,19 @@ export async function deleteRegulation(actor: RegulationActor, id: string) {
       action: 'company_regulation.archive',
       entityType: 'company_regulation',
       entityId: id,
-      details: { code: existing.code, title: existing.title, fromStatus: existing.status },
+      details: {
+        code: existing.code,
+        title: existing.title,
+        fromStatus: existing.status,
+        reason:
+          existing.status === 'published' || existing.publishedAt
+            ? 'published_history'
+            : attachmentCount > 0
+              ? 'has_attachments'
+              : aiCited
+                ? 'ai_cited'
+                : 'multi_revision',
+      },
     });
     notifyAiKnowledgeUpdated('regulations', `archive:${existing.code}`);
     return { ok: true as const, archived: true as const };

@@ -22,6 +22,7 @@ import type {
   WorkScenarioDefinition,
   WorkScenarioExecutionResult,
 } from '@/lib/email/work-scenarios';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type Props = {
   initialConfig: PublicEmailSystemConfig;
@@ -213,6 +214,7 @@ export function EmailSettingsClient({
         testModeOnly,
         allowedTestRecipients: recipients,
         serviceAccountJsonInput: serviceAccountJsonInput.trim() || undefined,
+        expectedVersion: config.settingsVersion,
       });
       if (!res.ok) {
         setBanner({ type: 'error', text: res.error });
@@ -280,6 +282,7 @@ export function EmailSettingsClient({
           bodyTextTemplate: t.bodyTextTemplate,
           bodyHtmlTemplate: t.bodyHtmlTemplate,
         })),
+        expectedVersion: config.settingsVersion,
       });
       if (!res.ok) {
         setBanner({ type: 'error', text: res.error });
@@ -294,7 +297,7 @@ export function EmailSettingsClient({
   function handleResetSingleTemplate(templateId: string) {
     setBanner(null);
     startTransition(async () => {
-      const res = await resetEmailTemplateToDefaultAction(templateId);
+      const res = await resetEmailTemplateToDefaultAction(templateId, config.settingsVersion);
       if (!res.ok) {
         setBanner({ type: 'error', text: res.error });
         return;
@@ -1178,7 +1181,7 @@ export function EmailSettingsClient({
                   {config.recentLogs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-500">
-                        {new Date(log.timestamp).toLocaleString('zh-TW')}
+                        {formatTaipeiDateTime(log.timestamp)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         {log.status === 'sent' && (

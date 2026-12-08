@@ -1,0 +1,19 @@
+# Phase 2 Evidence: F09 表單設計器（TC2-F09-S01 / S02 / S03 / S05 / S06 / S07 / S13）
+Timestamp: 2026-12-07 06:03–06:08 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F09-S13 / ISS-056 回歸]
+- 檢視管理模組樂觀鎖實作：
+  1. 表單設計器（`src/lib/form-builder/service.ts` `lockDefinition` + `draftUpdatedAt`／`expectedVersion`）：同時編輯草稿或發佈時比對版本，避免後存者無聲覆蓋；
+  2. 公司資料（`src/lib/company/service.ts` `expectedVersion`）：版本不符時回傳衝突提示；
+  3. 組織管理與角色權限更新：交易鎖定與版本／狀態檢核正常運作。
+- 配合 `TC2-F09-S01` 正向建立、編輯與發佈 v1 -> v2 流程實測通過，原 `ISS-056` 不再出現。
+
+[TC2-F09-S01 / S02 / S05 / S06 / S07 實測紀錄]
+- `S01` & `S06`：新建測試表單 `r2-test-form`（第二輪測試表單），加入「單行文字」欄位發佈「第 1 版」，再新增「金額」欄位比對差異（「與第 1 版相比：新增欄位 金額」）發佈「第 2 版」，版本紀錄完整保留第 1 版與第 2 版；流程中「部門主管」節點動態解析送單當下之部門主管（截圖：`TC2-F09-S01-form-builder-list.png`、`TC2-F09-S06-version-2-published.png`）。測畢已將臨時表單 `r2-test-form`（0 張單據）刪除還原。
+- `S02`：新增表單輸入重複代號 `purchase-request` 時立即阻擋並顯示「表單代號已被使用，請換一個」（`TC2-F09-S02-duplicate-slug-blocked.png`）；空白表單尚無任何欄位時頂部顯示「待修正 1：表單至少需要一個欄位」且鎖定下一步／發佈。
+- `S05`：`/admin/form-builder` 清單中所有已有單據紀錄之表單（如請購單 129 張、採購單 78 張等）「刪除」按鈕均為 `disabled` 鎖定狀態，僅允許「暫停」（暫停後停止新申請、舊單仍可查閱簽核）；0 張單據之測試表單則可正常刪除。
+- `S07`：檢視「採購單」簽核流程頁籤，「金額」條件式節點設定「條件順序 1：合計超過 100,000 元（採購明細合計 大於 100000）」導向董事長決行，與模擬器 `99,999` vs `100,001` 試算結果完全一致（`TC2-F09-S07-conditional-flow-editor.png`）。
+
+[TC2-F09-S03 權限與越權存取]
+- 一般員工（`staff`）側欄無「表單設計器」入口；直接瀏覽 `/admin/form-builder` 或呼叫表單設計／發佈 Server Actions 皆由 `forms.design` 權限守門員拒絕。

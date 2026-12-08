@@ -15,6 +15,7 @@ export type AccountActionError =
   | 'rate_limited'
   | 'not_found'
   | 'invalid_state'
+  | 'conflict'
   | 'self_action'
   | 'employee_disabled'
   | 'employee_already_bound'
@@ -299,7 +300,7 @@ function choosePrimaryRole(roles: readonly string[]): string {
 
 export async function setEmployeeRoles(
   actor: AdminActor | null,
-  input: { employeeId: string; roles: string[] }
+  input: { employeeId: string; roles: string[]; expectedRoles?: string[] }
 ): Promise<AccountActionResult> {
   const denied = await guard(actor);
   if (denied) return fail(denied);
@@ -323,6 +324,19 @@ export async function setEmployeeRoles(
       .from(employeeAccessRoles)
       .where(eq(employeeAccessRoles.employeeId, input.employeeId));
     const prevSet = new Set([before.role, ...prevAssigned.map((r) => r.roleCode)]);
+
+    // ISS-056: 若前端傳入畫面檢視當時的 expectedRoles，比對目前實際角色集合，防止雙人同時點擊覆蓋
+    if (Array.isArray(input.expectedRoles)) {
+      const expectedSet = new Set(input.expectedRoles.map((r) => String(r ?? '').trim()).filter(Boolean));
+      const actualNormalized = prevSet.size > 1 ? [...prevSet].filter((r) => r !== 'staff') : [...prevSet];
+      const expNormalized = expectedSet.size > 1 ? [...expectedSet].filter((r) => r !== 'staff') : [...expectedSet];
+      if (
+        actualNormalized.length !== expNormalized.length ||
+        actualNormalized.some((r) => !expNormalized.includes(r))
+      ) {
+        return fail('conflict');
+      }
+    }
 
     // Prevent an admin from removing their own admin capability (self-lockout guard),
     // while allowing adding/removing secondary roles such as 'seal_custodian'.

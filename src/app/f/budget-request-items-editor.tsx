@@ -146,7 +146,7 @@ export function BudgetRequestItemsEditor({
     return Number.isFinite(num) ? String(num - 1) : '去年';
   }, [westYear]);
 
-  const rows = value?.rows ?? [];
+  const rows = useMemo(() => value?.rows ?? [], [value?.rows]);
 
   /** 產生與同表格式一致的預算編號（例如專案 112BD003 在 116 年度編列時統一產生 116112BD003SE01） */
   const formatConsistentBudgetCode = (

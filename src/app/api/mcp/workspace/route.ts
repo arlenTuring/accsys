@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import { getCandidateDriveWriteTokens } from '@/lib/projects/drive-doc-writer';
 import {
   docsMcpBuildClickableToc,
@@ -30,6 +31,20 @@ interface JsonRpcRequest {
 }
 
 export async function GET() {
+  const [employee, featureFlags] = await Promise.all([
+    getCurrentEmployee().catch(() => null),
+    getSystemFeatureFlags(),
+  ]);
+  if (!employee) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+  if (!featureFlags.project_assistant) {
+    return NextResponse.json(
+      { error: 'feature_disabled', message: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json({
     name: 'accsys-google-workspace-office-mcp',
     version: '1.0.0',
@@ -40,8 +55,23 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const employee = await getCurrentEmployee().catch(() => null);
-  const userEmail = employee?.email;
+  const [employee, featureFlags] = await Promise.all([
+    getCurrentEmployee().catch(() => null),
+    getSystemFeatureFlags(),
+  ]);
+  if (!employee) {
+    return NextResponse.json(
+      { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'unauthorized' } },
+      { status: 401 }
+    );
+  }
+  if (!featureFlags.project_assistant) {
+    return NextResponse.json(
+      { jsonrpc: '2.0', id: null, error: { code: -32003, message: 'feature_disabled' } },
+      { status: 403 }
+    );
+  }
+  const userEmail = employee.email;
 
   let rpc: JsonRpcRequest;
   try {
@@ -143,7 +173,7 @@ export async function POST(request: NextRequest) {
           const documentId = String(args.documentId ?? '');
           const requests = Array.isArray(args.requests) ? args.requests : [];
           const tokens = await getCandidateDriveWriteTokens(userEmail, {
-            includeSlowFallbacks: true,
+            currentUserOnly: true,
           });
           for (const token of tokens) {
             const upRes = await fetch(
@@ -245,7 +275,7 @@ export async function POST(request: NextRequest) {
         case 'sheets_get_spreadsheet': {
           const spreadsheetId = String(args.spreadsheetId ?? '');
           const tokens = await getCandidateDriveWriteTokens(userEmail, {
-            includeSlowFallbacks: true,
+            currentUserOnly: true,
           });
           for (const token of tokens) {
             const metaRes = await fetch(
@@ -280,7 +310,7 @@ export async function POST(request: NextRequest) {
           const spreadsheetId = String(args.spreadsheetId ?? '');
           const range = String(args.range ?? 'A1:Z50');
           const tokens = await getCandidateDriveWriteTokens(userEmail, {
-            includeSlowFallbacks: true,
+            currentUserOnly: true,
           });
           for (const token of tokens) {
             const valRes = await fetch(

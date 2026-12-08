@@ -19,6 +19,7 @@ import {
   type HistoricalBudgetLine,
   type HistoricalBudgetRecord,
 } from './budget-history-client';
+import { formatTaipeiDateTime, taipeiToday } from '@/lib/taipei-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -176,9 +177,9 @@ export default async function MyBudgetTasksPage() {
         unitLabel,
         reason: String(data.reason ?? ''),
         status: sub.status,
-        submittedDateLabel: new Date(
-          sub.submittedAt ?? sub.createdAt
-        ).toLocaleDateString('zh-TW'),
+        submittedDateLabel: taipeiToday(
+          new Date(sub.submittedAt ?? sub.createdAt)
+        ),
         totalPrevApproved,
         totalPrevActual,
         totalAnnualBudget,
@@ -338,7 +339,7 @@ export default async function MyBudgetTasksPage() {
                       )}
                       <span className="text-[11px] text-slate-400">
                         派發時間：
-                        {new Date(task.createdAt).toLocaleString('zh-TW')}
+                        {formatTaipeiDateTime(task.createdAt)}
                       </span>
                     </div>
 
@@ -349,9 +350,7 @@ export default async function MyBudgetTasksPage() {
                     {task.matchedDraft && (
                       <p className="text-[11px] font-medium text-emerald-800">
                         最後自動儲存時間：
-                        {new Date(task.matchedDraft.updatedAt).toLocaleString(
-                          'zh-TW'
-                        )}{' '}
+                        {formatTaipeiDateTime(task.matchedDraft.updatedAt)}{' '}
                         — 點擊右側按鈕可直接接續上次填寫進度。
                       </p>
                     )}

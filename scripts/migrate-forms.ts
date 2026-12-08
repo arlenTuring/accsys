@@ -19,7 +19,6 @@ import { loadSecretFiles } from '../src/lib/secret-files';
 config({ path: '.env.local' });
 config();
 
-const LOCAL_DEV_ADMIN = '00000000-0000-0000-0000-000000000002';
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
 
 function arg(name: string): string | undefined {

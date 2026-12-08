@@ -20,7 +20,6 @@ import { getMyPurchaseOrders } from '@/lib/purchase-orders/queries';
 import { getMyRequests } from '@/lib/purchase-requests/queries';
 import { getMySealRequests } from '@/lib/seal-requests/lists';
 import { getMyTravelExpenses } from '@/lib/travel-expenses/queries';
-import { listFormDraftsForOwner } from '@/lib/form-drafts/service';
 
 export type MyApplicationCategoryKey =
   | 'procurement'
@@ -55,6 +54,7 @@ export type MyApplicationItem = {
   cloneHref?: string;
   draftId?: string;
   canSelfEditBeforeFirstApproval?: boolean;
+  canWithdraw?: boolean;
   summary: string;
   /** Approval progress details */
   progress: ApprovalProgress | null;
@@ -454,6 +454,9 @@ export async function getMyApplicationsAll(): Promise<MyApplicationItem[]> {
     const ret = returnByKey.get(`${item.formType}:${item.id}`);
     const canSelfEditBeforeFirstApproval =
       item.status === 'pending_approval' && (snap?.progress?.done ?? 0) === 0;
+    // ISS-084 (複查加固): 簽核中心列表之撤回／作廢權限與「第 1 關前編輯權限」徹底解耦；只要尚未核准結案（簽核中或已退回）皆允許撤回
+    const canWithdraw =
+      item.status === 'pending_approval' || item.status === 'returned';
     const rawEditHref =
       item.editHref ?? `${item.href}/edit`;
     const effectiveEditHref =
@@ -476,6 +479,7 @@ export async function getMyApplicationsAll(): Promise<MyApplicationItem[]> {
       editHref: effectiveEditHref,
       cloneHref: item.cloneHref,
       canSelfEditBeforeFirstApproval,
+      canWithdraw,
       summary,
       progress: snap?.progress ?? null,
       currentNodeLabel: snap?.currentNodeLabel ?? null,

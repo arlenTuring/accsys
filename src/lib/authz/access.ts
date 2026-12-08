@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { accessRolePermissions, accessRoles } from '@/lib/db/schema';
 import {

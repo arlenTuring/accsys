@@ -1,11 +1,15 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { RegulationFilesList } from '@/app/regulations/regulation-files';
+import { RegulationVersionHistory } from '@/app/regulations/regulation-version-history';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { listRegulationAttachments } from '@/lib/regulations/attachments';
 import {
   canManageRegulations,
   getRegulationById,
   getRegulationCategoryMeta,
+  listRegulationVersions,
 } from '@/lib/regulations/service';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +19,7 @@ export default async function RegulationDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await assertFeatureEnabledForPath('/regulations');
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
 
@@ -23,7 +28,10 @@ export default async function RegulationDetailPage({
   const reg = await getRegulationById({ id, manage: canManage });
   if (!reg) notFound();
 
-  const files = await listRegulationAttachments(reg.id);
+  const [files, versions] = await Promise.all([
+    listRegulationAttachments(reg.id),
+    listRegulationVersions(reg.id),
+  ]);
   const catMeta = getRegulationCategoryMeta(reg.category);
 
   return (
@@ -129,53 +137,16 @@ export default async function RegulationDetailPage({
           </div>
         </section>
 
-        {(files.length > 0 || reg.driveUrl) && (
-          <section className="space-y-3 border-t border-td-border pt-5">
-            <h2 className="text-sm font-bold text-td-blue-dark">規章附件與原始表單下載</h2>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {reg.driveUrl && (
-                <li className="flex items-center justify-between rounded-lg border border-td-border bg-slate-50 px-3.5 py-2.5 text-sm">
-                  <div className="truncate pr-2">
-                    <span className="font-semibold text-td-blue-dark">
-                      {reg.driveFileName || `${reg.title}.pdf`}
-                    </span>
-                    <span className="ml-2 text-xs text-td-muted">（Google Drive 雲端正本）</span>
-                  </div>
-                  <a
-                    href={reg.driveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 font-semibold text-td-blue hover:underline"
-                  >
-                    開啟 ↗
-                  </a>
-                </li>
-              )}
-              {files.map((f) => (
-                <li
-                  key={f.id}
-                  className="flex items-center justify-between rounded-lg border border-td-border bg-white px-3.5 py-2.5 text-sm"
-                >
-                  <div className="truncate pr-2">
-                    <span className="font-medium text-slate-800">{f.fileName}</span>
-                    <span className="ml-2 text-xs text-td-muted">
-                      ({Math.max(1, Math.round(f.fileSizeBytes / 1024))} KB)
-                    </span>
-                  </div>
-                  <a
-                    href={`/api/regulations/${reg.id}/attachments/${f.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 font-semibold text-td-blue hover:underline"
-                  >
-                    下載
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <RegulationFilesList
+          regulationId={reg.id}
+          regulationTitle={reg.title}
+          driveUrl={reg.driveUrl}
+          driveFileName={reg.driveFileName}
+          files={files}
+        />
       </article>
+
+      <RegulationVersionHistory versions={versions} />
     </main>
   );
 }

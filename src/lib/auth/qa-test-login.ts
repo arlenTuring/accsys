@@ -34,6 +34,16 @@ export const QA_TEST_PERSONAS: readonly QaTestPersonaPublic[] = [
 ] as const;
 
 const MIN_QA_PASSWORD_LENGTH = 10;
+const UNSAFE_ACCOUNT_CHARS_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF<>]/g;
+
+/**
+ * ISS-074 (複查加固): 清理登入失敗稽核紀錄中之 attemptedAccount，
+ * 剔除控制字元、雙向文字覆寫碼（BiDi override）、零寬字元與 HTML 角括號，並限制長度上限 64 字元。
+ */
+export function sanitizeAttemptedQaAccount(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(UNSAFE_ACCOUNT_CHARS_RE, '').replace(/\s+/g, ' ').trim().slice(0, 64);
+}
 
 type Env = Record<string, string | undefined>;
 

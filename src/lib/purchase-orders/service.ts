@@ -52,8 +52,11 @@ export type CreateResult = { ok: true; orderId: string; caseNumber: string } | F
 
 async function checkHeader(tx: Tx, input: OrderHeaderInput) {
   if (!input || !isUuid(input.supplierId)) abort('validation', '請選擇供應商');
-  const [supplier] = await tx.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, input.supplierId));
-  if (!supplier) abort('validation', '請選擇供應商');
+  const [supplier] = await tx
+    .select({ id: suppliers.id })
+    .from(suppliers)
+    .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.isActive, true)));
+  if (!supplier) abort('validation', '選取的供應商不存在或已停用');
   if (typeof input.paymentMethod !== 'string' || input.paymentMethod.trim() === '' || input.paymentMethod.length > 100) {
     abort('validation', '請填寫付款方式');
   }

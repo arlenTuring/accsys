@@ -16,7 +16,19 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 
 describe('parseLevel', () => {
   it('accepts a well-formed level', () => {
-    expect(parseLevel({ code: 'division', name: ' 處 ', rank: '20' }, true)).toEqual({ ok: true, value: { code: 'division', name: '處', rank: 20 } });
+    expect(parseLevel({ code: 'division', name: ' 處 ', rank: '20' }, true)).toEqual({
+      ok: true,
+      value: { code: 'division', name: '處', rank: 20, approvalLimit: null },
+    });
+    expect(
+      parseLevel({ code: 'division', name: '處', rank: 20, approvalLimit: '500000' }, true),
+    ).toEqual({
+      ok: true,
+      value: { code: 'division', name: '處', rank: 20, approvalLimit: 500000 },
+    });
+    expect(
+      parseLevel({ code: 'division', name: '處', rank: 20, approvalLimit: -10 }, true).ok,
+    ).toBe(false);
   });
 
   it('rejects bad codes only when creating, and out-of-range ranks', () => {

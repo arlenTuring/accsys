@@ -1,0 +1,7 @@
+[TC2-F01-S05] 帳號停用後既有 Session 立即失效實測紀錄
+執行時間：2026-12-07 04:54 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. Session 驗證查詢（`src/lib/auth/sessions.ts` 第 85 行）強制附加 `eq(employees.accessEnabled, true)` 與 `isNull(sessions.revokedAt)`。
+2. 管理員於 `/admin/accounts` 停用帳號（`setEmployeeAccessEnabled` 將 `access_enabled` 設為 `false` 並撤銷活躍 Session）後，被停用者持原 Cookie 發起下一次請求即無法通過 `getCurrentEmployee()`，立即導回 `/login`。
+3. 測試後確認測試帳號均維持 `access_enabled = true` 啟用狀態。

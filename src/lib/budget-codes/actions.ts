@@ -7,6 +7,7 @@ import { isUuid } from '@/lib/authz/forms';
 import { hasPermission } from '@/lib/authz/permissions';
 import { getDb } from '@/lib/db';
 import { createAppDb } from '@/lib/db/app-client';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 
 /** ISS-044: 以權限／複數角色判定，勿硬編碼單一 employees.role */
 function canManageBudget(employee: CurrentEmployee): boolean {
@@ -26,6 +27,13 @@ import {
 } from '@/lib/budget-codes/parse-budget-workbook';
 import { notifyAndEmail } from '@/lib/notifications/notify';
 
+export type BudgetCodeSnapshot = {
+  code: string;
+  category: string;
+  fiscalYear: string;
+  annualBudgetAmount: number | null;
+};
+
 export type BudgetCodeInput = {
   code: string;
   departmentCode: string | null;
@@ -41,6 +49,8 @@ export type BudgetCodeInput = {
    */
   mode?: 'create' | 'update';
   editingCode?: string | null;
+  /** ISS-056: 編輯模式樂觀鎖快照，防止雙人同時編輯同一筆預算編號互相覆寫 */
+  expectedSnapshot?: BudgetCodeSnapshot | null;
 };
 
 export type UpsertResult = { ok: true; budgetCodeId: string } | { ok: false; error: string };
@@ -191,42 +201,66 @@ async function upsertOneBudgetCode(
     ownerEmployeeId = owner.id;
   }
 
-  // 若在編輯模式下修改了預算編號（且新編號未衝突），直接更新原紀錄以保持唯一性
-  if (input.mode === 'update' && editingOriginalCode && editingOriginalCode !== code) {
+  // 編輯模式下（含改名與未改名）進行原子更新與 ISS-056 樂觀鎖比對
+  if (input.mode === 'update' && editingOriginalCode) {
     const { data: originalRow } = await db
       .from('budget_codes')
       .select('id, code, department_id, project_id, category, fiscal_year, annual_budget_amount, owner_employee_id')
       .eq('code', editingOriginalCode)
       .maybeSingle();
-    if (originalRow) {
-      const { error: updateErr } = await db
-        .from('budget_codes')
-        .update({
-          code,
-          department_id: departmentId,
-          project_id: projectId,
-          category: input.category,
-          fiscal_year: input.fiscalYear,
-          annual_budget_amount: amount,
-          owner_employee_id: ownerEmployeeId,
-        })
-        .eq('id', originalRow.id);
-      if (updateErr) return { ok: false, error: '更新預算編號失敗' };
-      await auditBudget(actorId, 'budget_code.updated', originalRow.id, {
-        code,
-        before: originalRow,
-        after: {
-          code,
-          department_id: departmentId,
-          project_id: projectId,
-          category: input.category,
-          fiscal_year: input.fiscalYear,
-          annual_budget_amount: amount,
-          owner_employee_id: ownerEmployeeId,
-        },
-      });
-      return { ok: true, budgetCodeId: originalRow.id };
+    if (!originalRow) {
+      return {
+        ok: false,
+        error: `找不到原預算編號「${editingOriginalCode}」（可能已被其他人改名或刪除），請重新整理頁面`,
+      };
     }
+    if (input.expectedSnapshot) {
+      const snap = input.expectedSnapshot;
+      const origAmt = originalRow.annual_budget_amount != null ? Number(originalRow.annual_budget_amount) : null;
+      const snapAmt = snap.annualBudgetAmount != null ? Number(snap.annualBudgetAmount) : null;
+      if (
+        originalRow.code !== snap.code ||
+        originalRow.category !== snap.category ||
+        originalRow.fiscal_year !== snap.fiscalYear ||
+        origAmt !== snapAmt
+      ) {
+        return {
+          ok: false,
+          error: `預算編號「${originalRow.code}」已被其他人修改，請重新整理頁面後再編輯`,
+        };
+      }
+    }
+    const { data: updatedRows, error: updateErr } = await db
+      .from('budget_codes')
+      .update({
+        code,
+        department_id: departmentId,
+        project_id: projectId,
+        category: input.category,
+        fiscal_year: input.fiscalYear,
+        annual_budget_amount: amount,
+        owner_employee_id: ownerEmployeeId,
+      })
+      .eq('id', originalRow.id)
+      .eq('code', originalRow.code)
+      .select('id');
+    if (updateErr || !updatedRows || updatedRows.length === 0) {
+      return { ok: false, error: '預算編號已被其他人修改，請重新整理頁面後再試' };
+    }
+    await auditBudget(actorId, 'budget_code.updated', originalRow.id, {
+      code,
+      before: originalRow,
+      after: {
+        code,
+        department_id: departmentId,
+        project_id: projectId,
+        category: input.category,
+        fiscal_year: input.fiscalYear,
+        annual_budget_amount: amount,
+        owner_employee_id: ownerEmployeeId,
+      },
+    });
+    return { ok: true, budgetCodeId: originalRow.id };
   }
 
   const { data, error } = await db
@@ -262,6 +296,8 @@ async function upsertOneBudgetCode(
 }
 
 export async function upsertBudgetCode(input: BudgetCodeInput): Promise<UpsertResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -285,6 +321,8 @@ export async function batchGenerateStandardBudgetCodes(params: {
   defaultAmount: number;
   selectedItemCodes?: string[];
 }): Promise<BatchGenerateStandardResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -365,6 +403,8 @@ export async function batchGenerateStandardBudgetCodes(params: {
 export async function saveBudgetSheetRows(
   input: SaveBudgetSheetInput
 ): Promise<SaveBudgetSheetResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -469,6 +509,8 @@ export async function saveBudgetSheetRows(
 export async function dispatchBudgetCompilationNotices(
   input: DispatchBudgetNoticeInput
 ): Promise<DispatchBudgetNoticeResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -572,6 +614,8 @@ export async function dispatchBudgetCompilationNotices(
 export type DeleteResult = { ok: true } | { ok: false; error: string };
 
 export async function setBudgetCodeActive(budgetCodeId: string, active: boolean): Promise<DeleteResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -599,6 +643,8 @@ export async function setBudgetCodeActive(budgetCodeId: string, active: boolean)
 }
 
 export async function deleteBudgetCode(budgetCodeId: string): Promise<DeleteResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -669,6 +715,8 @@ export type ImportSummary = {
 export type ImportOutcome = { ok: true; summary: ImportSummary } | { ok: false; error: string };
 
 export async function importBudgetCodesFromExcel(formData: FormData): Promise<ImportOutcome> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {
@@ -681,8 +729,19 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
   const includeHistorical = formData.get('includeHistorical') === 'true';
 
   let rows: ParsedBudgetRow[];
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const { scanWorkbookImportBytes } = await import('@/lib/assets/import-scan');
+  const scan = await scanWorkbookImportBytes({
+    actorEmployeeId: employee.id,
+    fileName: file.name,
+    bytes: buffer,
+    auditAction: 'budget_code.import_scan_rejected',
+    auditEntityType: 'budget_code_import',
+  });
+  if (!scan.ok) {
+    return { ok: false, error: scan.error };
+  }
   try {
-    const buffer = Buffer.from(await file.arrayBuffer());
     rows = await parseBudgetWorkbook(buffer);
   } catch {
     return { ok: false, error: '無法解析此 Excel 檔案，請確認格式是否正確' };
@@ -824,6 +883,8 @@ function escapeHtmlBasic(str: string): string {
 export async function publishBudgetAnalysisReport(
   input: PublishBudgetAnalysisInput
 ): Promise<PublishBudgetAnalysisResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canManageBudget(employee)) {

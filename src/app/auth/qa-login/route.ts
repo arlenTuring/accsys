@@ -10,7 +10,11 @@ import {
   redirectTo,
   setSessionCookie,
 } from '@/lib/auth/http';
-import { isQaTestLoginEnabled, verifyQaTestCredentials } from '@/lib/auth/qa-test-login';
+import {
+  isQaTestLoginEnabled,
+  sanitizeAttemptedQaAccount,
+  verifyQaTestCredentials,
+} from '@/lib/auth/qa-test-login';
 import { DEFAULT_AFTER_LOGIN, safeReturnTo } from '@/lib/auth/redirect';
 import { createSession, revokeSessionToken } from '@/lib/auth/sessions';
 import { getDb } from '@/lib/db';
@@ -62,12 +66,30 @@ export async function POST(request: NextRequest) {
   }
 
   const rawUsername = String(formData.get('username') ?? '');
+  const sanitizedAccount = sanitizeAttemptedQaAccount(rawUsername);
   const rawPassword = String(formData.get('password') ?? '');
   const rawReturnTo = formData.get('returnTo');
   const returnTo = safeReturnTo(typeof rawReturnTo === 'string' ? rawReturnTo : null, cfg.appOrigin);
 
   const limit = await hitRateLimit(`qa-login:${ip}`, RATE_LIMITS.qaLoginPerIp);
   if (!limit.allowed) {
+    try {
+      await getDb().transaction(async (tx) => {
+        await recordAudit(tx, {
+          actorEmployeeId: null,
+          action: 'auth.qa_test_login_failed',
+          entityType: 'session',
+          entityId: null,
+          requestId,
+          details: {
+            attemptedAccount: sanitizedAccount,
+            reason: 'rate_limited',
+          },
+        });
+      });
+    } catch {
+      /* never mask rate-limit redirect if DB audit write fails */
+    }
     return noStore(qaErrorRedirect(cfg.appOrigin, 'rate_limited', returnTo));
   }
 
@@ -80,7 +102,10 @@ export async function POST(request: NextRequest) {
         entityType: 'session',
         entityId: null,
         requestId,
-        details: { attemptedAccount: rawUsername.trim().slice(0, 64) },
+        details: {
+          attemptedAccount: sanitizedAccount,
+          reason: 'invalid_test_credentials',
+        },
       });
     });
     return noStore(qaErrorRedirect(cfg.appOrigin, 'invalid_test_credentials', returnTo));
@@ -108,8 +133,37 @@ export async function POST(request: NextRequest) {
     const employee =
       candidates.find((c) => c.employeeCode === matchedPersona.employeeCode) ?? candidates[0];
 
-    if (!employee) return { kind: 'not_registered' as const };
-    if (!employee.accessEnabled) return { kind: 'access_disabled' as const };
+    if (!employee) {
+      await recordAudit(tx, {
+        actorEmployeeId: null,
+        action: 'auth.qa_test_login_failed',
+        entityType: 'session',
+        entityId: null,
+        requestId,
+        details: {
+          attemptedAccount: sanitizedAccount,
+          qaRole: matchedPersona.id,
+          reason: 'not_registered',
+        },
+      });
+      return { kind: 'not_registered' as const };
+    }
+    if (!employee.accessEnabled) {
+      await recordAudit(tx, {
+        actorEmployeeId: employee.id,
+        action: 'auth.qa_test_login_failed',
+        entityType: 'session',
+        entityId: null,
+        requestId,
+        details: {
+          attemptedAccount: sanitizedAccount,
+          qaRole: matchedPersona.id,
+          employeeCode: employee.employeeCode,
+          reason: 'access_disabled',
+        },
+      });
+      return { kind: 'access_disabled' as const };
+    }
 
     if (previousToken) {
       await revokeSessionToken(tx, previousToken, 'replaced_by_login');

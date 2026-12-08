@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { attachmentDerivatives, attachments } from '@/lib/db/schema';
-import { readNoFollow, writeNew } from '@/lib/attachments/storage';
+import { canPreviewInBrowser } from '@/lib/attachments/policy';
+import { readIfExists, readNoFollow, writeNew } from '@/lib/attachments/storage';
 import { sniffAllowedType } from '@/lib/attachments/validate';
 
 export const RENDERER_VERSION = 'accsys-preview-1';
@@ -17,9 +18,11 @@ async function runIsolated(
   opts: { cwd: string; timeoutMs: number }
 ): Promise<{ code: number; stderr: string }> {
   return new Promise((resolve) => {
+    const basePath = process.env.PATH ?? '/usr/bin:/bin';
+    const enrichedPath = `${basePath}:/opt/homebrew/bin:/usr/local/bin:/Applications/LibreOffice.app/Contents/MacOS:/tmp/accsys-bin`;
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
-      env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C', HOME: opts.cwd },
+      env: { NODE_ENV: process.env.NODE_ENV, PATH: enrichedPath, LANG: 'C', HOME: opts.cwd },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';
@@ -55,11 +58,41 @@ export async function heicToJpeg(bytes: Uint8Array): Promise<Uint8Array | null> 
   }
 }
 
+export function isOfficeConvertibleMime(mimeType: string): boolean {
+  return (
+    mimeType.startsWith('application/vnd.openxmlformats') ||
+    mimeType === 'application/msword' ||
+    mimeType === 'application/vnd.ms-excel' ||
+    mimeType === 'application/vnd.ms-powerpoint' ||
+    mimeType.startsWith('application/vnd.oasis.opendocument.')
+  );
+}
+
+/**
+ * ISS-092 (複查加固): 安全建立暫存轉換輸入檔名，保留真實副檔名並移除檔名中額外句點，
+ * 避免超長中文檔名（>80 字）截斷副檔名或含多個句點（如 `v1.2_規範.docx`）導致轉換後找不到 `.pdf`。
+ */
+export function buildSafeOfficeTempNames(fileName: string): { inputFileName: string; outputPdfName: string } {
+  const extMatch = /\.(docx?|xlsx?|pptx?|odt|ods|odp)$/i.exec(fileName.trim());
+  const safeExt = extMatch ? extMatch[0].toLowerCase() : '.docx';
+  const rawStem = extMatch ? fileName.trim().slice(0, -extMatch[0].length) : fileName.trim();
+  const safeStem =
+    rawStem
+      .replace(/[^\w\u4e00-\u9fff-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'doc';
+  return {
+    inputFileName: `${safeStem}${safeExt}`,
+    outputPdfName: `${safeStem}.pdf`,
+  };
+}
+
 /** Office → PDF via LibreOffice if `soffice` exists on PATH (optional). */
 export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<Uint8Array | null> {
   const dir = await mkdtemp(join(tmpdir(), 'accsys-office-'));
   try {
-    const input = join(dir, fileName.replace(/[^\w.\u4e00-\u9fff-]+/g, '_').slice(0, 80) || 'doc.docx');
+    const { inputFileName, outputPdfName } = buildSafeOfficeTempNames(fileName);
+    const input = join(dir, inputFileName);
     await writeFile(input, bytes);
     const { code, stderr } = await runIsolated(
       'soffice',
@@ -71,7 +104,7 @@ export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<
       console.warn('[derivatives] soffice failed:', stderr.slice(0, 500));
       return null;
     }
-    const base = input.replace(/\.[^.]+$/, '') + '.pdf';
+    const base = join(dir, outputPdfName);
     const pdf = await readFile(base);
     if (pdf.length < 5 || pdf.subarray(0, 5).toString() !== '%PDF-') return null;
     return new Uint8Array(pdf);
@@ -121,7 +154,7 @@ export async function ensurePreviewDerivative(attachmentId: string): Promise<
     out = await heicToJpeg(bytes);
     outMime = 'image/jpeg';
     kind = 'preview_image';
-  } else if (row.mimeType.startsWith('application/vnd.openxmlformats')) {
+  } else if (isOfficeConvertibleMime(row.mimeType)) {
     out = await officeToPdf(bytes, row.fileName);
     outMime = 'application/pdf';
     kind = 'preview_pdf';
@@ -161,4 +194,94 @@ export async function ensurePreviewDerivative(attachmentId: string): Promise<
     status: 'ready',
   });
   return { ok: true, derivativeId: derId, mimeType: outMime };
+}
+
+/**
+ * ISS-092: Resolves browser-safe inline preview bytes (PDF / JPEG / PNG / WebP) for
+ * non-form attachment modules (such as Company Announcements and Company Regulations),
+ * converting `.docx` / `.xlsx` / `.pptx` via LibreOffice (`officeToPdf`) and caching
+ * the converted derivative under `derivativeStorageKey`.
+ */
+export async function resolveInlinePreviewBytes(input: {
+  sourceBytes: Buffer;
+  fileName: string;
+  mimeType: string;
+  derivativeStorageKey: string;
+}): Promise<
+  | {
+      ok: true;
+      bytes: Buffer;
+      fileName: string;
+      mimeType: string;
+      kind: 'original' | 'derivative';
+    }
+  | { ok: false; reason: 'unsupported_preview' | 'conversion_failed' }
+> {
+  if (canPreviewInBrowser(input.mimeType)) {
+    return {
+      ok: true,
+      bytes: input.sourceBytes,
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      kind: 'original',
+    };
+  }
+
+  const baseName = input.fileName.replace(/\.[^.]+$/, '') || 'preview';
+
+  if (isOfficeConvertibleMime(input.mimeType)) {
+    const cached = await readIfExists(input.derivativeStorageKey).catch(() => null);
+    if (cached && cached.length >= 5 && cached.subarray(0, 5).toString() === '%PDF-') {
+      return {
+        ok: true,
+        bytes: cached,
+        fileName: `${baseName}.pdf`,
+        mimeType: 'application/pdf',
+        kind: 'derivative',
+      };
+    }
+    const pdf = await officeToPdf(input.sourceBytes, input.fileName);
+    if (!pdf) {
+      return { ok: false, reason: 'conversion_failed' };
+    }
+    await writeNew(input.derivativeStorageKey, pdf).catch((err) => {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    });
+    return {
+      ok: true,
+      bytes: Buffer.from(pdf),
+      fileName: `${baseName}.pdf`,
+      mimeType: 'application/pdf',
+      kind: 'derivative',
+    };
+  }
+
+  if (input.mimeType === 'image/heic' || input.mimeType === 'image/heif') {
+    const cached = await readIfExists(input.derivativeStorageKey).catch(() => null);
+    if (cached && cached.length > 0) {
+      return {
+        ok: true,
+        bytes: cached,
+        fileName: `${baseName}.jpg`,
+        mimeType: 'image/jpeg',
+        kind: 'derivative',
+      };
+    }
+    const jpg = await heicToJpeg(input.sourceBytes);
+    if (!jpg) {
+      return { ok: false, reason: 'conversion_failed' };
+    }
+    await writeNew(input.derivativeStorageKey, jpg).catch((err) => {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    });
+    return {
+      ok: true,
+      bytes: Buffer.from(jpg),
+      fileName: `${baseName}.jpg`,
+      mimeType: 'image/jpeg',
+      kind: 'derivative',
+    };
+  }
+
+  return { ok: false, reason: 'unsupported_preview' };
 }

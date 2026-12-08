@@ -14,6 +14,11 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ type: string }> }
 ) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/budget-codes/templates');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403 });
+  }
   const employee = await getCurrentEmployee();
   if (!employee) {
     return NextResponse.json({ error: '未登入' }, { status: 401 });

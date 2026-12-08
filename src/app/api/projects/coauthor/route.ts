@@ -37,7 +37,6 @@ import {
   organizeGoogleDocumentGloballyInPlace,
   patchDriveDocumentInPlace,
   patchGoogleSlidesContentInPlace,
-  prewarmGoogleDocParagraphCache,
   resolveOrUploadDroppedDocument,
   type ExtractedDocSection,
   type ExtractedPptSlide,
@@ -4116,9 +4115,19 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const employee = await getCurrentEmployee();
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const [employee, featureFlags] = await Promise.all([
+    getCurrentEmployee(),
+    getSystemFeatureFlags(),
+  ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+  if (!featureFlags.project_assistant) {
+    return NextResponse.json(
+      { error: 'feature_disabled', message: '專案助手模組目前未開放或未納入授權範圍' },
+      { status: 403 }
+    );
   }
   try {
     const body = (await request.json()) as {

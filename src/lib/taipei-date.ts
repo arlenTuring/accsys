@@ -33,17 +33,20 @@ function taipeiParts(d: Date): TaipeiParts | null {
 }
 
 /**
- * ISS-023／040／055: SSR／CSR 共用的台北時區格式化，避免 Hydration mismatch。
- * 輸出為固定 ASCII（`YYYY-MM-DD HH:mm:ss`／`MM/DD HH:mm`／`HH:mm:ss`），不依賴執行環境預設 locale。
+ * ISS-023／040／055／091: SSR／CSR 共用的台北時區格式化，避免 Hydration mismatch 與午夜 `24:xx` ICU 差異。
+ * 輸出為固定 ASCII（`YYYY-MM-DD HH:mm:ss`／`YYYY-MM-DD HH:mm`／`YYYY-MM-DD`／`MM/DD HH:mm`／`HH:mm:ss`），不依賴執行環境預設 locale。
  */
 export function formatTaipeiDateTime(
-  input: string | Date | number,
-  style: 'datetime' | 'short' | 'time' = 'datetime'
+  input: string | Date | number | null | undefined,
+  style: 'datetime' | 'minute' | 'date' | 'short' | 'time' = 'datetime'
 ): string {
+  if (input === null || input === undefined || input === '') return '';
   const d = typeof input === 'string' || typeof input === 'number' ? new Date(input) : input;
   const p = taipeiParts(d);
   if (!p) return '';
   if (style === 'time') return `${p.hour}:${p.minute}:${p.second}`;
   if (style === 'short') return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+  if (style === 'minute') return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  if (style === 'date') return `${p.year}-${p.month}-${p.day}`;
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }

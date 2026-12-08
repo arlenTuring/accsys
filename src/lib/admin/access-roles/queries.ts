@@ -1,7 +1,7 @@
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { ALL_PERMISSIONS, type Permission } from '@/lib/authz/permissions';
 import { getDb } from '@/lib/db';
-import { accessRolePermissions, accessRoles, employees } from '@/lib/db/schema';
+import { accessRolePermissions, accessRoles } from '@/lib/db/schema';
 
 export type AccessRoleListItem = {
   id: string;
@@ -41,10 +41,15 @@ export async function listAccessRoles(): Promise<AccessRoleListItem[]> {
     byRole.set(p.roleId, list);
   }
 
-  const members = await db
-    .select({ role: employees.role, n: count() })
-    .from(employees)
-    .groupBy(employees.role);
+  const members = await db.execute<{ role: string; n: number }>(sql`
+    select role_code as role, count(distinct employee_id)::int as n
+    from (
+      select id as employee_id, role as role_code from employees
+      union
+      select employee_id, role_code from employee_access_roles
+    ) u
+    group by role_code
+  `);
   const memberOf = new Map(members.map((m) => [m.role, Number(m.n)]));
 
   return roles.map((r) => ({

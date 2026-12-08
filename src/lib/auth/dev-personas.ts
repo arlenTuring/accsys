@@ -96,16 +96,16 @@ export const DEV_PERSONAS: DevPersona[] = [
   },
   {
     id: 'general_affairs',
-    stageBadge: '總務／資產管理關',
-    label: '行政總務（資產管理）',
+    stageBadge: '總務／資產管理／用印執行',
+    label: '行政總務（資產管理／用印負責人）',
     name: '汪怡伶',
     employeeCode: '0075',
     title: '行政總務專員',
     department: '管理部',
-    roleLabel: '總務 / 資產管理人',
+    roleLabel: '總務 / 資產管理 / 用印負責人',
     description:
-      '負責資產異動／報廢之總務核對關卡。用印「核准後蓋章寄送」請改以 seal_custodian 複數角色帳號（如 0054／0091）於 /seal-workbench 操作，勿與簽核關卡混淆。',
-    highlights: ['資產異動總務核對', '財編標籤管理', '用印工作台請用 seal_custodian'],
+      '負責資產異動／報廢之總務核對關卡，並於測試種子兼任 seal_custodian 複數角色（與 0054／0091 相同），切換後可直接於 /seal-workbench 執行核准後蓋章與版次寄送，勿與簽核關卡混淆。',
+    highlights: ['資產異動總務核對', '財編標籤管理', '兼任 seal_custodian 用印工作台'],
   },
   {
     id: 'finance',

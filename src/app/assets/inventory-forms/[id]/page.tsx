@@ -1,7 +1,10 @@
+import { asc, eq } from 'drizzle-orm';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getInventoryHandoverFormDetail } from '@/lib/assets/inventory-forms';
+import { getDb } from '@/lib/db';
+import { departments, employees } from '@/lib/db/schema';
 import { HandoverFormClient } from './handover-form-client';
 
 export default async function AssetInventoryFormDetailPage({
@@ -22,6 +25,20 @@ export default async function AssetInventoryFormDetailPage({
   const detail = await getInventoryHandoverFormDetail(employee, id);
   if (!detail) notFound();
 
+  const activeEmployees = detail.canActAsInspector
+    ? await getDb()
+        .select({
+          id: employees.id,
+          employeeCode: employees.employeeCode,
+          name: employees.name,
+          departmentName: departments.name,
+        })
+        .from(employees)
+        .innerJoin(departments, eq(departments.id, employees.departmentId))
+        .where(eq(employees.accessEnabled, true))
+        .orderBy(asc(employees.employeeCode))
+    : [];
+
   return (
     <main className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -41,7 +58,11 @@ export default async function AssetInventoryFormDetailPage({
         </div>
       </div>
 
-      <HandoverFormClient detail={detail} currentEmployeeName={employee.name} />
+      <HandoverFormClient
+        detail={detail}
+        currentEmployeeName={employee.name}
+        activeEmployees={activeEmployees}
+      />
     </main>
   );
 }

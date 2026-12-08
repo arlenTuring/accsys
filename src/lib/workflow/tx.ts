@@ -619,9 +619,15 @@ export async function decideCurrentStep(
   if (step.status !== 'pending') abort('conflict', '此表單已被處理，請重新整理頁面');
 
   const approving = input.decision === 'approve';
+  const cleanedReason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!approving) {
+    // ISS-083 (複查加固): 工作流核心引擎深層防禦，任何通道呼叫 decideCurrentStep('return') 皆須具備 1–1000 字退回原因
+    if (!cleanedReason) abort('validation', '請填寫退回原因');
+    if (cleanedReason.length > 1000) abort('validation', '退回原因不可超過 1000 字元');
+  }
   await tx
     .update(approvalSteps)
-    .set({ status: approving ? 'approved' : 'returned', comment: approving ? null : input.reason, actedAt: sql`now()` })
+    .set({ status: approving ? 'approved' : 'returned', comment: approving ? null : cleanedReason, actedAt: sql`now()` })
     .where(eq(approvalSteps.id, step.id));
   if (approving) {
     await snapshotEmployeeSignatureForStep(tx, {
@@ -642,7 +648,7 @@ export async function decideCurrentStep(
       formId: form.id,
       caseNumber: form.caseNumber,
       version,
-      message: `${label} ${form.caseNumber} 已被退回：${input.reason}`,
+      message: `${label} ${form.caseNumber} 已被退回：${cleanedReason}`,
     });
     await recordAudit(tx, {
       actorEmployeeId: actorId,
@@ -807,8 +813,26 @@ export async function replaceSteps(
 }
 
 export async function withdrawForm(tx: Tx, input: { formType: FormType; form: LockedForm; actorId: string; requestId?: string }) {
-  assertApplicantBeforeFirstDecision(input.form, input.actorId, '撤回', input.formType);
+  // ISS-084 (merged R1 ISS-035): 尚未結案（pending_approval 或 returned）之申請單，即使已通過部分關卡，申請人仍可撤回；已核准結案或已撤回則不可撤回
+  const label = labelOf(input.formType, input.form);
+  if (input.form.applicantEmployeeId !== input.actorId) {
+    abort('forbidden', `只有申請人可以撤回這張${label}`);
+  }
+  if (input.form.status !== 'pending_approval' && input.form.status !== 'returned') {
+    abort('conflict', `只有簽核中或已退回待修改的${label}可以撤回（目前狀態：${input.form.status}）`);
+  }
   await bumpForm(tx, input.formType, input.form.id, { status: 'withdrawn', currentStepOrder: null });
+  await tx
+    .update(notifications)
+    .set({ isRead: true })
+    .where(
+      and(
+        eq(notifications.formType, input.formType),
+        eq(notifications.formId, input.form.id),
+        eq(notifications.type, 'approval_requested'),
+        eq(notifications.isRead, false)
+      )
+    );
   await recordAudit(tx, {
     actorEmployeeId: input.actorId,
     action: `${input.formType}.withdrawn`,

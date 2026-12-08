@@ -44,6 +44,8 @@ export default async function AcceptanceDetailPage({
   const isApplicant = !!employee && employee.id === detail.applicantEmployeeId;
   const canSelfEdit =
     isApplicant && detail.status === 'pending_approval' && detail.currentStepOrder === 1;
+  const canWithdraw =
+    isApplicant && (detail.status === 'pending_approval' || detail.status === 'returned');
 
   return (
     <main className="page-shell-narrow space-y-4">
@@ -118,12 +120,14 @@ export default async function AcceptanceDetailPage({
         extras={attachmentExtras}
       />
 
-      {canSelfEdit && (
+      {(canSelfEdit || canWithdraw) && (
         <section className="flex gap-3">
-          <Link href={`/acceptances/${detail.id}/edit`} className="rounded border px-4 py-2 text-sm">
-            編輯
-          </Link>
-          <WithdrawButton requestId={detail.id} onWithdraw={withdrawAcceptance} redirectTo="/acceptances" />
+          {canSelfEdit && (
+            <Link href={`/acceptances/${detail.id}/edit`} className="rounded border px-4 py-2 text-sm">
+              編輯
+            </Link>
+          )}
+          {canWithdraw && <WithdrawButton requestId={detail.id} onWithdraw={withdrawAcceptance} redirectTo="/acceptances" />}
         </section>
       )}
 

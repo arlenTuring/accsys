@@ -44,13 +44,19 @@ export function CommandPalette({
   const { tr } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+    }
+  }
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setQuery('');
-    setActiveIndex(0);
     const frame = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
@@ -140,6 +146,15 @@ export function CommandPalette({
         href: '/tools/pdf-editor',
         keywords: 'pdf editor 簽名 塗鴉 合併 工具',
         codeHint: '/tools/pdf-editor',
+      });
+      list.push({
+        id: 'ws-3d-viewer',
+        group: workspaceGroup,
+        title: tr('3D 模型檢視器（3DXML / CAD）'),
+        subtitle: tr('本機零上傳檢視 CATIA / SOLIDWORKS .3dxml、GLB、STL、OBJ 與 BOM 零件樹'),
+        href: '/tools/3d-viewer',
+        keywords: '3dxml cad catia solidworks glb gltf stl obj bom 3d viewer 模型 機構 工具',
+        codeHint: '/tools/3d-viewer',
       });
     }
 
@@ -306,10 +321,6 @@ export function CommandPalette({
   }, [featureFlags.procurement_module, query, showAdmin, staticItems, tr]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
-
-  useEffect(() => {
     if (!open) return;
     const activeEl = listRef.current?.querySelector<HTMLElement>(
       `[data-cmd-index="${activeIndex}"]`
@@ -376,7 +387,10 @@ export function CommandPalette({
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
             placeholder={tr('搜尋功能頁面、建立表單（如：請購、報支、用印）或輸入案號…')}
             className="min-w-0 flex-1 bg-transparent text-base text-td-blue-dark placeholder:text-slate-400 focus:outline-none sm:text-sm"
           />
@@ -385,6 +399,7 @@ export function CommandPalette({
               type="button"
               onClick={() => {
                 setQuery('');
+                setActiveIndex(0);
                 inputRef.current?.focus();
               }}
               className="rounded px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-slate-100 hover:text-td-blue-dark"

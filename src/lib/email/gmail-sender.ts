@@ -1,7 +1,6 @@
-import dns from 'node:dns';
-import net from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { JWT } from 'google-auth-library';
+import { getGoogleHttpsAgent, googleApiFetch } from '@/lib/net/google-api-network';
 import {
   appendEmailDeliveryLog,
   DEFAULT_DELEGATED_SENDER,
@@ -12,47 +11,8 @@ import {
   type EmailSystemConfig,
 } from '@/lib/email/config';
 
-/**
- * ISS-004: 僅對 Google API 主機做別名轉發；其他 hostname 原樣查詢。
- * 以 globalThis 旗標避免重複包覆，降低對同行程其他請求的副作用。
- */
-try {
-  const g = globalThis as typeof globalThis & { __accsysDnsGoogleAlias?: boolean };
-  if (!g.__accsysDnsGoogleAlias) {
-    dns.setDefaultResultOrder('ipv4first');
-    if (typeof net.setDefaultAutoSelectFamily === 'function') {
-      net.setDefaultAutoSelectFamily(true);
-    }
-    if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
-      net.setDefaultAutoSelectFamilyAttemptTimeout(250);
-    }
-    const origLookup = dns.lookup.bind(dns) as (
-      hostname: string,
-      options: unknown,
-      callback?: unknown
-    ) => unknown;
-    const patchedLookup = ((
-      hostname: string,
-      options: unknown,
-      callback?: unknown
-    ) => {
-      const targetHost =
-        hostname === 'gmail.googleapis.com' ||
-        hostname === 'oauth2.googleapis.com' ||
-        hostname === 'iamcredentials.googleapis.com'
-          ? 'www.googleapis.com'
-          : hostname;
-      if (typeof options === 'function') {
-        return origLookup(targetHost, options);
-      }
-      return origLookup(targetHost, options, callback);
-    }) as unknown as typeof dns.lookup;
-    dns.lookup = patchedLookup;
-    g.__accsysDnsGoogleAlias = true;
-  }
-} catch {
-  // ignore dns patch errors
-}
+// ISS-004: 使用專屬 Google API fetch 與 https.Agent，絕不覆寫全域 `dns.lookup`。
+const fetch = googleApiFetch;
 
 export type EmailAttachment = {
   filename: string;
@@ -315,6 +275,7 @@ async function acquireDelegatedAccessToken(
         key: key.private_key,
         scopes: [GMAIL_SEND_SCOPE],
         subject: subjectUser,
+        transporterOptions: { agent: getGoogleHttpsAgent() },
       });
       const tokenRes = await jwtClient.authorize();
       if (tokenRes.access_token) {

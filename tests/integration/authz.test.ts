@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, symlinkSync } from 'node:fs';
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -259,8 +259,10 @@ describe('attachments', () => {
     __resetStorageRootForTests();
   });
 
-  afterAll(() => {
+  afterAll(async () => {
     delete process.env.ATTACHMENT_SCAN;
+    await getSql()`delete from attachments where uploaded_by_employee_id in (${applicant.id}, ${finance.id}, ${admin.id})`;
+    await rm(root, { recursive: true, force: true });
   });
 
   async function upload(who: Person | null, file: File, formType = 'expense_request', formId = kase.erId) {
@@ -372,7 +374,7 @@ describe('attachments', () => {
       formType: 'expense_request',
       formId: kase.erId,
       uploadedByEmployeeId: applicant.id,
-      storagePath: `expense_request/../../../../etc/hosts`,
+      storagePath: `expense_request/${kase.erId}/../../../../../etc/hosts`,
       fileName: 'y.pdf',
       mimeType: 'application/pdf',
       fileSizeBytes: 10,
@@ -394,7 +396,10 @@ describe('attachments', () => {
     const infected = await upload(applicant, pdfFile('eicar.pdf'));
     bad.close();
     expect(infected).toMatchObject({ ok: false, error: '檔案未通過安全掃描，已拒絕' });
-    const [row] = await getDb().select().from(attachments).where(sql`${attachments.fileName} = 'eicar.pdf'`);
+    const [row] = await getDb()
+      .select()
+      .from(attachments)
+      .where(sql`${attachments.formId} = ${kase.erId} and ${attachments.fileName} = 'eicar.pdf'`);
     expect(row.scanStatus).toBe('infected');
     expect((await download(applicant, row.id)).status).toBe(409);
     expect(await readdir(path.join(root, '.quarantine'))).not.toContain(row.id);
@@ -406,10 +411,14 @@ describe('attachments', () => {
     Object.assign(process.env, { ATTACHMENT_SCAN: 'clamav', CLAMAV_PORT: String(down.port) });
     const failed = await upload(applicant, pdfFile('later.pdf'));
     expect(failed.ok).toBe(false);
-    const [row] = await getDb().select().from(attachments).where(sql`${attachments.fileName} = 'later.pdf'`);
+    const [row] = await getDb()
+      .select()
+      .from(attachments)
+      .where(sql`${attachments.formId} = ${kase.erId} and ${attachments.fileName} = 'later.pdf'`);
     expect(row.scanStatus).toBe('scan_failed');
     expect((await download(applicant, row.id)).status).toBe(409);
 
+    await getSql()`delete from attachments where scan_status = 'scan_failed' and form_id <> ${kase.erId}`;
     await getSql()`update attachments set created_at = now() - interval '5 minutes' where id = ${row.id}`;
     const clean = await fakeClamd('clean');
     process.env.CLAMAV_PORT = String(clean.port);

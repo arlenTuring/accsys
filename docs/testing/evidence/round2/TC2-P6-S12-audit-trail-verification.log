@@ -1,0 +1,50 @@
+# 第 6 階段 Track A：S12 稽核追溯與資料保存實測紀錄（共 34 案＋第 1～5 階段各 5 筆抽查）
+執行時間：2026-12-07 12:35 ～ 12:52 (UTC+8)
+執行環境：local (`http://localhost:3001`) / HEAD `038d63c`
+測試帳號：`admin` (`0065` 吳旭東)、`staff` (`0017` 阮振瑋)
+
+## 一、系統日誌抽查第 1～5 階段各 5 筆操作與中文化動作名稱驗證
+
+### 第 1 階段抽查（環境、身分與系統基礎：F01～F03、F38～F39）
+1. `2026/12/07 04:25:46`｜系統排程／自動處理｜`feature_flags.license_applied` → **套用系統授權碼**（`system_feature_flags`）✅ 中文
+2. `2026/12/07 05:01:54`｜吳旭東 `0065`（管理部）｜`email_settings.connection_updated` → **更新系統信箱連線設定**（`email_settings`）✅ 中文
+3. `2026/12/07 05:03:49`｜吳旭東 `0065`（管理部）｜`email_settings.template_updated` → **更新通知信件模板**（`email_settings`）✅ 中文
+4. `2026/12/07 05:09:33`｜吳旭東 `0065`（管理部）｜`feature_flags.updated` → **更新功能授權設定**（`system_feature_flags`）✅ 中文
+5. `2026/12/07 12:26:30`｜阮振瑋 `0017`（自動駕駛系統部）｜`auth.dev_login` → **登入成功 (開發測試模式)**（另有 `access_role.created` → **新增權限角色**、`access_role.deactivated` → **停用權限角色**、`employee.role_changed` → **變更人員權限角色**）✅ 中文（註：`auth.qa_test_login_failed` 於登入登出頁籤狀態徽章誤顯問題已於第 1 階段登錄 `ISS-074`）
+
+### 第 2 階段抽查（組織與主檔設定：F04～F10）
+1. `2026/12/07 05:44:21`｜呂孟耿 `0054`（總經理室）｜`org.delegation.created` → **新增簽核代理設定**（`approval_delegation`）✅ 中文
+2. `2026/12/07 05:56:37`｜吳旭東 `0065`（管理部）｜`company_profile.updated` → **更新公司基本資料**（`default`）✅ 中文
+3. `2026/12/07 06:02:15`｜吳旭東 `0065`（管理部）｜`form_definition.created` → **建立新表單定義**（`第二輪測試表單 r2-test-form`）✅ 中文
+4. `2026/12/07 06:06:36`｜吳旭東 `0065`（管理部）｜`form_definition.published` → **發布表單版本（v2）**（`r2-test-form`）✅ 中文
+5. `2026/12/07 06:13:15` & `06:19:22`｜吳旭東 `0065`（管理部）｜`supplier.deleted` → **刪除供應商資料**、`supplier.created` → **新增供應商資料**（`中華電信`）✅ 中文
+- ⚠️ **發現未中文化動作碼（登錄 `ISS-099`）**：於 `/admin/system-logs?tab=operations&category=org` 實測發現 `org.department.moved`、`org.job_role.holder_added`、`org.job_role.holder_removed` 未列入 `src/lib/admin/system-logs/queries.ts` 之 `actionLabel()` 對照表，畫面直接顯示原始英文字串。
+- 另驗證 `TC2-F06-S12`：於 `/admin/org/simulator` 執行簽核流程試算為純唯讀查詢計算（`FlowSimulator` 僅於前端以 `loadSimulatorData` 快照執行 `resolveFlow`），不寫入任何單據或 `audit_events`，確認 0 副作用 ✅。
+- 另驗證 `TC2-F07-S12`：`directory_sync_runs` 完整保留每次 Workspace 同步完成時間、來源、狀態與帳號數，`audit_events` 亦記錄 `directory.sync_applied`（**套用 Google Directory 同步變更**）与 `employee.directory_updated`（**同步 Google Directory 人員資料**）✅。
+
+### 第 3 階段抽查（核心表單、簽核與用印：F11～F24、F42）
+1. `2026/12/07 07:16:52`｜許雲茹 `0009`（管理部）｜`asset.created` → **新增資產清冊項目**（驗收結案寫入 `[R2-P3] 車載光達運算模組測試件`）✅ 中文
+2. `2026/12/07 08:13:59`｜沈大維 `0002`（總經理室）｜`custom.asset_register_applied` → **資產登錄單核准寫入清冊** ✅ 中文
+3. `2026/12/07 08:21:43`、`08:22:35`、`08:22:54`｜吳旭東 `0065`（管理部）｜`seal_fulfillment.edition_delivered` → **寄送用印版次**（含任務 ID、版次編號與收件人明細）✅ 中文
+4. 個人操作／簽核軌跡（`custom.created` → **自訂表單：建立送出**、`custom.step_approved` → **自訂表單：簽核核准**、`custom.step_returned` → **自訂表單：簽核退回**、`custom.resubmitted` → **自訂表單：退回後重新送審**、`custom.withdrawn` → **自訂表單：撤回表單申請**、`attachment.uploaded` → **上傳單據附件**）皆於單據簽核時間軸、`/case-tracking` 及員工個人紀錄頁完整可查 ✅ 中文
+5. 驗證 `TC2-F24-S12`：`/case-tracking` 與 `/cases/[caseNumber]` 僅供全公司追蹤調閱與展開完整簽核歷史，不提供任何代簽按鈕，一般員工（`staff`）進入被攔截導回 ✅。
+- ⚠️ **發現草稿稽核缺漏（登錄 `ISS-102`）**：檢視 `TC2-F21-S12` 時發現 `src/lib/form-drafts/service.ts` 之一般表單草稿（`saveFormDraftForOwner`、`duplicateFormDraftForOwner`、`deleteFormDraftForOwner`）完全未呼叫 `recordAudit`（刪除時直接硬刪 `DELETE FROM form_drafts` 無稽核軌跡），且 AI 草稿刪除 `abandonDraft`（`src/lib/ai-chat/drafts.ts:253`）亦未呼叫 `recordAudit`，`/admin/system-logs?tab=operations` 亦未收錄草稿操作事件。
+
+### 第 4 階段抽查（財會、資產與公司資訊：F25～F32）
+1. `2026/12/07 08:58:11` & `08:59:14`｜許雲茹 `0009`（管理部）｜`project.created` → **新增專案資料**、`project.deleted` → **刪除專案資料** ✅ 中文
+2. `2026/12/07 09:13:31`、`09:23:23`、`09:27:08`｜許雲茹 `0009`（管理部）｜`asset_inventory_form.dispatched` → **派發財產清點單**、`asset_inventory_form.completed` → **完成財產清點單簽認**、`asset_inventory_form.voided` → **作廢財產清點單** ✅ 中文
+3. `2026/12/07 09:34:26` & `10:04:39`｜吳旭東 `0065`（管理部）｜`announcement.publish` → **發布公司公告並立即發布（第 2 版）**、`announcement.withdraw` → **撤下公司公告（第 3 版）** ✅ 中文
+4. `2026/12/07 09:36:22`、`09:37:01`、`09:42:36`｜吳旭東 `0065`（管理部）｜`company_regulation.create` → **新增公司規章**、`company_regulation.update` → **更新公司規章內容**、`company_regulation.archive` → **封存公司規章** ✅ 中文
+5. `2026/12/07 09:49:00`、`10:01:53`、`10:05:14`｜吳旭東 `0065`／阮振瑋 `0017`｜`survey.publish` → **發布內部問卷（共 1 題）**、`survey.submit` → **提交內部問卷作答**、`survey.close` → **關閉內部問卷** ✅ 中文
+- ⚠️ **發現未中文化動作碼（登錄 `ISS-099`）**：
+  - `2026/12/07 09:06:24`｜許雲茹 `0009`｜畫面顯示原始英文 **`budget_code.dispatch_sent`**（F25 派發預算規劃表）
+  - `2026/12/07 09:15:42`～`09:18:03`｜阮振瑋 `0017`｜畫面顯示原始英文 **`asset_inventory_line.custodian_confirmed`**（F28/F29 保管人確認盤點明細）
+  - `2026/12/07 09:21:02`～`09:21:03`｜許雲茹 `0009`｜畫面顯示原始英文 **`asset_inventory_line.inspector_confirmed`**（F28 清點人複核盤點明細）
+
+### 第 5 階段抽查（AI、電子簽名與輔助工具：F33～F35、F41）
+1. `/admin/system-logs?tab=ai`（助手對話紀錄）：列出 `阮振瑋 0017`（22 則對話串 · 106 則訊息，最近活動 `2026/12/07 12:16:04`）及 `呂孟耿 0054`（26 則對話串，**含 2 則使用者已刪除** · 349 則訊息），點擊進入可查閱完整對話內容（含懸浮小幫手對話與使用者軟刪除保留對話）✅ 中文
+2. `ai.conversation_created` → **建立 AI 助手對話**、`ai.conversation_deleted` → **刪除 AI 助手對話** ✅ 中文
+3. `ai_draft.created` → **AI 建立申請單草稿**、`ai_draft.updated` → **AI 更新申請單草稿**、`ai_draft.duplicated` → **AI 複製既有單據為草稿** ✅ 中文
+4. `employee_signature.created` → **上傳個人電子簽名檔**（另有 `employee_signature.set_default` → **設定預設個人電子簽名檔**、`employee_signature.deleted` → **刪除個人電子簽名檔**，見 `src/lib/signatures/service.ts:153,195,248`）✅ 中文
+5. 專案助手 `TC2-F35-S12`：檢視 `src/app/api/projects/coauthor/route.ts:3565,4170` 與實測 log，每次段落寫入與復原皆輸出結構化 `[coauthor-write]` 日誌，包含 `correlationId`、`operation`（`write_word_section`／`revert`）、`status`（`applied`／`not_applied`）與 `reason` ✅。
+- ⚠️ **發現未中文化動作碼（併入 `ISS-099`）**：資料庫中存在 2 筆 `ai_draft.files_removed_all`，未列入 `actionLabel()` 對照表，於員工個人操作紀錄頁顯示原始英文 `ai_draft.files_removed_all`。

@@ -1,0 +1,7 @@
+[TC2-F39-S02] 金鑰 JSON 格式驗證、模板未知變數與預覽 XSS 隔離實測紀錄
+執行時間：2026-12-07 05:15 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. Service Account 金鑰欄位輸入非 JSON 或缺漏必要欄位之 JSON 時，系統拒絕儲存並顯示格式錯誤提示（參見截圖 `TC2-F39-S03-invalid-json-rejected.png`）。
+2. 模板內輸入拼錯／未知變數（如 `{{typoVarName}}`）時，預覽保留原字串 `{{typoVarName}}` 顯示，不靜默清空。
+3. 模板 HTML 含 `<script>window.__xss=1</script>` 時，預覽區採用 `<iframe sandbox="">` 嚴格沙盒渲染，腳本完全不執行（參見截圖 `TC2-F39-S09-template-preview-sandbox.png`）。

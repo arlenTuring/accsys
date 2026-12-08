@@ -1,19 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { formatAnnouncementListMeta } from '@/lib/announcements/labels';
 import {
   activateDueScheduled,
   canManageAnnouncements,
   listVisibleAnnouncements,
 } from '@/lib/announcements/service';
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  scheduled: '預約發布',
-  published: '已發布',
-  expired: '已過期',
-  withdrawn: '已撤下',
-};
 
 function ManageList(props: {
   title: string;
@@ -37,8 +30,7 @@ function ManageList(props: {
                 {a.title}
               </Link>
               <span className="text-xs text-td-muted">
-                {STATUS_LABEL[a.status] ?? a.status}
-                {a.priority !== 'normal' ? ` · ${a.priority}` : ''}
+                {formatAnnouncementListMeta(a)}
               </span>
             </li>
           ))}

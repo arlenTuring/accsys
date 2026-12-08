@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { actorHas } from '@/lib/authz/access';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 import {
   createAssetField,
   hideAssetField,
@@ -15,6 +16,8 @@ import type { CreateAssetFieldInput, UpdateAssetFieldInput } from './types';
 import { seedAssetFieldDefinitionsFromCatalog } from '@/lib/assets/seed-field-definitions';
 
 async function requireFieldAdmin() {
+  const flagGate = await checkFeatureFlagEnabled('asset_management_module');
+  if (!flagGate.ok) return { ok: false as const, error: flagGate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const allowed =

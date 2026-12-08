@@ -6,16 +6,28 @@ import { createLevelAction, deleteLevelAction, updateLevelAction } from '@/lib/a
 import type { OrgLevelRow } from '@/lib/admin/org/queries';
 import { ActionMessage, InUseNote, Section, dangerBtn, smallBtn, smallInput, useOrgAction } from '../org-ui';
 
+type LevelEditState = { name: string; rank: string; approvalLimit: string };
+
 export function LevelsManager({ levels, inUse }: { levels: OrgLevelRow[]; inUse: Record<string, string[]> }) {
   const { pending, msg, run } = useOrgAction();
-  const [edits, setEdits] = useState<Record<string, { name: string; rank: string }>>({});
-  const [draft, setDraft] = useState({ code: '', name: '', rank: '' });
+  const [edits, setEdits] = useState<Record<string, LevelEditState>>({});
+  const [draft, setDraft] = useState({ code: '', name: '', rank: '', approvalLimit: '' });
 
-  const value = (l: OrgLevelRow) => edits[l.id] ?? { name: l.name, rank: String(l.rank) };
-  const change = (l: OrgLevelRow, patch: Partial<{ name: string; rank: string }>) => setEdits((e) => ({ ...e, [l.id]: { ...value(l), ...patch } }));
+  const initialFor = (l: OrgLevelRow): LevelEditState => ({
+    name: l.name,
+    rank: String(l.rank),
+    approvalLimit: l.approvalLimit != null ? String(l.approvalLimit) : '',
+  });
+  const value = (l: OrgLevelRow) => edits[l.id] ?? initialFor(l);
+  const change = (l: OrgLevelRow, patch: Partial<LevelEditState>) =>
+    setEdits((e) => ({ ...e, [l.id]: { ...value(l), ...patch } }));
   const dirty = (l: OrgLevelRow) => {
     const v = edits[l.id];
-    return !!v && (v.name !== l.name || v.rank !== String(l.rank));
+    const init = initialFor(l);
+    return (
+      !!v &&
+      (v.name !== init.name || v.rank !== init.rank || v.approvalLimit !== init.approvalLimit)
+    );
   };
   const forget = (id: string) =>
     setEdits((e) => {
@@ -29,14 +41,15 @@ export function LevelsManager({ levels, inUse }: { levels: OrgLevelRow[]; inUse:
       <ActionMessage msg={msg} />
       <Section
         title="組織層級"
-        description="數字越大層級越高；代號建立後不可改。"
+        description="數字越大層級越高；可選填各層級核決金額上限（NT$，留空表示無上限）；代號建立後不可改。"
       >
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-td-muted">
             <tr>
               <th className="py-1">代號</th>
               <th>名稱</th>
-              <th className="w-28">高低</th>
+              <th className="w-24">高低</th>
+              <th className="w-40 text-right pr-2">核決金額上限 (NT$)</th>
               <th>部門數</th>
               <th />
             </tr>
@@ -54,6 +67,17 @@ export function LevelsManager({ levels, inUse }: { levels: OrgLevelRow[]; inUse:
                   </td>
                   <td className="py-2 pr-2">
                     <input aria-label={`${l.code} 高低`} className={smallInput} type="number" min={1} max={1000} value={v.rank} onChange={(e) => change(l, { rank: e.target.value })} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input
+                      aria-label={`${l.code} 核決金額上限`}
+                      className={`${smallInput} text-right tabular-nums font-mono`}
+                      type="number"
+                      min={0}
+                      placeholder="無上限"
+                      value={v.approvalLimit}
+                      onChange={(e) => change(l, { approvalLimit: e.target.value })}
+                    />
                   </td>
                   <td className="py-2">
                     {l.departmentCount} <InUseNote forms={inUse[l.code]} />
@@ -80,7 +104,7 @@ export function LevelsManager({ levels, inUse }: { levels: OrgLevelRow[]; inUse:
             })}
             {levels.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-td-muted">
+                <td colSpan={6} className="py-6 text-center text-td-muted">
                   尚未設定組織層級
                 </td>
               </tr>
@@ -89,15 +113,16 @@ export function LevelsManager({ levels, inUse }: { levels: OrgLevelRow[]; inUse:
         </table>
 
         <form
-          className="grid gap-2 border-t border-dashed border-td-border pt-4 sm:grid-cols-[1fr_1fr_8rem_auto]"
+          className="grid gap-2 border-t border-dashed border-td-border pt-4 sm:grid-cols-[1fr_1fr_7rem_11rem_auto]"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => createLevelAction(draft), '層級已新增', () => setDraft({ code: '', name: '', rank: '' }));
+            run(() => createLevelAction(draft), '層級已新增', () => setDraft({ code: '', name: '', rank: '', approvalLimit: '' }));
           }}
         >
           <input aria-label="新層級代號" className={smallInput} placeholder="代號，例如 division" value={draft.code} maxLength={40} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
           <input aria-label="新層級名稱" className={smallInput} placeholder="名稱，例如 處" value={draft.name} maxLength={30} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <input aria-label="新層級高低" className={smallInput} type="number" min={1} max={1000} placeholder="高低" value={draft.rank} onChange={(e) => setDraft({ ...draft, rank: e.target.value })} />
+          <input aria-label="新層級核決金額上限" className={`${smallInput} text-right tabular-nums font-mono`} type="number" min={0} placeholder="核決上限（選填）" value={draft.approvalLimit} onChange={(e) => setDraft({ ...draft, approvalLimit: e.target.value })} />
           <button type="submit" className="btn-secondary !py-1.5" disabled={pending}>
             新增層級
           </button>

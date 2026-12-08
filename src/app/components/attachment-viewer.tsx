@@ -134,16 +134,24 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
   useEffect(() => {
     if (!open) return;
     restoreFocusRef.current = document.activeElement as HTMLElement | null;
-    setIndex(initialIndex);
+    const frame = requestAnimationFrame(() => {
+      setIndex(initialIndex);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open, initialIndex]);
 
   useEffect(() => {
     if (!open) {
-      cleanup();
-      return;
+      const frame = requestAnimationFrame(() => cleanup());
+      return () => cancelAnimationFrame(frame);
     }
-    void loadItem();
-    return () => cleanup();
+    const frame = requestAnimationFrame(() => {
+      void loadItem();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cleanup();
+    };
   }, [open, index, loadItem, cleanup]);
 
   useEffect(() => {

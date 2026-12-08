@@ -1,0 +1,6 @@
+[TC2-F02-S12] 權限角色異動與帳號綁定稽核追溯實測紀錄
+執行時間：2026-12-07 05:06 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 於 `/admin/system-logs?tab=permissions`（權限異動查詢頁籤，參見 `TC2-F38-S01-permission-logs.png`）查驗角色指派、角色變更、帳號綁定與停用事件。
+2. 事件名稱統一（`account.roles_updated`、`access_role.*`、`account.access_enabled_changed` 等），完整記錄操作者、目標員工、變更前後角色陣列與時間戳記。

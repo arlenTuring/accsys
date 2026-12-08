@@ -1,0 +1,20 @@
+# Phase 2 Evidence: F10 主檔資料與供應商主檔（TC2-F10-S01 / S02 / S03 / S05 / S13）
+Timestamp: 2026-12-07 06:08–06:20 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F10-S13 / ISS-029 回歸]
+- 實測存取 `/admin/master-data`：先經權限檢查（無 `master_data.manage`／`finance.budget` 權限之一般員工會被攔截，不再無條件轉址洩漏入口），管理員與財會正常導向 `/budget-codes?tab=projects`，且「🏭 供應商主檔」頁籤已不再是唯讀清單，提供新增與刪除介面（原 `ISS-029` 主體問題已解除；惟延伸檢視完整 CRUD、欄位檢核與引用保護時發現新問題 `ISS-079`、`ISS-080`、`ISS-082`，分列於 S01／S02／S05）。
+
+[TC2-F10-S01 標準正向流程 — 失敗 -> ISS-079]
+- 專案主檔與預算編號主檔支援完整新增、修改、停用與刪除；供應商主檔可新增供應商並即時供採購單／自訂表單廠商欄位選取，**惟 `SupplierMasterPanel`（`src/app/budget-codes/project-manager.tsx`）僅實作「新增供應商」與「刪除」按鈕，完全缺少「編輯（修改）」按鈕（後端 `upsertSupplier` 雖支援 `input.id` 更新，但前端無編輯入口）且 `suppliers` 資料表與 UI 皆無「停用／啟用」狀態**。已登錄 `ISS-079`（截圖：`TC2-F10-S01-supplier-master-overview.png`）。
+
+[TC2-F10-S02 必填、格式與 <script> 驗證 — 失敗 -> ISS-080]
+- 供應商名稱空白時「新增供應商」按鈕鎖定，輸入重複名稱「中華電信」時阻擋並顯示「供應商名稱『中華電信』已存在」（`TC2-F10-S02-duplicate-supplier-blocked.png`）；
+- **惟檢視 `src/lib/suppliers/service.ts` 之 `upsertSupplier`，除檢查 `name` 非空與長度 `<= 200` 外，對 `name`、`contactName` 未阻擋 `<script>` 字串，對 `taxId` 未驗證 8 碼統編格式，對 `email` 未驗證信箱格式，對其他欄位亦無長度上限檢核**。已登錄 `ISS-080`。
+
+[TC2-F10-S03 權限與越權存取]
+- `src/app/admin/master-data/page.tsx` 與 `src/lib/suppliers/service.ts`（`canManageSuppliers`）均嚴格檢查 `role === 'admin' || finance.budget || master_data.manage`，一般員工（`staff`）從舊網址 `/admin/master-data` 進入或直接呼叫 `upsertSupplier`／`deleteSupplier` 皆被拒絕。
+
+[TC2-F10-S05 被單據引用供應商刪除保護與停用 — 失敗 -> ISS-082]
+- 實測對 D08 已在採購與費用單據廣泛往來之供應商「中華電信」點擊「刪除」並確認：因舊採購單多以 `supplier_name` 文字儲存（`supplier_id` 為 NULL）且自訂表單 `form_submissions.values` 以 JSONB 儲存供應商 UUID（無關聯式 FK），`deleteSupplier` 未執行應用程式層引用檢查即直接執行 `DELETE FROM suppliers`，**導致「中華電信」被直接硬刪除顯示「已刪除」（且無「停用」機制替代）**！
+- 已登錄嚴重問題 `ISS-082`（截圖：`TC2-F10-S05-referenced-supplier-deleted-bug.png`），並已立即於測試後將「中華電信（王先生／02-2706-6918#6988／summer797731@gmail.com）」補回恢復 5 家供應商基準狀態。

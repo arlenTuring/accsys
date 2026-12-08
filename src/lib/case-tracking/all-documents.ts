@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   enrichWithSnapshots,
   formatWaitingDuration,
@@ -9,6 +9,7 @@ import {
   APPLICATION_CATEGORY_LABELS,
   type MyApplicationCategoryKey,
 } from '@/lib/applications/my-applications';
+import { formatAssetTransferTypesLabel } from '@/lib/asset-transfers/constants';
 import { getDb } from '@/lib/db';
 import {
   acceptances,
@@ -743,7 +744,12 @@ export async function getAllCompanyApprovalDocuments(options?: {
       dateIso: String(a.applicationDate || fmtIsoDate.format(dt)),
       sortTimestamp: dt.getTime(),
       href: `${FORM_ROUTE_PREFIX.asset_transfer}/${a.id}`,
-      fallbackSummary: [a.transferTypes?.join('、'), a.remark].filter(Boolean).join(' · '),
+      fallbackSummary: [
+        formatAssetTransferTypesLabel(a.transferTypes),
+        a.remark,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       checkSlot: 'asset_transfer',
     });
   }

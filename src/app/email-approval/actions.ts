@@ -7,6 +7,7 @@ import { approveSubmissionStep, returnSubmissionStep } from '@/lib/custom-forms/
 import { getDb } from '@/lib/db';
 import { employees, formSubmissions } from '@/lib/db/schema';
 import { verifyEmailApprovalToken } from '@/lib/email/approval-token';
+import { checkFeatureEnabledForFormTarget } from '@/lib/feature-flags/assert-path';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import {
   assertVersion,
@@ -62,12 +63,36 @@ export async function submitEmailApprovalDecision(
     return { ok: false, error: '不支援的簽核動作' };
   }
 
-  const trimmedReason = (input.reason ?? '').trim();
-  if (input.decision === 'return' && !trimmedReason) {
-    return { ok: false, error: '退回單據時請填寫退回原因說明，以利申請人修正重送。' };
+  const trimmedReason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (input.decision === 'return') {
+    if (!trimmedReason) {
+      return { ok: false, error: '退回單據時請填寫退回原因說明，以利申請人修正重送。' };
+    }
+    if (trimmedReason.length > 1000) {
+      return { ok: false, error: '退回原因不可超過 1000 字元。' };
+    }
   }
 
   const { payload } = verified;
+
+  // ISS-085 / ISS-036 (複查加固): 先驗證登入 Session，避免未登入呼叫者透過錯誤訊息差異探測簽核人帳號狀態或真實姓名
+  const sessionEmployee = await getCurrentEmployee();
+  if (!sessionEmployee) {
+    return {
+      ok: false,
+      error: '請先以簽核人身分登入 ACCSYS 後，再開啟此郵件簽核連結完成確認。',
+    };
+  }
+
+  // ISS-104 (複查加固): 目標單據所屬業務模組若為關閉狀態，禁止透過郵件簽核 API 旁路推進流程
+  const moduleGate = await checkFeatureEnabledForFormTarget(payload.formType, payload.formId);
+  if (!moduleGate.ok) {
+    return {
+      ok: false,
+      error: moduleGate.error,
+    };
+  }
+
   const db = getDb();
 
   const isDemoScenarioForm = payload.formId.startsWith('00000000-0000-4000-8000-00002026');
@@ -102,18 +127,10 @@ export async function submitEmailApprovalDecision(
     return { ok: false, error: '簽核人帳號不存在或已停用，無法執行簽核。' };
   }
 
-  // ISS-036: 必須登入，且登入者必須為 Token 指定之簽核人（禁止轉寄連結冒名代簽）
-  const sessionEmployee = await getCurrentEmployee();
-  if (!sessionEmployee) {
-    return {
-      ok: false,
-      error: '請先以簽核人身分登入 ACCSYS 後，再開啟此郵件簽核連結完成確認。',
-    };
-  }
   if (sessionEmployee.id !== approver.id) {
     return {
       ok: false,
-      error: `目前登入帳號為「${sessionEmployee.name}」，與此信件指定簽核人「${approver.name}」不符，已拒絕代簽。`,
+      error: `目前登入帳號為「${sessionEmployee.name}」，與此信件指定簽核人不符，已拒絕代簽。`,
     };
   }
 

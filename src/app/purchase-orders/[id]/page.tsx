@@ -46,6 +46,8 @@ export default async function PurchaseOrderDetailPage({
   const isApplicant = !!employee && employee.id === detail.applicantEmployeeId;
   const canSelfEdit =
     isApplicant && detail.status === 'pending_approval' && detail.currentStepOrder === 1;
+  const canWithdraw =
+    isApplicant && (detail.status === 'pending_approval' || detail.status === 'returned');
 
   return (
     <main className="page-shell-narrow space-y-4">
@@ -143,12 +145,14 @@ export default async function PurchaseOrderDetailPage({
           </p>
         ))}
 
-      {canSelfEdit && (
+      {(canSelfEdit || canWithdraw) && (
         <section className="flex gap-3">
-          <Link href={`/purchase-orders/${detail.id}/edit`} className="rounded border px-4 py-2 text-sm">
-            編輯
-          </Link>
-          <WithdrawButton requestId={detail.id} onWithdraw={withdrawPurchaseOrder} redirectTo="/purchase-orders" />
+          {canSelfEdit && (
+            <Link href={`/purchase-orders/${detail.id}/edit`} className="rounded border px-4 py-2 text-sm">
+              編輯
+            </Link>
+          )}
+          {canWithdraw && <WithdrawButton requestId={detail.id} onWithdraw={withdrawPurchaseOrder} redirectTo="/purchase-orders" />}
         </section>
       )}
 

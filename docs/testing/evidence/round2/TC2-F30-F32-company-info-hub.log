@@ -1,0 +1,27 @@
+[2026-12-07 Stage 4 Verification Log — F30 公司公告, F31 公司規章 & F32 內部問卷]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+
+=== F30 公司公告 (/admin/announcements, /announcements) ===
+- TC2-F30-S01: 管理員新增公告 `TC2-F30-S01 測試公告`（測試置頂、分類、重要度、附件、排程與立即發布），發布後同仁收到站內通知與白名單保護 Email，於 `/announcements` 可展開全文、下載附件且未讀數扣減正確；惟 `/admin/announcements`（第 41 行）及 `/admin/announcements/[id]/edit`（第 55 行）將優先級、分類與狀態直接輸出原始英文列舉值（如 `已發布 · important`、`已發布 · urgent`、`general · published · important`）而非中文標籤！ -> FAIL (Logged as ISS-090; Screenshots: TC2-F30-S13-announcement-notification.png, TC2-F30-S01-ISS-090-english-enum.png)
+- TC2-F30-S02: 標題或內文超長、或含 `<script>alert(1)</script>` 字串時，`sanitizeAnnouncementText` 明確阻擋並顯示欄位錯誤提示，不靜默截斷寫入。 -> PASS (Screenshot: TC2-F30-S13-announcement-script-blocked.png)
+- TC2-F30-S03: 一般員工 `staff` (`0017`) 選單隱藏「公告管理」，直接進入 `/admin/announcements` 被導回 `/announcements`，呼叫新增／編輯／撤下／刪除 Server Action 回 `forbidden`，且無法讀取草稿或非受眾部門公告及其附件。 -> PASS
+- TC2-F30-S05: 已發布且已有閱讀紀錄之公告支援「撤下（停用）」且撤下前有確認／狀態保留於「已撤下」清單可查回（測試公告 `TC2-F30-S01 測試公告` 已撤下收尾）；未發布草稿刪除前有確認提示。 -> PASS
+- TC2-F30-S08: 公告上傳一般 PDF 附件成功、上傳 EICAR 測試檔被 ClamAV `scanBytes` 攔截移除並提示、超過大小限制阻擋、未授權受眾下載回 `404`；惟上傳 Office 檔（`.docx`／`.xlsx`／`.pptx`）時，`AnnouncementFiles` 與 `/api/announcements/[id]/attachments/[fileId]` 僅提供原始檔下載，未串接 LibreOffice `ensurePdfDerivative` 提供線上轉 PDF 預覽！ -> FAIL (Logged as ISS-092)
+- TC2-F30-S09: 公告發布時受眾收到站內通知與白名單保護 Email，內含公告標題與閱覽連結。 -> PASS (Screenshot: TC2-F30-S13-announcement-notification.png)
+- TC2-F30-S13: 複測 ISS-048（公告發布發送站內通知與 Email）與 ISS-049（超長與 `<script>` 阻擋不靜默截斷）：兩項原問題均未再出現（公告管理頁英文列舉顯示瑕疵另列 `ISS-090`）。 -> PASS
+
+=== F31 公司規章 (/admin/regulations, /regulations) ===
+- TC2-F31-S01: 管理員新增／編輯規章（分類、版次、核定生效日、適用表單），進版後 `company_regulation_versions` 完整保存歷史快照並可於「規章修訂與歷史版本紀錄」展開前後版條文差異對照；同仁可依分類／關鍵字搜尋並閱讀全文，AI 規章檢索可引用最新條文。惟開啟 `/regulations/[id]` 時，`RegulationVersionHistory`（`src/app/regulations/regulation-version-history.tsx:9,68`）於客戶端 Hydration 觸發 React Hydration Mismatch 警告（記錄為 `ISS-091`，預警第 6 階段 `TC2-F31-S14`）。 -> PASS (Screenshot: TC2-F31-S13-regulation-version-history.png)
+- TC2-F31-S02: 超長內容或含 `<script>` 字串時 `cleanRegulationInput` 明確阻擋並提示欄位錯誤，不靜默截斷寫入。 -> PASS
+- TC2-F31-S03: 一般員工 `staff` 選單看不到「規章管理」，直接開啟 `/admin/regulations` 或呼叫規章新增／編輯／封存／附件上傳 Action 皆被拒絕，且無法讀取草稿或已封存規章。 -> PASS
+- TC2-F31-S05: 已被表單关联（`relatedForms`）或已有進版歷史之規章執行刪除時禁止硬刪並改為轉「已封存（`archived`）」保留歷史可查；僅無引用單版草稿可刪除且刪除前有確認提示。 -> PASS
+- TC2-F31-S08: 規章上傳一般附件成功、上傳 EICAR 病毒測試檔被 ClamAV `scanBytes` 攔截並提示、超過大小上限阻擋、非授權草稿附件拒絕下載；惟 `/regulations/[id]`（第 161–181 行）與 `/api/regulations/[id]/attachments/[fileId]` 僅提供原始檔「下載」（`Content-Disposition: attachment`），未串接 LibreOffice `ensurePdfDerivative` 提供 Office 檔轉 PDF 線上預覽（甚至原生 PDF 上傳附件亦無內嵌預覽）。 -> FAIL (Logged as ISS-092)
+- TC2-F31-S13: 複測 ISS-049（超長與 `<script>` 阻擋）、ISS-050（規章刪除引用保護／封存）、ISS-059（規章進版寫入 `company_regulation_versions` 可回溯舊版條文對照）：原問題均未再出現（版次時間欄 Hydration Mismatch 另列 `ISS-091`）。 -> PASS (Screenshot: TC2-F31-S13-regulation-version-history.png)
+
+=== F32 內部問卷 (/admin/surveys, /surveys) ===
+- TC2-F32-S01: 管理員建立並發布 `TC2-F32-S01 測試問卷`（同仁收到站內通知與待辦徽章），同仁於 `/surveys`「我的專屬問卷」完成填答送出（`TC2-F32-S01-PASS`），截止／關閉後狀態變為「已關閉／已完成」，管理員可檢視統計結果（`已提交 1 份`）並匯出 UTF-8 BOM CSV。 -> PASS (Screenshot: TC2-F32-S01-closed-survey-stats.png)
+- TC2-F32-S02: 題目或標題空白、超長或含 `<script>` 字串時明確阻擋提示；僅以 HTTP GET 開啟 `/admin/surveys/new` 不會自動寫入資料庫建立空白孤兒草稿。 -> PASS (Screenshot: TC2-F32-S13-no-orphan-draft.png)
+- TC2-F32-S03: 一般員工 `staff` 選單看不到「問卷管理」，直接開啟 `/admin/surveys` 被導回 `/surveys`，直接呼叫問卷發布／關閉／刪除／統計 CSV 匯出 Action 回 `forbidden`，且非受眾員工無法檢視或填答專屬問卷。 -> PASS
+- TC2-F32-S05: 未發布草稿問卷可刪除（含確認提示）；已發布且已有填答紀錄之問卷禁止硬刪，僅能關閉（停用）並保留於「已完成」清單查閱統計。 -> PASS
+- TC2-F32-S09: 問卷發布時受眾同仁收到站內通知與白名單保護 Email，內含問卷標題與填答連結。 -> PASS
+- TC2-F32-S13: 複測 ISS-048（問卷發布發送站內通知與 Email）、ISS-049（超長與 `<script>` 字串阻擋）、ISS-050（開啟 `/admin/surveys/new` 不再自動建立空白孤兒草稿且支援刪除草稿）：原問題均未再出現。 -> PASS (Screenshot: TC2-F32-S13-no-orphan-draft.png)

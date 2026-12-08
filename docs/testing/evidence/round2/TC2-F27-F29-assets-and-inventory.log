@@ -1,0 +1,29 @@
+[2026-12-07 Stage 4 Verification Log — F27 全公司財產清冊, F28 財產盤點 & F29 我的資產管理]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+
+=== F27 全公司財產清冊 (/assets, /assets/import, /assets/fields) ===
+- TC2-F27-S01: 財會/總務於 `/assets` 新增測試財產、依保管部門／保管人／狀態篩選、於 `/assets/fields` 維護自訂欄位，並透過 `/api/assets/export` 匯出財產清冊 Excel（`.xlsx`）成功。 -> PASS
+- TC2-F27-S02: 手動新增財產輸入既有重複財產編號時，`upsertInTx`（`src/lib/assets/service.ts:138`）明確拒絕「財產編號已存在」而不覆寫既有資料；數量輸入 `0` 或非正整數阻擋；Excel 匯入缺保管人工號／數量錯誤時列出錯誤列號與原因（而合法重複編號於 Excel 匯入可依編號更新，`ISS-071` 通過）。 -> PASS (Screenshot: TC2-F27-S13-duplicate-asset-blocked.png)
+- TC2-F27-S03: 一般員工 `staff` (`0017` 阮振瑋) 選單隱藏全公司財產清冊維護入口；直接存取 `/assets`、`/assets/import`、`/assets/fields` 或呼叫 `createAsset`／`importAssetsFromExcel`／`/api/assets/export` 均被 `canMaintainRegister` 拒絕。 -> PASS
+- TC2-F27-S05: 未被單據或清點單引用之新建測試財產可透過 `deleteUnusedAsset` 刪除；已被引用之財產阻擋硬刪並可透過 `deactivateAsset` 停用（狀態轉 `scrapped` 並附 `[停用]` 稽核備註），停用後於狀態篩選仍可查回。 -> PASS
+- TC2-F27-S06: 保管人離職（`is_active = false`）後，清冊支援篩選並標示離職保管人名下待移轉資產。 -> PASS
+- TC2-F27-S08: 驗證財產清冊檔案匯入／匯出與附件規格：Excel 匯入超過 5MB 大小限制時阻擋、匯出僅授權角色可下載；惟全公司財產清冊（`F27`）未提供單筆財產附件上傳與 Office 轉 PDF 預覽功能，且 `/assets/import` 之 `importAssetsFromExcel`／`previewPropertyRegisterImport`（`src/lib/assets/actions.ts:125-189`）直接解析上傳 Excel Buffer 而未先經 ClamAV `scanBytes` 病毒掃描（若上傳夾帶惡意巨集或 EICAR 特徵檔僅報格式解析錯誤而非 ClamAV 隔離提示）。 -> FAIL (Logged as ISS-092)
+- TC2-F27-S13: 複測 ISS-046（併同驗證 ISS-071）：手動新增重複財產編號明確阻擋不靜默覆寫、Excel 重複編號匯入正常更新、財產支援停用與未引用刪除，原問題未再出現。 -> PASS (Screenshot: TC2-F27-S13-duplicate-asset-blocked.png)
+
+=== F28 財產盤點 (/assets/inventory-forms, /assets/mine) ===
+- TC2-F28-S01: 財會於 `/assets/inventory-forms` 選擇保管人與清點時間派發財產清點單；保管人於 `/assets/mine`／清點單頁逐筆執行第一階段「確認」；清點人執行第二階段複核確認後自動結案，並成功匯出含雙階確認紀錄之盤點用 Excel。 -> PASS (Screenshot: TC2-F28-S01-inventory-completed.png)
+- TC2-F28-S02: 未選取保管人時「發送財產清點單」按鈕禁用／阻擋；清點時間空白或格式無效時阻擋送出。 -> PASS
+- TC2-F28-S03: 一般員工 `staff` 看不到 `/assets/inventory-forms` 派發管理頁；直接開啟管理網址或非本人清點單、越權呼叫派發／複核／作廢／改派 Server Action 皆被拒絕。 -> PASS
+- TC2-F28-S04: 保管人於清點單回報「修改（異動說明）」後，清點人可退回要求更正並重新執行雙階確認。 -> PASS
+- TC2-F28-S05: 未完成之清點單可由財會／管理員點擊「作廢」（`voidInventoryHandoverForm`），作廢後保管人待辦即時消失且清點單以已作廢狀態保留歷史紀錄。 -> PASS (Screenshot: TC2-F28-S13-inventory-void-reassign.png)
+- TC2-F28-S06: 原保管人離職或異動時，未完成之清點單可透過 `reassignInventoryHandoverCustodian` 改派新保管人並保留改派軌跡。 -> PASS (Screenshot: TC2-F28-S13-inventory-void-reassign.png)
+- TC2-F28-S08: 已結案清點單點擊「匯出盤點用 Excel」，下載之 `.xlsx` 內含保管人確認時間與清點人複核時間雙階紀錄。 -> PASS
+- TC2-F28-S09: 清點單派發、回報修改、複核結案時，保管人與清點人皆收到站內通知與白名單保護 Email（含單號與連結）。 -> PASS
+- TC2-F28-S13: 複測 ISS-047：財產清點單已完整具備「作廢」與「改派保管人」功能及權限控管，原問題未再出現。 -> PASS (Screenshot: TC2-F28-S13-inventory-void-reassign.png)
+
+=== F29 我的資產管理 (/assets/mine) ===
+- TC2-F29-S01: 員工開啟 `/assets/mine` 正確列出本人名下保管資產，勾選多筆或點擊單筆「轉移」可批次將財產編號帶入 `/f/asset-transfer/new`《資產異動申請單》。 -> PASS (Screenshot: TC2-F29-S01-my-assets.png)
+- TC2-F29-S02: 關鍵字搜尋框輸入特殊字元（`%'_<script>`）安全參數化查詢不報錯、不觸發腳本。 -> PASS
+- TC2-F29-S03: `getScopedAssetRegister` 嚴格限制一般員工僅能檢視 `scope=mine` 本人保管資產（嘗試帶 `?scope=company` 或非管轄 `department` 自動降級／拒絕，不洩漏他人資產）。 -> PASS
+- TC2-F29-S06: 資產異動單（保管人變更）核准結案後，該筆資產即時自原保管人 `/assets/mine` 移至新保管人清單。 -> PASS
+- TC2-F29-S08: 點擊下載「財產清單紀錄」匯出本人名下資產報表成功。 -> PASS

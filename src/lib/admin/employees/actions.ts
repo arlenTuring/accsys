@@ -26,10 +26,10 @@ async function done(result: EmployeeActionResult): Promise<EmployeeActionResult>
   return result;
 }
 
-async function uploaded(formData: FormData): Promise<Buffer | null> {
+async function uploaded(formData: FormData): Promise<{ buffer: Buffer; fileName: string } | null> {
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0 || file.size > MAX_EMPLOYEE_FILE_BYTES) return null;
-  return Buffer.from(await file.arrayBuffer());
+  return { buffer: Buffer.from(await file.arrayBuffer()), fileName: file.name };
 }
 
 export async function createEmployeeAction(input: Record<string, unknown>) {
@@ -41,13 +41,26 @@ export async function updateEmployeeAction(input: { employeeId: string } & Recor
 }
 
 export async function previewEmployeeImportAction(formData: FormData): Promise<ImportPreviewResult> {
-  const buffer = await uploaded(formData);
-  if (!buffer) return { ok: false, error: 'invalid_input', detail: '請選擇 5 MB 以內的 Excel 檔案' };
-  return previewEmployeeImport(await getCurrentEmployee(), buffer);
+  const actor = await getCurrentEmployee();
+  const payload = await uploaded(formData);
+  if (!payload) return { ok: false, error: 'invalid_input', detail: '請選擇 5 MB 以內的 Excel 檔案' };
+  if (actor) {
+    const { scanWorkbookImportBytes } = await import('@/lib/assets/import-scan');
+    const scan = await scanWorkbookImportBytes({
+      actorEmployeeId: actor.id,
+      fileName: payload.fileName,
+      bytes: payload.buffer,
+      auditAction: 'employee.import_scan_rejected',
+      auditEntityType: 'employee_import',
+    });
+    if (!scan.ok) return { ok: false, error: 'invalid_input', detail: scan.error };
+  }
+  return previewEmployeeImport(actor, payload.buffer);
 }
 
 export async function applyEmployeeImportAction(formData: FormData) {
-  const buffer = await uploaded(formData);
+  const actor = await getCurrentEmployee();
+  const payload = await uploaded(formData);
   const sha256 = formData.get('sha256');
   let include: unknown;
   try {
@@ -55,8 +68,19 @@ export async function applyEmployeeImportAction(formData: FormData) {
   } catch {
     include = null;
   }
-  if (!buffer || typeof sha256 !== 'string' || !Array.isArray(include)) return { ok: false as const, error: 'invalid_input' as const };
-  return done(await applyEmployeeImport(await getCurrentEmployee(), { buffer, sha256, include }));
+  if (!payload || typeof sha256 !== 'string' || !Array.isArray(include)) return { ok: false as const, error: 'invalid_input' as const };
+  if (actor) {
+    const { scanWorkbookImportBytes } = await import('@/lib/assets/import-scan');
+    const scan = await scanWorkbookImportBytes({
+      actorEmployeeId: actor.id,
+      fileName: payload.fileName,
+      bytes: payload.buffer,
+      auditAction: 'employee.import_scan_rejected',
+      auditEntityType: 'employee_import',
+    });
+    if (!scan.ok) return { ok: false as const, error: 'invalid_input' as const, detail: scan.error };
+  }
+  return done(await applyEmployeeImport(actor, { buffer: payload.buffer, sha256, include }));
 }
 
 export async function createEmployeeFromDirectoryAction(input: {

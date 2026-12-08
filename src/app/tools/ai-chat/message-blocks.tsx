@@ -10,10 +10,8 @@ import {
   confirmNudgeAction,
   getSubmissionProgressAction,
   listRecentProjectsAction,
-  refreshCardAction,
   searchProjectsAction,
   selectProjectAction,
-  submitFieldFormAction,
 } from '@/lib/ai-chat/actions';
 import type { OpenResourceEvent } from '@/lib/ai-chat/open-resource';
 import { ActionSpinner, useSubmissionAction } from './submission-actions';
@@ -360,9 +358,13 @@ function SubmissionCardBlock({
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [liveProgress, setLiveProgress] = useState(block.progress);
+  const [prevBlockProgress, setPrevBlockProgress] = useState(block.progress);
+  if (prevBlockProgress !== block.progress) {
+    setPrevBlockProgress(block.progress);
+    setLiveProgress(block.progress);
+  }
 
   useEffect(() => {
-    setLiveProgress(block.progress);
     const hasSteps = Boolean(block.progress?.steps && block.progress.steps.length > 0);
     if (block.progress && block.progress.total > 0 && hasSteps) return;
     if (block.status !== 'pending_approval' && block.status !== 'approved' && block.status !== 'returned') return;
@@ -794,8 +796,8 @@ function ProjectPickerBlock({
 
   useEffect(() => {
     if (query.trim().length < 1) {
-      setResults([]);
-      return;
+      const frame = requestAnimationFrame(() => setResults([]));
+      return () => cancelAnimationFrame(frame);
     }
     const seq = ++reqSeq.current;
     const t = setTimeout(() => {
@@ -1063,163 +1065,6 @@ function CardOutcome({ block }: { block: { status: string; outcome?: string } })
     <p className={`mt-2 text-sm ${block.status === 'expired' ? 'text-amber-800' : 'text-emerald-800'}`}>
       {block.outcome ?? (block.status === 'expired' ? '這張卡片已過期，沒有寫入。' : '已完成')}
     </p>
-  );
-}
-
-/** Small form for missing fields; native controls, so every input is keyboard reachable. */
-function FieldFormBlock({
-  block,
-  conversationId,
-  onOpenResources,
-  onRefresh,
-}: {
-  block: Extract<AiMessageBlock, { kind: 'field_form' }>;
-  conversationId: string;
-  onOpenResources?: Props['onOpenResources'];
-  onRefresh?: () => void;
-}) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [pending, start] = useTransition();
-  const [state, setState] = useState<{ status: string; outcome?: string }>({ status: block.status, outcome: block.outcome });
-  const [error, setError] = useState<string | null>(null);
-  const [projectQuery, setProjectQuery] = useState('');
-  const [projectHits, setProjectHits] = useState<Array<{ id: string; code: string; name: string }>>([]);
-  const hasProject = block.fields.some((f) => f.type === 'project');
-
-  useEffect(() => {
-    if (!hasProject || projectQuery.trim().length < 1) return;
-    const t = setTimeout(() => {
-      void searchProjectsAction({ query: projectQuery }).then((r) => r.ok && setProjectHits(r.projects));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [projectQuery, hasProject]);
-
-  const head = (
-    <p className="text-base font-medium text-td-blue-dark">
-      {block.prompt}
-      <span className="ml-1 text-sm font-normal text-td-muted">（{block.formName} v{block.draftVersion}）</span>
-    </p>
-  );
-
-  if (state.status !== 'open') {
-    return (
-      <div className="rounded-lg border border-td-border bg-slate-50 px-3 py-2 text-base">
-        {head}
-        <CardOutcome block={state} />
-        {state.status === 'expired' && (
-          <button
-            type="button"
-            className="btn-secondary mt-2 text-sm"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const res = await refreshCardAction({ conversationId, blockId: block.id });
-                if (!res.ok) setError(res.error);
-                onRefresh?.();
-              })
-            }
-          >
-            以最新版本重新填寫
-          </button>
-        )}
-        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
-      </div>
-    );
-  }
-
-  const input = 'mt-1 w-full rounded-lg border border-td-border px-2 py-1.5 text-base';
-  return (
-    <form
-      className="space-y-2 rounded-lg border border-td-border bg-white px-3 py-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (pending) return;
-        setError(null);
-        start(async () => {
-          const res = await submitFieldFormAction({ conversationId, blockId: block.id, values });
-          const b = res.block;
-          if (b && (b.kind === 'field_form' || b.kind === 'change_confirm')) setState({ status: b.status, outcome: b.outcome });
-          if (!res.ok) setError(res.error);
-          else if (res.openResources?.length) onOpenResources?.(res.openResources);
-          onRefresh?.();
-        });
-      }}
-    >
-      {head}
-      {block.fields.map((f) => {
-        const id = `${block.id}_${f.id}`;
-        const set = (v: string) => setValues((prev) => ({ ...prev, [f.id]: v }));
-        return (
-          <div key={f.id}>
-            <label htmlFor={id} className="text-sm font-semibold text-td-blue-dark">
-              {f.label}
-              {f.required && <span className="text-red-600"> *</span>}
-              {f.current && <span className="ml-1 font-normal text-td-muted">目前：{f.current.replace('T', ' ')}</span>}
-            </label>
-            {f.type === 'select' || f.type === 'employee' ? (
-              <select id={id} className={input} value={values[f.id] ?? ''} onChange={(e) => set(e.target.value)}>
-                <option value="">請選擇</option>
-                {(f.options ?? []).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            ) : f.type === 'project' ? (
-              <div>
-                <input
-                  id={id}
-                  className={input}
-                  placeholder="輸入專案代碼或名稱搜尋…"
-                  value={projectQuery}
-                  onChange={(e) => {
-                    setProjectQuery(e.target.value);
-                    if (!e.target.value.trim()) setProjectHits([]);
-                    set('');
-                  }}
-                />
-                {projectHits.length > 0 && !values[f.id] && (
-                  <div role="listbox" aria-label="專案搜尋結果" className="mt-1 max-h-40 overflow-y-auto rounded border border-td-border">
-                    {projectHits.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="option"
-                        aria-selected={false}
-                        className="block w-full px-2 py-1 text-left text-base hover:bg-td-blue-light/50"
-                        onClick={() => {
-                          set(p.id);
-                          setProjectQuery(`${p.code} ${p.name}`);
-                        }}
-                      >
-                        {p.code} {p.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : f.type === 'textarea' ? (
-              <textarea id={id} className={input} rows={2} value={values[f.id] ?? ''} onChange={(e) => set(e.target.value)} />
-            ) : (
-              <input
-                id={id}
-                className={input}
-                type={f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'money' || f.type === 'number' ? 'number' : 'text'}
-                value={values[f.id] ?? ''}
-                onChange={(e) => set(e.target.value)}
-              />
-            )}
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn-secondary text-base" disabled={pending}>
-          {pending ? '儲存中…' : '存入草稿'}
-        </button>
-        <span className="text-sm text-td-muted">只存入草稿，不會送出單據。</span>
-      </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
-    </form>
   );
 }
 

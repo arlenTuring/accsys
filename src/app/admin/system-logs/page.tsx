@@ -47,7 +47,7 @@ function parseTab(raw?: string): LogTab {
 }
 
 function permissionActionBadgeClass(action: string): string {
-  if (action === 'employee.role_changed') {
+  if (action === 'employee.role_changed' || action === 'employee.roles_changed') {
     return 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200';
   }
   if (action === 'employee.access_disabled' || action === 'identity.revoked' || action === 'access_role.deactivated') {

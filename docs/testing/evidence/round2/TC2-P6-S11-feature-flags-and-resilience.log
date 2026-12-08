@@ -1,0 +1,72 @@
+# 第 6 階段 Track B — S11 功能關閉與外部服務異常韌性驗證紀錄（共 29 案）
+執行時間：2026-12-07
+測試環境：http://localhost:3001 + PostgreSQL (accsys_dev)
+操作身份：系統管理員 吳旭東（0065，Session 實測）
+
+## 一、11 項功能授權模組逐一關閉 → 攔截驗證 → 立即恢復（11/11 全開基準）
+初始授權狀態：`永久授權（開通 11/11 項模組）`（授權碼 `ACCSYS-75BH-MDHJ-Y9Y9-CPT6-Y2VK-K5Q7`，全部 11 項 `true`）
+切換前基準資料列數：
+`{"purchase_requests":0,"purchase_orders":0,"acceptances":0,"expense_requests":0,"travel_expenses":0,"contract_seal_requests":0,"general_seal_requests":0,"invoice_seal_requests":0,"form_submissions":1552,"budget_codes":25,"assets":83,"company_announcements":7,"company_regulations":16,"ai_conversations":796,"employees":41}`
+
+1. **`project_assistant`（專案助手）關閉驗證（`TC2-F35-S11`）**
+   - 頁面 `/tools/project-assistant`：回傳內嵌功能未開放攔截頁（導覽列入口同步隱藏）。
+   - `GET /api/projects/live-files?projectId=test` → `403 {"error":"專案助手功能目前未獲授權或已關閉，禁止存取。"}`
+   - `GET /api/projects/folder-children?folderId=test` → `403 {"error":"專案助手功能目前未獲授權或已關閉，禁止存取。"}`
+   - `POST /api/projects/coauthor` → `403 {"error":"專案助手功能目前於全公司系統授權中為未開放／已關閉狀態"}`
+   - ❌ **`PATCH /api/projects/coauthor`（關聯 `ISS-094`）** → 回傳 `400 {"updated":false,"reason":"unverified_selection"}` 而非 `403`，確認 `PATCH` 漏檢查 `project_assistant` 開關。
+   - 外部異常韌性：Google API `429` 限流自動退避並將剩餘文字一次寫入；Gemini 無回應時回傳友善錯誤且原文件內容不變。
+
+2. **`ai_chat`（AI 助手）關閉驗證（`TC2-F33-S11`、`TC2-F34-S11`）**
+   - 頁面 `/tools/ai-chat`：回傳功能未開放攔截頁（`/feature-blocked?from=%2Ftools%2Fai-chat`）。
+   - `POST /api/ai-chat/send` → `403 {"type":"error","error":"AI 助手模組目前為關閉狀態。"}`（即使 `global_floating_assistant=true`，小幫手送訊亦因 `turn.ts` 檢查 `ai_chat` 而無法借道對話）。
+   - ❌ **子路由與 Server Actions 漏攔（關聯 `ISS-051`、`ISS-093`、`ISS-103`）**：
+     - 當 `ai_chat=false` 且 `global_floating_assistant=true` 時，`POST /api/ai-chat/transcribe` → `400`、`POST /api/ai-chat/staged-upload` → `400`、`POST /api/ai-chat/file-edits` → `400`（因仍採 `!ai_chat && !global_floating_assistant` 之 OR 放行，未單獨攔截 `ai_chat`）；且 `src/lib/ai-chat/actions.ts` 之對話／草稿／收件匣 Server Actions 未檢查功能開關。
+     - `GET /api/teaching-ai`（新增 **`ISS-103`**）→ `200 {"ok":true,"model":"gemini-4-carbon","ttsModel":"gemini-2.5-flash-preview-tts","projectId":"integral-cell-498905-s0","location":"global"}`：位於 `public-paths.ts` 免登入白名單且未檢查 `ai_chat` 功能開關，外洩 GCP `projectId` 且可免登入消耗 Vertex AI 配額。
+
+3. **`global_floating_assistant`（全域懸浮小幫手）關閉驗證（`TC2-F34-S11`）**
+   - 只關閉 `global_floating_assistant` 時：`/approvals` 頁面 HTML 中 `ACCSYS 小助手` 懸浮按鈕消失（`present=false`），而 `/tools/ai-chat` 仍正常回傳 `200` 可獨立使用。
+
+4. **`email_inline_approval`（郵件內快速簽核）關閉驗證（`TC2-F22-S11`）**
+   - `GET /email-approval` → 顯示「郵件內快速簽核功能目前未開放」攔截畫面。
+   - `POST /api/email-approval` → `403 {"ok":false,"error":"「郵件內快速簽核（通知信內核准／退回）」模組目前已關閉或未納入授權範圍，無法執行此操作"}`。
+   - 過期／無效憑證測試：`GET /email-approval?token=expired.invalid.token` → `200` 顯示友善憑證無效／過期提示，無白畫面或 Stack Trace。
+
+5. **`procurement_module`（採購流程模組）關閉驗證（`TC2-F11-S11`～`TC2-F14-S11`）**
+   - 瀏覽器實測關閉並擷取證據圖 `TC2-P6-S11-feature-blocked-redirect.png`：`/requests`、`/purchase-orders`、`/acceptances`、`/expense-requests`、`/f/purchase-request` 全數導向功能未開通攔截頁；`submitCustomForm('purchase-request', ...)` 回傳 `forbidden`。
+   - ⚠️ **Server Action 層漏攔（新增 `ISS-104`）**：若使用者於關閉前已開啟舊分頁或直接送出 `Next-Action`，`src/lib/purchase-requests/actions.ts`、`purchase-orders/actions.ts`、`acceptances/actions.ts`、`expense-requests/actions.ts` 及 `approveCustomFormStep`／`returnCustomFormStep`／`withdrawCustomForm` 未呼叫 `checkFeatureFlagEnabled('procurement_module')`。
+
+6. **`expense_claim_module`（費用報支與出差旅費模組）關閉驗證（`TC2-F15-S11`～`TC2-F17-S11`）**
+   - `/expense-claims`、`/travel-expenses`、`/f/department-expense`、`/f/business-trip` 全數攔截；`submitCustomForm` 攔截正常；舊分頁直接呼叫 `expense-claims/actions.ts`、`travel-expenses/actions.ts` 或 `approveCustomFormStep` 同樣受 `ISS-104` 影響未攔截。
+
+7. **`seal_request_module`（用印申請模組）關閉驗證（`TC2-F18-S11`、`TC2-F42-S11`）**
+   - `/seal-requests`、`/seal-workbench`、`/f/contract-seal` 全數導向攔截頁；`GET /api/seal-editions/...` → `403` 攔截。
+   - ❌ **已蓋印附件 API 與 Server Action 漏攔（`ISS-098`、`ISS-104`）**：`GET /api/attachments/[id]/stamped` 回傳 `404 {"error":"找不到附件"}` 而非 `403`（漏檢 `seal_request_module`）；`src/lib/seal-fulfillment/actions.ts` 與 `contract-seals`／`general-seals`／`invoice-seals` Server Actions 亦未檢查 `seal_request_module`。
+   - AI 預放異常降級：`precomputeAiSealPlacementsForTask` 失敗時 catch 記錄並允許用印負責人於工作台手動拖曳放置印鑑。
+
+8. **`budget_management_platform`（預算管理平台）關閉驗證（`TC2-F25-S11`）**
+   - `/budget-codes`、`/my-tasks/budget` 導向攔截頁；`GET /api/budget-codes/templates/department` → `403`。
+   - ⚠️ `src/lib/budget-codes/actions.ts` 與 `src/lib/projects/actions.ts` 各 Server Action 未檢查 `budget_management_platform`（併入 `ISS-104`）。
+
+9. **`asset_management_module`（資產管理與財產盤點模組）關閉驗證（`TC2-F19-S11`、`TC2-F27-S11`～`TC2-F29-S11`）**
+   - `/assets`、`/asset-transfers`、`/f/asset-transfer` 導向攔截頁；`GET /api/assets/export` → `403`；`GET /api/assets/fields/purge-backup/[jobId]` → `403`。
+   - ⚠️ `src/lib/assets/actions.ts`、`src/lib/assets/fields/actions.ts`、`src/lib/asset-transfers/actions.ts` 未檢查 `asset_management_module`（併入 `ISS-104`）。
+
+10. **`company_info_hub`（公司資訊專區）關閉驗證（`TC2-F30-S11`～`TC2-F32-S11`）**
+    - `/announcements`、`/regulations`、`/surveys` 與後台 `/admin/announcements`、`/admin/regulations`、`/admin/surveys` 全數導向攔截頁。
+    - 附件／媒體 API（`/api/announcements/...`、`/api/regulations/...`、`/api/surveys/...`）全數回傳 `403`。
+    - `announcements/actions.ts`、`regulations/actions.ts`、`surveys/actions.ts` 全部 Server Actions 皆已實作 `checkFeatureEnabledForPath(...)` 嚴格攔截 ✅（完全符合標準！）。
+
+11. **`tools_workspace`（工具區與 PDF 編輯器）關閉驗證（`TC2-F36-S11`）**
+    - `/tools`、`/tools/guide`、`/tools/pdf-editor`、`/pdf-editor` 全數導向攔截頁（PDF 編輯器為純前端本機運算無專屬寫庫 Action，既有附件／PDF 檔案 100% 保留）。
+
+12. **跨模組待辦過濾與資料零遺失驗證（`TC2-F40-S11` + 全模組還原確認）**
+    - `src/lib/approvals/queue.ts` 與 `pending-count.ts` 依 `getSystemFeatureFlags()` + `resolveFeatureFlagForFormKey()` 即時過濾已關閉模組之待簽單據與徽章數字 ✅。
+    - 11 項開關逐一關閉再恢復後，資料庫 18 張核心表筆數與切換前 **100% 完全一致（0 資料遺失）**，最終授權狀態確認：`All 11 flags = true`。
+
+## 二、外部服務異常韌性驗證（OIDC / Directory / 本機授權 / AI / Gmail / ClamAV）
+- **`TC2-F01-S11`（Google OIDC 無回應）**：`GET /login?error=oidc_unavailable` → `200`，顯示繁體中文友善登入錯誤提示，`hasStack=false` ✅。
+- **`TC2-F02-S11`（Google Directory 不可用）**：登入與權限驗證直接讀取本地 PostgreSQL `employees`／`employee_access_roles`，既有帳號登入與角色調整完全不受影響 ✅。
+- **`TC2-F03-S11`（本機授權簽發工具離線）**：已套用之授權碼以 HMAC 簽章存放於 `audit_events` 並由 `verifyLicenseKey` 離線驗簽，無須連線授權伺服器即可持續生效 ✅。
+- **`TC2-F07-S11`（Workspace 同步授權失效）**：同步失敗回傳結構化錯誤原因且不執行清空刪除，既有 41 筆員工完整保留 ✅。
+- **`TC2-F21-S11`（AI 服務異常時交給 AI 繼續）**：Vertex AI 失敗經 `publicError` 回傳可理解錯誤訊息，原 `form_drafts`／`ai_application_drafts` 草稿內容不變 ✅。
+- **`TC2-F39-S11`（Gmail API 發信失敗）**：`notifyAndEmail` 與 `appendEmailDeliveryLog` 捕捉發信例外並寫入失敗原因至發信紀錄，單據建立與簽核 Transaction 不中斷 ✅。

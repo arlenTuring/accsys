@@ -1,0 +1,14 @@
+# Phase 2 Evidence: F07 人員同步 Google Workspace（TC2-F07-S01 / S02 / S03 / S05 / S06 / S13）
+Timestamp: 2026-12-07 05:58–06:01 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F07-S13 / ISS-026 回歸 & TC2-F07-S03 權限一致性]
+- 檢視 `/admin/org/directory/page.tsx`、`src/lib/admin/accounts/service.ts`（`guardDirectory`、`lockAsDirectoryOperator`）與 `src/lib/admin/employees/service.ts`：頁面路由與同步／建檔／套用異動 Server Actions 已統一對齊檢查 `org.directory`（或 `admin` 角色）。
+- D01 窄權限帳號 `0903`（周窄權，僅具 `org.directory`）可開啟目錄頁並操作同步，無權限之 `staff` 帳號瀏覽頁面與呼叫 Action 同步被拒，原 `ISS-026` 權限不一致問題不再出現。
+
+[TC2-F07-S01 / S05 / S06 同步狀態、待停用與組織異動差異（手動確認模式）]
+- 開啟 `/admin/org/directory` 正常顯示最近一次成功同步時間（`2026/12/6 下午1:26:52`）、來源網域 `turing-drive.com`（共 82 帳號）與手動確認模式說明（「同步只更新目錄快取，人員的新增、異動與停用皆由管理員在此確認後套用」）。
+- 「新進人員（41）」、「異動（1）」、「待停用（0）」、「全部目錄帳號（82）」分頁清楚列出差異，Workspace 停用或部門調整帳號僅列為待確認差異，不會自動硬刪員工或歷史單據（截圖：`TC2-F07-S01-directory-overview.png`）。
+
+[TC2-F07-S02 員工編號空白與重複驗證]
+- 於「新進人員」展開第一筆 Workspace 帳號建檔表單，未填員工編號時按鈕阻擋；輸入已存在員工編號 `0065` 點擊「建立員工並綁定帳號」，後端阻擋並顯示紅色錯誤提示「員工編號已被使用。（0065）」，未產生重複員工（截圖：`TC2-F07-S02-duplicate-code-blocked.png`）。

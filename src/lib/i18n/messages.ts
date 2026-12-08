@@ -50,6 +50,12 @@ export const PHRASE_TRANSLATIONS: Record<string, { en: string; ja: string }> = {
   '實用工具箱': { en: 'Utility Toolbox', ja: '便利ツール' },
   '工具總覽': { en: 'All Tools', ja: 'ツール一覧' },
   'PDF 編輯器': { en: 'PDF Editor', ja: 'PDF エディター' },
+  '3D 模型檢視器': { en: '3D CAD Viewer', ja: '3D モデルビューアー' },
+  '3D 模型檢視器（3DXML / CAD）': { en: '3D CAD Viewer (3DXML / CAD)', ja: '3D モデルビューアー（3DXML / CAD）' },
+  '本機零上傳檢視 CATIA / SOLIDWORKS .3dxml、GLB、STL、OBJ 與 BOM 零件樹': {
+    en: 'Local zero-upload viewer for CATIA/SOLIDWORKS .3dxml, GLB, STL, OBJ & BOM tree',
+    ja: 'CATIA/SOLIDWORKS .3dxml・GLB・STL・OBJ と BOM ツリーをブラウザ内で安全に表示',
+  },
   '更多工具': { en: 'More Tools', ja: 'その他のツール' },
 
   // Company Info Links
@@ -499,6 +505,8 @@ export type TranslationShape = {
     statusSoon: string;
     pdfEditorTitle: string;
     pdfEditorDesc: string;
+    cadViewerTitle: string;
+    cadViewerDesc: string;
     comingSoonTitle: string;
     comingSoonDesc: string;
   };
@@ -757,6 +765,9 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       statusSoon: '即將推出',
       pdfEditorTitle: 'PDF 編輯器',
       pdfEditorDesc: '上傳 PDF、疊加文字／圖章／螢光筆，匯出或依頁數拆分檔案。',
+      cadViewerTitle: '3D 模型檢視器（3DXML / CAD）',
+      cadViewerDesc:
+        '本機零上傳開啟 .3dxml、STEP（.stp）、IGES、GLB、STL 與 OBJ，支援 BOM 獨顯、尺寸量測、動態剖面、8 格式轉檔（含單檔離線 3D HTML）與單據安全分享。',
       comingSoonTitle: '更多工具',
       comingSoonDesc: '之後可在此擴充表單小幫手、批次轉換、浮水印等實用功能。',
     },
@@ -1016,6 +1027,9 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       statusSoon: 'Coming Soon',
       pdfEditorTitle: 'PDF Editor',
       pdfEditorDesc: 'Upload PDFs, overlay text/stamps/highlights, export or split pages.',
+      cadViewerTitle: '3D CAD Viewer (3DXML / CAD)',
+      cadViewerDesc:
+        'Zero-upload browser viewer for .3dxml, STEP (.stp), IGES, GLB, STL, and OBJ with BOM isolation, measurement, section cuts, 8-format export (incl. offline 3D HTML), and secure sharing.',
       comingSoonTitle: 'More Tools',
       comingSoonDesc: 'Batch converters, watermarking, and form helpers coming soon.',
     },
@@ -1277,6 +1291,9 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       statusSoon: '準備中',
       pdfEditorTitle: 'PDF エディター',
       pdfEditorDesc: 'PDF のアップロード、テキスト・印鑑・マーカーの追加、書き出しやページ分割。',
+      cadViewerTitle: '3D モデルビューアー（3DXML / CAD）',
+      cadViewerDesc:
+        'サーバー送信なしで .3dxml、STEP（.stp）、IGES、GLB、STL、OBJ を表示。BOM 単独表示、寸法計測、断面表示、オフライン単一 3D HTML 出力・社内安全共有に対応。',
       comingSoonTitle: 'その他のツール',
       comingSoonDesc: '一括変換、透かし追加、フォーム作成補助などを順次追加予定です。',
     },

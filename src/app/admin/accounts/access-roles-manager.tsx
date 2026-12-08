@@ -292,7 +292,9 @@ function RoleEditorDialog({
   const titleId = useId();
   const creating = mode.kind === 'create';
   const locked = mode.kind === 'edit' && mode.role.code === 'admin';
+  const requiresPermission = creating || mode.role.code !== 'staff';
   const draft = mode.draft;
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -321,6 +323,11 @@ function RoleEditorDialog({
         className="flex max-h-[min(90vh,52rem)] flex-col"
         onSubmit={(e) => {
           e.preventDefault();
+          if (requiresPermission && draft.permissions.length === 0) {
+            setFormError('請至少勾選一項權限');
+            return;
+          }
+          setFormError(null);
           onSave();
         }}
       >
@@ -370,7 +377,23 @@ function RoleEditorDialog({
               />
             </Field>
           </div>
-          <PermissionPicker value={draft.permissions} onChange={(permissions) => onChange({ ...draft, permissions })} locked={locked} />
+          {formError && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              {formError}
+            </p>
+          )}
+          <div className="flex items-center justify-between text-xs text-td-muted">
+            <span>{requiresPermission ? '必選：請至少勾選 1 項系統權限' : '系統預設一般員工角色'}</span>
+            <span>已選 {draft.permissions.length} 項</span>
+          </div>
+          <PermissionPicker
+            value={draft.permissions}
+            onChange={(permissions) => {
+              if (permissions.length > 0 && formError) setFormError(null);
+              onChange({ ...draft, permissions });
+            }}
+            locked={locked}
+          />
         </div>
 
         <div className="flex justify-end gap-2 border-t border-td-border px-5 py-3">

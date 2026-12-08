@@ -6,10 +6,13 @@ import { confirmDialog } from '@/app/components/dialog';
 import {
   abandonDraftAction,
   duplicateDraftAction,
-  listDraftLibraryAction,
   repairDraftAttachmentCopyAction,
 } from '@/lib/ai-chat/actions';
-import { deleteFormDraftAction, duplicateFormDraftAction } from '@/lib/form-drafts/actions';
+import {
+  deleteFormDraftAction,
+  duplicateFormDraftAction,
+  listApplicationsDraftLibraryAction,
+} from '@/lib/form-drafts/actions';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type DraftRow = {
@@ -34,7 +37,7 @@ export function ApplicationsDraftLibrary() {
 
   function reload(offset = 0) {
     start(async () => {
-      const res = await listDraftLibraryAction({ query, status, offset });
+      const res = await listApplicationsDraftLibraryAction({ query, status, offset });
       if (!res.ok) {
         setError(res.error);
         return;

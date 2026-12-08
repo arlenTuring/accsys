@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { listMentionEmployeesAction } from '@/lib/ai-chat/actions';
 import { useI18n } from '@/lib/i18n/context';
 
@@ -148,9 +148,11 @@ export function ChatComposer({
   const skippedLeadingTextRef = useRef('');
   const latestRowTranscriptRef = useRef('');
   const latestValueRef = useRef(value);
-  latestValueRef.current = value;
   const onSendRef = useRef(onSend);
-  onSendRef.current = onSend;
+  useLayoutEffect(() => {
+    latestValueRef.current = value;
+    onSendRef.current = onSend;
+  }, [value, onSend]);
   const WAVE_SLOTS = 64;
   const [waveBars, setWaveBars] = useState<number[]>(() => Array.from({ length: WAVE_SLOTS }, () => 0));
   const [waveTick, setWaveTick] = useState(0);
@@ -183,13 +185,17 @@ export function ChatComposer({
 
   // Also re-evaluate whenever `value` changes (including HMR / external updates)
   useEffect(() => {
-    const caret = inputRef.current?.selectionStart ?? value.length;
-    const hit = detectActiveMention(value, caret);
-    setMentionState(hit);
-    setMentionIdx(0);
-    if (hit && mentionRoster === null) {
-      ensureRosterLoaded();
-    }
+    const frame = requestAnimationFrame(() => {
+      const caret = inputRef.current?.selectionStart ?? value.length;
+      const hit = detectActiveMention(value, caret);
+      setMentionState(hit);
+      setMentionIdx(0);
+      if (hit && mentionRoster === null) {
+        ensureRosterLoaded();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
   const filteredMentions = useMemo(() => {
@@ -234,7 +240,7 @@ export function ChatComposer({
     });
   }
 
-  function stopMeter() {
+  const stopMeter = useCallback(() => {
     if (rafRef.current != null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -244,7 +250,7 @@ export function ChatComposer({
     if (ctx) {
       void ctx.close().catch(() => undefined);
     }
-  }
+  }, []);
 
   function startMeter(stream: MediaStream) {
     stopMeter();
@@ -305,7 +311,7 @@ export function ChatComposer({
     rafRef.current = requestAnimationFrame(tick);
   }
 
-  function releaseStream() {
+  const releaseStream = useCallback(() => {
     stopMeter();
     const s = streamRef.current;
     streamRef.current = null;
@@ -317,7 +323,7 @@ export function ChatComposer({
         /* ignore */
       }
     }
-  }
+  }, [stopMeter]);
 
   useEffect(() => {
     return () => {
@@ -335,14 +341,14 @@ export function ChatComposer({
       }
       releaseStream();
     };
-  }, []);
+  }, [releaseStream]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       e.nativeEvent.isComposing ||
       isComposingRef.current ||
       e.nativeEvent.keyCode === 229 ||
-      performance.now() - lastCompositionEndAtRef.current < 40
+      e.timeStamp - lastCompositionEndAtRef.current < 40
     ) {
       return;
     }
@@ -765,9 +771,9 @@ export function ChatComposer({
         onCompositionStart={() => {
           isComposingRef.current = true;
         }}
-        onCompositionEnd={() => {
+        onCompositionEnd={(e) => {
           isComposingRef.current = false;
-          lastCompositionEndAtRef.current = performance.now();
+          lastCompositionEndAtRef.current = e.timeStamp;
         }}
         onChange={(e) => {
           const next = e.target.value;

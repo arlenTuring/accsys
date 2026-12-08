@@ -413,10 +413,11 @@ export const WORK_SCENARIOS: WorkScenarioDefinition[] = [
  */
 export async function executeWorkScenarioWithEmail(
   scenarioId: string,
-  _options?: {
+  options?: {
     createDbRecords?: boolean;
   }
 ): Promise<WorkScenarioExecutionResult> {
+  void options;
   const scenario = WORK_SCENARIOS.find((s) => s.id === scenarioId);
   if (!scenario) {
     throw new Error(`找不到指定的工作情境：${scenarioId}`);

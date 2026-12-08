@@ -12,7 +12,13 @@ import {
   storeSealFiles,
   type SubmitResult,
 } from '@/lib/seal-requests/submission';
-import { fail, type ActionResult } from '@/lib/workflow/tx';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
+import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
+
+async function gate(): Promise<Failure | null> {
+  const g = await checkFeatureFlagEnabled('seal_request_module');
+  return g.ok ? null : fail('forbidden', g.error);
+}
 
 // Thin server-action wrappers: the actor always comes from the session; all
 // rules and the transaction live in service.ts.
@@ -23,6 +29,8 @@ const FORM = 'general_seal_request';
 const NO_FILES = '請上傳至少一個附件（要用印的文件）';
 
 export async function submitGeneralSealRequest(formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
   const req = await readSealRequest(formData);
@@ -45,6 +53,8 @@ export async function submitGeneralSealRequest(formData: FormData): Promise<Subm
 
 /** Edit before the first decision, or resubmit after a return; extra files may be added. */
 export async function reviseGeneralSealRequest(id: string, mode: 'update' | 'resubmit', formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (mode !== 'update' && mode !== 'resubmit') return fail('validation', '操作不正確');
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
@@ -70,18 +80,24 @@ export async function reviseGeneralSealRequest(id: string, mode: 'update' | 'res
 }
 
 export async function approveGeneralSealStep(id: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.approveGeneralSealStep(await getCurrentEmployee(), id, expectedVersion);
   refreshSealLists(FORM, id);
   return result;
 }
 
 export async function returnGeneralSealStep(id: string, reason: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.returnGeneralSealStep(await getCurrentEmployee(), id, reason, expectedVersion);
   refreshSealLists(FORM, id);
   return result;
 }
 
 export async function withdrawGeneralSealRequest(id: string): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.withdrawGeneralSealRequest(await getCurrentEmployee(), id);
   refreshSealLists(FORM, id);
   return result;

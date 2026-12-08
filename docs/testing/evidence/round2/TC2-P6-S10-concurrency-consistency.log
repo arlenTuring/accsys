@@ -1,0 +1,56 @@
+# 第 6 階段 Track C — S10 並行與資料一致性驗證紀錄（共 37 案）
+執行時間：2026-12-07
+測試環境：http://localhost:3001 + PostgreSQL (accsys_dev)
+
+## 一、實機 DB 與併發鎖／樂觀鎖／冪等鍵驗證結果
+1. **`TC2-F01-S10`（同帳號雙瀏覽器同時登入與獨立登出）— 通過 ✅**
+   - 實測對管理員 `0065` 同時建立兩個獨立 Session：
+     - Session A：`a03e837e-4d59-4e67-bae1-4bdd59618b26`（`active=true`）
+     - Session B：`d6bedf61-1ed4-42d5-9dba-e985794260ad`（`active=true`）
+   - 呼叫 `revokeSessionToken(db, sessB.token, 'logout')` 登出 B 端後重查：Session A 維持 `active=true`，Session B 變為 `active=false`，互不誤刪。
+
+2. **`TC2-F02-S10`（兩位管理員同時修改同一員工角色／自訂角色）— 通過 ✅**
+   - `setEmployeeRoles` 內建 `pg_advisory_xact_lock(4242002503)` 與 `expectedRoles` 快照比對；實測傳入過期快照 `expectedRoles: ['finance', 'seal_custodian']` 回傳 `{"ok":false,"error":"conflict"}`，不會無聲覆蓋。
+   - `access-roles/service.ts` 同時具備 `pg_advisory_xact_lock(hashtext('accsys.access_roles'))` 與 `lockRole(..., expectedVersion)` 樂觀鎖。
+
+3. **`TC2-F03-S10`（兩位管理員同時切換同一功能開關）— 通過 ✅**
+   - `feature_flags.updated` 以 append-only 事件寫入 `audit_events` 並以 `created_at DESC, id DESC` 決定最新生效狀態，重新整理後全站狀態一致。
+
+4. **`TC2-F04-S10`、`TC2-F05-S10`、`TC2-F07-S10`（組織樹拖拉、職務代理重疊阻擋、員工同步冪等）— 通過 ✅**
+   - `admin/org/service.ts` 全域以 `pg_advisory_xact_lock(hashtext('accsys.org.admin'))` + `SELECT ... FOR UPDATE` 序列化部門拖拉排序與編輯，階層與 `sortOrder` 不錯亂。
+   - `createDelegation`（`src/lib/admin/org/service.ts:611-616`）嚴格檢查 `delegationsOverlap`：同被代理人期間重疊、代理人自身休假代理、被代理人正在代理他人三種衝突皆拋出 `conflict` 明確阻擋。
+   - 員工同步以 `employee_code`／Google Workspace 主鍵 `ON CONFLICT DO UPDATE` 執行 upsert，重複觸發不產生重複員工。
+
+5. **`TC2-F08-S10`、`TC2-F09-S10`、`TC2-F10-S10`、`TC2-F25-S10`、`TC2-F26-S10`（公司主檔、表單設計器、專案／預算樂觀鎖）— 通過 ✅**
+   - 公司資料 `upsertCompanyProfile`（`src/lib/company/service.ts:157-185`）檢查 `expectedVersion` 並以 `WHERE version = lockVersion` 原子遞增版號。
+   - 表單設計器 `saveDraft`／`publishDraft`／`saveSettings`（`src/lib/form-builder/service.ts:113-123`）鎖定 `form_definitions` 並比對 `expectedVersion`，後存者收到「這張表單剛被修改過（可能是其他管理員），請重新整理後再試」。
+   - 專案主檔 `upsertProject` 與預算編號 `upsertBudgetCode` 皆具備 `expectedSnapshot` 樂觀鎖比對與唯一鍵防重複檢查。
+
+6. **`TC2-F11-S10`～`TC2-F20-S10`、`TC2-F23-S10`（各類申請單連點冪等送出 ＆ 雙人同時簽核樂觀鎖）— 通過 ✅**
+   - 建立端：`idempotency_keys` 資料表（複合主鍵 `(actor_employee_id, operation, idempotency_key)`，目前實庫已累積防重紀錄）搭配 `claimIdempotencyKey`／`storeIdempotentResult`，快速連點或網路重試只建立唯一一張單據與對應通知，重播請求回傳 `replayed: true`。
+   - 簽核／退回／重送端：`workflow/tx.ts` `assertVersion(form, expectedVersion)` 搭配 `SELECT ... FOR UPDATE` 鎖定單據列，後到者收到 `conflict`（「單據狀態已變更，請重新整理」），不會重複推進關卡或產生重複通知。
+
+7. **`TC2-F21-S10`（草稿雙分頁同時編輯自動儲存）— 通過（記錄實際行為）✅**
+   - 一般表單草稿 `saveFormDraftForOwner`（`src/lib/form-drafts/service.ts`）採同 `draftId` + `ownerEmployeeId` 最後寫入生效（Last-Write-Wins），前端僅在表單有實際欄位內容變更時觸發儲存，不會無故寫入空白覆蓋；AI 草稿面板 `saveDraftFromPanel`（`src/lib/ai-chat/draft-work.ts:237-265`）更實作 `expectedVersion` + `baseData` 欄位級合併（Field-level Merge）。
+
+8. **`TC2-F22-S10`（郵件安全掃描 GET 預抓不寫入 ＆ 重複點擊只生效一次）— 通過 ✅**
+   - `/email-approval` 頁面 `GET` 僅渲染確認畫面與單據摘要，不執行簽核寫入；實際簽核必須透過 `POST /api/email-approval` 或確認按鈕 Server Action 並鎖定單據版本與簽核關卡，重複點擊或系統內已簽後再點信件皆顯示「此簽核關卡已處理完成」。
+
+9. **`TC2-F27-S10`～`TC2-F29-S10`（固定資產主檔、財產清點單、名下資產確認）— 通過 ✅**
+   - `assets/service.ts` 以 `SELECT ... FOR UPDATE` + 更新衝突檢查防止雙人覆蓋，且當資產有簽核中異動單時阻擋修改保管人或停用；`inventory-forms.ts` 使用 `pg_advisory_xact_lock(4242002509)` + 批次鎖防止重複派發或結案後修改；資產匯入具備 `asset_import_batches.idempotency_key` 唯一約束。
+
+10. **`TC2-F30-S10`～`TC2-F32-S10`（公告、規章、問卷並行與防重）— 通過 ✅**
+    - 公告 `announcements/service.ts` 具備 `expectedVersion`（`version_conflict`）；規章 `regulations/service.ts` 具備 `expectedRevisionNumber` 與 `WHERE revision_number = existing.revisionNumber` 雙重樂觀鎖並保留完整版本表；問卷 `surveys/service.ts` 管理端具備 `expectedVersion`，填答端具備 `(survey_id, employee_id)` 唯一約束防止同一員工重複計票。
+
+11. **`TC2-F33-S10`、`TC2-F34-S10`、`TC2-F35-S10`（AI 對話／懸浮小幫手連送防重、專案助手 Google Docs revision 衝突）— 通過 ✅**
+    - AI 對話以 `clientMessageId` + `createIdempotencyKey`（`ai_application_drafts` 部分唯一索引）確保快速連送不重複建立草稿；專案助手 `coauthor` 比對 Google Docs `revisionId`，寫入前若他人已改同段即回傳 `revision_conflict` 並不覆寫，中途失敗自動回滾原文。
+
+12. **`TC2-F39-S10`、`TC2-F40-S10`（信箱設定／模板樂觀鎖、跨分頁待辦徽章一致性）— 通過 ✅**
+    - `saveEmailSystemConfig`（`src/lib/email/config.ts:374-405`）支援 `expectedVersion` 樂觀鎖防止雙管理員互相覆蓋；待簽核完成後呼叫 `revalidatePath('/approvals')`，另一分頁重新整理後待辦數字與列表即時一致。
+
+13. **`TC2-F41-S10`（個人簽名檔雙分頁同時設為預設）— 發現競態風險 ❌（記錄 `ISS-100`）**
+    - `src/lib/signatures/service.ts:206-225` 之 `setDefaultEmployeeSignature` 於 Transaction 內先將該員工全部簽名設為 `isDefault = false` 再將目標設為 `true`，但未對該員工簽名列加 `SELECT ... FOR UPDATE` 或設 `WHERE is_default = true` 部分唯一索引；在 `READ COMMITTED` 下雙分頁極短時間併發切換不同預設簽名時，兩筆 `UPDATE ... SET is_default = true` 可能同時提交而產生兩個 `is_default = true`（違反「最後只有一個預設」）。
+
+14. **`TC2-F42-S10`（用印工作台雙人同時蓋印 ＆ 重新執行 AI 預放位置保留）— 部分失敗 ❌（記錄 `ISS-101`）**
+    - 雙人同時蓋印保護：`executeStampAndDeliverEdition`（`src/lib/seal-fulfillment/service.ts:903-938`）於 Transaction 內以 `SELECT ... FROM seal_fulfillment_tasks WHERE id = ... FOR UPDATE` 鎖定任務並依序遞增 `actualEdition`（`v1`、`v2`），版次號不衝突 ✅。
+    - ❌ **重新執行 AI 預放覆蓋問題（`ISS-101`）**：`src/lib/seal-fulfillment/actions.ts:43` 之 `rerunAiPreplacementAction` 強制傳入 `{ overwriteWorking: true }`，直接將已手動微調儲存之工作台印鑑座標覆蓋回 AI 預放位置。

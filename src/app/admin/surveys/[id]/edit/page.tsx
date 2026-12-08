@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { SurveyBasicsForm } from '@/app/surveys/[id]/survey-basics-form';
+import { SurveyDeleteDraftButton } from '@/app/surveys/[id]/survey-delete-draft-button';
 import { SurveyEditor } from '@/app/surveys/[id]/survey-editor';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
@@ -32,9 +33,18 @@ export default async function AdminSurveyEditPage({ params }: { params: Promise<
           ← 問卷管理
         </Link>
       </p>
-      <section>
-        <p className="section-title">系統管理</p>
-        <h1 className="page-title">編輯問卷</h1>
+      <section className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="section-title">系統管理</p>
+          <h1 className="page-title">編輯問卷</h1>
+        </div>
+        {raw.status === 'draft' && (
+          <SurveyDeleteDraftButton
+            surveyId={id}
+            title={raw.title}
+            redirectAfter="/admin/surveys"
+          />
+        )}
       </section>
 
       <div className="mx-auto w-full max-w-4xl space-y-5">

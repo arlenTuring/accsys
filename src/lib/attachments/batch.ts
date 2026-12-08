@@ -31,7 +31,7 @@ export function checkUploadBatch(
     if (!sniffAllowedType(f.bytes)) {
       return {
         ok: false,
-        error: `「${f.name}」格式不支援（可接受 PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX）`,
+        error: `「${f.name}」格式不支援（可接受 PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX、3DXML／STEP／IGES／GLB／STL）`,
       };
     }
     total += f.bytes.length;

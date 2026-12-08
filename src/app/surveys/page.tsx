@@ -8,6 +8,7 @@ import {
   listPendingSurveysForEmployee,
   listSurveysForViewer,
 } from '@/lib/surveys/service';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 export default async function SurveysPage() {
   const employee = await getCurrentEmployee();
@@ -16,7 +17,7 @@ export default async function SurveysPage() {
   await assertFeatureEnabledForPath('/surveys');
   await activateDueSurveys();
 
-  const [{ locale, t }, all, pending] = await Promise.all([
+  const [{ t }, all, pending] = await Promise.all([
     getServerI18n(),
     listSurveysForViewer({
       employeeId: employee.id,
@@ -61,7 +62,7 @@ export default async function SurveysPage() {
                 {s.closesAt && (
                   <p className="text-xs text-td-muted">
                     {t.surveysPage.closesAtPrefix}{' '}
-                    {new Date(s.closesAt).toLocaleString(locale === 'zh-Hant' ? 'zh-TW' : locale)}
+                    {formatTaipeiDateTime(s.closesAt)}
                   </p>
                 )}
                 {s.draft && <p className="text-xs text-td-muted">{t.surveysPage.hasDraft}</p>}

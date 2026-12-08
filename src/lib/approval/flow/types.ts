@@ -61,6 +61,7 @@ export type ApproverSource =
       departmentId?: string;
       fieldId?: string;
       levelsUp: number;
+      escalateByApprovalLimit?: boolean;
     }
   /** 部門成員: every active member of a department, one after another. */
   | { kind: 'department_members'; departmentId: string; includeManager: boolean }
@@ -76,6 +77,7 @@ export type ApproverSource =
       includeStartDepartment: boolean;
       rules: { fromLevel: string; toLevel: string }[];
       defaultToLevel: string | null;
+      escalateByApprovalLimit?: boolean;
     }
   /** 表單關係人 */
   | { kind: 'form_party'; party: FormParty; fieldId?: string }
@@ -175,6 +177,8 @@ export type FlowContext = {
   today: string;
   /** Field values by field id (amounts as numbers or numeric strings, references as ids). */
   fields: Record<string, unknown>;
+  /** ISS-078: Promoted document approval amount (NT$) used for org_levels.approval_limit escalation. */
+  totalAmount?: number | null;
 };
 
 export type OrgEmployee = { id: string; name: string; departmentId: string; active: boolean };
@@ -190,8 +194,8 @@ export type OrgDepartment = {
 export type OrgSnapshot = {
   employees: Map<string, OrgEmployee>;
   departments: Map<string, OrgDepartment>;
-  /** level code -> rank (higher = more senior) and name */
-  levels: Map<string, { name: string; rank: number }>;
+  /** level code -> rank (higher = more senior), name, and optional approvalLimit (NT$) */
+  levels: Map<string, { name: string; rank: number; approvalLimit?: number | null }>;
   jobRoles: Map<string, { name: string; active: boolean }>;
   jobRoleBindings: { jobRole: string; departmentId: string | null; employeeId: string; isPrimary: boolean }[];
   groups: Map<string, { name: string; active: boolean; memberIds: string[] }>;

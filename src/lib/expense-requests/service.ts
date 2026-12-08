@@ -84,8 +84,11 @@ async function preparePayment(tx: Tx, input: PaymentInput, includedCount: number
   if (!validation.ok) abort('validation', validation.error);
   if (input.payeeType === 'supplier') {
     if (!isUuid(input.payeeSupplierId)) abort('validation', '付款對象為廠商時必須選擇廠商');
-    const [s] = await tx.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, input.payeeSupplierId!));
-    if (!s) abort('validation', '付款對象為廠商時必須選擇廠商');
+    const [s] = await tx
+      .select({ id: suppliers.id })
+      .from(suppliers)
+      .where(and(eq(suppliers.id, input.payeeSupplierId!), eq(suppliers.isActive, true)));
+    if (!s) abort('validation', '選取的付款廠商不存在或已停用');
   } else {
     if (typeof input.bankAccount !== 'string' || !/^[0-9 -]{4,30}$/.test(input.bankAccount.trim())) {
       abort('validation', '銀行帳號只能包含數字、空白與連字號（4–30 字元）');

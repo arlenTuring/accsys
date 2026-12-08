@@ -1,0 +1,22 @@
+# Phase 3 Evidence: 簽核中心、草稿庫、郵件內簽核、站內通知與案件追蹤（F20 / F21 / F22 / F23 / F24）
+Timestamp: 2026-12-07 06:50–08:32 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c / 154)
+
+[F20 簽核中心 `/applications`、`/approvals`]
+- `TC2-F20-S01`：各狀態頁籤（全部／待我簽核／簽核中／已退回／已核准／已撤回）筆數與清單一致，支援單筆與批次快速簽核（`TC2-F20-S01-overview.png`、`TC2-F20-S01-batch-approve-4-gm.png`）。
+- `TC2-F20-S02`（失敗 -> `ISS-083`）：搜尋特殊字元不報錯；單據完整頁 `ApprovalActions` 退回理由空白會阻擋，**惟簽核中心右側抽屜「快速退回」未強制必填退回理由，留空按確認時 `quickReturnFormAction`（`src/lib/applications/quick-actions.ts:137`）靜默帶入預設字串 `'請補充說明後重送'` 直接完成退回**（截圖：`TC2-F20-S02-optional-return-reason-bug.png`）。
+- `TC2-F20-S05` & `TC2-F20-S13`（失敗 -> `ISS-084` / `ISS-035` 仍存在）：`ISS-007` 待簽件數一致性已穩定；惟 `ISS-035` 雖於後端 `withdrawSubmission` 放寬第 1 關通過後仍可撤回（且簽核中心抽屜可觸發），但單據明細頁 `/f/[key]/[id]` 第 313 行仍以 `detail.canEdit` 控制 `<WithdrawButton>`，導致第 1 關通過後單據頁隱藏撤回按鈕（截圖：`TC2-F20-S13-ISS-035-ISS-084-withdraw-hidden-after-stage1.png`）。
+
+[F21 草稿庫 `/applications/drafts`]
+- `TC2-F21-S01` / `S02` / `S03` / `S05` / `S13`（`ISS-037`、`ISS-060` 回歸通過）：表單填寫自動儲存，草稿庫統一列出一般表單草稿與 AI 助手草稿，支援搜尋、開啟繼續編輯、複製草稿、確認後刪除及「交給 AI 繼續」；他人改網址無法存取或刪除他人草稿；草稿正式送出（如 `20261207TR0001`）後自動清除原草稿並於正式單據寫入 `sourceDraftId` 追溯來源（截圖：`TC2-F21-S13-ISS-007-unified-draft-library.png`、`TC2-F21-S01-S13-draft-duplicated.png`）。
+
+[F22 郵件內簽核 `/email-approval`]
+- `TC2-F22-S01` / `S02` / `S04` / `S05` / `S06` / `S09`：有效 Token 開啟顯示確認頁（HTTP GET 不寫入簽核），點擊確認才送出 `POST /api/email-approval` 同步更新系統狀態（`TC2-F22-S01-email-approved.png`）；竄改 Token 或簽章拒絕、郵件頁退回理由空白阻擋、單據撤回後舊信顯示已失效、代理期間代理人可從信件簽核。
+- `TC2-F22-S03` & `TC2-F22-S13`（`ISS-042` 通過、`ISS-036` 代簽已擋但衍生嚴重資料洩漏 `ISS-085`）：未登入或以其他員工（非信中 `approverEmployeeId`）登入開啟轉寄之 `/email-approval?token=...` 時，頁面確實顯示身分不符警示並隱藏簽核按鈕（無法冒名代簽，`ISS-036` 代簽問題未再出現）；**惟 `src/app/email-approval/page.tsx` 未在認證與身分比對前攔截，仍將完整 `summary`（申請人、總額、全部欄位與品項明細表）渲染於畫面上，造成轉寄連結或未登入開啟時洩漏單據機敏內容**，已登錄嚴重問題 `ISS-085`（截圖：`TC2-F22-S03-ISS-085-ISS-086-email-approval-data-leak.png`、`TC2-F22-S13-ISS-036-mismatch-full.png`）。
+
+[F23 站內通知 `/notifications`]
+- `TC2-F23-S01` / `S03` / `S04` / `S05` / `S06` / `S09`：送出、簽核、退回（含理由）、結案、用印版次 `v1`～`v3` 寄送皆即時產生站內通知並可點擊跳轉對應單據，單筆「標示已讀」即時遞減未讀數，通知嚴格依收件人隔離；**惟開發環境進入 `/notifications` 時 Next.js Dev Overlay 報出 `src/app/notifications/page.tsx (80:25)` Hydration Mismatch 警告且保留雙份行動／桌機子節點，已登錄輕微問題 `ISS-088`（預警第 6 階段 `TC2-F23-S14`）**。
+
+[F24 簽核追蹤與案件總覽 `/case-tracking`、`/cases/[案號]`]
+- `TC2-F24-S01`（輕微問題 -> `ISS-086`）：支援大類、部門、表單、狀態、日期與關鍵字篩選及每頁 100 筆上限提示（共 1,552 筆），展開抽屜與 `/cases/CP115120001` 完整呈現內文與簽核軌跡；**惟清單摘要中資產異動單直接顯示原始英文列舉代碼 `【custodian_change】` 而非中文「保管人異動」，已登錄 `ISS-086`**（截圖：`TC2-F24-S01-S13-case-tracking-truncated.png`、`TC2-F24-S01-S08-drawer-detail.png`）。
+- `TC2-F24-S02` / `S03` / `S04` / `S05` / `S06` / `S08` / `S13`（`ISS-041`、`ISS-043` 回歸通過）：起訖日期顛倒顯示琥珀色警示「起始日期不可晚於結束日期，請調整篩選條件。」（`TC2-F24-S02-reversed-dates-warning.png`）；僅具單一後台子權限之 `narrow_directory_only`（`0902`／`0903`）與一般員工均被攔截導回無權查閱全公司機敏單據（`ISS-041` 通過）；退回單據、撤回單據（如 `20261207EC0001`）、代理標記與權限內附件下載均正常。

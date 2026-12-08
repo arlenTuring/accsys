@@ -2,6 +2,10 @@
 
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { confirmAttachDespiteReminder } from '@/lib/attachments/confirm';
+import {
+  checkFeatureEnabledForAttachmentId,
+  checkFeatureEnabledForFormTarget,
+} from '@/lib/feature-flags/assert-path';
 
 export async function confirmAttachDespiteReminderAction(input: {
   attachmentId: string;
@@ -23,6 +27,10 @@ export async function confirmAttachDespiteReminderAction(input: {
   expectedContentSha256: string;
   companyProfileVersion?: number | null;
 }) {
+  const formGate = await checkFeatureEnabledForFormTarget(input.formType, input.formId);
+  if (!formGate.ok) return { ok: false as const, error: formGate.error };
+  const attGate = await checkFeatureEnabledForAttachmentId(input.attachmentId);
+  if (!attGate.ok) return { ok: false as const, error: attGate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   return confirmAttachDespiteReminder({

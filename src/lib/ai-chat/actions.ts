@@ -58,6 +58,10 @@ import {
 } from './block-actions';
 import type { FormSchema } from '@/lib/custom-forms/schema';
 import { getFilableDefinitions, type PickerOptions } from '@/lib/custom-forms/queries';
+import {
+  checkAiAssistantFeatureEnabled,
+  checkFeatureEnabledForFormKey,
+} from '@/lib/feature-flags/assert-path';
 
 export async function getAiChatStatus(): Promise<{
   ok: boolean;
@@ -71,6 +75,10 @@ export async function getAiChatStatus(): Promise<{
   const employee = await getCurrentEmployee();
   if (!employee) {
     return { ok: false, enabled: false, model: '', location: '', principalKind: 'unset', error: 'unauthenticated' };
+  }
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) {
+    return { ok: false, enabled: false, model: '', location: '', principalKind: 'unset', error: gate.error };
   }
   const cfg = loadAiChatConfig();
   return {
@@ -86,6 +94,8 @@ export async function getAssistantInboxAction(): Promise<
   | { ok: true; inbox: AssistantInbox }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const { allowed } = await hitRateLimit(
@@ -101,6 +111,8 @@ export async function loadMoreInboxAction(input: {
   section: 'pending' | 'mine';
   offset: number;
 }): Promise<{ ok: true; items: InboxItem[]; hasMore: boolean } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const res = await loadAssistantInboxMore(input.section, Math.max(0, input.offset), 8);
@@ -187,6 +199,8 @@ export async function bootstrapAssistantConversation(input?: {
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
 
@@ -253,6 +267,8 @@ export async function stageAiChatImageAction(input: {
   | { ok: false; error: string; code?: string }
 > {
   try {
+    const gate = await checkAiAssistantFeatureEnabled();
+    if (!gate.ok) return { ok: false, error: gate.error, code: 'forbidden' };
     const employee = await getCurrentEmployee();
     if (!employee) return { ok: false, error: publicError('unauthenticated') };
     const { stageAiChatImage } = await import('./staged-images');
@@ -300,6 +316,8 @@ export async function stageAiChatImageAction(input: {
 export async function purgeStagedAiChatImageAction(input: {
   stagedId: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const { purgeStagedImage } = await import('./staged-images');
@@ -324,6 +342,8 @@ export async function attachApprovedPdfAction(input: {
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!(await getOwnedConversation(employee.id, input.conversationId))) return { ok: false, error: publicError('conversation_not_found') };
@@ -363,6 +383,8 @@ export async function attachApprovedPdfAction(input: {
 }
 
 export async function sendAiChatMessage(input: AssistantTurnInput): Promise<AiChatActionResult> {
+  const gate = await checkAiAssistantFeatureEnabled(input?.source ?? null);
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   return runAssistantTurn(employee, input);
@@ -378,6 +400,8 @@ export async function answerChoiceAction(input: {
   | { ok: true; draftId?: string; openResources?: OpenResourceEvent[]; intent?: string; sendText?: string }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
 
@@ -415,18 +439,24 @@ export async function answerChoiceAction(input: {
 
 /** Field form card submitted (same fill service as typed requests). */
 export async function submitFieldFormAction(input: { conversationId: string; blockId: string; values: Record<string, string> }): Promise<CardActionResult> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, code: 'not_found', error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, code: 'not_found', error: publicError('unauthenticated') };
   return submitFieldFormCard({ employeeId: employee.id, ...input });
 }
 
 export async function confirmChangeAction(input: { conversationId: string; blockId: string; accept: boolean }): Promise<CardActionResult> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, code: 'not_found', error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, code: 'not_found', error: publicError('unauthenticated') };
   return confirmChangeCard({ employeeId: employee.id, ...input });
 }
 
 export async function refreshCardAction(input: { conversationId: string; blockId: string }): Promise<CardActionResult> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, code: 'not_found', error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, code: 'not_found', error: publicError('unauthenticated') };
   return refreshFieldFormCard({ employeeId: employee.id, ...input });
@@ -434,6 +464,8 @@ export async function refreshCardAction(input: { conversationId: string; blockId
 
 /** 「建立單據」: a card listing the forms this person may file (no typing needed). */
 export async function presentFormChoicesAction(input: { conversationId: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!(await getOwnedConversation(employee.id, input.conversationId))) return { ok: false, error: publicError('conversation_not_found') };
@@ -476,6 +508,8 @@ export async function searchProjectsAction(input: {
   | { ok: true; projects: Array<{ id: string; code: string; name: string; kind: string | null }>; hasMore: boolean }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const { allowed } = await hitRateLimit(`ai-chat:proj:${employee.id}`, {
@@ -496,6 +530,8 @@ export async function listRecentProjectsAction(): Promise<
   | { ok: true; projects: Awaited<ReturnType<typeof listRecentProjectsForEmployee>> }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const projects = await listRecentProjectsForEmployee(employee.id, 5);
@@ -507,6 +543,8 @@ export async function selectProjectAction(input: {
   blockId: string;
   projectId: string;
 }): Promise<CardActionResult> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, code: 'not_found', error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, code: 'not_found', error: publicError('unauthenticated') };
   return pickProjectCard({ employeeId: employee.id, ...input });
@@ -567,6 +605,8 @@ export async function getSubmissionPanelAction(submissionId: string): Promise<
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { ok: false, error: '單據編號無效。' };
@@ -832,6 +872,8 @@ export async function approveSubmissionFromChatAction(
   submissionId: string,
   expectedVersion?: number
 ): Promise<{ ok: true; message?: string } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { ok: false, error: '單據編號無效。' };
@@ -860,6 +902,9 @@ export async function approveSubmissionFromChatAction(
     if (invDetail.status === 'locked') {
       return { ok: false, error: '此財產清點單已結案封存。' };
     }
+    const { checkFeatureFlagEnabled } = await import('@/lib/feature-flags/assert-path');
+    const assetGate = await checkFeatureFlagEnabled('asset_management_module');
+    if (!assetGate.ok) return { ok: false, error: assetGate.error };
     const actor = { id: employee.id, role: employee.role };
     const lineIds = invDetail.lines.map((l) => l.id);
     const party: 'custodian' | 'inspector' =
@@ -957,10 +1002,19 @@ export async function returnSubmissionFromChatAction(
   reason: string,
   expectedVersion?: number
 ): Promise<{ ok: true; message?: string } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return { ok: false, error: '單據編號無效。' };
-  const trimmedReason = reason.trim() || '（未填寫退回原因）';
+  // ISS-083 (複查加固): AI 對話卡片與右側審單面板退回一律強制要求填寫 1–1000 字退回原因，禁止靜默代入「（未填寫退回原因）」
+  const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmedReason) {
+    return { ok: false, error: '請填寫退回原因' };
+  }
+  if (trimmedReason.length > 1000) {
+    return { ok: false, error: '退回原因不可超過 1000 字元' };
+  }
 
   // 1. Check custom form
   const { getSubmissionDetail } = await import('@/lib/custom-forms/queries');
@@ -1070,6 +1124,8 @@ export async function getSubmissionProgressAction(
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!/^[0-9a-f-]{36}$/i.test(formId)) return { ok: false, error: '單據編號無效。' };
@@ -1161,6 +1217,8 @@ export async function getDraftPanelAction(draftId: string): Promise<
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const ctx = await loadDraftFormContext(draftId, employee.id);
@@ -1226,8 +1284,15 @@ export async function saveDraftAction(input: {
   /** Draft data the panel loaded at expectedVersion; enables field-level merge. */
   baseData?: Record<string, unknown> | null;
 }): Promise<PanelSaveResult> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, code: 'not_found', error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, code: 'not_found', error: publicError('unauthenticated') };
+  const existing = await getDraftForOwner(input.draftId, employee.id);
+  if (existing) {
+    const formGate = await checkFeatureEnabledForFormKey(existing.formDefinitionKey);
+    if (!formGate.ok) return { ok: false, code: 'not_found', error: formGate.error };
+  }
   try {
     return await saveDraftFromPanel({ ...input, ownerEmployeeId: employee.id });
   } catch (err) {
@@ -1254,8 +1319,15 @@ export async function submitDraftAction(input: {
     }
   | { ok: false; error: string; code?: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error, code: 'forbidden' };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
+  const existing = await getDraftForOwner(input.draftId, employee.id);
+  if (existing) {
+    const formGate = await checkFeatureEnabledForFormKey(existing.formDefinitionKey);
+    if (!formGate.ok) return { ok: false, error: formGate.error, code: 'forbidden' };
+  }
 
   const files = (input.files ?? []).filter((f) => f instanceof File && f.size > 0).slice(0, 20);
 
@@ -1318,6 +1390,8 @@ export async function submitDraftAction(input: {
 }
 
 export async function repairDraftAttachmentCopyAction(input: { draftId: string }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const { repairDraftAttachmentCopy } = await import('@/lib/ai-chat/drafts');
@@ -1329,6 +1403,8 @@ export async function repairDraftAttachmentCopyAction(input: { draftId: string }
 }
 
 export async function duplicateDraftAction(input: { draftId: string }) {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false as const, error: '請先登入' };
   const { duplicateApplicationDraft } = await import('@/lib/ai-chat/drafts');
@@ -1341,6 +1417,8 @@ export async function previewNudgeAction(input: {
   formType: string;
   formId: string;
 }): Promise<{ ok: true; preview: NonNullable<Awaited<ReturnType<typeof previewNudge>>> } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const preview = await previewNudge(input.formType, input.formId);
@@ -1356,6 +1434,8 @@ export async function confirmNudgeAction(input: {
   | { ok: true; status: string; recipientNames: string[]; businessDate: string; message: string }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
 
@@ -1395,6 +1475,8 @@ export async function listConversationsAction(input?: {
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const page = await listConversations({
@@ -1419,6 +1501,8 @@ export async function createConversationAction(): Promise<
   | { ok: true; conversationId: string; title: string }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const conversation = await getOrReuseBlankConversation(employee.id, { ensureWelcome: true });
@@ -1429,6 +1513,8 @@ export async function renameConversationAction(input: {
   conversationId: string;
   title: string;
 }): Promise<{ ok: true; title: string } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const row = await renameConversation(employee.id, input.conversationId, input.title);
@@ -1439,6 +1525,8 @@ export async function renameConversationAction(input: {
 export async function archiveConversationAction(input: {
   conversationId: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const ok = await archiveConversation(employee.id, input.conversationId);
@@ -1465,6 +1553,8 @@ export async function loadOlderMessagesAction(input: {
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const before = new Date(input.beforeCreatedAt);
@@ -1512,6 +1602,8 @@ export async function listDraftLibraryAction(input?: {
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const page = await listDraftLibrary({
@@ -1547,6 +1639,8 @@ export async function listDraftLibraryAction(input?: {
 export async function abandonDraftAction(input: {
   draftId: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const row = await abandonDraft(input.draftId, employee.id);
@@ -1565,6 +1659,8 @@ export async function removeDraftFileAction(input: {
   | { ok: true; draft: ApplicationDraft; removedCount: number }
   | { ok: false; error: string; message: string; draft?: ApplicationDraft }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: 'forbidden', message: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: 'unauthenticated', message: '請先登入' };
   const { removeDraftFiles } = await import('@/lib/ai-chat/attach-staged');
@@ -1611,6 +1707,8 @@ export async function pollLauncherEventsAction(input: {
   | { ok: true; events: LauncherEvent[]; hasMore: boolean; nextAfter: string | null }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   if (!docHeadingsPrewarmed) {
@@ -1646,6 +1744,8 @@ export async function startResubmissionAction(input: {
   | { ok: true; conversationId: string; draftId: string; title: string; formKey: string; version: number }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const result = await startResubmission({
@@ -1668,6 +1768,8 @@ export async function ackLauncherEventsAction(input: {
   eventKeys: string[];
   state: 'viewed' | 'dismissed' | 'muted';
 }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   await ackLauncherEvents({
@@ -1692,6 +1794,8 @@ export async function listMentionEmployeesAction(): Promise<
     }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const { listActiveEmployeesForMention } = await import('./mentions');
@@ -1705,6 +1809,8 @@ export async function refreshWelcomeAction(input: {
   | { ok: true; text: string; blocks: AiMessageBlock[]; fetchedAt: string }
   | { ok: false; error: string }
 > {
+  const gate = await checkAiAssistantFeatureEnabled();
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const owned = await getOwnedConversation(employee.id, input.conversationId);

@@ -29,8 +29,6 @@ if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1', '[::1]'
 
 const sql = postgres(DATABASE_URL, { max: 1 });
 
-const ADMIN = '00000000-0000-0000-0000-000000000002';
-
 const ANN = {
   newPin: 'a1000000-0000-4000-8000-000000000001',
   newUrgent: 'a1000000-0000-4000-8000-000000000002',

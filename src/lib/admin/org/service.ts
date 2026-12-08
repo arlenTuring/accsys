@@ -77,13 +77,15 @@ async function run<T extends object>(actor: OrgActor, label: string, work: (tx: 
         .from(employeeAccessRoles)
         .where(eq(employeeAccessRoles.employeeId, actor!.id));
       const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
-      const [ok] = await tx
-        .select({ id: accessRoles.id })
-        .from(accessRoles)
-        .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-        .where(and(inArray(accessRoles.code, codes), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'org.manage')))
-        .limit(1);
-      if (!ok) abort('forbidden', '只有具「組織與簽核設定」權限的人員可以修改');
+      if (!codes.includes('admin')) {
+        const [ok] = await tx
+          .select({ id: accessRoles.id })
+          .from(accessRoles)
+          .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
+          .where(and(inArray(accessRoles.code, codes), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'org.manage')))
+          .limit(1);
+        if (!ok) abort('forbidden', '只有具「組織與簽核設定」權限的人員可以修改');
+      }
     }
     return { ok: true as const, ...(await work(tx, actor!.id)) };
   });
@@ -165,11 +167,11 @@ export function updateLevel(actor: OrgActor, id: unknown, raw: unknown) {
     if (!before) abort('not_found', '找不到這個層級');
     const [clash] = await tx.select({ id: orgLevels.id }).from(orgLevels).where(and(eq(orgLevels.rank, v.rank), ne(orgLevels.id, levelId)));
     if (clash) abort('conflict', '已有相同高低數字的層級，請換一個數字');
-    await tx.update(orgLevels).set({ name: v.name, rank: v.rank }).where(eq(orgLevels.id, levelId));
+    await tx.update(orgLevels).set({ name: v.name, rank: v.rank, approvalLimit: v.approvalLimit }).where(eq(orgLevels.id, levelId));
     await audit(tx, actorId, 'org.level.updated', 'org_level', levelId, {
       code: before.code,
-      before: { name: before.name, rank: before.rank },
-      after: { name: v.name, rank: v.rank },
+      before: { name: before.name, rank: before.rank, approvalLimit: before.approvalLimit ?? null },
+      after: { name: v.name, rank: v.rank, approvalLimit: v.approvalLimit },
     });
     return {};
   });

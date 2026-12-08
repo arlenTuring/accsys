@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '@/app/components/dialog';
 import { useI18n } from '@/lib/i18n/context';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { speakTextWithFemaleVoice, stopActiveSpeech } from '@/lib/tts/speech';
 import {
   buildDriveEmbedPreviewUrl,
@@ -694,8 +695,7 @@ export function ProjectLiveCoAuthor({
 
   // Google Drive / Docs Native Editor Account (`authuser` parameter) & Popup Login Handler
   const [driveAuthUser, setDriveAuthUser] = useState<string>(() => viewer.email || '');
-  const [customAuthEmailInput, setCustomAuthEmailInput] = useState<string>(() => viewer.email || '');
-  const [showAuthAccountPopover, setShowAuthAccountPopover] = useState<boolean>(false);
+  const [, setCustomAuthEmailInput] = useState<string>(() => viewer.email || '');
   const [iframeReloadSeq, setIframeReloadSeq] = useState<number>(0);
   const [hasDriveWriteToken, setHasDriveWriteToken] = useState<boolean>(true);
   const [trySilentAuthIframe, setTrySilentAuthIframe] = useState<boolean>(false);
@@ -821,67 +821,30 @@ export function ProjectLiveCoAuthor({
   }, []);
 
   useEffect(() => {
-    const loginEmail = (viewer.email || '').trim();
-    if (loginEmail) {
-      setDriveAuthUser(loginEmail);
-      setCustomAuthEmailInput(loginEmail);
+    const frame = requestAnimationFrame(() => {
+      const loginEmail = (viewer.email || '').trim();
+      if (loginEmail) {
+        setDriveAuthUser(loginEmail);
+        setCustomAuthEmailInput(loginEmail);
+        try {
+          window.localStorage.setItem('td_drive_auth_user', loginEmail);
+        } catch {
+          // ignore
+        }
+        return;
+      }
       try {
-        window.localStorage.setItem('td_drive_auth_user', loginEmail);
+        const saved = window.localStorage.getItem('td_drive_auth_user');
+        if (saved !== null && saved.trim() !== '') {
+          setDriveAuthUser(saved.trim());
+          setCustomAuthEmailInput(saved.trim());
+        }
       } catch {
-        // ignore
+        // ignore storage errors
       }
-      return;
-    }
-    try {
-      const saved = window.localStorage.getItem('td_drive_auth_user');
-      if (saved !== null && saved.trim() !== '') {
-        setDriveAuthUser(saved.trim());
-        setCustomAuthEmailInput(saved.trim());
-      }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [viewer.email]);
-
-  function applyDriveAuthUser(nextUser: string) {
-    const clean = nextUser.trim();
-    setDriveAuthUser(clean);
-    setCustomAuthEmailInput(clean);
-    setIframeReloadSeq((n) => n + 1);
-    setShowAuthAccountPopover(false);
-    try {
-      window.localStorage.setItem('td_drive_auth_user', clean);
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  function openGoogleAccountLoginPopup(targetContinueUrl: string) {
-    const chooserUrl = `https://accounts.google.com/AccountChooser?continue=${encodeURIComponent(
-      targetContinueUrl
-    )}&service=wise`;
-    const width = 520;
-    const height = 680;
-    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-    const popup = window.open(
-      chooserUrl,
-      'td_google_account_login',
-      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
-    );
-
-    if (!popup) {
-      window.open(chooserUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    const timer = setInterval(() => {
-      if (popup.closed) {
-        clearInterval(timer);
-        setIframeReloadSeq((n) => n + 1);
-      }
-    }, 800);
-  }
 
   // AI Co-authoring streaming state & prompt queue
   const [isAiWriting, setIsAiWriting] = useState(false);
@@ -894,7 +857,6 @@ export function ProjectLiveCoAuthor({
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Live Claude-style thinking timer & Assistant Message Action Toolbar states (Copy / Pin / Speak)
-  const [aiThinkingStartedAt, setAiThinkingStartedAt] = useState<number | null>(null);
   const [aiThinkingElapsedMs, setAiThinkingElapsedMs] = useState<number>(0);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [editingUserMsgId, setEditingUserMsgId] = useState<string | null>(null);
@@ -905,17 +867,18 @@ export function ProjectLiveCoAuthor({
 
   useEffect(() => {
     if (!isAiWriting) {
-      setAiThinkingStartedAt(null);
-      setAiThinkingElapsedMs(0);
-      return;
+      const frame = requestAnimationFrame(() => setAiThinkingElapsedMs(0));
+      return () => cancelAnimationFrame(frame);
     }
     const started = Date.now();
-    setAiThinkingStartedAt(started);
-    setAiThinkingElapsedMs(0);
+    const initFrame = requestAnimationFrame(() => setAiThinkingElapsedMs(0));
     const timer = window.setInterval(() => {
       setAiThinkingElapsedMs(Date.now() - started);
     }, 100);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelAnimationFrame(initFrame);
+      window.clearInterval(timer);
+    };
   }, [isAiWriting]);
 
   async function handleCopyAssistantMessage(msg: ChatMessage) {
@@ -1332,7 +1295,9 @@ export function ProjectLiveCoAuthor({
     } | null>;
   } | null>(null);
   const latestLinkedSelectionRef = useRef<typeof linkedSelection>(null);
-  latestLinkedSelectionRef.current = linkedSelection;
+  useLayoutEffect(() => {
+    latestLinkedSelectionRef.current = linkedSelection;
+  }, [linkedSelection]);
 
   const editorViewportRef = useRef<HTMLDivElement | null>(null);
   const nativeIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -1346,7 +1311,6 @@ export function ProjectLiveCoAuthor({
   const lastWheelAtRef = useRef<number>(0);
   const userLockedSectionInSidebarRef = useRef<boolean>(false);
   const sectionHeadingMapRef = useRef<Record<string, string>>({});
-  const lastSidebarClickAtRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
   const lastHeadingJumpRef = useRef<{ headingId: string; time: number }>({
     headingId: '',
     time: 0,
@@ -1521,63 +1485,66 @@ export function ProjectLiveCoAuthor({
   useEffect(() => {
     if (hasRestoredSessionRef.current) return;
     hasRestoredSessionRef.current = true;
-    try {
-      const savedConvsRaw = window.sessionStorage.getItem(convListStorageKey);
-      const savedActiveId = window.sessionStorage.getItem(activeConvIdStorageKey);
-      if (savedConvsRaw) {
-        const parsedConvs = JSON.parse(savedConvsRaw) as ProjectAssistantConversation[];
-        if (Array.isArray(parsedConvs) && parsedConvs.length > 0) {
-          const normalized = parsedConvs.map((c) => {
-            if (!c.manualTitle && c.messages?.some((m) => m.role === 'user')) {
-              const derived = deriveConversationMetaFromMessages(c.messages);
-              return {
-                ...c,
-                title: c.title === '新對話' ? derived.title : c.title,
-                fileName: c.fileName || derived.fileName,
-                docType: c.docType || (derived.fileName ? 'attachment' : undefined),
-              };
+    const frame = requestAnimationFrame(() => {
+      try {
+        const savedConvsRaw = window.sessionStorage.getItem(convListStorageKey);
+        const savedActiveId = window.sessionStorage.getItem(activeConvIdStorageKey);
+        if (savedConvsRaw) {
+          const parsedConvs = JSON.parse(savedConvsRaw) as ProjectAssistantConversation[];
+          if (Array.isArray(parsedConvs) && parsedConvs.length > 0) {
+            const normalized = parsedConvs.map((c) => {
+              if (!c.manualTitle && c.messages?.some((m) => m.role === 'user')) {
+                const derived = deriveConversationMetaFromMessages(c.messages);
+                return {
+                  ...c,
+                  title: c.title === '新對話' ? derived.title : c.title,
+                  fileName: c.fileName || derived.fileName,
+                  docType: c.docType || (derived.fileName ? 'attachment' : undefined),
+                };
+              }
+              return c;
+            });
+            setConversations(normalized);
+            const targetConv =
+              normalized.find((c) => c.id === savedActiveId) ?? normalized[0];
+            if (targetConv) {
+              setActiveConversationId(targetConv.id);
+              if (Array.isArray(targetConv.messages) && targetConv.messages.length > 0) {
+                setMessages(targetConv.messages);
+              }
             }
-            return c;
-          });
-          setConversations(normalized);
-          const targetConv =
-            normalized.find((c) => c.id === savedActiveId) ?? normalized[0];
-          if (targetConv) {
-            setActiveConversationId(targetConv.id);
-            if (Array.isArray(targetConv.messages) && targetConv.messages.length > 0) {
-              setMessages(targetConv.messages);
-            }
+            return;
           }
-          return;
         }
-      }
 
-      // Migrate legacy single-thread sessionStorage if present
-      const raw = window.sessionStorage.getItem(chatStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
-          const derived = deriveConversationMetaFromMessages(parsed);
-          setConversations((prev) =>
-            prev.map((c, idx) =>
-              idx === 0
-                ? {
-                    ...c,
-                    title: derived.hasContentTitle ? derived.title : c.title,
-                    fileName: derived.fileName || c.fileName,
-                    docType: derived.fileName ? 'attachment' : c.docType,
-                    messages: parsed,
-                    updatedAt: new Date().toISOString(),
-                  }
-                : c
-            )
-          );
+        // Migrate legacy single-thread sessionStorage if present
+        const raw = window.sessionStorage.getItem(chatStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as ChatMessage[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+            const derived = deriveConversationMetaFromMessages(parsed);
+            setConversations((prev) =>
+              prev.map((c, idx) =>
+                idx === 0
+                  ? {
+                      ...c,
+                      title: derived.hasContentTitle ? derived.title : c.title,
+                      fileName: derived.fileName || c.fileName,
+                      docType: derived.fileName ? 'attachment' : c.docType,
+                      messages: parsed,
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : c
+              )
+            );
+          }
         }
+      } catch {
+        // ignore storage read errors
       }
-    } catch {
-      // ignore storage read errors
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [chatStorageKey, convListStorageKey, activeConvIdStorageKey]);
 
   // Sync `messages` changes into the active conversation item and auto-title from content
@@ -1834,49 +1801,54 @@ export function ProjectLiveCoAuthor({
   // Open external document passed from "歷史文件" tab
   useEffect(() => {
     if (!externalDocToOpen) return;
-    setDocuments((prev) => {
-      const exists = prev.some((d) => d.id === externalDocToOpen.id);
-      if (exists) return prev;
-      return [externalDocToOpen, ...prev];
+    const frame = requestAnimationFrame(() => {
+      setDocuments((prev) => {
+        const exists = prev.some((d) => d.id === externalDocToOpen.id);
+        if (exists) return prev;
+        return [externalDocToOpen, ...prev];
+      });
+      setActiveDocId(externalDocToOpen.id);
+      setScopeMode('whole_doc');
+      setSelectedCell(null);
+      setLinkedSelection(null);
+      setSelectionOrb((prev) => ({ ...prev, visible: false, linked: false }));
+      if (externalDocToOpen.wordSections?.[0]) {
+        setSelectedSectionId(externalDocToOpen.wordSections[0].id);
+      }
+      if (externalDocToOpen.excelSheets?.[0]) {
+        setSelectedSheetId(externalDocToOpen.excelSheets[0].id);
+      }
+      if (externalDocToOpen.pptSlides?.[0]) {
+        setSelectedSlideId(externalDocToOpen.pptSlides[0].id);
+      }
+      setMessages([
+        {
+          id: `open-${Date.now()}`,
+          role: 'assistant',
+          text: `已開啟「${externalDocToOpen.title}」。可直接討論整份文件，或點選區域鎖定改寫。`,
+          timestamp: '剛剛',
+        },
+      ]);
+      onClearExternalDoc?.();
     });
-    setActiveDocId(externalDocToOpen.id);
-    setScopeMode('whole_doc');
-    setSelectedCell(null);
-    setLinkedSelection(null);
-    setSelectionOrb((prev) => ({ ...prev, visible: false, linked: false }));
-    if (externalDocToOpen.wordSections?.[0]) {
-      setSelectedSectionId(externalDocToOpen.wordSections[0].id);
-    }
-    if (externalDocToOpen.excelSheets?.[0]) {
-      setSelectedSheetId(externalDocToOpen.excelSheets[0].id);
-    }
-    if (externalDocToOpen.pptSlides?.[0]) {
-      setSelectedSlideId(externalDocToOpen.pptSlides[0].id);
-    }
-    setMessages([
-      {
-        id: `open-${Date.now()}`,
-        role: 'assistant',
-        text: `已開啟「${externalDocToOpen.title}」。可直接討論整份文件，或點選區域鎖定改寫。`,
-        timestamp: '剛剛',
-      },
-    ]);
-    onClearExternalDoc?.();
+    return () => cancelAnimationFrame(frame);
   }, [externalDocToOpen, onClearExternalDoc]);
 
   // Automatically resolve native Google Doc / Slides ID & real chapters/slides for any active document
   useEffect(() => {
     if (!activeDoc) return;
-    setIsSlideBoxSelectMode(false);
-    setSlideMarqueeRect(null);
-    if (activeDoc.docType === 'ppt') {
-      setSelectionOrb((prev) => ({
-        ...prev,
-        visible: true,
-        topPx: prev.topPx || 250,
-        leftPercent: 93,
-      }));
-    }
+    const initFrame = requestAnimationFrame(() => {
+      setIsSlideBoxSelectMode(false);
+      setSlideMarqueeRect(null);
+      if (activeDoc.docType === 'ppt') {
+        setSelectionOrb((prev) => ({
+          ...prev,
+          visible: true,
+          topPx: prev.topPx || 250,
+          leftPercent: 93,
+        }));
+      }
+    });
     const isPptFullyResolved =
       activeDoc.docType === 'ppt' &&
       Boolean(activeDoc.driveItemId && activeDoc.driveItemId.length >= 40) &&
@@ -1887,7 +1859,9 @@ export function ProjectLiveCoAuthor({
       (activeDoc.docType === 'ppt'
         ? isPptFullyResolved
         : activeDoc.docType !== 'word' || (activeDoc.wordSections?.length ?? 0) > 1);
-    if (alreadyFullyResolved) return;
+    if (alreadyFullyResolved) {
+      return () => cancelAnimationFrame(initFrame);
+    }
 
     // Starter Word documents already have resolved native IDs and real sections
     if (
@@ -1986,7 +1960,9 @@ export function ProjectLiveCoAuthor({
 
     return () => {
       cancelled = true;
+      cancelAnimationFrame(initFrame);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDoc]);
 
   // Escape exits presentation box-select mode; window blur detects clicking a slide thumbnail in Google Slides' left filmstrip
@@ -2115,6 +2091,7 @@ export function ProjectLiveCoAuthor({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDoc?.id, activeDoc?.driveItemId, activeDoc?.docType]);
 
   function getEffectiveActiveDriveFileId(doc: CoAuthorDocument | null): string {
@@ -2195,6 +2172,7 @@ export function ProjectLiveCoAuthor({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDoc?.id, activeDoc?.driveItemId]);
 
   function openDriveLocationModal() {
@@ -3115,99 +3093,6 @@ export function ProjectLiveCoAuthor({
     }
   }
 
-  function handleLockSidebarItemWithAssistantOrb(params: {
-    itemType: 'word' | 'excel' | 'ppt';
-    itemId: string;
-    codeLabel: string;
-    titleLabel: string;
-    contentText: string;
-    headingId?: string;
-  }) {
-    const { itemType, itemId, codeLabel, titleLabel, contentText, headingId } = params;
-    const isCurrentlyLocked =
-      scopeMode === 'target_region' &&
-      ((itemType === 'word' && selectedSectionId === itemId) ||
-        (itemType === 'excel' && selectedSheetId === itemId && !selectedCell) ||
-        (itemType === 'ppt' && selectedSlideId === itemId));
-
-    // Toggle unlock if clicking the orb on an already-locked item
-    if (isCurrentlyLocked) {
-      userLockedSectionInSidebarRef.current = false;
-      setScopeMode('whole_doc');
-      latestLinkedSelectionRef.current = null;
-      setLinkedSelection(null);
-      setSelectionOrb((prev) => ({ ...prev, linked: false, visible: false }));
-      return;
-    }
-
-    // Lock the item & link to Collaboration Assistant
-    userLockedSectionInSidebarRef.current = true;
-    setScopeMode('target_region');
-
-    if (itemType === 'word') {
-      setSelectedSectionId(itemId);
-      void jumpToWordSectionInEditor(itemId, titleLabel, headingId);
-    } else if (itemType === 'excel') {
-      setSelectedSheetId(itemId);
-      setSelectedCell(null);
-    } else {
-      setSelectedSlideId(itemId);
-    }
-
-    const cleanFullLabel = `${codeLabel} ${titleLabel}`.trim();
-    const firstBlock =
-      itemType === 'word'
-        ? itemId === 'toc-index'
-          ? allDocSemanticBlocks.find((b) => b.sectionTitle.includes('目錄')) ??
-            allDocSemanticBlocks[0]
-          : allDocSemanticBlocks.find((b) => b.sectionId === itemId)
-        : undefined;
-
-    const snippetText = (
-      firstBlock?.snippetText ||
-      contentText.trim().slice(0, 360) ||
-      titleLabel
-    ).trim();
-    const contextBefore = firstBlock?.contextBefore ?? '';
-    const contextAfter = firstBlock?.contextAfter ?? '';
-    const fullContextText = firstBlock?.fullContextText || contentText || snippetText;
-
-    const nextLinked = {
-      sectionId: itemId,
-      label: cleanFullLabel,
-      snippetText,
-      contextBefore,
-      contextAfter,
-      fullContextText,
-      blockIndex: firstBlock?.globalIndex,
-    };
-
-    latestLinkedSelectionRef.current = nextLinked;
-    setLinkedSelection(nextLinked);
-    setSpriteMinimized(false);
-    setSpriteSignalFlash(true);
-    setTimeout(() => setSpriteSignalFlash(false), 2600);
-
-    // Trigger proactive prompt message in Collaboration Assistant
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `orb-sidebar-lock-${Date.now()}`,
-        role: 'assistant',
-        text: `已鎖定「${cleanFullLabel}」。請問您希望我針對此章節進行什麼協助？（可直接輸入修改需求，例如：擴寫細節、潤飾專業語氣、整理表格數據或生成配圖）`,
-        timestamp: '剛剛',
-        linkedSnippet: {
-          label: cleanFullLabel,
-          text: snippetText.slice(0, 220),
-        },
-      },
-    ]);
-
-    requestAnimationFrame(() => {
-      composerTextareaRef.current?.focus();
-    });
-  }
-
   // Non-blocking Micro-Probe for detecting drag-selection ("框選文字") and scroll inside the native editor viewport
   useEffect(() => {
     if (!activeDoc) return;
@@ -3266,6 +3151,7 @@ export function ProjectLiveCoAuthor({
     }
     document.addEventListener('mouseup', handleDomMouseUp);
     return () => document.removeEventListener('mouseup', handleDomMouseUp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDoc, selectedSectionId, selectedSheetId, selectedSlideId, allDocSemanticBlocks]);
 
   function startVisualSelectionResolution(
@@ -3622,16 +3508,18 @@ export function ProjectLiveCoAuthor({
   // Paste into the composer: if the pasted text is part of the open Google Doc, link it
   // instead of inserting it. Decided synchronously against cached paragraphs.
   const composerPasteHandlerRef = useRef<(e: ClipboardEvent) => void>(() => undefined);
-  composerPasteHandlerRef.current = (e: ClipboardEvent) => {
-    const driveFileId = activeDoc?.driveItemId;
-    const cached = docParagraphsRef.current;
-    if (!driveFileId || !cached || cached.driveFileId !== driveFileId) return;
-    const pasted = e.clipboardData?.getData('text/plain') ?? '';
-    const result = classifyClipboardSelection(pasted, cached.paragraphs, null);
-    if (result.kind !== 'ok') return;
-    e.preventDefault();
-    applyLinkedRange(result.range, cached.revisionId, driveFileId, pasted);
-  };
+  useLayoutEffect(() => {
+    composerPasteHandlerRef.current = (e: ClipboardEvent) => {
+      const driveFileId = activeDoc?.driveItemId;
+      const cached = docParagraphsRef.current;
+      if (!driveFileId || !cached || cached.driveFileId !== driveFileId) return;
+      const pasted = e.clipboardData?.getData('text/plain') ?? '';
+      const result = classifyClipboardSelection(pasted, cached.paragraphs, null);
+      if (result.kind !== 'ok') return;
+      e.preventDefault();
+      applyLinkedRange(result.range, cached.revisionId, driveFileId, pasted);
+    };
+  });
   useEffect(() => {
     const el = composerTextareaRef.current;
     if (!el) return;
@@ -4741,7 +4629,7 @@ export function ProjectLiveCoAuthor({
     const queuedItem: QueuedPromptItem = {
       id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       text,
-      timestamp: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: formatTaipeiDateTime(new Date(), 'time').slice(0, 5),
       attachedRefs,
       scopeMode: effectiveInitialScope,
       linkedSelectionSnapshot:
@@ -4820,7 +4708,7 @@ export function ProjectLiveCoAuthor({
       id: `u-${Date.now()}`,
       role: 'user',
       text,
-      timestamp: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: formatTaipeiDateTime(new Date(), 'time').slice(0, 5),
       attachments:
         attachedRefs.length > 0
           ? attachedRefs.map((f) => ({
@@ -5124,7 +5012,7 @@ export function ProjectLiveCoAuthor({
         id: `a-${Date.now()}`,
         role: 'assistant',
         text: displayReply,
-        timestamp: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: formatTaipeiDateTime(new Date(), 'time').slice(0, 5),
         refusedCompanyAdmin: data.refusedCompanyAdmin,
         writeResult: data.writeResult,
         needsDriveAuthButton:
@@ -5442,8 +5330,11 @@ export function ProjectLiveCoAuthor({
     const nextItem = promptQueue[0];
     if (!nextItem) return;
     isProcessingPromptRef.current = true;
-    setPromptQueue((prev) => prev.slice(1));
-    void executeQueuedPromptItem(nextItem);
+    const frame = requestAnimationFrame(() => {
+      setPromptQueue((prev) => prev.slice(1));
+      void executeQueuedPromptItem(nextItem);
+    });
+    return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAiWriting, promptQueue]);
 
@@ -5727,12 +5618,7 @@ export function ProjectLiveCoAuthor({
                   {/* Bottom row: timestamp + quick open workbench button if bound to a document */}
                   <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400">
                     <span suppressHydrationWarning>
-                      {new Date(conv.updatedAt).toLocaleString('zh-TW', {
-                        month: 'numeric',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {formatTaipeiDateTime(conv.updatedAt, 'short') || '—'}
                     </span>
                     {boundDoc && (
                       <button
@@ -5866,6 +5752,7 @@ export function ProjectLiveCoAuthor({
                             }`}
                           >
                             {att.previewDataUrl && (
+                              /* eslint-disable-next-line @next/next/no-img-element */
                               <img
                                 src={att.previewDataUrl}
                                 alt={att.name}
@@ -6036,6 +5923,7 @@ export function ProjectLiveCoAuthor({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs font-semibold text-indigo-800"
                     >
                       {rf.mimeType.startsWith('image/') && rf.base64Data && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={`data:${rf.mimeType};base64,${rf.base64Data}`}
                           alt={rf.name}
@@ -8079,6 +7967,7 @@ export function ProjectLiveCoAuthor({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs"
                     >
                       {rf.mimeType.startsWith('image/') && rf.base64Data && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={`data:${rf.mimeType};base64,${rf.base64Data}`}
                           alt={rf.name}
@@ -8380,6 +8269,7 @@ export function ProjectLiveCoAuthor({
                           className="inline-flex items-center gap-1.5 rounded-md bg-slate-200/70 px-2.5 py-1 text-xs font-medium text-slate-700"
                         >
                           {att.previewDataUrl && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               src={att.previewDataUrl}
                               alt={att.name}

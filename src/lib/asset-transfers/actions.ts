@@ -12,7 +12,13 @@ import { uploadAttachmentFor } from '@/lib/attachments/service';
 import { canReadForm } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
 import { attachments } from '@/lib/db/schema';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
+
+async function gate(): Promise<Failure | null> {
+  const g = await checkFeatureFlagEnabled('asset_management_module');
+  return g.ok ? null : fail('forbidden', g.error);
+}
 
 // Thin server-action wrappers: the actor always comes from the session; all
 // rules and the transaction live in service.ts. Form fields travel as a JSON
@@ -86,6 +92,8 @@ async function storeFiles(actor: Awaited<ReturnType<typeof getCurrentEmployee>>,
 }
 
 export async function submitAssetTransfer(formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
   const req = await readRequest(formData);
@@ -107,6 +115,8 @@ export async function submitAssetTransfer(formData: FormData): Promise<SubmitRes
 
 /** Edit before the first decision, or resubmit after a return; extra files may be added. */
 export async function reviseAssetTransfer(id: string, mode: 'update' | 'resubmit', formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (mode !== 'update' && mode !== 'resubmit') return fail('validation', '操作不正確');
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
@@ -128,18 +138,24 @@ export async function reviseAssetTransfer(id: string, mode: 'update' | 'resubmit
 }
 
 export async function approveAssetTransferStep(id: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.approveAssetTransferStep(await getCurrentEmployee(), id, expectedVersion);
   refreshLists(id);
   return result;
 }
 
 export async function returnAssetTransferStep(id: string, reason: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.returnAssetTransferStep(await getCurrentEmployee(), id, reason, expectedVersion);
   refreshLists(id);
   return result;
 }
 
 export async function withdrawAssetTransfer(id: string): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.withdrawAssetTransfer(await getCurrentEmployee(), id);
   refreshLists(id);
   return result;

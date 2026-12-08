@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { confirmAttachDespiteReminderAction } from '@/lib/attachments/actions-confirm';
+import { INVOICE_VISION_NONDETERMINISTIC_HINT } from '@/lib/attachments/invoice-constants';
 
 export function AttachmentInvoiceReminder({
   attachmentId,
@@ -67,7 +68,7 @@ export function AttachmentInvoiceReminder({
       <p className="font-medium">業務提醒（非安全阻擋）</p>
       <p>{summary}</p>
       <p className="text-xs text-amber-800">
-        「相符」不代表發票合法可抵稅；「未辨識到」不代表原件確定沒有統編。
+        「相符」不代表發票合法可抵稅；「未辨識到」不代表原件確定沒有統編。{INVOICE_VISION_NONDETERMINISTIC_HINT}
       </p>
       <textarea
         className="w-full rounded border px-2 py-1 text-sm"

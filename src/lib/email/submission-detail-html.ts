@@ -11,6 +11,10 @@ import {
   formSubmissions,
   procurementCases,
 } from '@/lib/db/schema';
+import {
+  formatAssetTransferTypeLabel,
+  formatAssetTransferTypesLabel,
+} from '@/lib/asset-transfers/constants';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { referenceLabels } from '@/lib/custom-forms/queries';
 import { allFields, isDisplayOnly, type FieldDef, type TableColumn } from '@/lib/custom-forms/schema';
@@ -339,7 +343,7 @@ export async function loadEmailApprovalDocumentSummary(
               line.assetName,
               `${origName}（${line.originalLocation}）`,
               `${nextName}（${line.newLocation}）`,
-              line.reason,
+              formatAssetTransferTypeLabel(line.reason) || line.reason,
             ]),
           });
         }
@@ -474,7 +478,14 @@ export async function loadEmailApprovalDocumentSummary(
   pushIfPresent('用印對象／客戶名稱', rawRow.counterparty ?? rawRow.customer_name);
   pushIfPresent('文件類型', rawRow.document_type ?? rawRow.invoice_type);
   pushIfPresent('用印種類', rawRow.seals ?? rawRow.seal);
-  pushIfPresent('異動類型', rawRow.transfer_types);
+  pushIfPresent(
+    '異動類型',
+    Array.isArray(rawRow.transfer_types)
+      ? formatAssetTransferTypesLabel(rawRow.transfer_types.map(String))
+      : typeof rawRow.transfer_types === 'string'
+        ? formatAssetTransferTypeLabel(rawRow.transfer_types)
+        : rawRow.transfer_types
+  );
   if (rawRow.remark && rawRow.remark !== meta.purpose) {
     pushIfPresent('備註說明', rawRow.remark);
   }
@@ -673,7 +684,7 @@ export async function loadEmailApprovalDocumentSummary(
             it.asset_name,
             `${it.orig_name ?? '—'}（${it.original_location}）`,
             `${it.next_name ?? '—'}（${it.new_location}）`,
-            it.reason,
+            formatAssetTransferTypeLabel(it.reason) || it.reason,
           ]),
         });
       }

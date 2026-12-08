@@ -1,0 +1,6 @@
+[TC2-F40-S04] 退回單據計入申請人待辦實測紀錄
+執行時間：2026-12-07 05:18 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 驗證 `src/lib/approvals/pending-count.ts` 之 `countReturnedForEmployee` 涵蓋請購、採購、驗收、費用、差旅、用印、資產異動與自訂表單中 `applicantEmployeeId = 本人` 且 `status = 'returned'` 之單據。
+2. 退回單據計入側欄「簽核與單據追蹤」（`approvalsAndReturned`）徽章，並於 `/applications?status=returned` 清單呈現供申請人修改重送。

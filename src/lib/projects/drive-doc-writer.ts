@@ -1,62 +1,15 @@
-import dns from 'node:dns';
-import net from 'node:net';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { GoogleAuth, Impersonated } from 'google-auth-library';
+import { getGoogleHttpsAgent, googleApiFetch } from '@/lib/net/google-api-network';
 import {
   enforcePptSlideSkillRules,
   sanitizePptFontFamily,
 } from './coauthor-document-skills';
 
-/**
- * ISS-004 複查：僅對 Google API 主機別名；以旗標避免與 gmail-sender 重複巢狀包覆。
- */
-try {
-  const g = globalThis as typeof globalThis & { __accsysDnsGoogleAliasDrive?: boolean };
-  if (!g.__accsysDnsGoogleAliasDrive && !(globalThis as { __accsysDnsGoogleAlias?: boolean }).__accsysDnsGoogleAlias) {
-    dns.setDefaultResultOrder('ipv4first');
-    if (typeof net.setDefaultAutoSelectFamily === 'function') {
-      net.setDefaultAutoSelectFamily(true);
-    }
-    if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
-      net.setDefaultAutoSelectFamilyAttemptTimeout(250);
-    }
-    // Route docs/sheets/slides.googleapis.com through www.googleapis.com's healthy GFE edge IPs
-    // to avoid the 10-second TCP SYN timeout on unreachable 172.217.11x.4 anycast IPs.
-    const origLookup = dns.lookup.bind(dns) as (
-      hostname: string,
-      options: unknown,
-      callback?: unknown
-    ) => unknown;
-    const patchedLookup = ((
-      hostname: string,
-      options: unknown,
-      callback?: unknown
-    ) => {
-      const targetHost =
-        hostname === 'docs.googleapis.com' ||
-        hostname === 'sheets.googleapis.com' ||
-        hostname === 'slides.googleapis.com' ||
-        hostname === 'gmail.googleapis.com' ||
-        hostname === 'oauth2.googleapis.com' ||
-        hostname === 'iamcredentials.googleapis.com' ||
-        hostname === 'aiplatform.googleapis.com' ||
-        hostname.endsWith('-aiplatform.googleapis.com')
-          ? 'www.googleapis.com'
-          : hostname;
-      if (typeof options === 'function') {
-        return origLookup(targetHost, options);
-      }
-      return origLookup(targetHost, options, callback);
-    }) as unknown as typeof dns.lookup;
-    dns.lookup = patchedLookup;
-    g.__accsysDnsGoogleAliasDrive = true;
-    (globalThis as { __accsysDnsGoogleAlias?: boolean }).__accsysDnsGoogleAlias = true;
-  }
-} catch {
-  // ignore
-}
+// ISS-004: 僅在此模組內使用專屬 Google API fetch 與 https.Agent，絕不覆寫全域 dns.lookup。
+const fetch = googleApiFetch;
 
 const TOKEN_STORE_PATH = join(process.cwd(), '.drive-oauth-tokens.json');
 const NATIVE_GDOC_MAP_PATH = join(process.cwd(), '.drive-native-gdoc-map.json');
@@ -269,8 +222,10 @@ export async function getCandidateDriveWriteTokens(
       : undefined;
 
     if (impersonateSa) {
+      const googleAgent = getGoogleHttpsAgent();
       const baseAuth = new GoogleAuth({
         scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+        clientOptions: { transporterOptions: { agent: googleAgent } },
         ...(projectId ? { projectId } : {}),
         ...(credentials ? { credentials } : {}),
       });
@@ -281,6 +236,7 @@ export async function getCandidateDriveWriteTokens(
         lifetime: 3600,
         delegates: [],
         targetScopes: DRIVE_SCOPES,
+        transporterOptions: { agent: googleAgent },
       });
       const tokRes = await impersonated.getAccessToken();
       addToken(typeof tokRes === 'string' ? tokRes : tokRes?.token);
@@ -780,6 +736,58 @@ export async function ensureNativeGoogleDocForLiveEditing(params: {
         meta.name.toLowerCase().endsWith('.docx')
       ) {
         const cleanTitle = meta.name.replace(/\.docx$/i, '');
+        // ISS-053: 轉檔前一律先下載 .docx 並清理追蹤修訂（<w:del>/<w:moveFrom> 移除、<w:ins> 保留），
+        // 避免直接走 `/copy` 導致刪除線文字殘留或因巢狀修訂觸發 500 Internal Error。
+        const dlRes = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            driveFileId
+          )}?alt=media&supportsAllDrives=true`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(20_000),
+            cache: 'no-store',
+          }
+        );
+        if (dlRes.ok) {
+          const rawDocxBuf = Buffer.from(await dlRes.arrayBuffer());
+          const cleanDocxBuf = buildDocxForGoogleConversion(rawDocxBuf, {
+            compactLargeMedia: false,
+          });
+          const boundary = '-------accsys_convert_docx_' + Date.now();
+          const metaJson = JSON.stringify({
+            name: cleanTitle,
+            mimeType: 'application/vnd.google-apps.document',
+          });
+          const multipartBody = Buffer.concat([
+            Buffer.from(
+              `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metaJson}\r\n--${boundary}\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n`
+            ),
+            cleanDocxBuf,
+            Buffer.from(`\r\n--${boundary}--`),
+          ]);
+          const upRes = await fetch(
+            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id',
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': `multipart/related; boundary=${boundary}`,
+              },
+              body: multipartBody,
+              signal: AbortSignal.timeout(35_000),
+            }
+          );
+          if (upRes.ok) {
+            const upData = (await upRes.json()) as { id?: string };
+            if (upData?.id) {
+              await grantDriveFileEditorAccess(upData.id, token, userEmail);
+              saveNativeGdocMapEntry(driveFileId, upData.id);
+              return upData.id;
+            }
+          }
+        }
+
+        // Fallback: 僅當原檔媒體無法直接下載時才退回 Drive `/copy`
         const copyRes = await fetch(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
             driveFileId
@@ -803,57 +811,6 @@ export async function ensureNativeGoogleDocForLiveEditing(params: {
             await grantDriveFileEditorAccess(copied.id, token, userEmail);
             saveNativeGdocMapEntry(driveFileId, copied.id);
             return copied.id;
-          }
-        } else {
-          // If `/copy` with `mimeType: 'application/vnd.google-apps.document'` fails (e.g. 500 Internal Error due to nested track changes),
-          // download the `.docx`, accept track changes while preserving 100% of tables, styles, and images, and upload as native Google Doc!
-          const dlRes = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-              driveFileId
-            )}?alt=media&supportsAllDrives=true`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-              signal: AbortSignal.timeout(20_000),
-              cache: 'no-store',
-            }
-          );
-          if (dlRes.ok) {
-            const rawDocxBuf = Buffer.from(await dlRes.arrayBuffer());
-            const cleanDocxBuf = buildDocxForGoogleConversion(rawDocxBuf, {
-              compactLargeMedia: false,
-            });
-            const boundary = '-------accsys_convert_docx_' + Date.now();
-            const metaJson = JSON.stringify({
-              name: cleanTitle,
-              mimeType: 'application/vnd.google-apps.document',
-            });
-            const multipartBody = Buffer.concat([
-              Buffer.from(
-                `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metaJson}\r\n--${boundary}\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n`
-              ),
-              cleanDocxBuf,
-              Buffer.from(`\r\n--${boundary}--`),
-            ]);
-            const upRes = await fetch(
-              'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id',
-              {
-                method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  'Content-Type': `multipart/related; boundary=${boundary}`,
-                },
-                body: multipartBody,
-                signal: AbortSignal.timeout(35_000),
-              }
-            );
-            if (upRes.ok) {
-              const upData = (await upRes.json()) as { id?: string };
-              if (upData?.id) {
-                await grantDriveFileEditorAccess(upData.id, token, userEmail);
-                saveNativeGdocMapEntry(driveFileId, upData.id);
-                return upData.id;
-              }
-            }
           }
         }
       }
@@ -3525,7 +3482,7 @@ export async function extractWordSectionsFromGoogleDoc(
  * This preserves 100% of original tables, borders, cell widths, BiauKai/custom fonts, and images,
  * while preventing Google Drive's `.docx` -> Google Docs converter from returning `500 Internal Error`.
  */
-function acceptTrackChangesInOoxml(xml: string): string {
+export function acceptTrackChangesInOoxml(xml: string): string {
   // 1. Remove standalone property-change history metadata blocks
   let s = xml
     .replace(/<w:rPrChange\b[\s\S]*?<\/w:rPrChange>/g, '')

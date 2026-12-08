@@ -122,6 +122,10 @@ export type HandoverFormSummary = {
   inspectorConfirmedLines: number;
   bothConfirmedLines: number;
   allLinesConfirmedByBoth: boolean;
+  /** ISS-047: 是否已作廢及作廢原因 */
+  voided?: boolean;
+  voidedAt?: string | null;
+  voidReason?: string | null;
 };
 
 export type HandoverFormDetail = HandoverFormSummary & {

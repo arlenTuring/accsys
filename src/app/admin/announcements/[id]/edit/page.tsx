@@ -4,6 +4,7 @@ import { AnnouncementFiles } from '@/app/announcements/announcement-files';
 import { AnnouncementManageActions } from '@/app/announcements/[id]/manage-actions';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { listAnnouncementAttachments } from '@/lib/announcements/attachments';
+import { formatAnnouncementDetailSubtitle } from '@/lib/announcements/labels';
 import {
   activateDueScheduled,
   canManageAnnouncements,
@@ -26,12 +27,6 @@ export default async function AdminAnnouncementEditPage({ params }: { params: Pr
   if (!row) notFound();
 
   const files = await listAnnouncementAttachments(id);
-  const audienceLabel =
-    row.audienceType === 'company'
-      ? '全公司'
-      : row.audienceType === 'department'
-        ? `部門 ${row.audienceDepartmentIds?.length ?? 0} 個`
-        : `員工 ${row.audienceEmployeeIds?.length ?? 0} 人`;
 
   return (
     <main className="page-shell space-y-6">
@@ -52,8 +47,7 @@ export default async function AdminAnnouncementEditPage({ params }: { params: Pr
         <header className="space-y-1">
           <p className="section-title">編輯公告</p>
           <p className="text-xs text-td-muted">
-            {row.category} · {row.status} · {row.priority}
-            {row.pinned ? ' · 置頂' : ''} · 受眾：{audienceLabel}
+            {formatAnnouncementDetailSubtitle(row)}
           </p>
           <h1 className="page-title text-xl sm:text-2xl">{row.title}</h1>
         </header>

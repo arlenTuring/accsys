@@ -13,7 +13,13 @@ import { EDITIONS, isExpenseEdition, type ExpenseEdition } from '@/lib/expense-c
 import * as service from '@/lib/expense-claims/service';
 import type { ExpenseClaimInput } from '@/lib/expense-claims/validate';
 import { FORM_ROUTE_PREFIX } from '@/lib/procurement/form-registry';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
+
+async function gate(): Promise<Failure | null> {
+  const g = await checkFeatureFlagEnabled('expense_claim_module');
+  return g.ok ? null : fail('forbidden', g.error);
+}
 
 // Thin server-action wrappers: the actor always comes from the session; all
 // rules and the transaction live in service.ts. Form fields travel as a JSON
@@ -78,6 +84,8 @@ async function storeFiles(
 }
 
 export async function submitExpenseClaim(edition: ExpenseEdition, formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (!isExpenseEdition(edition)) return BAD_EDITION;
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
@@ -106,6 +114,8 @@ export async function reviseExpenseClaim(
   mode: 'update' | 'resubmit',
   formData: FormData
 ): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (!isExpenseEdition(edition) || (mode !== 'update' && mode !== 'resubmit')) return BAD_EDITION;
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
@@ -127,6 +137,8 @@ export async function reviseExpenseClaim(
 }
 
 export async function approveExpenseClaimStep(edition: ExpenseEdition, id: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (!isExpenseEdition(edition)) return BAD_EDITION;
   const result = await service.approveExpenseClaimStep(edition, await getCurrentEmployee(), id, expectedVersion);
   refreshLists(edition, id);
@@ -139,6 +151,8 @@ export async function returnExpenseClaimStep(
   reason: string,
   expectedVersion: number
 ): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (!isExpenseEdition(edition)) return BAD_EDITION;
   const result = await service.returnExpenseClaimStep(edition, await getCurrentEmployee(), id, reason, expectedVersion);
   refreshLists(edition, id);
@@ -146,6 +160,8 @@ export async function returnExpenseClaimStep(
 }
 
 export async function withdrawExpenseClaim(edition: ExpenseEdition, id: string): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (!isExpenseEdition(edition)) return BAD_EDITION;
   const result = await service.withdrawExpenseClaim(edition, await getCurrentEmployee(), id);
   refreshLists(edition, id);

@@ -311,7 +311,14 @@ export function ImageAttachmentStrip({
         <div className="rounded-lg border border-td-border bg-slate-50 px-2 py-1.5 text-sm" role="dialog">
           <p className="font-semibold">{detail.fileName}</p>
           {detail.sizeNote && <p className="text-td-muted">{detail.sizeNote}</p>}
-          {detail.invoice?.summary && <p className="mt-1 whitespace-pre-wrap">{detail.invoice.summary}</p>}
+          {detail.invoice?.summary && (
+            <>
+              <p className="mt-1 whitespace-pre-wrap">{detail.invoice.summary}</p>
+              <p className="mt-0.5 text-xs text-td-muted">
+                AI 辨識結果可能每次略有不同，請以人工核對為準。
+              </p>
+            </>
+          )}
           <button type="button" className="mt-1 underline" onClick={() => setDetailId(null)}>
             關閉詳細
           </button>

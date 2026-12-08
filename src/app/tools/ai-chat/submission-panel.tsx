@@ -4,19 +4,10 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { QuickPrintButton } from '@/app/components/print-button';
 import { getSubmissionPanelAction, startResubmissionAction } from '@/lib/ai-chat/actions';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { ActionSpinner, useSubmissionAction } from './submission-actions';
 
 type Panel = Extract<Awaited<ReturnType<typeof getSubmissionPanelAction>>, { ok: true }>;
-
-const timeFmt = new Intl.DateTimeFormat('zh-TW', {
-  timeZone: 'Asia/Taipei',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
 
 export function SubmissionPanel({
   submissionId,
@@ -122,7 +113,7 @@ export function SubmissionPanel({
         </div>
         <p className="mono-case text-sm text-td-muted">{panel.formNumber}</p>
         {panel.submittedAt && (
-          <p className="text-sm text-td-muted">送出時間 {timeFmt.format(new Date(panel.submittedAt))}</p>
+          <p className="text-sm text-td-muted">送出時間 {formatTaipeiDateTime(panel.submittedAt, 'minute')}</p>
         )}
         <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
           <a className="inline-block text-sm text-td-blue underline" href={panel.href} target="_blank" rel="noreferrer">
@@ -201,7 +192,7 @@ export function SubmissionPanel({
                 </p>
                 <p className="text-td-muted">
                   {n.state}
-                  {n.actedAt ? ` · ${timeFmt.format(new Date(n.actedAt))}` : ''}
+                  {n.actedAt ? ` · ${formatTaipeiDateTime(n.actedAt, 'minute')}` : ''}
                 </p>
                 {n.comment && <p className="mt-1 text-td-blue-dark">{n.comment}</p>}
               </li>

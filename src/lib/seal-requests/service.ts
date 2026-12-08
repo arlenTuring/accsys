@@ -1,8 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { withoutFiler, type ApprovalChainStep } from '@/lib/approval/chain';
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
-import { departments, employees, procurementCases } from '@/lib/db/schema';
+import { departments, employees, notifications, procurementCases } from '@/lib/db/schema';
 import { FORM_LABELS, FORM_TABLE, type SealFormType } from '@/lib/procurement/form-registry';
 import {
   abort,
@@ -173,10 +173,22 @@ export function withdrawSealRequest(formType: SealFormType, actor: Actor, id: st
   return runInTransaction(`${formType}.withdraw`, async (tx) => {
     const form = await lockSealOrFail(tx, formType, id);
     await assertSealOwner(tx, formType, form, actor.id, '撤回');
-    if (!beforeFirstDecision(form)) {
-      abort('conflict', `只有尚未有人簽核的${FORM_LABELS[formType]}可以撤回`);
+    if (form.status !== 'pending_approval' && form.status !== 'returned') {
+      abort('conflict', `只有簽核中或已退回待修改的${FORM_LABELS[formType]}可以撤回（目前狀態：${form.status}）`);
     }
     await bumpForm(tx, formType, form.id, { status: 'withdrawn', currentStepOrder: null });
+    // ISS-084 (複查加固): 用印申請單撤回後同步將簽核人未讀之待簽核通知標記為已讀，避免殘留幽靈待辦
+    await tx
+      .update(notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(notifications.formType, formType),
+          eq(notifications.formId, form.id),
+          eq(notifications.type, 'approval_requested'),
+          eq(notifications.isRead, false)
+        )
+      );
     await recordAudit(tx, { actorEmployeeId: actor.id, action: `${formType}.withdrawn`, entityType: formType, entityId: form.id });
     return { ok: true as const };
   });

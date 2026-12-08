@@ -12,7 +12,7 @@ import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { PrintButton } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
-import { ASSET_TRANSFER_TYPE_LABELS, type AssetTransferType } from '@/lib/asset-transfers/constants';
+import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { parseUploadFailed } from '@/lib/attachments/batch';
 import { getAttachments } from '@/lib/attachments/queries';
 import { approveCustomFormStep, returnCustomFormStep, withdrawCustomForm } from '@/lib/custom-forms/actions';
@@ -24,17 +24,8 @@ import {
   PURCHASE_REQUEST_KEY,
 } from '@/lib/custom-forms/migrated/procurement';
 import { allFields, isDisplayOnly } from '@/lib/custom-forms/schema';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { amountText, fieldText, SubmissionFields } from '../../submission-fields';
-
-const time = new Intl.DateTimeFormat('zh-TW', {
-  timeZone: 'Asia/Taipei',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
 
 /** Register snapshot taken at submit (原保管人／地點) next to what approval will write into the register. */
 function AssetRegisterLines({ lines, appliedAt }: { lines: SubmissionAssetLine[]; appliedAt: Date | null }) {
@@ -44,7 +35,7 @@ function AssetRegisterLines({ lines, appliedAt }: { lines: SubmissionAssetLine[]
     <section className="card">
       <h2 className="font-semibold text-td-blue-dark">財產清冊異動</h2>
       <p className="mb-3 mt-1 text-xs text-td-muted">
-        {appliedAt ? `已於 ${time.format(appliedAt)} 寫入財產清冊。` : '送出時的財產清冊資料；全部簽核完成後才會寫入財產清冊。'}
+        {appliedAt ? `已於 ${formatTaipeiDateTime(appliedAt, 'minute')} 寫入財產清冊。` : '送出時的財產清冊資料；全部簽核完成後才會寫入財產清冊。'}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[48rem] border-collapse text-sm">
@@ -70,7 +61,7 @@ function AssetRegisterLines({ lines, appliedAt }: { lines: SubmissionAssetLine[]
                 <td className={`${td} text-right tabular-nums`}>{l.quantity}</td>
                 <td className={td}>{l.originalCustodianName}</td>
                 <td className={td}>{l.originalLocation || '—'}</td>
-                <td className={td}>{ASSET_TRANSFER_TYPE_LABELS[l.reason as AssetTransferType] ?? l.reason}</td>
+                <td className={td}>{formatAssetTransferTypeLabel(l.reason) || '—'}</td>
                 <td className={td}>{l.newCustodianName}</td>
                 <td className={td}>{l.newLocation}</td>
               </tr>
@@ -310,7 +301,7 @@ export default async function DesignerFormDetailPage({
               修改並重新送出
             </Link>
           )}
-          {detail.canEdit && <WithdrawButton requestId={detail.id} onWithdraw={withdrawCustomForm} redirectTo={`/f/${detail.key}`} />}
+          {detail.canWithdraw && <WithdrawButton requestId={detail.id} onWithdraw={withdrawCustomForm} redirectTo={`/f/${detail.key}`} />}
         </div>
       </section>
 
@@ -329,7 +320,7 @@ export default async function DesignerFormDetailPage({
           </Item>
           {detail.filerName && <Item label="經辦人（代為申請）">{detail.filerName}</Item>}
           <Item label="申請部門">{detail.departmentName}</Item>
-          <Item label="申請時間">{time.format(detail.submittedAt)}</Item>
+          <Item label="申請時間">{formatTaipeiDateTime(detail.submittedAt, 'minute')}</Item>
           <Item label="案號">
             <span className="mono-case">{detail.caseNumber}</span>
           </Item>

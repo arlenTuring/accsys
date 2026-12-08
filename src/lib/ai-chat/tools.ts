@@ -6,8 +6,7 @@ import { formSubmissions } from '@/lib/db/schema';
 import { getBudgetCodeList } from '@/lib/budget-codes/queries';
 import { getCaseOverview } from '@/lib/cases/queries';
 import { recordAudit } from '@/lib/audit/record';
-import { approveCustomFormStep, returnCustomFormStep } from '@/lib/custom-forms/actions';
-import { getFilableDefinitions, getSubmissionDetail } from '@/lib/custom-forms/queries';
+import { getFilableDefinitions } from '@/lib/custom-forms/queries';
 import { getMyExpenseClaims } from '@/lib/expense-claims/queries';
 import { getMyNotifications } from '@/lib/notifications/queries';
 import { FORM_LABELS, FORM_ROUTE_PREFIX, type FormType } from '@/lib/procurement/form-registry';
@@ -15,7 +14,7 @@ import { getMyPurchaseOrders } from '@/lib/purchase-orders/queries';
 import { getMyRequests, getPurchaseRequestDetail } from '@/lib/purchase-requests/queries';
 import { getFormApprovalSnapshot, formatWaitingDuration } from './approval-snapshot';
 import type { AiMessageBlock } from './blocks';
-import { buildChangeConfirmCard, buildFieldFormCard, buildTripCarryOverCard } from './block-actions';
+import { buildChangeConfirmCard, buildTripCarryOverCard } from './block-actions';
 import { getDraftForOwner, isDraftInConversation, loadDraftFormContext } from './drafts';
 import { draftStatus, type FillRequest } from './draft-fill';
 import { createDraftWithFill, fillDraft, formSpec, loadFilableForm, type DraftFillResult, type FillOptions } from './draft-work';
@@ -2061,7 +2060,11 @@ export async function executeAiChatTool(
           response: {
             statusCounts,
             matchedCount: filtered.length,
-            items: mappedHits.map(({ snapshot: _s, ...rest }) => rest),
+            items: mappedHits.map((item) => {
+              const copy = { ...item };
+              delete (copy as { snapshot?: unknown }).snapshot;
+              return copy;
+            }),
             hasMore: filtered.length > 30,
             message: filtered.length
               ? `本人全部送出單據統計：簽核中 ${statusCounts.pending_approval} 筆、已退回 ${statusCounts.returned} 筆、已核准 ${statusCounts.approved} 筆（總計 ${statusCounts.total} 筆）。本次查詢符合條件共 ${filtered.length} 筆；畫面已顯示大綱卡（可開詳情）。請務必依據上述統計數字回覆，勿遺漏筆數或長篇複寫卡片內容。`
@@ -3806,7 +3809,11 @@ export async function executeAiChatTool(
             autoSavedDraftCount: autoSavedDrafts.length,
             autoSavedDrafts,
             historicalRecordCount: historicalRecords.length,
-            historicalRecords: historicalRecords.map(({ href: _href, ...rest }) => rest),
+            historicalRecords: historicalRecords.map((item) => {
+              const copy = { ...item };
+              delete (copy as { href?: unknown }).href;
+              return copy;
+            }),
           },
           ...(blocks.length > 0 ? { blocks } : {}),
           ...(openResources.length > 0 ? { openResources } : {}),

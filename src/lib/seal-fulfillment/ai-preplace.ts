@@ -463,6 +463,7 @@ export async function precomputeAiSealPlacementsForTask(
           aiReason: reason,
           enablePerforation: selection.enablePerforation,
           perforationSealId: selection.perforationSealId,
+          updatedByEmployeeId: null,
           updatedAt: sql`now()`,
         },
       });

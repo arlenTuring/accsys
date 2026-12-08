@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { getAttachmentDownloadUrl, uploadAttachment } from '@/lib/attachments/actions';
+import { isCadAttachmentMime } from '@/lib/attachments/policy';
 import type { AttachmentRow } from '@/lib/attachments/queries';
 import { AttachmentViewer, type ViewerItem } from '@/app/components/attachment-viewer';
 import type { AttachmentPanelExtra } from '@/lib/attachments/analysis-queries';
@@ -19,7 +21,7 @@ const SCAN_LABELS: Record<string, string> = {
 const BLOCKED = new Set(['pending', 'infected', 'scan_failed']);
 
 const ACCEPT =
-  '.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.xlsx,.pptx,image/*,application/pdf';
+  '.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.xlsx,.pptx,.3dxml,.step,.stp,.p21,.iges,.igs,.glb,.stl,image/*,application/pdf';
 
 export function AttachmentsPanel({
   formType,
@@ -44,7 +46,7 @@ export function AttachmentsPanel({
   const viewerItems: ViewerItem[] = useMemo(
     () =>
       attachments
-        .filter((a) => !BLOCKED.has(a.scanStatus))
+        .filter((a) => !BLOCKED.has(a.scanStatus) && !isCadAttachmentMime(a.mimeType))
         .map((a) => ({
           id: a.id,
           fileName: a.fileName,
@@ -114,6 +116,8 @@ export function AttachmentsPanel({
           {attachments.map((a) => {
             const extra = extras?.[a.id];
             const blocked = BLOCKED.has(a.scanStatus);
+            const isCad = isCadAttachmentMime(a.mimeType);
+            const cadViewerHref = `/tools/3d-viewer?attachmentId=${encodeURIComponent(a.id)}`;
             const canThumb = !blocked && /^image\/(jpeg|png|webp)/.test(a.mimeType);
             return (
               <li key={a.id} className="rounded-lg border border-td-border bg-white p-2 text-sm">
@@ -132,6 +136,14 @@ export function AttachmentsPanel({
                         className="h-full w-full object-cover"
                       />
                     </button>
+                  ) : isCad && !blocked ? (
+                    <Link
+                      href={cadViewerHref}
+                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-td-blue-light font-mono text-[10px] font-semibold text-td-blue hover:bg-blue-100"
+                      title="開啟 3D 互動檢視器"
+                    >
+                      3D CAD
+                    </Link>
                   ) : (
                     <button
                       type="button"
@@ -140,13 +152,20 @@ export function AttachmentsPanel({
                       className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-slate-100 text-[10px] text-td-muted disabled:cursor-default"
                       title={blocked ? undefined : '預覽'}
                     >
-                      {blocked ? '掃描中' : a.mimeType.includes('pdf') ? 'PDF' : '檔案'}
+                      {blocked ? '掃描中' : a.mimeType.includes('pdf') ? 'PDF' : isCad ? '3D CAD' : '檔案'}
                     </button>
                   )}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {blocked ? (
                         <span className="text-td-muted">{a.fileName}</span>
+                      ) : isCad ? (
+                        <Link
+                          href={cadViewerHref}
+                          className="truncate font-medium text-td-blue hover:underline"
+                        >
+                          3D 互動檢視 {a.fileName}
+                        </Link>
                       ) : (
                         <button
                           type="button"
@@ -175,7 +194,9 @@ export function AttachmentsPanel({
                       </span>
                     )}
                     {extra?.analysisSummary && !extra.needsConfirm && (
-                      <p className="text-xs text-amber-800">AI 檢查：{extra.analysisSummary}</p>
+                      <p className="text-xs text-amber-800">
+                        AI 檢查：{extra.analysisSummary}（AI 辨識結果可能每次略有不同，請以人工核對為準）
+                      </p>
                     )}
                     {extra?.confirmationNote && (
                       <p className="text-xs text-slate-600">申請人已確認提醒：{extra.confirmationNote}</p>

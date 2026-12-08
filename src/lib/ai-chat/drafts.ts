@@ -2,12 +2,19 @@ import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { recordAudit } from '@/lib/audit/record';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { isUuid } from '@/lib/authz/forms';
 import * as customService from '@/lib/custom-forms/service';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { publishDefinition } from '@/lib/custom-forms/publish';
-import { ensureUnifiedExpenseClaimPublished, getPickerOptions } from '@/lib/custom-forms/queries';
+import {
+  ensureAssetTransferPublished,
+  ensureUnifiedExpenseClaimPublished,
+  getPickerOptions,
+} from '@/lib/custom-forms/queries';
 import { MIGRATION_BATCHES } from '@/lib/custom-forms/migrated';
+import { ASSET_TRANSFER_FORM } from '@/lib/custom-forms/migrated/asset-transfer';
 import { UNIFIED_EXPENSE_CLAIM_FORM, UNIFIED_EXPENSE_CLAIM_KEY } from '@/lib/custom-forms/migrated/expense-claims';
+import { hasBudgetDispatchTask, isBudgetRequestFormKey } from '@/lib/budget-codes/dispatch-authz';
 import { allFields, isDisplayOnly, type FormSchema } from '@/lib/custom-forms/schema';
 import { validateSubmission } from '@/lib/custom-forms/validate';
 import { canFile, parseVisibility } from '@/lib/custom-forms/visibility';
@@ -213,24 +220,7 @@ export async function listDraftLibrary(input: {
       .where(and(...formClauses))
       .orderBy(desc(formDrafts.updatedAt))
       .limit(limit);
-    formItems = formRows.map((r) => ({
-      id: r.id,
-      conversationId: '',
-      ownerEmployeeId: r.ownerEmployeeId,
-      formDefinitionKey: r.formKey,
-      formVersionId: null,
-      title: r.title || r.formLabel || r.formKey,
-      data: (r.data ?? {}) as Record<string, unknown>,
-      version: 1,
-      status: 'draft' as const,
-      submissionId: null,
-      createIdempotencyKey: null,
-      resubmitOfSubmissionId: null,
-      resubmitBaseVersion: null,
-      updatedAt: r.updatedAt,
-      source: 'form' as const,
-      formOpenHref: `/f/${r.formKey}/new?draft=${r.id}`,
-    }));
+    formItems = formRows.map(mapFormDraftToLibraryItem);
   }
 
   const aiItems = rows.map((r) => ({ ...mapDraft(r), source: 'ai' as const }));
@@ -244,17 +234,57 @@ export async function listDraftLibrary(input: {
   };
 }
 
+/** ISS-037: 將一般表單暫存草稿 (`form_drafts`) 正規化為草稿庫項目與續填連結 */
+export function mapFormDraftToLibraryItem(r: typeof formDrafts.$inferSelect): ApplicationDraft {
+  return {
+    id: r.id,
+    conversationId: '',
+    ownerEmployeeId: r.ownerEmployeeId,
+    formDefinitionKey: r.formKey,
+    formVersionId: null,
+    title: r.title || r.formLabel || r.formKey,
+    data: (r.data ?? {}) as Record<string, unknown>,
+    version: 1,
+    status: 'draft' as const,
+    submissionId: null,
+    createIdempotencyKey: null,
+    resubmitOfSubmissionId: null,
+    resubmitBaseVersion: null,
+    updatedAt: r.updatedAt,
+    source: 'form' as const,
+    formOpenHref: `/f/${r.formKey}/new?draft=${r.id}`,
+  };
+}
+
 /** Explicit abandon only — closing a tab / archiving a conversation must not call this. */
 export async function abandonDraft(draftId: string, ownerEmployeeId: string): Promise<ApplicationDraft | null> {
-  const existing = await getDraftForOwner(draftId, ownerEmployeeId);
-  if (!existing || existing.status !== 'draft') return null;
+  if (!isUuid(draftId)) return null;
   const db = getDb();
+  // ISS-102 (複查加固): 原子限定 status = 'draft'，防止與並發送出 (submitted) 競態時將已送出草稿覆蓋為 abandoned
   const [row] = await db
     .update(aiApplicationDrafts)
     .set({ status: 'abandoned', updatedAt: sql`now()` })
-    .where(and(eq(aiApplicationDrafts.id, draftId), eq(aiApplicationDrafts.ownerEmployeeId, ownerEmployeeId)))
+    .where(
+      and(
+        eq(aiApplicationDrafts.id, draftId),
+        eq(aiApplicationDrafts.ownerEmployeeId, ownerEmployeeId),
+        eq(aiApplicationDrafts.status, 'draft'),
+      ),
+    )
     .returning();
-  return row ? mapDraft(row) : null;
+  if (!row) return null;
+  await recordAudit(db, {
+    actorEmployeeId: ownerEmployeeId,
+    action: 'ai_draft.abandoned',
+    entityType: 'ai_application_draft',
+    entityId: row.id,
+    details: {
+      formDefinitionKey: row.formDefinitionKey,
+      title: row.title,
+      conversationId: row.conversationId,
+    },
+  });
+  return mapDraft(row);
 }
 
 /** Duplicate an owned draft (data only; attachments are not copied). Same form + conversation. */
@@ -306,6 +336,7 @@ export async function renameApplicationDraft(input: {
 }): Promise<ApplicationDraft | { conflict: ApplicationDraft } | null> {
   const title = input.title.trim().slice(0, 160);
   if (!title) return null;
+  if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) return null;
   const existing = await getDraftForOwner(input.draftId, input.ownerEmployeeId);
   if (!existing || existing.status !== 'draft') return null;
   if (existing.version !== input.expectedVersion) return { conflict: existing };
@@ -317,11 +348,30 @@ export async function renameApplicationDraft(input: {
       and(
         eq(aiApplicationDrafts.id, input.draftId),
         eq(aiApplicationDrafts.ownerEmployeeId, input.ownerEmployeeId),
-        eq(aiApplicationDrafts.version, input.expectedVersion)
-      )
+        eq(aiApplicationDrafts.status, 'draft'),
+        eq(aiApplicationDrafts.version, input.expectedVersion),
+      ),
     )
     .returning();
-  return row ? mapDraft(row) : null;
+  if (!row) {
+    const latest = await getDraftForOwner(input.draftId, input.ownerEmployeeId);
+    if (latest && latest.status === 'draft' && latest.version !== input.expectedVersion) {
+      return { conflict: latest };
+    }
+    return null;
+  }
+  await recordAudit(db, {
+    actorEmployeeId: input.ownerEmployeeId,
+    action: 'ai_draft.renamed',
+    entityType: 'ai_application_draft',
+    entityId: row.id,
+    details: {
+      previousTitle: existing.title,
+      newTitle: row.title,
+      version: row.version,
+    },
+  });
+  return mapDraft(row);
 }
 
 export function mapDraft(row: {
@@ -403,6 +453,14 @@ export async function resolvePublishedForm(
 
   if (resolvedKey === UNIFIED_EXPENSE_CLAIM_KEY) {
     await ensureUnifiedExpenseClaimPublished(ownerEmployeeId);
+  }
+  if (resolvedKey === ASSET_TRANSFER_FORM.key) {
+    await ensureAssetTransferPublished(ownerEmployeeId);
+  }
+  // ISS-089 (merged R1 ISS-045): 未獲財會派發年度預算任務者，不得透過 AI 對話建立或填報預算申請單草稿
+  if (isBudgetRequestFormKey(resolvedKey)) {
+    const dispatched = await hasBudgetDispatchTask(ownerEmployeeId, db);
+    if (!dispatched) return null;
   }
 
   let [row] = await db
@@ -641,6 +699,25 @@ export async function patchApplicationDraft(input: {
 
   const nextData = input.replace ? asData(input.patch) : { ...current.data, ...input.patch };
   const db = getDb();
+
+  // ISS-089 (複查加固): 修改 AI 預算申請單草稿時，同步驗證草稿持有人及任何被指定之申請人（代填旁路防護）皆已收到財會預算派發通知
+  if (isBudgetRequestFormKey(current.formDefinitionKey)) {
+    const ownerDispatched = await hasBudgetDispatchTask(input.ownerEmployeeId, db);
+    if (!ownerDispatched) {
+      throw new Error('budget_dispatch_required');
+    }
+    const targetApplicant =
+      typeof nextData.applicantEmployeeId === 'string' && nextData.applicantEmployeeId.trim()
+        ? nextData.applicantEmployeeId.trim()
+        : null;
+    if (targetApplicant && targetApplicant !== input.ownerEmployeeId) {
+      const targetDispatched = await hasBudgetDispatchTask(targetApplicant, db);
+      if (!targetDispatched) {
+        throw new Error('budget_dispatch_required');
+      }
+    }
+  }
+
   const [row] = await db
     .update(aiApplicationDrafts)
     .set({
@@ -890,7 +967,7 @@ export async function submitApplicationDraft(input: {
 
   const files = input.files ?? [];
   const { listDraftSnapshots } = await import('./attach-approved');
-  const { listDraftFiles, readDraftFileBytes } = await import('./attach-staged');
+  const { listDraftFiles } = await import('./attach-staged');
   const snaps = await listDraftSnapshots(draft.id, input.ownerEmployeeId);
   const draftFiles = await listDraftFiles(draft.id, input.ownerEmployeeId);
 

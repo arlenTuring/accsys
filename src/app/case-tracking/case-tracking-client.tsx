@@ -11,6 +11,7 @@ import type { CompanyApprovalTrackingItem } from '@/lib/case-tracking/all-docume
 import type { EmailApprovalDocumentSummary } from '@/lib/email/submission-detail-html';
 import { useI18n } from '@/lib/i18n/context';
 import { sealAmountLabel } from '@/lib/seal-requests/constants';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type SortState = {
   field: 'amount' | 'date';
@@ -18,18 +19,7 @@ type SortState = {
 } | null;
 
 function formatDateTime(d: Date | string | null | undefined): string {
-  if (!d) return '—';
-  const dt = d instanceof Date ? d : new Date(d);
-  if (Number.isNaN(dt.getTime())) return '—';
-  return new Intl.DateTimeFormat('zh-TW', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(dt);
+  return formatTaipeiDateTime(d, 'minute') || '—';
 }
 
 function CompactStepProgress({

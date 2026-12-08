@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { simulateFlow, type Simulation } from '@/lib/approval/flow/simulate';
 import { isUuid } from '@/lib/authz/forms';
 import { parseDefinition } from '@/lib/custom-forms/definition';
+import { allFields } from '@/lib/custom-forms/schema';
 import { employees, formDefinitions, formDefinitionVersions } from '@/lib/db/schema';
 import { isIsoDate } from '@/lib/seal-requests/validate';
 import { taipeiToday } from '@/lib/taipei-date';
@@ -39,13 +40,24 @@ export async function simulateForm(actor: OrgActor, raw: unknown): Promise<OrgRe
       .where(and(eq(employees.id, r.applicantId as string), eq(employees.accessEnabled, true)));
     if (!applicant) abort('validation', '申請人不存在或已停用');
 
+    const simInputs = simulationInputs(schema, flow);
+    const sanitized = sanitizeSimFields(simInputs, r.fields);
+    const amountField = allFields(schema).find((f) => f.semantic === 'amount');
+    const explicitAmount =
+      typeof r.totalAmount === 'number' && Number.isFinite(r.totalAmount)
+        ? r.totalAmount
+        : amountField && typeof sanitized[amountField.id] === 'number'
+          ? (sanitized[amountField.id] as number)
+          : undefined;
+
     const simulation = await simulateFlow(tx, flow, {
       applicantEmployeeId: applicant.id,
       filerEmployeeId: applicant.id,
       departmentId: applicant.departmentId,
       formKey: r.key as string,
       today,
-      fields: sanitizeSimFields(simulationInputs(schema, flow), r.fields),
+      fields: sanitized,
+      ...(explicitAmount !== undefined ? { totalAmount: explicitAmount } : {}),
     });
     return { ok: true as const, simulation };
   });

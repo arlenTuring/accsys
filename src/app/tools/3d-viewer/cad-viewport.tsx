@@ -1,0 +1,1145 @@
+'use client';
+
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type Ref,
+} from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  cadPointToScenePoint,
+  computeSectionClippingPlane,
+  scenePointToCadPoint,
+  snapHitPointToTriangleVertex,
+} from '@/lib/cad-viewer/measure-and-section';
+import type {
+  CadMeasurement,
+  CadModel,
+  CadSectionPlaneState,
+  StandardViewId,
+  UpAxis,
+} from '@/lib/cad-viewer/types';
+
+export type PendingMeasureHit = {
+  point: [number, number, number];
+  partName: string;
+  snapped: boolean;
+};
+
+export type CadViewportHandle = {
+  fitToView: (occurrenceIds?: string[]) => void;
+  setStandardView: (view: StandardViewId) => void;
+  exportPngDataUrl: (background: 'white' | 'transparent') => string | null;
+};
+
+type CadViewportProps = {
+  ref?: Ref<CadViewportHandle>;
+  model: CadModel;
+  upAxis: UpAxis;
+  orthographic: boolean;
+  showEdges: boolean;
+  wireframe: boolean;
+  showGrid: boolean;
+  sectionPlane: CadSectionPlaneState;
+  measureMode: boolean;
+  pendingMeasurePoint: PendingMeasureHit | null;
+  measurements: readonly CadMeasurement[];
+  visibleOccurrenceIds: ReadonlySet<string>;
+  selectedOccurrenceIds: ReadonlySet<string>;
+  onSelectOccurrence: (occurrenceId: string | null) => void;
+  onMeasurePointClick: (hit: PendingMeasureHit) => void;
+};
+
+const ZERO_MAT4 = new THREE.Matrix4().makeScale(0, 0, 0);
+const COLOR_WHITE = new THREE.Color(1, 1, 1);
+const COLOR_SELECTED_TINT = new THREE.Color(1.22, 1.12, 0.78);
+const CANVAS_BG_HEX = 0xf1f5f9;
+
+type InstancedBatch = {
+  prototypeId: string;
+  mesh: THREE.InstancedMesh;
+  material: THREE.MeshStandardMaterial;
+  occurrenceIds: string[];
+  worldMatrices: THREE.Matrix4[];
+  overrideColors: (THREE.Color | null)[];
+  edgeLines: THREE.LineSegments[];
+};
+
+type DisplayStateParams = {
+  visibleOccurrenceIds: ReadonlySet<string>;
+  selectedOccurrenceIds: ReadonlySet<string>;
+  showEdges: boolean;
+  wireframe: boolean;
+  showGrid: boolean;
+};
+
+type MeasureVisualParams = {
+  measureMode: boolean;
+  pendingMeasurePoint: PendingMeasureHit | null;
+  measurements: readonly CadMeasurement[];
+};
+
+type CadThreeController = {
+  setCallbacks: (cbs: {
+    onSelect: (occurrenceId: string | null) => void;
+    onMeasurePoint: (hit: PendingMeasureHit) => void;
+  }) => void;
+  rebuildModel: (model: CadModel, upAxis: UpAxis) => void;
+  setOrthographic: (orthographic: boolean) => void;
+  applyDisplayState: (params: DisplayStateParams) => void;
+  applySectionPlane: (state: CadSectionPlaneState) => void;
+  applyMeasurements: (params: MeasureVisualParams) => void;
+  fitToView: (occurrenceIds?: string[]) => void;
+  setStandardView: (view: StandardViewId) => void;
+  exportPngDataUrl: (background: 'white' | 'transparent') => string;
+  dispose: () => void;
+};
+
+function computeUpRootMatrix(upAxis: UpAxis): THREE.Matrix4 {
+  if (upAxis === 'Z') {
+    return new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+  }
+  return new THREE.Matrix4().identity();
+}
+
+function buildDimensionBadgeSprite(
+  labelText: string,
+  accentHex: string,
+): {
+  sprite: THREE.Sprite;
+  dispose: () => void;
+} {
+  const dpr = 2;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const font = `700 ${12 * dpr}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+
+  let textWidth = labelText.length * 8 * dpr;
+  if (ctx) {
+    ctx.font = font;
+    textWidth = Math.ceil(ctx.measureText(labelText).width);
+  }
+
+  const padX = 10 * dpr;
+  const width = Math.max(textWidth + padX * 2, 64 * dpr);
+  const height = 26 * dpr;
+  canvas.width = width;
+  canvas.height = height;
+
+  const drawCtx = canvas.getContext('2d');
+  if (drawCtx) {
+    const r = 6 * dpr;
+    drawCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    drawCtx.beginPath();
+    drawCtx.roundRect(1, 1, width - 2, height - 2, r);
+    drawCtx.fill();
+
+    drawCtx.lineWidth = 1.5 * dpr;
+    drawCtx.strokeStyle = accentHex;
+    drawCtx.stroke();
+
+    drawCtx.font = font;
+    drawCtx.fillStyle = '#FFFFFF';
+    drawCtx.textAlign = 'center';
+    drawCtx.textBaseline = 'middle';
+    drawCtx.fillText(labelText, width / 2, height / 2 + 0.5 * dpr);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    depthTest: false,
+    depthWrite: false,
+    sizeAttenuation: false,
+    transparent: true,
+  });
+
+  const sprite = new THREE.Sprite(material);
+  // Constant screen-space size regardless of zoom
+  const aspect = width / height;
+  const screenHeightScale = 0.042;
+  sprite.scale.set(screenHeightScale * aspect, screenHeightScale, 1);
+  sprite.renderOrder = 1002;
+
+  return {
+    sprite,
+    dispose: () => {
+      material.dispose();
+      texture.dispose();
+    },
+  };
+}
+
+function createCadThreeController(container: HTMLDivElement): CadThreeController {
+  const width = Math.max(container.clientWidth, 1);
+  const height = Math.max(container.clientHeight, 1);
+  const initialAspect = width / height;
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.localClippingEnabled = true;
+  renderer.setClearColor(CANVAS_BG_HEX, 1);
+
+  renderer.domElement.className = 'block h-full w-full outline-none';
+  renderer.domElement.setAttribute(
+    'aria-label',
+    '3D 模型互動檢視畫布（拖曳旋轉、右鍵或雙指平移、滾輪縮放）',
+  );
+  renderer.domElement.setAttribute('role', 'img');
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.15);
+  hemi.position.set(0, 1, 0);
+  scene.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  keyLight.position.set(1.6, 2.4, 1.8);
+  scene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.72);
+  fillLight.position.set(-1.8, 0.9, -1.4);
+  scene.add(fillLight);
+
+  const bottomRim = new THREE.DirectionalLight(0xdbeafe, 0.38);
+  bottomRim.position.set(0.4, -1.8, 1.1);
+  scene.add(bottomRim);
+
+  const rootGroup = new THREE.Group();
+  scene.add(rootGroup);
+
+  const gridGroup = new THREE.Group();
+  scene.add(gridGroup);
+
+  const sectionHelperGroup = new THREE.Group();
+  scene.add(sectionHelperGroup);
+
+  const measureGroup = new THREE.Group();
+  scene.add(measureGroup);
+
+  const selectionBox = new THREE.Box3();
+  const selectionBoxHelper = new THREE.Box3Helper(
+    selectionBox,
+    new THREE.Color(0x155eef),
+  );
+  selectionBoxHelper.visible = false;
+  scene.add(selectionBoxHelper);
+
+  const perspCamera = new THREE.PerspectiveCamera(40, initialAspect, 0.1, 1_000_000);
+  perspCamera.position.set(300, 220, 300);
+
+  let orthoFrustumHeight = 400;
+  const orthoCamera = new THREE.OrthographicCamera(
+    (-orthoFrustumHeight * initialAspect) / 2,
+    (orthoFrustumHeight * initialAspect) / 2,
+    orthoFrustumHeight / 2,
+    -orthoFrustumHeight / 2,
+    -1_000_000,
+    1_000_000,
+  );
+  orthoCamera.position.copy(perspCamera.position);
+
+  let activeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspCamera;
+
+  const controls = new OrbitControls<THREE.PerspectiveCamera | THREE.OrthographicCamera>(
+    perspCamera,
+    renderer.domElement,
+  );
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.1;
+  controls.screenSpacePanning = true;
+  controls.rotateSpeed = 0.85;
+  controls.zoomSpeed = 1.05;
+
+  let currentModel: CadModel | null = null;
+  let currentUpAxis: UpAxis = 'Z';
+  let batches: InstancedBatch[] = [];
+  let currentEdgeMaterial: THREE.LineBasicMaterial | null = null;
+  const occurrenceBoxMap = new Map<string, THREE.Box3>();
+  const occurrenceLookup = new Map<string, CadModel['occurrences'][number]>();
+
+  let disposables: { dispose: () => void }[] = [];
+  let sectionDisposables: { dispose: () => void }[] = [];
+  let measureDisposables: { dispose: () => void }[] = [];
+
+  const activeClipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+  let latestSectionState: CadSectionPlaneState = {
+    enabled: false,
+    axis: 'X',
+    percent: 50,
+    inverted: false,
+    showPlaneHelper: true,
+  };
+  let latestMeasureParams: MeasureVisualParams = {
+    measureMode: false,
+    pendingMeasurePoint: null,
+    measurements: [],
+  };
+
+  let latestVisibleIds: ReadonlySet<string> = new Set();
+  let latestDisplayState: DisplayStateParams | null = null;
+  let onSelectCallback: (occurrenceId: string | null) => void = () => {};
+  let onMeasurePointCallback: (hit: PendingMeasureHit) => void = () => {};
+
+  let animFrameId = 0;
+  let needsRender = true;
+
+  const requestRender = () => {
+    needsRender = true;
+  };
+
+  controls.addEventListener('change', requestRender);
+
+  const tick = () => {
+    animFrameId = window.requestAnimationFrame(tick);
+    const updated = controls.update();
+    if (updated || needsRender) {
+      needsRender = false;
+      renderer.render(scene, activeCamera);
+    }
+  };
+  animFrameId = window.requestAnimationFrame(tick);
+
+  // Pointer selection & engineering measurement raycasting
+  let pointerDownPos: { x: number; y: number } | null = null;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  const handlePointerDown = (ev: PointerEvent) => {
+    if (ev.button !== 0) return;
+    pointerDownPos = { x: ev.clientX, y: ev.clientY };
+  };
+
+  const handlePointerUp = (ev: PointerEvent) => {
+    if (ev.button !== 0 || !pointerDownPos) return;
+    const dist = Math.hypot(
+      ev.clientX - pointerDownPos.x,
+      ev.clientY - pointerDownPos.y,
+    );
+    pointerDownPos = null;
+    if (dist > 5) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(ndc, activeCamera);
+    const meshes = batches.map((b) => b.mesh);
+    const hits = raycaster.intersectObjects(meshes, false);
+
+    for (const hit of hits) {
+      if (hit.instanceId === undefined) continue;
+      // Skip fragments sliced away by an active X/Y/Z section clipping plane
+      if (
+        latestSectionState.enabled &&
+        activeClipPlane.distanceToPoint(hit.point) < -1e-3
+      ) {
+        continue;
+      }
+
+      const batch = batches.find((b) => b.mesh === hit.object);
+      if (!batch) continue;
+      const occId = batch.occurrenceIds[hit.instanceId];
+      if (!occId || !latestVisibleIds.has(occId)) continue;
+
+      if (latestMeasureParams.measureMode && currentModel) {
+        const occ = occurrenceLookup.get(occId);
+        const proto = occ ? currentModel.prototypes[occ.prototypeId] : undefined;
+        const rawCadPoint = scenePointToCadPoint(
+          [hit.point.x, hit.point.y, hit.point.z],
+          currentUpAxis,
+        );
+        if (occ && proto) {
+          const snapRadiusMm = Math.max(
+            0.4,
+            Math.min(5.0, currentModel.bounds.diagonal * 0.012),
+          );
+          const snapped = snapHitPointToTriangleVertex(
+            rawCadPoint,
+            proto,
+            occ.worldMatrix,
+            hit.faceIndex,
+            snapRadiusMm,
+          );
+          onMeasurePointCallback({
+            point: snapped.point,
+            partName: occ.name,
+            snapped: snapped.snappedToVertex,
+          });
+        } else {
+          onMeasurePointCallback({
+            point: rawCadPoint,
+            partName: occ?.name ?? 'Part',
+            snapped: false,
+          });
+        }
+        return;
+      }
+
+      onSelectCallback(occId);
+      return;
+    }
+
+    if (!latestMeasureParams.measureMode) {
+      onSelectCallback(null);
+    }
+  };
+
+  renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+  renderer.domElement.addEventListener('pointerup', handlePointerUp);
+
+  const resizeObserver = new ResizeObserver(() => {
+    const w = Math.max(container.clientWidth, 1);
+    const h = Math.max(container.clientHeight, 1);
+    const asp = w / h;
+
+    renderer.setSize(w, h);
+    perspCamera.aspect = asp;
+    perspCamera.updateProjectionMatrix();
+
+    orthoCamera.left = (-orthoFrustumHeight * asp) / 2;
+    orthoCamera.right = (orthoFrustumHeight * asp) / 2;
+    orthoCamera.top = orthoFrustumHeight / 2;
+    orthoCamera.bottom = -orthoFrustumHeight / 2;
+    orthoCamera.updateProjectionMatrix();
+    requestRender();
+  });
+  resizeObserver.observe(container);
+
+  const computeSceneBox = (targetOccIds?: Iterable<string>): THREE.Box3 => {
+    const out = new THREE.Box3();
+    const filterSet = targetOccIds ? new Set(targetOccIds) : latestVisibleIds;
+    for (const [occId, localCadBox] of occurrenceBoxMap.entries()) {
+      if (!filterSet.has(occId)) continue;
+      out.union(localCadBox.clone().applyMatrix4(rootGroup.matrix));
+    }
+    if (out.isEmpty()) {
+      for (const localCadBox of occurrenceBoxMap.values()) {
+        out.union(localCadBox.clone().applyMatrix4(rootGroup.matrix));
+      }
+    }
+    if (out.isEmpty()) {
+      out.set(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50));
+    }
+    return out;
+  };
+
+  const frameBoxAlongDirection = (
+    box: THREE.Box3,
+    dirVec: THREE.Vector3,
+    upVec?: THREE.Vector3,
+  ) => {
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const radius = Math.max(size.length() * 0.5, 1);
+
+    const aspect =
+      container.clientHeight > 0
+        ? Math.max(container.clientWidth, 1) / container.clientHeight
+        : 1.4;
+
+    const fovRad = THREE.MathUtils.degToRad(perspCamera.fov);
+    const fitHeightDist = radius / Math.sin(fovRad / 2);
+    const fitWidthDist = fitHeightDist / Math.max(aspect, 0.45);
+    const distance = Math.max(fitHeightDist, fitWidthDist) * 1.16;
+
+    const dir = dirVec.clone().normalize();
+    const camPos = center.clone().addScaledVector(dir, distance);
+
+    perspCamera.near = Math.max(radius * 0.002, 0.05);
+    perspCamera.far = Math.max(distance * 30, radius * 80, 10_000);
+    perspCamera.position.copy(camPos);
+    if (upVec) perspCamera.up.copy(upVec);
+    perspCamera.updateProjectionMatrix();
+
+    orthoFrustumHeight = radius * 2.4;
+    orthoCamera.left = (-orthoFrustumHeight * aspect) / 2;
+    orthoCamera.right = (orthoFrustumHeight * aspect) / 2;
+    orthoCamera.top = orthoFrustumHeight / 2;
+    orthoCamera.bottom = -orthoFrustumHeight / 2;
+    orthoCamera.near = -Math.max(distance * 20, radius * 50, 10_000);
+    orthoCamera.far = Math.max(distance * 20, radius * 50, 10_000);
+    orthoCamera.position.copy(camPos);
+    orthoCamera.zoom = 1;
+    if (upVec) orthoCamera.up.copy(upVec);
+    orthoCamera.updateProjectionMatrix();
+
+    controls.target.copy(center);
+    controls.update();
+    requestRender();
+  };
+
+  const applySectionPlane = (state: CadSectionPlaneState) => {
+    latestSectionState = state;
+    sectionHelperGroup.clear();
+    for (const d of sectionDisposables) d.dispose();
+    sectionDisposables = [];
+
+    if (!currentModel || !state.enabled) {
+      for (const batch of batches) {
+        batch.material.clippingPlanes = null;
+        batch.material.needsUpdate = true;
+      }
+      if (currentEdgeMaterial) {
+        currentEdgeMaterial.clippingPlanes = null;
+        currentEdgeMaterial.needsUpdate = true;
+      }
+      requestRender();
+      return;
+    }
+
+    const computed = computeSectionClippingPlane(
+      currentModel.bounds,
+      state,
+      currentUpAxis,
+    );
+    activeClipPlane.set(
+      new THREE.Vector3(
+        computed.sceneNormal[0],
+        computed.sceneNormal[1],
+        computed.sceneNormal[2],
+      ).normalize(),
+      computed.sceneConstant,
+    );
+
+    const planes = [activeClipPlane];
+    for (const batch of batches) {
+      batch.material.clippingPlanes = planes;
+      batch.material.needsUpdate = true;
+    }
+    if (currentEdgeMaterial) {
+      currentEdgeMaterial.clippingPlanes = planes;
+      currentEdgeMaterial.needsUpdate = true;
+    }
+
+    if (state.showPlaneHelper) {
+      const span = computed.helperSpanMm;
+      const planeGeom = new THREE.PlaneGeometry(span, span);
+      const planeMat = new THREE.MeshBasicMaterial({
+        color: 0x155eef,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const planeMesh = new THREE.Mesh(planeGeom, planeMat);
+
+      const half = span * 0.5;
+      const borderPts = new Float32Array([
+        -half, -half, 0,  half, -half, 0,
+         half, -half, 0,  half,  half, 0,
+         half,  half, 0, -half,  half, 0,
+        -half,  half, 0, -half, -half, 0,
+      ]);
+      const borderGeom = new THREE.BufferGeometry();
+      borderGeom.setAttribute('position', new THREE.BufferAttribute(borderPts, 3));
+      const borderMat = new THREE.LineBasicMaterial({
+        color: 0x155eef,
+        transparent: true,
+        opacity: 0.65,
+      });
+      const borderLine = new THREE.LineSegments(borderGeom, borderMat);
+
+      const holder = new THREE.Group();
+      holder.position.set(
+        computed.scenePoint[0],
+        computed.scenePoint[1],
+        computed.scenePoint[2],
+      );
+      const targetQuat = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        activeClipPlane.normal,
+      );
+      holder.quaternion.copy(targetQuat);
+      holder.add(planeMesh);
+      holder.add(borderLine);
+      sectionHelperGroup.add(holder);
+
+      sectionDisposables.push(planeGeom, planeMat, borderGeom, borderMat);
+    }
+
+    requestRender();
+  };
+
+  const applyMeasurements = (params: MeasureVisualParams) => {
+    latestMeasureParams = params;
+    renderer.domElement.style.cursor = params.measureMode ? 'crosshair' : '';
+
+    measureGroup.clear();
+    for (const d of measureDisposables) d.dispose();
+    measureDisposables = [];
+
+    if (!currentModel) {
+      requestRender();
+      return;
+    }
+
+    const markerRadius = Math.max(
+      0.6,
+      Math.min(4.5, currentModel.bounds.diagonal * 0.009),
+    );
+
+    if (params.pendingMeasurePoint || params.measurements.length > 0) {
+      const sphereGeom = new THREE.SphereGeometry(markerRadius, 14, 10);
+      measureDisposables.push(sphereGeom);
+
+      if (params.pendingMeasurePoint) {
+        const sp = cadPointToScenePoint(
+          params.pendingMeasurePoint.point,
+          currentUpAxis,
+        );
+        const pendingMat = new THREE.MeshBasicMaterial({
+          color: 0xd97706,
+          depthTest: false,
+        });
+        const pendingMarker = new THREE.Mesh(sphereGeom, pendingMat);
+        pendingMarker.position.set(sp[0], sp[1], sp[2]);
+        pendingMarker.renderOrder = 1001;
+        measureGroup.add(pendingMarker);
+        measureDisposables.push(pendingMat);
+
+        const badge = buildDimensionBadgeSprite('P1 起點 (請點選終點)', '#F59E0B');
+        badge.sprite.position.set(sp[0], sp[1] + markerRadius * 2.2, sp[2]);
+        measureGroup.add(badge.sprite);
+        measureDisposables.push({ dispose: badge.dispose });
+      }
+
+      if (params.measurements.length > 0) {
+        const endMat = new THREE.MeshBasicMaterial({
+          color: 0xdc2626,
+          depthTest: false,
+        });
+        const lineMat = new THREE.LineBasicMaterial({
+          color: 0xdc2626,
+          depthTest: false,
+          transparent: true,
+          opacity: 0.95,
+        });
+        measureDisposables.push(endMat, lineMat);
+
+        for (const m of params.measurements) {
+          const s1 = cadPointToScenePoint(m.p1, currentUpAxis);
+          const s2 = cadPointToScenePoint(m.p2, currentUpAxis);
+
+          const m1Mesh = new THREE.Mesh(sphereGeom, endMat);
+          m1Mesh.position.set(s1[0], s1[1], s1[2]);
+          m1Mesh.renderOrder = 1001;
+
+          const m2Mesh = new THREE.Mesh(sphereGeom, endMat);
+          m2Mesh.position.set(s2[0], s2[1], s2[2]);
+          m2Mesh.renderOrder = 1001;
+
+          const lineGeom = new THREE.BufferGeometry();
+          lineGeom.setAttribute(
+            'position',
+            new THREE.BufferAttribute(
+              new Float32Array([s1[0], s1[1], s1[2], s2[0], s2[1], s2[2]]),
+              3,
+            ),
+          );
+          const lineSeg = new THREE.LineSegments(lineGeom, lineMat);
+          lineSeg.renderOrder = 1000;
+          measureDisposables.push(lineGeom);
+
+          const midX = (s1[0] + s2[0]) * 0.5;
+          const midY = (s1[1] + s2[1]) * 0.5;
+          const midZ = (s1[2] + s2[2]) * 0.5;
+          const formattedDist =
+            m.distanceMm >= 100
+              ? m.distanceMm.toFixed(1)
+              : m.distanceMm.toFixed(2);
+          const badge = buildDimensionBadgeSprite(
+            `${m.label}: ${formattedDist} mm`,
+            '#EF4444',
+          );
+          badge.sprite.position.set(midX, midY + markerRadius * 1.4, midZ);
+          measureDisposables.push({ dispose: badge.dispose });
+
+          measureGroup.add(lineSeg, m1Mesh, m2Mesh, badge.sprite);
+        }
+      }
+    }
+
+    requestRender();
+  };
+
+  const applyDisplayState = (params: DisplayStateParams) => {
+    latestDisplayState = params;
+    latestVisibleIds = params.visibleOccurrenceIds;
+    gridGroup.visible = params.showGrid;
+
+    for (const batch of batches) {
+      batch.material.wireframe = params.wireframe;
+
+      batch.occurrenceIds.forEach((occId, idx) => {
+        const isVis = params.visibleOccurrenceIds.has(occId);
+        const isSel = params.selectedOccurrenceIds.has(occId);
+
+        batch.mesh.setMatrixAt(idx, isVis ? batch.worldMatrices[idx] : ZERO_MAT4);
+        const baseColor = batch.overrideColors[idx] ?? COLOR_WHITE;
+        batch.mesh.setColorAt(
+          idx,
+          isSel ? baseColor.clone().multiply(COLOR_SELECTED_TINT) : baseColor,
+        );
+
+        if (batch.edgeLines[idx]) {
+          batch.edgeLines[idx].visible = isVis && params.showEdges && !params.wireframe;
+        }
+      });
+
+      batch.mesh.instanceMatrix.needsUpdate = true;
+      if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
+    }
+
+    const selBox = new THREE.Box3();
+    for (const occId of params.selectedOccurrenceIds) {
+      if (!params.visibleOccurrenceIds.has(occId)) continue;
+      const cadBox = occurrenceBoxMap.get(occId);
+      if (cadBox) {
+        selBox.union(cadBox.clone().applyMatrix4(rootGroup.matrix));
+      }
+    }
+
+    if (!selBox.isEmpty()) {
+      selectionBoxHelper.box.copy(selBox);
+      selectionBoxHelper.visible = true;
+    } else {
+      selectionBoxHelper.visible = false;
+    }
+
+    requestRender();
+  };
+
+  const rebuildModel = (model: CadModel, upAxis: UpAxis) => {
+    currentModel = model;
+    currentUpAxis = upAxis;
+    rootGroup.clear();
+    gridGroup.clear();
+    for (const d of disposables) d.dispose();
+    disposables = [];
+    batches = [];
+    currentEdgeMaterial = null;
+    occurrenceBoxMap.clear();
+    occurrenceLookup.clear();
+
+    const upMat = computeUpRootMatrix(upAxis);
+    rootGroup.matrixAutoUpdate = false;
+    rootGroup.matrix.copy(upMat);
+    rootGroup.updateMatrixWorld(true);
+
+    const grouped = new Map<string, typeof model.occurrences>();
+    for (const occ of model.occurrences) {
+      occurrenceLookup.set(occ.id, occ);
+      let arr = grouped.get(occ.prototypeId);
+      if (!arr) {
+        arr = [];
+        grouped.set(occ.prototypeId, arr);
+      }
+      arr.push(occ);
+
+      occurrenceBoxMap.set(
+        occ.id,
+        new THREE.Box3(
+          new THREE.Vector3(
+            occ.worldBounds.min[0],
+            occ.worldBounds.min[1],
+            occ.worldBounds.min[2],
+          ),
+          new THREE.Vector3(
+            occ.worldBounds.max[0],
+            occ.worldBounds.max[1],
+            occ.worldBounds.max[2],
+          ),
+        ),
+      );
+    }
+
+    const edgeMaterial = new THREE.LineBasicMaterial({
+      color: 0x1e293b,
+      transparent: true,
+      opacity: 0.58,
+    });
+    currentEdgeMaterial = edgeMaterial;
+    disposables.push(edgeMaterial);
+
+    for (const [protoId, occList] of grouped.entries()) {
+      const proto = model.prototypes[protoId];
+      if (!proto) continue;
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(proto.positions, 3));
+      geom.setAttribute('normal', new THREE.BufferAttribute(proto.normals, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(proto.colors, 3));
+      geom.setIndex(new THREE.BufferAttribute(proto.indices, 1));
+      geom.computeBoundingSphere();
+      disposables.push(geom);
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.44,
+        metalness: 0.14,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
+      disposables.push(mat);
+
+      const instMesh = new THREE.InstancedMesh(geom, mat, occList.length);
+      instMesh.frustumCulled = false;
+
+      let sharedEdgeGeom: THREE.BufferGeometry | null = null;
+      if (proto.edgeSegments.length >= 6) {
+        sharedEdgeGeom = new THREE.BufferGeometry();
+        sharedEdgeGeom.setAttribute(
+          'position',
+          new THREE.BufferAttribute(proto.edgeSegments, 3),
+        );
+        disposables.push(sharedEdgeGeom);
+      }
+
+      const worldMatrices: THREE.Matrix4[] = [];
+      const overrideColors: (THREE.Color | null)[] = [];
+      const edgeLines: THREE.LineSegments[] = [];
+
+      occList.forEach((occ, idx) => {
+        const m = new THREE.Matrix4().fromArray(occ.worldMatrix);
+        worldMatrices.push(m);
+        instMesh.setMatrixAt(idx, m);
+
+        const ov = occ.overrideColor
+          ? new THREE.Color(
+              occ.overrideColor[0],
+              occ.overrideColor[1],
+              occ.overrideColor[2],
+            )
+          : null;
+        overrideColors.push(ov);
+        instMesh.setColorAt(idx, ov ?? COLOR_WHITE);
+
+        if (sharedEdgeGeom) {
+          const line = new THREE.LineSegments(sharedEdgeGeom, edgeMaterial);
+          line.matrixAutoUpdate = false;
+          line.matrix.copy(m);
+          rootGroup.add(line);
+          edgeLines.push(line);
+        }
+      });
+
+      instMesh.instanceMatrix.needsUpdate = true;
+      if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
+      rootGroup.add(instMesh);
+      disposables.push(instMesh);
+
+      batches.push({
+        prototypeId: protoId,
+        mesh: instMesh,
+        material: mat,
+        occurrenceIds: occList.map((o) => o.id),
+        worldMatrices,
+        overrideColors,
+        edgeLines,
+      });
+    }
+
+    const allIds = model.occurrences.map((o) => o.id);
+    const fullSceneBox = computeSceneBox(allIds);
+    const sceneSize = new THREE.Vector3();
+    const sceneCenter = new THREE.Vector3();
+    fullSceneBox.getSize(sceneSize);
+    fullSceneBox.getCenter(sceneCenter);
+
+    const horizontalSpan = Math.max(sceneSize.x, sceneSize.z, 60);
+    const gridExtent = Math.ceil((horizontalSpan * 2.2) / 20) * 20;
+    const gridHelper = new THREE.GridHelper(gridExtent, 20, 0x94a3b8, 0xcbd5e1);
+    gridHelper.position.set(
+      sceneCenter.x,
+      fullSceneBox.min.y - Math.max(sceneSize.y * 0.01, 0.2),
+      sceneCenter.z,
+    );
+    gridGroup.add(gridHelper);
+    disposables.push(gridHelper);
+
+    if (latestDisplayState) {
+      applyDisplayState(latestDisplayState);
+    }
+    applySectionPlane(latestSectionState);
+    applyMeasurements(latestMeasureParams);
+
+    frameBoxAlongDirection(
+      fullSceneBox,
+      new THREE.Vector3(1, 0.72, 1),
+      new THREE.Vector3(0, 1, 0),
+    );
+  };
+
+  const setOrthographic = (orthographic: boolean) => {
+    const target = controls.target.clone();
+    const prevCam = activeCamera;
+    const nextCam = orthographic ? orthoCamera : perspCamera;
+
+    if (prevCam !== nextCam) {
+      nextCam.position.copy(prevCam.position);
+      nextCam.up.copy(prevCam.up);
+
+      const aspect =
+        container.clientHeight > 0
+          ? Math.max(container.clientWidth, 1) / container.clientHeight
+          : 1.4;
+
+      if (orthographic) {
+        const dist = prevCam.position.distanceTo(target);
+        const fovRad = THREE.MathUtils.degToRad(perspCamera.fov);
+        const visibleHeight = Math.max(2 * dist * Math.tan(fovRad / 2), 1);
+        orthoFrustumHeight = visibleHeight;
+        orthoCamera.left = (-visibleHeight * aspect) / 2;
+        orthoCamera.right = (visibleHeight * aspect) / 2;
+        orthoCamera.top = visibleHeight / 2;
+        orthoCamera.bottom = -visibleHeight / 2;
+        orthoCamera.zoom = 1;
+        orthoCamera.updateProjectionMatrix();
+      } else {
+        const effectiveHeight =
+          orthoFrustumHeight / Math.max(orthoCamera.zoom, 0.01);
+        const fovRad = THREE.MathUtils.degToRad(perspCamera.fov);
+        const newDist = effectiveHeight / (2 * Math.tan(fovRad / 2));
+        const dir = prevCam.position.clone().sub(target).normalize();
+        perspCamera.position.copy(target).addScaledVector(dir, newDist);
+        perspCamera.updateProjectionMatrix();
+      }
+
+      activeCamera = nextCam;
+      controls.object = nextCam;
+      controls.target.copy(target);
+      controls.update();
+    }
+    requestRender();
+  };
+
+  const fitToView = (occurrenceIds?: string[]) => {
+    const currentDir = activeCamera.position
+      .clone()
+      .sub(controls.target)
+      .normalize();
+    const safeDir =
+      currentDir.lengthSq() > 0.01
+        ? currentDir
+        : new THREE.Vector3(1, 0.72, 1);
+    const box = computeSceneBox(occurrenceIds);
+    frameBoxAlongDirection(box, safeDir, activeCamera.up.clone());
+  };
+
+  const setStandardView = (view: StandardViewId) => {
+    const box = computeSceneBox();
+    switch (view) {
+      case 'iso':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(1, 0.72, 1),
+          new THREE.Vector3(0, 1, 0),
+        );
+        break;
+      case 'front':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(0, 0, 1),
+          new THREE.Vector3(0, 1, 0),
+        );
+        break;
+      case 'back':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(0, 0, -1),
+          new THREE.Vector3(0, 1, 0),
+        );
+        break;
+      case 'left':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(-1, 0, 0),
+          new THREE.Vector3(0, 1, 0),
+        );
+        break;
+      case 'right':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(1, 0, 0),
+          new THREE.Vector3(0, 1, 0),
+        );
+        break;
+      case 'top':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(0, 0, -1),
+        );
+        break;
+      case 'bottom':
+        frameBoxAlongDirection(
+          box,
+          new THREE.Vector3(0, -1, 0),
+          new THREE.Vector3(0, 0, 1),
+        );
+        break;
+    }
+  };
+
+  const exportPngDataUrl = (background: 'white' | 'transparent'): string => {
+    const prevGridVis = gridGroup.visible;
+    const prevSelVis = selectionBoxHelper.visible;
+    const prevSecHelperVis = sectionHelperGroup.visible;
+    gridGroup.visible = false;
+    selectionBoxHelper.visible = false;
+    sectionHelperGroup.visible = false;
+
+    if (background === 'transparent') {
+      renderer.setClearColor(0x000000, 0);
+    } else {
+      renderer.setClearColor(0xffffff, 1);
+    }
+
+    renderer.render(scene, activeCamera);
+    const dataUrl = renderer.domElement.toDataURL('image/png');
+
+    renderer.setClearColor(CANVAS_BG_HEX, 1);
+    gridGroup.visible = prevGridVis;
+    selectionBoxHelper.visible = prevSelVis;
+    sectionHelperGroup.visible = prevSecHelperVis;
+    renderer.render(scene, activeCamera);
+
+    return dataUrl;
+  };
+
+  const dispose = () => {
+    window.cancelAnimationFrame(animFrameId);
+    resizeObserver.disconnect();
+    renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+    controls.dispose();
+    for (const d of disposables) d.dispose();
+    for (const d of sectionDisposables) d.dispose();
+    for (const d of measureDisposables) d.dispose();
+    selectionBoxHelper.dispose();
+    renderer.dispose();
+  };
+
+  return {
+    setCallbacks: (cbs) => {
+      onSelectCallback = cbs.onSelect;
+      onMeasurePointCallback = cbs.onMeasurePoint;
+    },
+    rebuildModel,
+    setOrthographic,
+    applyDisplayState,
+    applySectionPlane,
+    applyMeasurements,
+    fitToView,
+    setStandardView,
+    exportPngDataUrl,
+    dispose,
+  };
+}
+
+export function CadViewport({
+  ref,
+  model,
+  upAxis,
+  orthographic,
+  showEdges,
+  wireframe,
+  showGrid,
+  sectionPlane,
+  measureMode,
+  pendingMeasurePoint,
+  measurements,
+  visibleOccurrenceIds,
+  selectedOccurrenceIds,
+  onSelectOccurrence,
+  onMeasurePointClick,
+}: CadViewportProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<CadThreeController | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const ctrl = createCadThreeController(container);
+    controllerRef.current = ctrl;
+    return () => {
+      ctrl.dispose();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    controllerRef.current?.setCallbacks({
+      onSelect: onSelectOccurrence,
+      onMeasurePoint: onMeasurePointClick,
+    });
+  }, [onSelectOccurrence, onMeasurePointClick]);
+
+  useEffect(() => {
+    controllerRef.current?.rebuildModel(model, upAxis);
+  }, [model, upAxis]);
+
+  useEffect(() => {
+    controllerRef.current?.setOrthographic(orthographic);
+  }, [orthographic]);
+
+  useEffect(() => {
+    controllerRef.current?.applyDisplayState({
+      visibleOccurrenceIds,
+      selectedOccurrenceIds,
+      showEdges,
+      wireframe,
+      showGrid,
+    });
+  }, [visibleOccurrenceIds, selectedOccurrenceIds, showEdges, wireframe, showGrid]);
+
+  useEffect(() => {
+    controllerRef.current?.applySectionPlane(sectionPlane);
+  }, [sectionPlane]);
+
+  useEffect(() => {
+    controllerRef.current?.applyMeasurements({
+      measureMode,
+      pendingMeasurePoint,
+      measurements,
+    });
+  }, [measureMode, pendingMeasurePoint, measurements]);
+
+  useImperativeHandle(ref, () => ({
+    fitToView: (occurrenceIds?: string[]) => {
+      controllerRef.current?.fitToView(occurrenceIds);
+    },
+    setStandardView: (view: StandardViewId) => {
+      controllerRef.current?.setStandardView(view);
+    },
+    exportPngDataUrl: (background: 'white' | 'transparent') => {
+      return controllerRef.current?.exportPngDataUrl(background) ?? null;
+    },
+  }));
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#F1F5F9]"
+    />
+  );
+}

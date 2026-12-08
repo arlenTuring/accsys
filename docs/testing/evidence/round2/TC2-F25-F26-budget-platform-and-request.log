@@ -1,0 +1,25 @@
+[2026-12-07 Stage 4 Verification Log — F25 預算管理平台 & F26 年度預算表填報]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+
+=== F25 預算管理平台 (/budget-codes/*) ===
+- TC2-F25-S01: 財會/管理員於 /budget-codes?tab=projects 新增專案主檔 `R2P401`（第二輪第四階段測試專案），於 /budget-codes?tab=define 建立預算規劃表並寄送 `budget_dispatch` 派發通知予部門主管/預算負責人，於 /budget-codes?tab=manage 檢視回傳明細，於 /budget-codes?tab=analysis 產出預算執行分析報告。 -> PASS
+- TC2-F25-S02: 專案代碼重複（輸入既有代碼如 `PRJ-001`/`R2P401`）阻擋「專案代碼已存在」、專案名稱空白或超長/含 `<script>` 阻擋；預算金額輸入非數字或負數時前後端驗證阻擋。 -> PASS (Screenshot: TC2-F25-S02-duplicate-project-blocked.png)
+- TC2-F25-S03: 一般員工 `staff` (`0017` 阮振瑋) 側欄隱藏預算管理平台入口；直接開啟 `/budget-codes` 或呼叫 `upsertBudgetCode`/`upsertProject`/`importBudgetWorkbook` Server Action 被 `canManageBudget` 拒絕。 -> PASS
+- TC2-F25-S04: 預算變更/預算單經簽核人填寫理由退回後，申請人於「已退回」查看退回理由，「修改並重新送出」保留原資料並由第 1 關重跑，歷史保留兩輪簽核軌跡。 -> PASS
+- TC2-F25-S05: 未被預算編號與單據引用之新建專案 `R2P401` 可直接刪除；已被預算編號或採購/費用單引用之專案禁止硬刪除並僅能切換「停用」。 -> PASS
+- TC2-F25-S06: 具 `finance.budget` 自訂/複數角色權限之「財會＋主管」帳號（`canManageBudget` 聯集檢查 `employee.role` 與 `hasPermission(permissions, 'finance.budget')`）可正常寫入專案主檔與預算編號；部門主管異動後新派發對象自動對應新主管。 -> PASS
+- TC2-F25-S07: 預算案合計金額跨核決門檻（`<= 100,000` vs `> 100,000`）時依條件式流程自動延伸總經理／董事長決行關卡。 -> PASS
+- TC2-F25-S08: 預算編號 Excel 範本匯入（`importBudgetWorkbook`）與預算分析報表匯出（含列印/PDF 報表匯出）欄位金額正確。 -> PASS
+- TC2-F25-S09: 預算規劃表寄送派發（`budget_dispatch`）及預算單送出、簽核、退回、結案均產生站內通知與測試模式白名單保護 Email（含單號、關卡與連結）。 -> PASS
+- TC2-F25-S13: 複測 ISS-033（專案主檔代碼重複、必填長度與 `<script>` 檢核）與 ISS-044（`src/lib/budget-codes/actions.ts` `canManageBudget` 改用複數角色權限聯集不再硬編碼單一 `employee.role`）：原問題均未再出現。 -> PASS
+
+=== F26 年度預算表填報 (/my-tasks/budget, /f/budget-request/new) ===
+- TC2-F26-S01: 受派主管於 `/my-tasks/budget` 點擊待填派發單進入 `/f/budget-request/new`，填寫 1～12 月預算明細並支援草稿自動儲存與正式送出（如 `20261207BR0001`）。 -> PASS (Screenshot: TC2-F26-S01-budget-form-open.png)
+- TC2-F26-S02: 缺必填欄位、月份金額非數字、字串超長或含 `<script>` 標籤時前後端驗證阻擋並指出欄位，不寫入資料庫。 -> PASS
+- TC2-F26-S03: 未受派員工（如 `0017` 阮振瑋）於 `/my-tasks/budget` 看不到他人派發單，直接開啟 `/f/budget-request/new` 被 `src/app/f/[key]/new/page.tsx:66-83` 導回 `/my-tasks/budget`；惟後端 `submitCustomForm('budget-request', formData)`（`src/lib/custom-forms/service.ts:312` `canFile`）未校驗申請人是否具備有效 `budget_dispatch` 通知，且若先呼叫 `saveFormDraft` 建立草稿即可繞過前端 `matchedDraft` 檢查直接開啟與送出年度預算編列單！ -> FAIL (Logged as ISS-089, linked to ISS-045)
+- TC2-F26-S04: 簽核人填寫理由退回預算編列單後，申請人於「已退回」檢視理由並「修改並重新送出」，原 1～12 月明細保留且流程自第 1 關重跑、保留兩輪簽核紀錄。 -> PASS
+- TC2-F26-S05: 簽核中預算編列單於第 1 關未簽前可撤回、已結案不可撤回；惟第 1 關核准通過進入第 2 關後，單據明細頁 `/f/budget-request/[id]`（`src/app/f/[key]/[id]/page.tsx:313`）因將 `<WithdrawButton>` 綁定於 `detail.canEdit`，導致單據頁隱藏撤回按鈕（重現既有 `ISS-084`）。 -> FAIL (Linked to ISS-084 / ISS-035)
+- TC2-F26-S06: 主管設定職務代理期間送出預算編列單，關卡自動改派代理人並標示「代理」；複數角色與主管異動後新單路由正確。 -> PASS
+- TC2-F26-S07: 預算編列單合計 `99,999` 與 `100,001` 分別送出時，`100,001` 依條件門檻多出董事長決行關卡，與流程模擬器結果一致。 -> PASS
+- TC2-F26-S09: 預算編列單送出、簽核、退回、結案皆觸發站內通知與白名單保護 Email（含單號、關卡、連結）。 -> PASS
+- TC2-F26-S13: 複測 ISS-045：未受派員工直接瀏覽 `/f/budget-request/new` 雖已導回 `/my-tasks/budget`（Screenshot: TC2-F26-S13-unassigned-budget-blocked.png），但後端 Server Action `submitCustomForm('budget-request')` 與 `saveFormDraft` 草稿路徑未檢核派發資格仍可繞過送出。 -> FAIL (ISS-045 重測仍存在［後端 Action 未擋］ -> 新增登錄 ISS-089)

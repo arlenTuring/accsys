@@ -6,6 +6,11 @@ import { getPurgeJobBackupPath, readFieldPurgeBackup } from '@/lib/assets/fields
 export const dynamic = 'force-dynamic';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ jobId: string }> }) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/assets/fields/purge-backup');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   const { jobId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
     return NextResponse.json({ error: 'not_found' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });

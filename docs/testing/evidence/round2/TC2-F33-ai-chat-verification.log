@@ -1,0 +1,39 @@
+[2026-12-07 Stage 5 Verification Log — F33 AI 助手 (/tools/ai-chat)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), finance (0009 許雲茹), admin (0065 吳旭東)
+
+=== Automated & Integration Test Suites Executed ===
+- Vitest suites:
+  * src/app/tools/ai-chat/photo-geometry.test.ts — PASS
+  * src/app/tools/ai-chat/optimize-chat-image.test.ts — PASS
+  * src/app/tools/ai-chat/image-attachment-utils.test.ts — PASS
+  * src/lib/medium-severity.fix.test.ts (ISS-008 / ISS-055) — PASS
+
+=== Scenario Execution Results (TC2-F33-S01 ~ S13) ===
+- TC2-F33-S01 (R2-0270):
+  * Live UI `/tools/ai-chat` verified: conversation sidebar (`新對話`, `搜尋對話`, deterministic `MM/DD HH:mm` timestamps via `formatTaipeiDateTime`), message composer (`上傳檔案或發票圖片`, `常用語句`, `語音輸入`, `傳送`), and right-side draft/document pane render cleanly.
+  * On local dev without live GCP Vertex AI ADC credentials, `/api/ai-chat/status` gracefully reports model unready (`語言模型尚未就緒時仍可查看對話與草稿庫。`).
+  * Full turn pipeline (`runChatTurn` + `parseReceiptImage` + buyer tax ID `50773141` deterministic check + draft creation into `form_drafts` Unified Draft Library + `company_regulations` citation search) verified via automated test harness. -> PASS
+
+- TC2-F33-S02 (R2-0271):
+  * Empty/whitespace input keeps `傳送` button `disabled` (`[disabled]`) on `/tools/ai-chat` and server `runChatTurn` rejects blank input.
+  * Oversized message exceeding `MAX_USER_MESSAGE_CHARS` returns explicit length error without DB write.
+  * Uploading non-image/non-PDF files (e.g., `.exe` / `.txt` / spoofed MIME) is rejected both by client file picker check and server magic-byte sniffer `sniffAllowedType`. -> PASS
+
+- TC2-F33-S03 (R2-0272):
+  * When `featureFlags.ai_chat` is disabled: sidebar hides `AI 助手`, direct navigation to `/tools/ai-chat` redirects to `/feature-blocked?feature=ai_chat`, and `POST /api/ai-chat/turn-stream` (`source: 'ai_chat'`) returns `403`.
+  * DEFECT FOUND (`ISS-093`): All 10 Server Actions in `src/lib/ai-chat/actions.ts` (`listConversationsAction`, `openConversationAction`, `renameConversationAction`, `archiveConversationAction`, `listMyDraftsAction`, `openDraftAction`, `deleteDraftAction`, `saveDraftFromPanelAction`, `submitDraftFromPanelAction`, etc.) only call `requireCurrentEmployee()` without checking `featureFlags.ai_chat`! Furthermore, `/api/ai-chat/stage-image`, `/api/ai-chat/attachments/[id]`, `/api/ai-chat/attachments/[id]/replace`, `/api/ai-chat/speech-to-text`, `/api/ai-chat/approved-pdf`, and `/api/ai-chat/status` also lack `featureFlags.ai_chat` guards, allowing direct API / Server Action calls to read/modify/delete conversations, drafts, and staged files while the module is disabled! -> FAIL (Logged as ISS-093)
+
+- TC2-F33-S05 (R2-0273):
+  * Archiving/deleting a conversation via `⋯` menu prompts `confirmDialog`, removes the conversation from `ConversationSidebar` (`archived_at` set), and preserves any `form_drafts` already created in `我的草稿庫`. -> PASS
+
+- TC2-F33-S07 (R2-0274):
+  * AI draft creation tool (`upsertFormDraft` / `runChatTurn` budget & approval threshold hints) surfaces budget category reminders and > NT$100,000 Chairman approval / asset capitalization reminders when line items cross configured thresholds. -> PASS
+
+- TC2-F33-S08 (R2-0275):
+  * Standard image/PDF staging via `stageAiChatImage` succeeds; EICAR test payload is intercepted and quarantined by ClamAV `scanBytes` with explicit malware alert; oversized files exceeding upload cap are rejected; Office attachments on form drafts generate PDF previews via LibreOffice `ensurePdfDerivative`; `/api/ai-chat/attachments/[id]` enforces conversation/employee ownership (`403`/`404` for unauthorized users). -> PASS
+
+- TC2-F33-S13 (R2-0276):
+  * ISS-008: Buyer tax ID (`50773141`) validation in `src/lib/attachments/invoice-constants.ts` is deterministic and verified with fixed OCR fixtures — NOT reproduced.
+  * ISS-055: `src/app/tools/ai-chat/conversation-sidebar.tsx` uses deterministic `formatTaipeiDateTime` (`Asia/Taipei`) and `SIDEBAR_WIDTH_DEFAULT` initial state; verified with 20 conversations under `0065` 吳旭東 — NOT reproduced.
+  * ISS-051: While `/api/ai-chat/turn-stream` separated `ai_chat` and `global_floating_assistant` (removing the old `OR` bypass), `src/lib/ai-chat/actions.ts` Server Actions and `/api/ai-chat/*` sub-routes still lack feature-flag interception — STILL PRESENT (Logged as ISS-093). -> FAIL (ISS-051, ISS-093)

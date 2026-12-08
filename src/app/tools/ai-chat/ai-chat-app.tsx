@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { confirmDialog } from '@/app/components/dialog';
 import {
   prewarmSpeechTranslations,
@@ -213,6 +214,7 @@ export function AiChatApp() {
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<ClientImageAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [navPending, startNav] = useTransition();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -239,9 +241,11 @@ export function AiChatApp() {
   const sidebarDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const attachmentsRef = useRef(attachments);
-  attachmentsRef.current = attachments;
   const conversationIdRef = useRef(conversationId);
-  conversationIdRef.current = conversationId;
+  useLayoutEffect(() => {
+    attachmentsRef.current = attachments;
+    conversationIdRef.current = conversationId;
+  }, [attachments, conversationId]);
   /** Bumps on conversation switch / logout so in-flight uploads cannot patch the wrong session. */
   const uploadEpochRef = useRef(0);
   const uploadInFlightRef = useRef(new Set<string>());
@@ -251,10 +255,15 @@ export function AiChatApp() {
 
   useObjectUrlCleanup(attachments);
 
+  const [prevConvId, setPrevConvId] = useState(conversationId);
+  if (prevConvId !== conversationId) {
+    setPrevConvId(conversationId);
+    setAttachments([]);
+  }
+
   useEffect(() => {
     uploadEpochRef.current += 1;
     uploadInFlightRef.current.clear();
-    setAttachments([]);
   }, [conversationId]);
 
   useEffect(() => {
@@ -563,54 +572,57 @@ export function AiChatApp() {
   );
 
   useEffect(() => {
-    let preferred: string | null = null;
-    try {
-      setSidebarCollapsed(loadSidebarCollapsedPref(SIDEBAR_PREF_USER));
-      setSidebarWidth(loadSidebarWidthPref(SIDEBAR_PREF_USER));
-      preferred = sessionStorage.getItem(CONV_PREF);
-      const bound = sessionStorage.getItem(BOUND_DRAFT_PREF);
-      if (bound) {
-        const parsed = JSON.parse(bound) as { draftId: string; title: string; version?: number };
-        if (parsed?.draftId) setBoundDraft(parsed);
+    const frame = requestAnimationFrame(() => {
+      let preferred: string | null = null;
+      try {
+        setSidebarCollapsed(loadSidebarCollapsedPref(SIDEBAR_PREF_USER));
+        setSidebarWidth(loadSidebarWidthPref(SIDEBAR_PREF_USER));
+        preferred = sessionStorage.getItem(CONV_PREF);
+        const bound = sessionStorage.getItem(BOUND_DRAFT_PREF);
+        if (bound) {
+          const parsed = JSON.parse(bound) as { draftId: string; title: string; version?: number };
+          if (parsed?.draftId) setBoundDraft(parsed);
+        }
+        const pref = loadDocTabsPref();
+        if (pref.order.length) {
+          const restored: DocTab[] = pref.order.map((o) => ({
+            tabId: tabKey(o.resourceType, o.resourceId),
+            resourceType: o.resourceType,
+            resourceId: o.resourceId,
+            title: o.title,
+            loadState: 'loading',
+            saveState: 'clean',
+          }));
+          setTabs(restored);
+          setActiveTabId(pref.activeKey ?? restored[0]?.tabId ?? null);
+        }
+      } catch {
+        /* ignore */
       }
-      const pref = loadDocTabsPref();
-      if (pref.order.length) {
-        const restored: DocTab[] = pref.order.map((o) => ({
-          tabId: tabKey(o.resourceType, o.resourceId),
-          resourceType: o.resourceType,
-          resourceId: o.resourceId,
-          title: o.title,
-          loadState: 'loading',
-          saveState: 'clean',
-        }));
-        setTabs(restored);
-        setActiveTabId(pref.activeKey ?? restored[0]?.tabId ?? null);
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('c');
+      const draftFromUrl = params.get('draft');
+      loadConversation({ conversationId: fromUrl || preferred });
+      // Arriving from a reminder / 我的申請草稿庫: open the named draft.
+      try {
+        const handed = sessionStorage.getItem('accsys.ai.openDraft');
+        sessionStorage.removeItem('accsys.ai.openDraft');
+        const draft = handed ? (JSON.parse(handed) as { draftId?: string; title?: string }) : null;
+        if (draft?.draftId) openDraftRef.current(draft.draftId, { title: draft.title ?? '草稿' });
+        else if (draftFromUrl && /^[0-9a-f-]{36}$/i.test(draftFromUrl)) {
+          openDraftRef.current(draftFromUrl, { title: '草稿' });
+        }
+        const prefill = sessionStorage.getItem('accsys.ai.prefillPrompt');
+        if (prefill) {
+          sessionStorage.removeItem('accsys.ai.prefillPrompt');
+          setInput(prefill);
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
-    }
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get('c');
-    const draftFromUrl = params.get('draft');
-    loadConversation({ conversationId: fromUrl || preferred });
-    // Arriving from a reminder / 我的申請草稿庫: open the named draft.
-    try {
-      const handed = sessionStorage.getItem('accsys.ai.openDraft');
-      sessionStorage.removeItem('accsys.ai.openDraft');
-      const draft = handed ? (JSON.parse(handed) as { draftId?: string; title?: string }) : null;
-      if (draft?.draftId) openDraftRef.current(draft.draftId, { title: draft.title ?? '草稿' });
-      else if (draftFromUrl && /^[0-9a-f-]{36}$/i.test(draftFromUrl)) {
-        openDraftRef.current(draftFromUrl, { title: '草稿' });
-      }
-      const prefill = sessionStorage.getItem('accsys.ai.prefillPrompt');
-      if (prefill) {
-        sessionStorage.removeItem('accsys.ai.prefillPrompt');
-        setInput(prefill);
-      }
-    } catch {
-      /* ignore */
-    }
-    void getAiChatStatus().then((s) => setStatusMeta({ model: s.model, ok: s.ok && s.enabled }));
+      void getAiChatStatus().then((s) => setStatusMeta({ model: s.model, ok: s.ok && s.enabled }));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [loadConversation]);
 
   useEffect(() => {
@@ -624,15 +636,15 @@ export function AiChatApp() {
 
   function handleIntent(intent: string) {
     if (intent === 'open_draft_library') {
-      window.location.href = '/applications/drafts';
+      router.push('/applications/drafts');
       return;
     }
     if (intent === 'view_announcements') {
-      window.location.href = '/announcements';
+      router.push('/announcements');
       return;
     }
     if (intent === 'view_surveys') {
-      window.location.href = '/surveys';
+      router.push('/surveys');
       return;
     }
     if (intent === 'view_pending' || intent === 'view_mine') {
@@ -965,29 +977,32 @@ export function AiChatApp() {
     });
   }
 
-  function extractSpeakableMessageContent(message: UiMessage): string {
-    if (message.text?.trim()) {
-      return message.text.trim();
-    }
-    const parts: string[] = [];
-    for (const b of message.blocks ?? []) {
-      if (b.kind === 'text' && b.text?.trim()) {
-        parts.push(b.text.trim());
-      } else if (b.kind === 'document_summary') {
-        const lines = b.fields.map((f) => `${tr(f.label)}：${f.value}`);
-        parts.push(`${tr(b.title)}\n${lines.join('\n')}`);
-      } else if (b.kind === 'action_result' && b.message) {
-        parts.push(b.message);
-      } else if (b.kind === 'submission_card') {
-        parts.push(`${tr(b.formName)}（${b.formNumber}）${b.summary ? `：${b.summary}` : ''}`);
+  const extractSpeakableMessageContent = useCallback(
+    (message: UiMessage): string => {
+      if (message.text?.trim()) {
+        return message.text.trim();
       }
-    }
-    return parts.join('\n').trim();
-  }
+      const parts: string[] = [];
+      for (const b of message.blocks ?? []) {
+        if (b.kind === 'text' && b.text?.trim()) {
+          parts.push(b.text.trim());
+        } else if (b.kind === 'document_summary') {
+          const lines = b.fields.map((f) => `${tr(f.label)}：${f.value}`);
+          parts.push(`${tr(b.title)}\n${lines.join('\n')}`);
+        } else if (b.kind === 'action_result' && b.message) {
+          parts.push(b.message);
+        } else if (b.kind === 'submission_card') {
+          parts.push(`${tr(b.formName)}（${b.formNumber}）${b.summary ? `：${b.summary}` : ''}`);
+        }
+      }
+      return parts.join('\n').trim();
+    },
+    [tr]
+  );
 
   useEffect(() => {
     stopActiveSpeech();
-    setSpeakingMessageId(null);
+    const frame = requestAnimationFrame(() => setSpeakingMessageId(null));
     const modelTexts = messages
       .filter((m) => m.role === 'model')
       .map((m) => extractSpeakableMessageContent(m))
@@ -995,7 +1010,8 @@ export function AiChatApp() {
     if (modelTexts.length > 0) {
       prewarmSpeechTranslations(modelTexts, locale);
     }
-  }, [locale, messages]);
+    return () => cancelAnimationFrame(frame);
+  }, [locale, messages, extractSpeakableMessageContent]);
 
   function toggleSpeakMessage(message: UiMessage) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;

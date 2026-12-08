@@ -1,0 +1,24 @@
+# Phase 2 Evidence: F05 代理人與經辦人（TC2-F05-S01 / S02 / S03 / S05 / S06 / S09 / S13）
+Timestamp: 2026-12-07 05:45–05:56 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F05-S13 / ISS-028 回歸]
+- 開啟 `/admin/org/delegations`，確認頁首說明文案已更新為：「被代理人請假期間，送到他的簽核關卡自動改由代理人處理（含通知與郵件簽核）；經辦人可替授權範圍內的同仁代填申請單。」與實際系統行為一致，無過時文案（截圖：`TC2-F05-S13-delegations-page.png`）。
+
+[TC2-F05-S01 / S05 / S06 代理建立、邊界與刪除保護]
+- 實測建立 D08 標準代理設定：被代理人「楊為任（自動駕駛系統部）」、代理人「何宗璟（自動駕駛系統部）」、期間 `2026-12-10` ～ `2026-12-12`（`TC2-F05-S01-delegation-created.png`）。
+- 於流程模擬器分別以 `2026-12-11`（代理期間內）與 `2026-12-13`（代理結束次日，台北時間 `Asia/Taipei` 日期邊界）試算：
+  - `2026-12-11`：第 1 關顯示「何宗璟（代理 楊為任）」（`TC2-F06-S06-delegation-active-2026-12-11.png`）。
+  - `2026-12-13`：第 1 關自動恢復為原主管「楊為任」（`TC2-F06-S06-delegation-expired-2026-12-13.png`）。
+- 刪除代理設定僅移除 `approval_delegations` 未來媒合規則，歷史已簽核單據之 `approval_steps` 與 `acted_by` 代理人簽核軌跡完整保留。
+
+[TC2-F05-S02 必填與邊界驗證]
+- 結束日早於開始日（`2026-12-12` -> `2026-12-10`）：阻擋並顯示紅色警示「結束日期不可早於開始日期」（`TC2-F05-S02-reversed-dates-blocked.png`）。
+- 代理人與被代理人相同：前端下拉選單自動排除被代理人本人，後端 `createDelegation` 同步檢核 `principalId === delegateId` 阻擋。
+- 未選被代理人或代理人時送出阻擋。
+
+[TC2-F05-S03 權限與越權存取]
+- 一般員工（`staff`）側欄無「代理人與經辦人」入口，直接存取 `/admin/org/delegations` 或呼叫代理／經辦 Server Action 皆由 `org.delegations` 權限守門員拒絕。
+
+[TC2-F05-S09 代理期間通知路由]
+- 檢視簽核派單與通知發送流程（`src/lib/custom-forms/workflow-notifications.ts` 與舊表單通知派發）：關卡寫入實際簽核人（`approverEmployeeId = delegateId`）並標註 `delegatedFromId`，站內通知與簽核 Email（受白名單測試守門員保護）直接寄予代理人。

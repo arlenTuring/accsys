@@ -1,0 +1,19 @@
+[2026-12-07 Stage 5 Verification Log — F34 全域懸浮小幫手 (GlobalAssistant)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), finance (0009 許雲茹), admin (0065 吳旭東)
+
+=== Scenario Execution Results (TC2-F34-S01 ~ S13) ===
+- TC2-F34-S01 (R2-0277):
+  * Verified bottom-left floating trigger button `ACCSYS 小助手` (`src/app/components/global-assistant.tsx`) rendered across `/tools/pdf-editor`, `/tools/guide`, `/admin/guide`, and form pages.
+  * Opening the assistant drawer overlays without unmounting or resetting underlying form inputs, and `GlobalAssistant` prepends current route metadata (`[頁面上下文] path=...`) with `source: 'floating'` when invoking `/api/ai-chat/turn-stream`. -> PASS
+
+- TC2-F34-S02 (R2-0278):
+  * Blank input cannot be submitted (`disabled` send button + server trim check); overly long messages are blocked with length error; `<script>alert(1)</script>` payloads are rendered inert as escaped text via `SafeMarkdown` and blocked from script execution without corrupting conversation state. -> PASS
+
+- TC2-F34-S03 (R2-0279):
+  * When `global_floating_assistant` is disabled in `feature_flags`, `AppShell` (`src/app/components/app-shell.tsx`) omits `<GlobalAssistant />` for all roles, and `POST /api/ai-chat/turn-stream` with `source: 'floating'` returns `403`.
+  * DEFECT FOUND (`ISS-093`): Shared conversation Server Actions in `src/lib/ai-chat/actions.ts` (`listConversationsAction`, `openConversationAction`, `renameConversationAction`, `archiveConversationAction`) do not verify `global_floating_assistant` or `ai_chat` flags, allowing authenticated requests to query/manipulate conversation history even when floating/AI assistant flags are disabled. -> FAIL (Logged as ISS-093)
+
+- TC2-F34-S13 (R2-0280):
+  * ISS-054: `GlobalAssistant` injects current pathname/page title context (`[頁面上下文]`) and renders mobile trigger button at `375px` viewport without `hidden md:block` hiding — NOT reproduced.
+  * ISS-051: `turn-stream` properly checks `global_floating_assistant` AND `ai_chat` according to `source`, but shared Server Actions in `src/lib/ai-chat/actions.ts` and auxiliary `/api/ai-chat/*` endpoints still lack feature-flag guards — STILL PRESENT (Logged as ISS-093). -> FAIL (ISS-051, ISS-093)

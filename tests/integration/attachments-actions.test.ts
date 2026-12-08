@@ -106,7 +106,11 @@ describe('attachments actions', () => {
       new File([new Uint8Array([1])], 'malware.exe', { type: 'application/x-msdownload' })
     );
     const result = await uploadAttachment('purchase_order', orderId, formData);
-    expect(result).toMatchObject({ ok: false, error: '僅接受 PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX（以檔案內容判斷）' });
+    expect(result).toMatchObject({
+      ok: false,
+      error:
+        '僅接受 PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX 與 3D CAD（3DXML／STEP／IGES／GLB／STL，以檔案內容判斷）',
+    });
   });
 
   it('uploads a file, records it, and returns a download URL to a participant', async () => {

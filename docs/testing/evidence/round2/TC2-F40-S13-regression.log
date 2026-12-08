@@ -1,0 +1,6 @@
+[TC2-F40-S13] 第一輪問題回歸（ISS-024、ISS-057）實測紀錄
+執行時間：2026-12-07 05:19 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. ISS-024：用印負責人待處理用印任務（`pendingSealTasks`）已納入 `getMyTaskCounts` 與側欄「公司用印工作台」待辦徽章，角色標籤顯示正確，不再漏計。
+2. ISS-057：關閉任一表單或工具模組時，`getMyTaskCounts` 與 `getMyApprovalQueueAll` 皆依 `featureFlags` 即時隱藏停用模組之待辦項目與數字；重新開啟模組後恢復顯示。

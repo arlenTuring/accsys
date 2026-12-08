@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BATCH_FILE_MAX_BYTES, BATCH_TOTAL_MAX_BYTES } from '@/lib/attachments/batch';
 import { formatBytesLabel } from '@/lib/attachments/policy';
 import { MAX_ATTACHMENTS_PER_FORM } from '@/lib/attachments/validate';
 
-const ALLOWED_EXT = /\.(pdf|png|jpe?g|webp|heic|heif|docx|xlsx|pptx)$/i;
+const ALLOWED_EXT = /\.(pdf|png|jpe?g|webp|heic|heif|docx|xlsx|pptx|3dxml|step|stp|p21|iges|igs|glb|stl)$/i;
 const IMAGE_PREVIEW = /^image\/(jpeg|png|webp|gif)$/i;
 
 export const fmtFileSize = (bytes: number) =>
@@ -38,25 +38,30 @@ export function PendingFilesField({
   const [previews, setPreviews] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setPreviews((prev) => {
-      const next: Record<string, string> = {};
-      const keep = new Set<string>();
-      for (const f of files) {
-        const k = fileKey(f);
-        keep.add(k);
-        if (IMAGE_PREVIEW.test(f.type)) {
-          next[k] = prev[k] ?? URL.createObjectURL(f);
+    const frame = requestAnimationFrame(() => {
+      setPreviews((prev) => {
+        const next: Record<string, string> = {};
+        const keep = new Set<string>();
+        for (const f of files) {
+          const k = fileKey(f);
+          keep.add(k);
+          if (IMAGE_PREVIEW.test(f.type)) {
+            next[k] = prev[k] ?? URL.createObjectURL(f);
+          }
         }
-      }
-      for (const [k, url] of Object.entries(prev)) {
-        if (!keep.has(k)) URL.revokeObjectURL(url);
-      }
-      return next;
+        for (const [k, url] of Object.entries(prev)) {
+          if (!keep.has(k)) URL.revokeObjectURL(url);
+        }
+        return next;
+      });
     });
+    return () => cancelAnimationFrame(frame);
   }, [files]);
 
   const previewsRef = useRef(previews);
-  previewsRef.current = previews;
+  useLayoutEffect(() => {
+    previewsRef.current = previews;
+  }, [previews]);
   useEffect(() => {
     return () => {
       for (const url of Object.values(previewsRef.current)) URL.revokeObjectURL(url);
@@ -78,7 +83,7 @@ export function PendingFilesField({
       const next = [...files];
       for (const f of incomingList) {
         if (!ALLOWED_EXT.test(f.name)) {
-          setError(`「${f.name}」格式不支援（PDF／JPEG／PNG／WebP／HEIC／Office）`);
+          setError(`「${f.name}」格式不支援（PDF／JPEG／PNG／WebP／HEIC／Office／3D CAD）`);
           continue;
         }
         if (f.size > BATCH_FILE_MAX_BYTES) {
@@ -134,7 +139,7 @@ export function PendingFilesField({
           ref={inputRef}
           type="file"
           multiple
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.xlsx,.pptx,image/*"
+          accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.xlsx,.pptx,.3dxml,.step,.stp,.p21,.iges,.igs,.glb,.stl,image/*"
           className="hidden"
           onChange={(e) => void add(e.target.files)}
         />
@@ -161,7 +166,9 @@ export function PendingFilesField({
                         ? 'PDF'
                         : /\.(docx?|xlsx?|pptx?)$/i.test(f.name)
                           ? 'Office'
-                          : '檔案'}
+                          : /\.(3dxml|step|stp|p21|iges|igs|glb|stl)$/i.test(f.name)
+                            ? '3D CAD'
+                            : '檔案'}
                     </span>
                   )}
                 </div>
@@ -186,9 +193,9 @@ export function PendingFilesField({
         </ul>
       )}
       <p className="mt-1 text-xs text-td-muted">
-        格式：PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX（單檔{' '}
+        格式：PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX、3D CAD（3DXML／STEP／IGES／GLB／STL；單檔{' '}
         {formatBytesLabel(BATCH_FILE_MAX_BYTES)} 以內，每張表單最多 {maxFiles} 個；單次合計{' '}
-        {formatBytesLabel(BATCH_TOTAL_MAX_BYTES)}）。檔案以原檔保存。
+        {formatBytesLabel(BATCH_TOTAL_MAX_BYTES)}）。檔案以原檔保存並經安全掃描。
       </p>
     </>
   );

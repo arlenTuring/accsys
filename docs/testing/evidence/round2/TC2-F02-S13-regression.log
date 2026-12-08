@@ -1,0 +1,7 @@
+[TC2-F02-S13] 第一輪問題回歸（ISS-013、ISS-014、ISS-027）實測紀錄
+執行時間：2026-12-07 05:06 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. ISS-013：登入頁與頂部切換選單 `DEV_PERSONAS`（`0075` 汪怡伶）角色說明已同步更新，無過時描述。
+2. ISS-014：複數角色變更寫入之稽核事件名稱與 `/admin/system-logs?tab=permissions` 查詢過濾器完全一致，中文動作名稱正確呈現。
+3. ISS-027（及 ISS-070 修補）：複數角色權限判定於資料庫交易內外皆取 `employees.role` 與 `employee_access_roles` 之聯集，不再發生交易內誤判無權限問題。

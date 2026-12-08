@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createMySignatureAction, listMySignaturesAction } from '@/lib/signatures/actions';
+import type { EmployeeSignatureItem } from '@/lib/signatures/service';
 import { DEFAULT_INK_COLOR } from './types';
 
 export type InkPoint = {
@@ -227,13 +229,65 @@ function persistSavedSignatures(items: SavedSignatureItem[]) {
   }
 }
 
+/**
+ * ISS-095 (複查加固): 過濾本機 `localStorage` 暫存簽名匣中已存在於伺服器 `employee_signatures` 之重複影像，
+ * 避免使用者將手寫簽名同步寫回伺服器簽名庫後，在 PDF 編輯器介面出現雙重重複卡片。
+ */
+export function deduplicateLocalSignaturesAgainstSystem(
+  localItems: readonly SavedSignatureItem[] | undefined | null,
+  systemItems: readonly EmployeeSignatureItem[] | undefined | null,
+): SavedSignatureItem[] {
+  if (!Array.isArray(localItems) || localItems.length === 0) return [];
+  const systemDataUrls = new Set(
+    (systemItems ?? []).map((s) => (typeof s?.imageDataUrl === 'string' ? s.imageDataUrl.trim() : '')),
+  );
+  return localItems.filter(
+    (item) =>
+      Boolean(item) &&
+      typeof item.dataUrl === 'string' &&
+      item.dataUrl.startsWith('data:image/png') &&
+      !systemDataUrls.has(item.dataUrl.trim()),
+  );
+}
+
+/**
+ * ISS-095: Sorts employee system signatures deterministically with default signature first,
+ * followed by newest signatures, and filters out invalid data URLs.
+ */
+export function sortSystemSignaturesForPdfEditor(
+  items: readonly EmployeeSignatureItem[] | undefined | null,
+): EmployeeSignatureItem[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  return items
+    .filter(
+      (s): s is EmployeeSignatureItem =>
+        Boolean(s) &&
+        typeof s.id === 'string' &&
+        typeof s.imageDataUrl === 'string' &&
+        s.imageDataUrl.startsWith('data:image/png') &&
+        Number(s.widthPx) > 0 &&
+        Number(s.heightPx) > 0,
+    )
+    .slice()
+    .sort((a, b) => {
+      if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+}
+
 type Props = {
   open: boolean;
+  initialSystemSignatures?: EmployeeSignatureItem[];
   onClose: () => void;
   onConfirm: (result: CroppedHandwritingResult) => void;
 };
 
-export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
+export function HandwritingPadModal({
+  open,
+  initialSystemSignatures = [],
+  onClose,
+  onConfirm,
+}: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pressedOutsideRef = useRef(false);
@@ -247,6 +301,14 @@ export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
   const [inkColor, setInkColor] = useState(DEFAULT_INK_COLOR);
   const [strokeWidth, setStrokeWidth] = useState<number>(3.5);
   const [validationMsg, setValidationMsg] = useState<string | null>(null);
+  const [systemSignatures, setSystemSignatures] = useState<EmployeeSignatureItem[]>(() =>
+    sortSystemSignaturesForPdfEditor(initialSystemSignatures),
+  );
+  const [prevInitialSigs, setPrevInitialSigs] = useState(initialSystemSignatures);
+  if (prevInitialSigs !== initialSystemSignatures) {
+    setPrevInitialSigs(initialSystemSignatures);
+    setSystemSignatures(sortSystemSignaturesForPdfEditor(initialSystemSignatures));
+  }
   const [savedItems, setSavedItems] = useState<SavedSignatureItem[]>(() =>
     loadSavedSignatures()
   );
@@ -261,6 +323,28 @@ export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
       setStatusNotice(null);
     }
   }
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    listMySignaturesAction()
+      .then((res) => {
+        if (!cancelled && res.ok) {
+          setSystemSignatures(sortSystemSignaturesForPdfEditor(res.signatures));
+        }
+      })
+      .catch(() => {
+        /* keep initialSystemSignatures fallback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const defaultSystemSignature = useMemo(
+    () => systemSignatures.find((s) => s.isDefault) ?? systemSignatures[0] ?? null,
+    [systemSignatures],
+  );
 
   const redrawCanvas = useCallback(
     (completedStrokes: readonly InkStroke[], inProgress: InkStroke | null) => {
@@ -375,11 +459,42 @@ export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
     setStatusNotice(null);
   };
 
-  const handleSaveToPresets = () => {
+  const visibleSavedItems = useMemo(
+    () => deduplicateLocalSignaturesAgainstSystem(savedItems, systemSignatures),
+    [savedItems, systemSignatures],
+  );
+
+  const handleSaveToPresets = async () => {
     const cropped = exportCroppedStrokesToDataUrl(strokes);
     if (!cropped) {
       setValidationMsg('請先在下方畫布手寫簽名或塗鴉，再儲存為常用簽名。');
       return;
+    }
+    setValidationMsg(null);
+    // ISS-095 (複查加固): 雙向同步 — 於 PDF 編輯器手寫儲存常用簽名時優先寫入伺服器 employee_signatures，
+    // 使「個人設定 -> 我的電子簽名」與其他裝置即刻同步；若離線或已達 6 組上限則自動退回本機暫存匣。
+    try {
+      const syncRes = await createMySignatureAction({
+        label: 'PDF 工具手寫簽名',
+        imageDataUrl: cropped.dataUrl,
+        widthPx: cropped.widthPx,
+        heightPx: cropped.heightPx,
+        makeDefault: systemSignatures.length === 0,
+      });
+      if (syncRes.ok) {
+        setSystemSignatures((prev) =>
+          sortSystemSignaturesForPdfEditor([
+            syncRes.signature,
+            ...prev.map((item) =>
+              syncRes.signature.isDefault ? { ...item, isDefault: false } : item,
+            ),
+          ]),
+        );
+        setStatusNotice('已同步存入您的跨裝置「個人電子簽名庫」，個人設定與簽核單據皆可共用。');
+        return;
+      }
+    } catch {
+      /* fallback to browser localStorage when unauthenticated or network unavailable */
     }
     const nextItem: SavedSignatureItem = {
       id: `sig_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -391,7 +506,7 @@ export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
     const updated = [nextItem, ...savedItems].slice(0, MAX_SAVED_SIGNATURES);
     setSavedItems(updated);
     persistSavedSignatures(updated);
-    setStatusNotice('已存入常用簽名，日後可直接點選快速貼上。');
+    setStatusNotice('已存入本機常用簽名匣（雲端簽名庫已滿或暫無法連線），日後可直接點選快速貼上。');
   };
 
   const handleDeleteSaved = (id: string) => {
@@ -626,14 +741,84 @@ export function HandwritingPadModal({ open, onClose, onConfirm }: Props) {
           </p>
         )}
 
-        {/* 常用簽名快速貼上列 */}
-        {savedItems.length > 0 && (
-          <div className="mt-4 border-t border-td-border pt-3">
+        {/* ISS-095: 系統個人電子簽名庫（跨裝置同步，預設簽名置頂） */}
+        <div className="mt-4 border-t border-td-border pt-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-td-blue-dark">
+              我的個人電子簽名（跨裝置同步・點選直接貼上頁面）
+            </p>
+            {defaultSystemSignature && (
+              <button
+                type="button"
+                onClick={() =>
+                  onConfirm({
+                    dataUrl: defaultSystemSignature.imageDataUrl,
+                    widthPx: defaultSystemSignature.widthPx,
+                    heightPx: defaultSystemSignature.heightPx,
+                  })
+                }
+                className="btn-secondary !px-2.5 !py-1 text-xs font-semibold"
+              >
+                一鍵套用系統預設簽名
+              </button>
+            )}
+          </div>
+          {systemSignatures.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-td-border bg-td-surface px-3 py-2 text-xs text-td-muted">
+              尚未建立跨裝置系統電子簽名；可於左下角個人選單「我的電子簽名」新增預設簽章，或直接使用上方畫布手寫。
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {systemSignatures.map((sig) => (
+                <button
+                  key={sig.id}
+                  type="button"
+                  onClick={() =>
+                    onConfirm({
+                      dataUrl: sig.imageDataUrl,
+                      widthPx: sig.widthPx,
+                      heightPx: sig.heightPx,
+                    })
+                  }
+                  title={`套用${sig.isDefault ? '系統預設簽名：' : '個人簽名：'}${sig.label}`}
+                  className={`group flex flex-col items-start gap-1 rounded-lg border p-2 text-left transition ${
+                    sig.isDefault
+                      ? 'border-td-blue bg-td-blue-light/50 hover:bg-td-blue-light'
+                      : 'border-td-border bg-td-surface hover:border-td-blue'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-1.5">
+                    <span className="max-w-[96px] truncate text-[11px] font-medium text-td-blue-dark">
+                      {sig.label}
+                    </span>
+                    {sig.isDefault && (
+                      <span className="shrink-0 rounded border border-td-blue/30 bg-td-blue-light px-1.5 py-0.5 text-[10px] font-semibold text-td-blue">
+                        系統預設簽名
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex h-11 w-32 items-center justify-center overflow-hidden rounded bg-white p-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={sig.imageDataUrl}
+                      alt={sig.isDefault ? `系統預設簽名：${sig.label}` : sig.label}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 本機暫存常用簽名快速貼上列 */}
+        {visibleSavedItems.length > 0 && (
+          <div className="mt-3 border-t border-td-border pt-3">
             <p className="mb-2 text-xs font-semibold text-td-muted">
-              常用簽名匣（點一下可直接貼到頁面上移動）
+              本機暫存常用簽名匣（點一下可直接貼到頁面上移動）
             </p>
             <div className="flex flex-wrap gap-2">
-              {savedItems.map((sig, idx) => (
+              {visibleSavedItems.map((sig, idx) => (
                 <div
                   key={sig.id}
                   className="group relative flex items-center rounded-lg border border-td-border bg-td-surface p-1.5 transition hover:border-td-blue"

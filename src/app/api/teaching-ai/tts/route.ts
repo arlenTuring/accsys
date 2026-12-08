@@ -1,70 +1,57 @@
 import { NextResponse } from 'next/server';
 import { getVertexAccessToken } from '@/lib/ai-chat/auth';
 import { requireAiChatConfig } from '@/lib/ai-chat/config';
-import { spawn, execSync } from 'child_process';
-import fs from 'fs';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+/**
+ * ISS-103 (複查加固): /api/teaching-ai/tts 子路由同步強制驗證：
+ * 1. 登入員工 Session（未登入回傳 401）
+ * 2. ai_chat 功能授權開關（關閉回傳 403）
+ * 3. 每位員工每分鐘速率限制（超限回傳 429）
+ * 4. 移除萬用 * CORS、移除路由內外部子行程 spawn/execSync，並遮罩上游雲端錯誤細節
+ */
+async function authorizeTeachingAiTtsRequest(): Promise<
+  { ok: true; employeeId: string } | { ok: false; response: NextResponse }
+> {
+  const employee = await getCurrentEmployee();
+  if (!employee) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }),
+    };
+  }
 
-let ensuringServer = false;
-async function ensureLocalHanakoServer(): Promise<boolean> {
+  const flags = await getSystemFeatureFlags();
+  if (!flags.ai_chat) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 403 }),
+    };
+  }
+
+  const rl = await hitRateLimit(`teaching_ai:${employee.id}`, RATE_LIMITS.teachingAiPerEmployee);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429 }),
+    };
+  }
+
+  return { ok: true, employeeId: employee.id };
+}
+
+async function isLocalHanakoServerOnline(): Promise<boolean> {
   try {
     const ping = await fetch('http://127.0.0.1:8766/', { signal: AbortSignal.timeout(800) });
-    if (ping.ok) return true;
+    return ping.ok;
   } catch {
-    // not running yet
+    return false;
   }
-  if (!ensuringServer) {
-    ensuringServer = true;
-    try {
-      const outFd = fs.openSync('/tmp/hanako_server.log', 'a');
-      const child = spawn(
-        '/Users/arlen/Desktop/development/teaching/.venv_voice/bin/python',
-        ['/Users/arlen/Desktop/development/teaching/hanako_voice_server.py'],
-        {
-          detached: true,
-          stdio: ['ignore', outFd, outFd],
-        }
-      );
-      child.unref();
-      // Also ensure teaching server on 8765 is alive
-      const teachingAlive = execSync('lsof -i :8765 || true', { encoding: 'utf-8' }).trim();
-      if (!teachingAlive) {
-        const tFd = fs.openSync('/tmp/teaching_srv.log', 'a');
-        const tChild = spawn(process.execPath, ['/Users/arlen/Desktop/development/teaching/server.js'], {
-          cwd: '/Users/arlen/Desktop/development/teaching',
-          env: { ...process.env, PORT: '8765' },
-          detached: true,
-          stdio: ['ignore', tFd, tFd],
-        });
-        tChild.unref();
-      }
-    } catch {
-      // ignore spawn error
-    } finally {
-      setTimeout(() => {
-        ensuringServer = false;
-      }, 6000);
-    }
-  }
-  // Wait up to 8 seconds for it to come online
-  for (let i = 0; i < 16; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    try {
-      const ping = await fetch('http://127.0.0.1:8766/', { signal: AbortSignal.timeout(800) });
-      if (ping.ok) return true;
-    } catch {
-      // keep waiting
-    }
-  }
-  return false;
 }
 
 export const GEMINI_VOICES = [
@@ -211,24 +198,27 @@ function pcm24kToWav(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
   return Buffer.concat([header, pcmBuffer]);
 }
 
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS });
-}
-
 export async function GET() {
-  return NextResponse.json(
-    { voices: GEMINI_VOICES, styles: ACTING_STYLES, defaults: TEACHER_VOICE_DEFAULTS },
-    { headers: CORS }
-  );
+  const auth = await authorizeTeachingAiTtsRequest();
+  if (!auth.ok) return auth.response;
+
+  return NextResponse.json({
+    voices: GEMINI_VOICES,
+    styles: ACTING_STYLES,
+    defaults: TEACHER_VOICE_DEFAULTS,
+  });
 }
 
 export async function POST(request: Request) {
+  const auth = await authorizeTeachingAiTtsRequest();
+  if (!auth.ok) return auth.response;
+
   const startedAt = Date.now();
   try {
     const payload = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const rawText = typeof payload.text === 'string' ? payload.text.trim() : '';
     if (!rawText) {
-      return NextResponse.json({ error: '缺少要朗讀的文字' }, { status: 400, headers: CORS });
+      return NextResponse.json({ error: '缺少要朗讀的文字' }, { status: 400 });
     }
 
     const teacherId = typeof payload.teacherId === 'string' ? payload.teacherId : 'math';
@@ -245,7 +235,7 @@ export async function POST(request: Request) {
       const refKey = parts[1] || 'hanako_whisper';
       const mode = parts[2] || 'emb';
 
-      const ready = await ensureLocalHanakoServer();
+      const ready = await isLocalHanakoServerOnline();
       if (ready) {
         const cloneRes = await fetch('http://127.0.0.1:8766/', {
           method: 'POST',
@@ -266,18 +256,15 @@ export async function POST(request: Request) {
             latencyMs?: number;
           };
           if (cloneData.ok && cloneData.audioBase64) {
-            return NextResponse.json(
-              {
-                ok: true,
-                ttsModel: cloneData.model || `Qwen3-TTS-MLX-Hanako (${refKey})`,
-                voiceName,
-                styleKey,
-                latencyMs: cloneData.latencyMs || Date.now() - startedAt,
-                durationSec: cloneData.durationSec || 0,
-                audioDataUrl: `data:audio/wav;base64,${cloneData.audioBase64}`,
-              },
-              { headers: CORS }
-            );
+            return NextResponse.json({
+              ok: true,
+              ttsModel: cloneData.model || `Qwen3-TTS-MLX-Hanako (${refKey})`,
+              voiceName,
+              styleKey,
+              latencyMs: cloneData.latencyMs || Date.now() - startedAt,
+              durationSec: cloneData.durationSec || 0,
+              audioDataUrl: `data:audio/wav;base64,${cloneData.audioBase64}`,
+            });
           }
         }
       }
@@ -301,22 +288,18 @@ export async function POST(request: Request) {
         }),
       });
       if (!r.ok) {
-        const errText = await r.text();
-        return NextResponse.json({ error: `Cloud TTS HTTP ${r.status}: ${errText.slice(0, 250)}` }, { status: 500, headers: CORS });
+        return NextResponse.json({ ok: false, error: '語音合成服務暫時無法使用' }, { status: 502 });
       }
       const d = (await r.json()) as { audioContent?: string };
       const wavBuf = Buffer.from(d.audioContent || '', 'base64');
-      return NextResponse.json(
-        {
-          ok: true,
-          ttsModel: 'google-cloud-tts-cmn-TW',
-          voiceName,
-          latencyMs: Date.now() - startedAt,
-          durationSec: +(wavBuf.length / (24000 * 2)).toFixed(2),
-          audioDataUrl: `data:audio/wav;base64,${wavBuf.toString('base64')}`,
-        },
-        { headers: CORS }
-      );
+      return NextResponse.json({
+        ok: true,
+        ttsModel: 'google-cloud-tts-cmn-TW',
+        voiceName,
+        latencyMs: Date.now() - startedAt,
+        durationSec: +(wavBuf.length / (24000 * 2)).toFixed(2),
+        audioDataUrl: `data:audio/wav;base64,${wavBuf.toString('base64')}`,
+      });
     }
 
     const ttsModel = typeof payload.ttsModel === 'string' && payload.ttsModel
@@ -354,10 +337,9 @@ export async function POST(request: Request) {
     });
 
     if (!res.ok) {
-      const errText = await res.text();
       return NextResponse.json(
-        { error: `Gemini TTS HTTP ${res.status}: ${errText.slice(0, 300)}` },
-        { status: 500, headers: CORS }
+        { ok: false, error: '語音合成服務暫時無法使用' },
+        { status: 502 }
       );
     }
 
@@ -373,28 +355,25 @@ export async function POST(request: Request) {
 
     const b64Pcm = data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (!b64Pcm) {
-      return NextResponse.json({ error: '未收到語音資料' }, { status: 500, headers: CORS });
+      return NextResponse.json({ ok: false, error: '未收到語音資料' }, { status: 502 });
     }
 
     const pcmBuf = Buffer.from(b64Pcm, 'base64');
     const wavBuf = pcm24kToWav(pcmBuf, 24000);
 
+    return NextResponse.json({
+      ok: true,
+      ttsModel,
+      voiceName: fallbackVoice,
+      styleKey,
+      latencyMs: Date.now() - startedAt,
+      durationSec: +(pcmBuf.length / (24000 * 2)).toFixed(2),
+      audioDataUrl: `data:audio/wav;base64,${wavBuf.toString('base64')}`,
+    });
+  } catch {
     return NextResponse.json(
-      {
-        ok: true,
-        ttsModel,
-        voiceName: fallbackVoice,
-        styleKey,
-        latencyMs: Date.now() - startedAt,
-        durationSec: +(pcmBuf.length / (24000 * 2)).toFixed(2),
-        audioDataUrl: `data:audio/wav;base64,${wavBuf.toString('base64')}`,
-      },
-      { headers: CORS }
-    );
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'TTS 發生未知錯誤' },
-      { status: 500, headers: CORS }
+      { ok: false, error: '語音合成服務暫時無法使用' },
+      { status: 500 }
     );
   }
 }

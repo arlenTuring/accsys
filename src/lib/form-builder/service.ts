@@ -65,6 +65,7 @@ async function assertDesigner(tx: Tx, actorId: string) {
     .from(employeeAccessRoles)
     .where(eq(employeeAccessRoles.employeeId, actorId));
   const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
+  if (codes.includes('admin')) return;
   const [ok] = await tx
     .select({ id: accessRoles.id })
     .from(accessRoles)
@@ -84,6 +85,7 @@ async function assertCanDelete(tx: Tx, actorId: string) {
     .from(employeeAccessRoles)
     .where(eq(employeeAccessRoles.employeeId, actorId));
   const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
+  if (codes.includes('admin')) return;
   const [ok] = await tx
     .select({ id: accessRoles.id })
     .from(accessRoles)

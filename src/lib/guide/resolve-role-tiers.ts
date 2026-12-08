@@ -2,12 +2,13 @@ import type { CurrentEmployee } from '@/lib/auth/current-employee';
 import { hasAnyPermission, type Permission } from '@/lib/authz/permissions';
 import type { GuideRoleTier } from '@/components/guide/guide-data';
 
+// ISS-096: Exclude `master_data.manage` (held by finance roles for vendor/budget master maintenance)
+// so finance personnel are not escalated to system-admin guide tier.
 const CORE_ADMIN_PERMISSIONS: readonly Permission[] = [
   'org.manage',
   'org.directory',
   'org.access_roles',
   'accounts.manage',
-  'master_data.manage',
   'forms.design',
   'forms.delete',
   'company.announcements',
@@ -18,9 +19,12 @@ const CORE_ADMIN_PERMISSIONS: readonly Permission[] = [
 
 const CORE_FINANCE_PERMISSIONS: readonly Permission[] = [
   'finance.budget',
+  'finance.cases',
   'finance.assets',
   'finance.inventory',
-  'assets.company_view',
+  'finance.assets_fields',
+  'finance.assets_fields_purge',
+  'master_data.manage',
 ];
 
 export function resolveGuideRoleTiers(employee: CurrentEmployee): {

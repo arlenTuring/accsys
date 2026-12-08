@@ -8,6 +8,13 @@ import { getDb } from '@/lib/db';
 import { createAppDb } from '@/lib/db/app-client';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { isProjectKind, type ProjectKind } from '@/lib/expense-claims/editions';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
+
+export type ProjectSnapshot = {
+  code: string;
+  name: string;
+  kind: ProjectKind;
+};
 
 export type ProjectInput = {
   /** 指定要修改的專案 UUID（編輯模式） */
@@ -17,6 +24,8 @@ export type ProjectInput = {
   kind: ProjectKind;
   /** 'create' 新增模式（檢查代碼不重複）｜'update' 修改模式（依 id 更新）｜未指定為相容 upsert */
   mode?: 'create' | 'update';
+  /** ISS-056: 樂觀鎖——編輯前快照，若資料庫現值已被他人變更則拒絕覆蓋 */
+  expectedSnapshot?: ProjectSnapshot | null;
 };
 
 export type UpsertProjectResult = { ok: true; projectId: string } | { ok: false; error: string };
@@ -48,6 +57,8 @@ function revalidateProjectPaths() {
 }
 
 export async function upsertProject(input: ProjectInput): Promise<UpsertProjectResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canMaintainProjects(employee)) {
@@ -77,78 +88,99 @@ export async function upsertProject(input: ProjectInput): Promise<UpsertProjectR
 
   // 1. 明確編輯模式（有帶入 project id）
   if (input.id && isUuid(input.id)) {
-    const { data: existingById } = await db
-      .from('projects')
-      .select('id, code, name, kind')
-      .eq('id', input.id)
-      .maybeSingle();
-
-    if (!existingById) {
-      return { ok: false, error: '找不到要修改的專案資料' };
-    }
-
-    if (existingById.code !== code) {
-      const { data: conflict } = await db
-        .from('projects')
-        .select('id, code, name')
-        .eq('code', code)
-        .maybeSingle();
-      if (conflict && conflict.id !== existingById.id) {
-        return {
-          ok: false,
-          error: `專案代碼「${code}」已被其他專案（${conflict.name}）使用，專案代碼必須為唯一值`,
-        };
+    const drizzleDb = getDb();
+    const txRes = await drizzleDb.transaction(async (tx) => {
+      const existingRows = await tx.execute<{
+        id: string;
+        code: string;
+        name: string;
+        kind: ProjectKind;
+      }>(sql`
+        select id, code, name, kind
+        from projects
+        where id = ${input.id}::uuid
+        for update
+      `);
+      const existingById = existingRows[0];
+      if (!existingById) {
+        return { ok: false as const, error: '找不到要修改的專案資料' };
       }
-    }
 
-    const { data: updated, error: updateErr } = await db
-      .from('projects')
-      .update({
-        code,
-        name,
-        kind: input.kind,
-      })
-      .eq('id', existingById.id)
-      .select('id')
-      .single();
+      // ISS-056: 樂觀鎖比對編輯當時快照
+      if (input.expectedSnapshot) {
+        const snap = input.expectedSnapshot;
+        if (
+          existingById.code !== snap.code ||
+          existingById.name !== snap.name ||
+          existingById.kind !== snap.kind
+        ) {
+          return {
+            ok: false as const,
+            error: `此專案已被其他人更新（目前為「${existingById.code}｜${existingById.name}」），請重新整理頁面後再編輯`,
+          };
+        }
+      }
 
-    if (updateErr || !updated) {
-      return { ok: false, error: '更新專案資料失敗' };
-    }
+      if (existingById.code !== code) {
+        const conflictRows = await tx.execute<{ id: string; code: string; name: string }>(sql`
+          select id, code, name
+          from projects
+          where code = ${code}
+          limit 1
+        `);
+        const conflict = conflictRows[0];
+        if (conflict && conflict.id !== existingById.id) {
+          return {
+            ok: false as const,
+            error: `專案代碼「${code}」已被其他專案（${conflict.name}）使用，專案代碼必須為唯一值`,
+          };
+        }
+      }
 
-    // 若專案代碼有變更，同步更新線上預算單／草稿 JSON 內的 projectCode
-    if (existingById.code !== code) {
-      try {
-        const drizzleDb = getDb();
-        await drizzleDb.execute(sql`
+      const updatedRows = await tx.execute<{ id: string }>(sql`
+        update projects
+        set code = ${code},
+            name = ${name},
+            kind = ${input.kind}
+        where id = ${existingById.id}::uuid
+        returning id
+      `);
+      const updated = updatedRows[0];
+      if (!updated) {
+        return { ok: false as const, error: '更新專案資料失敗' };
+      }
+
+      if (existingById.code !== code) {
+        await tx.execute(sql`
           update form_submissions
           set data = jsonb_set(data, '{projectCode}', to_jsonb(${code}::text), false)
           where data->>'projectCode' = ${existingById.code}
         `);
-        await drizzleDb.execute(sql`
+        await tx.execute(sql`
           update form_drafts
           set data = jsonb_set(data, '{projectCode}', to_jsonb(${code}::text), false)
           where data->>'projectCode' = ${existingById.code}
         `);
-      } catch {
-        // Non-fatal if JSON sync fails
       }
-    }
 
-    await recordAudit(getDb(), {
-      actorEmployeeId: employee.id,
-      action: 'project.updated',
-      entityType: 'project',
-      entityId: updated.id,
-      details: {
-        code,
-        before: existingById,
-        after: { code, name, kind: input.kind },
-      },
+      await recordAudit(tx, {
+        actorEmployeeId: employee.id,
+        action: 'project.updated',
+        entityType: 'project',
+        entityId: updated.id,
+        details: {
+          code,
+          before: existingById,
+          after: { code, name, kind: input.kind },
+        },
+      });
+
+      return { ok: true as const, projectId: updated.id };
     });
 
+    if (!txRes.ok) return txRes;
     revalidateProjectPaths();
-    return { ok: true, projectId: updated.id };
+    return txRes;
   }
 
   // 2. 新增模式或相容 upsert 模式
@@ -199,6 +231,8 @@ export async function setProjectActive(
   projectId: string,
   active: boolean
 ): Promise<ProjectActionResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canMaintainProjects(employee)) {
@@ -239,6 +273,8 @@ export async function setProjectActive(
  * 則嚴格禁止刪除，並提示改用「停用」功能。
  */
 export async function deleteProject(projectId: string): Promise<ProjectActionResult> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
   const employee = await getCurrentEmployee();
   if (!employee) return { ok: false, error: '找不到您的員工資料，請聯絡系統管理員' };
   if (!canMaintainProjects(employee)) {

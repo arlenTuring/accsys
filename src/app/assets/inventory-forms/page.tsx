@@ -1,10 +1,11 @@
+import { asc, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { listInventoryHandoverForms } from '@/lib/assets/inventory-forms';
 import { getScopedAssetRegister } from '@/lib/assets/queries';
 import { canMaintainRegister } from '@/lib/assets/service';
 import { getDb } from '@/lib/db';
-import { employees } from '@/lib/db/schema';
+import { departments, employees } from '@/lib/db/schema';
 import { InventoryFormsDispatchClient } from './dispatch-client';
 
 export default async function AssetInventoryFormsPage() {
@@ -19,10 +20,28 @@ export default async function AssetInventoryFormsPage() {
   const [forms, registerData, empRows] = await Promise.all([
     listInventoryHandoverForms(employee),
     getScopedAssetRegister({ scope: 'company' }),
-    db.select({ id: employees.id, employeeCode: employees.employeeCode }).from(employees),
+    db
+      .select({
+        id: employees.id,
+        employeeCode: employees.employeeCode,
+        name: employees.name,
+        accessEnabled: employees.accessEnabled,
+        departmentName: departments.name,
+      })
+      .from(employees)
+      .innerJoin(departments, eq(departments.id, employees.departmentId))
+      .orderBy(asc(employees.employeeCode)),
   ]);
 
   const codeById = new Map(empRows.map((e) => [e.id, e.employeeCode]));
+  const activeEmployees = empRows
+    .filter((e) => e.accessEnabled)
+    .map((e) => ({
+      id: e.id,
+      employeeCode: e.employeeCode,
+      name: e.name,
+      departmentName: e.departmentName,
+    }));
 
   // Group active assets by custodian so the inspector can pick one or more custodians
   const byCustodian = new Map<
@@ -65,6 +84,7 @@ export default async function AssetInventoryFormsPage() {
         currentEmployeeId={employee.id}
         currentEmployeeName={employee.name}
         custodianCandidates={custodianCandidates}
+        activeEmployees={activeEmployees}
         forms={forms}
       />
     </main>

@@ -126,12 +126,13 @@ export function PersonalSignatureSection({
 }) {
   const router = useRouter();
   const [signatures, setSignatures] = useState<EmployeeSignatureItem[]>(initialSignatures);
+  const [prevInitialSignatures, setPrevInitialSignatures] = useState(initialSignatures);
+  if (prevInitialSignatures !== initialSignatures) {
+    setPrevInitialSignatures(initialSignatures);
+    setSignatures(initialSignatures);
+  }
   const [dialogOpen, setDialogOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    setSignatures(initialSignatures);
-  }, [initialSignatures]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -291,10 +292,7 @@ function SignatureDialogContent({
   }, [tab, strokes, redrawPad]);
 
   useEffect(() => {
-    if (!rawUploadSrc) {
-      setProcessedUpload(null);
-      return;
-    }
+    if (!rawUploadSrc) return;
     let cancelled = false;
     processImageSourceToCroppedPng(rawUploadSrc, {
       mode: 'signature',

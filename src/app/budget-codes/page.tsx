@@ -241,7 +241,7 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
         .order('employee_code'),
       supabase
         .from('suppliers')
-        .select('id, name, short_name, tax_id, phone, email, contact_name')
+        .select('id, name, short_name, tax_id, phone, email, contact_name, address, is_active, version')
         .order('name'),
       drizzleDb
         .select({ id: formDefinitions.id, key: formDefinitions.key })
@@ -298,6 +298,9 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
     phone: (s as { phone?: string | null }).phone ?? null,
     email: (s as { email?: string | null }).email ?? null,
     contactName: (s as { contact_name?: string | null }).contact_name ?? null,
+    address: (s as { address?: string | null }).address ?? null,
+    isActive: (s as { is_active?: boolean | null }).is_active ?? true,
+    version: (s as { version?: number | null }).version ?? 1,
   }));
 
   const deptById = new Map(departments.map((d) => [d.id, d]));

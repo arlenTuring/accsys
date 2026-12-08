@@ -2,9 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { promptDialog } from '@/app/components/dialog';
 import {
   completeInventoryHandoverFormAction,
+  reassignInventoryHandoverCustodianAction,
   updateAndConfirmHandoverLinesAction,
+  voidInventoryHandoverFormAction,
 } from '@/lib/assets/actions';
 import {
   EXISTENCE_FACT_LABELS,
@@ -12,6 +15,7 @@ import {
   type HandoverFormDetail,
   type HandoverLineItem,
 } from '@/lib/assets/inventory-form-constants';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type CustodianAbnormalFact = Exclude<ExistenceFact, 'exists'>;
 
@@ -46,27 +50,27 @@ function initDraftFromLine(line: HandoverLineItem): DraftLineEdit {
 
 function fmtDateTime(iso: string | Date | null | undefined): string {
   if (!iso) return '—';
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString('zh-TW', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
+  const formatted = formatTaipeiDateTime(iso);
+  return formatted || String(iso);
 }
 
 export function HandoverFormClient({
   detail,
   currentEmployeeName,
+  activeEmployees = [],
 }: {
   detail: HandoverFormDetail;
   currentEmployeeName: string;
+  activeEmployees?: Array<{
+    id: string;
+    employeeCode: string;
+    name: string;
+    departmentName: string;
+  }>;
 }) {
   const router = useRouter();
+  const [showReassign, setShowReassign] = useState(false);
+  const [reassignTargetId, setReassignTargetId] = useState('');
 
   // 保管人：哪些條目目前按下了「修改」展開 ① 確認此物品之存在事實 與 ② 點交其他說明
   const [custodianEditingIds, setCustodianEditingIds] = useState<Set<string>>(
@@ -338,6 +342,45 @@ export function HandoverFormClient({
     });
   };
 
+  const handleVoidForm = async () => {
+    const reason = await promptDialog({
+      title: `作廢財產清點單 ${detail.formNumber}？`,
+      message: `作廢後本單（保管人：${detail.custodianName}）將停用鎖定且不再寫回財產保管清冊。`,
+      label: '作廢原因（必填）',
+      maxLength: 200,
+      required: true,
+      confirmLabel: '確認作廢',
+      tone: 'danger',
+    });
+    if (!reason) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await voidInventoryHandoverFormAction(detail.id, reason);
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+        return;
+      }
+      setFeedback({ ok: true, text: `已作廢財產清點單 ${res.formNumber}。` });
+      router.refresh();
+    });
+  };
+
+  const handleConfirmReassign = () => {
+    if (!reassignTargetId) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await reassignInventoryHandoverCustodianAction(detail.id, reassignTargetId);
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+        return;
+      }
+      setShowReassign(false);
+      setReassignTargetId('');
+      setFeedback({ ok: true, text: `已將清點單 ${res.formNumber} 改派給新保管人。` });
+      router.refresh();
+    });
+  };
+
   const toggleSelectLine = (id: string) => {
     setSelectedLineIds((prev) => {
       const next = new Set(prev);
@@ -361,7 +404,11 @@ export function HandoverFormClient({
               <span className="mono-case rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-td-blue-dark">
                 {detail.formNumber}
               </span>
-              {isLocked ? (
+              {detail.voided ? (
+                <span className="badge-withdrawn">
+                  已作廢{detail.voidReason ? `（${detail.voidReason}）` : ''}
+                </span>
+              ) : isLocked ? (
                 <span className="badge-approved">
                   已雙向確認結案
                 </span>
@@ -374,8 +421,71 @@ export function HandoverFormClient({
                   點交確認中
                 </span>
               )}
+              {!isLocked && detail.canActAsInspector && (
+                <>
+                  {activeEmployees.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => setShowReassign((v) => !v)}
+                      className="btn-secondary !min-h-7 !px-2.5 !py-1 text-xs"
+                    >
+                      改派保管人
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void handleVoidForm()}
+                    className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    作廢清點單
+                  </button>
+                </>
+              )}
             </div>
             <h2 className="text-lg font-bold text-slate-900">{detail.label}</h2>
+            {showReassign && !isLocked && detail.canActAsInspector && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs">
+                <label htmlFor="detail-reassign-select" className="font-semibold text-slate-800">
+                  改派新保管人：
+                </label>
+                <select
+                  id="detail-reassign-select"
+                  value={reassignTargetId}
+                  onChange={(e) => setReassignTargetId(e.target.value)}
+                  className="base-select rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                >
+                  <option value="">請選擇在職保管人…</option>
+                  {activeEmployees
+                    .filter((e) => e.id !== detail.custodianEmployeeId)
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.employeeCode} {e.name}（{e.departmentName}）
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={pending || !reassignTargetId}
+                  onClick={handleConfirmReassign}
+                  className="btn-primary !min-h-7 !px-3 !py-1 text-xs disabled:opacity-50"
+                >
+                  確認改派
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    setShowReassign(false);
+                    setReassignTargetId('');
+                  }}
+                  className="btn-secondary !min-h-7 !px-2.5 !py-1 text-xs"
+                >
+                  取消
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center text-xs">

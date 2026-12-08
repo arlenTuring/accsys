@@ -38,8 +38,10 @@ import {
   STANDALONE_PAYMENT_KEY,
 } from './migrated/procurement';
 import { EXPENSE_CLAIM_FORMS, UNIFIED_EXPENSE_CLAIM_FORM, UNIFIED_EXPENSE_CLAIM_KEY } from './migrated/expense-claims';
-import { BUDGET_CHANGE_FORM, BUDGET_CHANGE_KEY, BUDGET_FORMS, BUDGET_REQUEST_FORM, BUDGET_REQUEST_KEY } from './migrated/budget';
+import { ASSET_TRANSFER_FORM } from './migrated/asset-transfer';
+import { BUDGET_CHANGE_KEY, BUDGET_FORMS, BUDGET_REQUEST_FORM, BUDGET_REQUEST_KEY } from './migrated/budget';
 import { TRAVEL_EXPENSE_FORM } from './migrated/travel';
+import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from './definition';
 import { publishDefinition } from './publish';
 import { runInTransaction } from '@/lib/workflow/tx';
@@ -336,6 +338,69 @@ export async function ensureBudgetFormsPublished(actorId: string): Promise<void>
   }
 }
 
+/**
+ * ISS-081 (merged R1 ISS-039):
+ * 確保線上發佈的 `asset-transfer` 表單定義已自動升級至包含總務（general_affairs）簽核關卡的最新流程版本。
+ * 既有已送出單據維持原本鎖定的 versionId，不影響歷史紀錄；新送出單據一律套用含總務關卡之新版本。
+ */
+export async function ensureAssetTransferPublished(actorId: string): Promise<void> {
+  const db = getDb();
+  const [existing] = await db
+    .select({
+      id: formDefinitions.id,
+      status: formDefinitions.status,
+      publishedVersionId: formDefinitions.publishedVersionId,
+      draftFlow: formDefinitions.draftFlow,
+      schema: formDefinitionVersions.schema,
+      flow: formDefinitionVersions.flow,
+    })
+    .from(formDefinitions)
+    .leftJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formDefinitions.publishedVersionId))
+    .where(eq(formDefinitions.key, ASSET_TRANSFER_FORM.key));
+
+  if (!existing || existing.status !== 'published') {
+    await runInTransaction('custom_form.ensure_asset_transfer', async (tx) => {
+      const r = await publishDefinition(tx, { ...ASSET_TRANSFER_FORM, actorId });
+      return { ok: true as const, ...r };
+    }).catch(() => null);
+    return;
+  }
+
+  const rawFlowJson = JSON.stringify(existing.flow ?? {});
+  const hasGeneralAffairsNodes =
+    rawFlowJson.includes('"disposal_general_affairs"') &&
+    rawFlowJson.includes('"general_affairs"');
+
+  if (!hasGeneralAffairsNodes && existing.publishedVersionId) {
+    const upgraded = parseDefinition(
+      existing.schema ?? ASSET_TRANSFER_FORM.schema,
+      ASSET_TRANSFER_FORM.flow
+    );
+    if (upgraded.ok) {
+      await publishUpgradedSchemaVersion({
+        definitionId: existing.id,
+        actorId,
+        schema: upgraded.schema,
+        flow: upgraded.flow,
+      });
+    }
+  }
+
+  // ISS-081 (複查加固): 若表單設計器殘留不含總務節點之舊版未發佈草稿 (draftFlow)，同步清除以避免覆蓋升級後流程
+  if (existing.draftFlow !== null && existing.draftFlow !== undefined) {
+    const rawDraftFlowJson = JSON.stringify(existing.draftFlow);
+    const draftHasGeneralAffairs =
+      rawDraftFlowJson.includes('"disposal_general_affairs"') &&
+      rawDraftFlowJson.includes('"general_affairs"');
+    if (!draftHasGeneralAffairs) {
+      await db
+        .update(formDefinitions)
+        .set({ draftSchema: null, draftFlow: null, updatedAt: sql`now()` })
+        .where(eq(formDefinitions.id, existing.id));
+    }
+  }
+}
+
 /** Published forms the current employee may file, in menu order. */
 export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   await ensureObsoleteFormsPurged();
@@ -343,10 +408,12 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   if (!employee) return [];
   const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
   const { resolveFeatureFlagForFormKey } = await import('@/lib/feature-flags/definitions');
-  const [, , featureFlags] = await Promise.all([
+  const [, , , featureFlags, hasBudgetDispatch] = await Promise.all([
     ensureUnifiedExpenseClaimPublished(employee.id),
     ensureBudgetFormsPublished(employee.id),
+    ensureAssetTransferPublished(employee.id),
     getSystemFeatureFlags(),
+    hasBudgetDispatchTask(employee.id),
   ]);
   const rows = await getDb()
     .select({
@@ -369,6 +436,8 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   return rows
     .filter((r) => {
       if (hasUnifiedExpense && LEGACY_SPLIT_EXPENSE_KEYS.has(r.key)) return false;
+      // ISS-089 (merged ISS-045): 未獲財會派發年度預算任務者，不於可填表單清單顯示預算申請單
+      if (r.key === BUDGET_REQUEST_KEY && !hasBudgetDispatch) return false;
       // 第一層：全公司系統功能授權硬門檻（若全公司未授權或已關閉該模組，即便是系統管理員亦不可見／不可填寫）
       const requiredFlag = resolveFeatureFlagForFormKey(
         r.key,
@@ -539,7 +608,13 @@ export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceCon
           .where(projectUsableBy(sourceCtx?.applicantId))
           .orderBy(asc(projects.code))
       : [],
-    types.has('supplier') ? db.select({ id: suppliers.id, label: suppliers.name }).from(suppliers).orderBy(asc(suppliers.name)) : [],
+    types.has('supplier')
+      ? db
+          .select({ id: suppliers.id, label: suppliers.name })
+          .from(suppliers)
+          .where(eq(suppliers.isActive, true))
+          .orderBy(asc(suppliers.name))
+      : [],
     types.has('asset') ? assetOptions() : [],
     link && sourceCtx ? sourceOptions(db, sourceCtx, link, sourceCtx.applicantId, sourceCtx.current ?? undefined) : [],
   ]);
@@ -579,6 +654,9 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
   }
   if (key === BUDGET_REQUEST_KEY || key === BUDGET_CHANGE_KEY) {
     await ensureBudgetFormsPublished(employee.id);
+  }
+  if (key === ASSET_TRANSFER_FORM.key) {
+    await ensureAssetTransferPublished(employee.id);
   }
   const db = getDb();
   const [row] = await db
@@ -938,7 +1016,9 @@ export type SubmissionDetail = {
   /** Applicant or filer, before the first person decided. */
   canEdit: boolean;
   canResubmit: boolean;
-  /** Applicant or filer (may withdraw before the first decision). */
+  /** Applicant or filer, while submission is still pending_approval or returned (ISS-084 / ISS-035). */
+  canWithdraw: boolean;
+  /** Applicant or filer. */
   isOwner: boolean;
   canAttach: boolean;
   /** Finance / admin on an approved submission with 核准後由財會填寫 columns. */
@@ -1179,6 +1259,7 @@ export async function getSubmissionDetail(id: string, opts: { withOptions?: bool
   const canEdit =
     isOwner && s.status === 'pending_approval' && s.currentStepOrder !== null && s.currentStepOrder === firstHuman?.stepOrder;
   const canResubmit = isOwner && s.status === 'returned';
+  const canWithdraw = isOwner && (s.status === 'pending_approval' || s.status === 'returned');
   const [filer] =
     row.filerEmployeeId === s.applicantEmployeeId
       ? [null]
@@ -1222,6 +1303,7 @@ export async function getSubmissionDetail(id: string, opts: { withOptions?: bool
     isCurrentApprover: s.status === 'pending_approval' && current?.status === 'pending' && current.approverEmployeeId === actor.id,
     canEdit,
     canResubmit,
+    canWithdraw,
     isOwner,
     canAttach: await canAttachToForm(actor, FORM, id),
     canFinanceFill:

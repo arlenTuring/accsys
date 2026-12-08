@@ -62,7 +62,24 @@ export type StoredMime =
   | 'image/heif'
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  | 'application/vnd.3dxml'
+  | 'model/step'
+  | 'model/iges'
+  | 'model/gltf-binary'
+  | 'model/stl';
+
+export const CAD_ATTACHMENT_MIMES = new Set<string>([
+  'application/vnd.3dxml',
+  'model/step',
+  'model/iges',
+  'model/gltf-binary',
+  'model/stl',
+]);
+
+export function isCadAttachmentMime(mime: string): boolean {
+  return CAD_ATTACHMENT_MIMES.has(mime);
+}
 
 export function canPreviewInBrowser(mime: string): boolean {
   return mime === 'application/pdf' || mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp';

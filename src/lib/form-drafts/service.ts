@@ -1,5 +1,11 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
+import {
+  BUDGET_DISPATCH_REQUIRED_MESSAGE,
+  hasBudgetDispatchTask,
+  isBudgetRequestFormKey,
+} from '@/lib/budget-codes/dispatch-authz';
 import { getDb } from '@/lib/db';
 import { formDrafts } from '@/lib/db/schema';
 
@@ -80,7 +86,12 @@ export async function saveFormDraftForOwner(input: {
   formLabel: string;
   title?: string;
   data: Record<string, unknown>;
-}): Promise<{ ok: true; draft: SavedFormDraft } | { ok: false; error: string }> {
+  /** ISS-102 (複查加固): 選填樂觀並發時戳（毫秒），防止多分頁舊草稿靜默覆蓋最新編輯內容 */
+  expectedUpdatedAtMs?: number | null;
+}): Promise<
+  | { ok: true; draft: SavedFormDraft }
+  | { ok: false; error: string; conflict?: boolean; serverDraft?: SavedFormDraft }
+> {
   const db = getDb();
   const cleanData =
     input.data && typeof input.data === 'object' && !Array.isArray(input.data)
@@ -93,7 +104,45 @@ export async function saveFormDraftForOwner(input: {
       ? input.applicantEmployeeId
       : input.ownerEmployeeId;
 
+  if (isBudgetRequestFormKey(input.formKey)) {
+    const dispatched = await hasBudgetDispatchTask(applicantId, db);
+    if (!dispatched) {
+      return { ok: false, error: BUDGET_DISPATCH_REQUIRED_MESSAGE };
+    }
+  }
+
   if (input.draftId && isUuid(input.draftId)) {
+    let parsedExpectedTs: Date | null = null;
+    if (input.expectedUpdatedAtMs !== undefined && input.expectedUpdatedAtMs !== null) {
+      if (!Number.isFinite(input.expectedUpdatedAtMs) || input.expectedUpdatedAtMs <= 0) {
+        return { ok: false, error: '草稿版本戳記格式無效，請重新載入頁面後再試' };
+      }
+      parsedExpectedTs = new Date(input.expectedUpdatedAtMs);
+      const existing = await getFormDraftForOwner(input.draftId, input.ownerEmployeeId);
+      if (!existing) {
+        return { ok: false, error: '找不到此暫存草稿或已於其他視窗刪除' };
+      }
+      if (Math.abs(existing.updatedAt.getTime() - input.expectedUpdatedAtMs) > 50) {
+        return {
+          ok: false,
+          conflict: true,
+          error: '此草稿已在其他視窗或分頁更新，為保護已編輯內容請先重新載入最新草稿後再儲存',
+          serverDraft: existing,
+        };
+      }
+    }
+
+    const updateWhere = parsedExpectedTs
+      ? and(
+          eq(formDrafts.id, input.draftId),
+          eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId),
+          sql`ABS(EXTRACT(EPOCH FROM (${formDrafts.updatedAt} - ${parsedExpectedTs.toISOString()}::timestamptz)) * 1000) <= 50`,
+        )
+      : and(
+          eq(formDrafts.id, input.draftId),
+          eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId),
+        );
+
     const [updated] = await db
       .update(formDrafts)
       .set({
@@ -101,16 +150,36 @@ export async function saveFormDraftForOwner(input: {
         formLabel: input.formLabel,
         title: computedTitle,
         data: cleanData,
+        updatedAt: sql`now()`,
       })
-      .where(
-        and(
-          eq(formDrafts.id, input.draftId),
-          eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId)
-        )
-      )
+      .where(updateWhere)
       .returning();
     if (updated) {
+      await recordAudit(db, {
+        actorEmployeeId: input.ownerEmployeeId,
+        action: 'form_draft.updated',
+        entityType: 'form_draft',
+        entityId: updated.id,
+        details: {
+          formKey: updated.formKey,
+          formLabel: updated.formLabel,
+          title: updated.title,
+          applicantEmployeeId: updated.applicantEmployeeId,
+        },
+      });
       return { ok: true, draft: updated };
+    }
+    if (parsedExpectedTs) {
+      const latest = await getFormDraftForOwner(input.draftId, input.ownerEmployeeId);
+      if (latest) {
+        return {
+          ok: false,
+          conflict: true,
+          error: '此草稿已在其他視窗或分頁更新，為保護已編輯內容請先重新載入最新草稿後再儲存',
+          serverDraft: latest,
+        };
+      }
+      return { ok: false, error: '找不到此暫存草稿或已於其他視窗刪除' };
     }
   }
 
@@ -126,6 +195,19 @@ export async function saveFormDraftForOwner(input: {
       data: cleanData,
     })
     .returning();
+
+  await recordAudit(db, {
+    actorEmployeeId: input.ownerEmployeeId,
+    action: 'form_draft.created',
+    entityType: 'form_draft',
+    entityId: inserted.id,
+    details: {
+      formKey: inserted.formKey,
+      formLabel: inserted.formLabel,
+      title: inserted.title,
+      applicantEmployeeId: inserted.applicantEmployeeId,
+    },
+  });
 
   return { ok: true, draft: inserted };
 }
@@ -164,8 +246,28 @@ export async function deleteFormDraftForOwner(
   const deleted = await db
     .delete(formDrafts)
     .where(and(eq(formDrafts.id, draftId), eq(formDrafts.ownerEmployeeId, ownerEmployeeId)))
-    .returning({ id: formDrafts.id });
-  return deleted.length > 0;
+    .returning({
+      id: formDrafts.id,
+      formKey: formDrafts.formKey,
+      formLabel: formDrafts.formLabel,
+      title: formDrafts.title,
+    });
+  if (deleted.length > 0) {
+    const [removed] = deleted;
+    await recordAudit(db, {
+      actorEmployeeId: ownerEmployeeId,
+      action: 'form_draft.deleted',
+      entityType: 'form_draft',
+      entityId: removed.id,
+      details: {
+        formKey: removed.formKey,
+        formLabel: removed.formLabel,
+        title: removed.title,
+      },
+    });
+    return true;
+  }
+  return false;
 }
 
 /** ISS-037 複查：複製一般表單草稿（不含附件） */
@@ -177,6 +279,12 @@ export async function duplicateFormDraftForOwner(
   const source = await getFormDraftForOwner(draftId, ownerEmployeeId);
   if (!source) return null;
   const db = getDb();
+  if (isBudgetRequestFormKey(source.formKey)) {
+    const targetApplicantId = source.applicantEmployeeId ?? ownerEmployeeId;
+    if (!(await hasBudgetDispatchTask(targetApplicantId, db))) {
+      return null;
+    }
+  }
   const [row] = await db
     .insert(formDrafts)
     .values({
@@ -189,5 +297,18 @@ export async function duplicateFormDraftForOwner(
       data: source.data,
     })
     .returning();
-  return row ?? null;
+  if (!row) return null;
+  await recordAudit(db, {
+    actorEmployeeId: ownerEmployeeId,
+    action: 'form_draft.duplicated',
+    entityType: 'form_draft',
+    entityId: row.id,
+    details: {
+      sourceDraftId: source.id,
+      formKey: row.formKey,
+      formLabel: row.formLabel,
+      title: row.title,
+    },
+  });
+  return row;
 }

@@ -5,6 +5,10 @@ import { checkUploadBatch } from '@/lib/attachments/batch';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { canReadForm } from '@/lib/authz/forms';
 import * as service from '@/lib/custom-forms/service';
+import {
+  checkFeatureEnabledForCustomSubmission,
+  checkFeatureEnabledForFormKey,
+} from '@/lib/feature-flags/assert-path';
 import { attachmentCount, readSealRequest, scannerReady, storeSealFiles } from '@/lib/seal-requests/submission';
 import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
 
@@ -31,6 +35,8 @@ async function checkFiles(files: { name: string; bytes: Uint8Array }[], existing
 }
 
 export async function submitCustomForm(key: string, formData: FormData): Promise<SubmitResult> {
+  const gate = await checkFeatureEnabledForFormKey(key);
+  if (!gate.ok) return fail('forbidden', gate.error);
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
   const req = await readSealRequest(formData);
@@ -64,6 +70,10 @@ export async function submitCustomForm(key: string, formData: FormData): Promise
 }
 
 export async function reviseCustomForm(key: string, id: string, mode: 'update' | 'resubmit', formData: FormData): Promise<SubmitResult> {
+  const gate = await checkFeatureEnabledForFormKey(key);
+  if (!gate.ok) return fail('forbidden', gate.error);
+  const subGate = await checkFeatureEnabledForCustomSubmission(id);
+  if (!subGate.ok) return fail('forbidden', subGate.error);
   if (mode !== 'update' && mode !== 'resubmit') return fail('validation', '操作不正確');
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
@@ -85,18 +95,24 @@ export async function reviseCustomForm(key: string, id: string, mode: 'update' |
 }
 
 export async function approveCustomFormStep(id: string, expectedVersion: number): Promise<ActionResult> {
+  const gate = await checkFeatureEnabledForCustomSubmission(id);
+  if (!gate.ok) return fail('forbidden', gate.error);
   const result = await service.approveSubmissionStep(await getCurrentEmployee(), id, expectedVersion);
   refresh();
   return result;
 }
 
 export async function returnCustomFormStep(id: string, reason: string, expectedVersion: number): Promise<ActionResult> {
+  const gate = await checkFeatureEnabledForCustomSubmission(id);
+  if (!gate.ok) return fail('forbidden', gate.error);
   const result = await service.returnSubmissionStep(await getCurrentEmployee(), id, reason, expectedVersion);
   refresh();
   return result;
 }
 
 export async function setCustomFormFinanceCell(id: string, input: service.FinanceCellInput): Promise<ActionResult> {
+  const gate = await checkFeatureEnabledForCustomSubmission(id);
+  if (!gate.ok) return fail('forbidden', gate.error);
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
   if (!(await canReadForm(actor, FORM, id))) return fail('not_found', '找不到這張申請單');
@@ -106,6 +122,8 @@ export async function setCustomFormFinanceCell(id: string, input: service.Financ
 }
 
 export async function withdrawCustomForm(id: string): Promise<ActionResult> {
+  const gate = await checkFeatureEnabledForCustomSubmission(id);
+  if (!gate.ok) return fail('forbidden', gate.error);
   const result = await service.withdrawSubmission(await getCurrentEmployee(), id);
   refresh();
   return result;

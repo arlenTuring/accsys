@@ -5,10 +5,15 @@
  * Inline style attributes (React style props) still need 'unsafe-inline' for
  * styles; styles cannot execute script.
  */
-export function buildCsp(nonce: string, dev: boolean): string {
+export function buildCsp(
+  nonce: string,
+  dev: boolean,
+  options?: { allowWasm?: boolean },
+): string {
+  const wasmToken = !dev && options?.allowWasm ? " 'wasm-unsafe-eval'" : '';
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}${wasmToken}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.googleusercontent.com https://drive.google.com https://docs.google.com",
     "media-src 'self' data: blob:",

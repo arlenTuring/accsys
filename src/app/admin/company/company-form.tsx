@@ -32,6 +32,7 @@ export function CompanyForm({
     initial?.sealOfficerEmployeeId ?? '',
   );
   const [active, setActive] = useState(initial?.active ?? true);
+  const [currentVersion, setCurrentVersion] = useState<number | undefined>(initial?.version);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -51,19 +52,21 @@ export function CompanyForm({
         .filter(Boolean),
       sealOfficerEmployeeId: sealOfficerEmployeeId || null,
       active,
+      expectedVersion: currentVersion,
     });
     setSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    setCurrentVersion(result.profile.version);
     setMessage(`已儲存（版本 ${result.profile.version}）`);
   };
 
   return (
     <form onSubmit={onSubmit} className="card max-w-xl space-y-4">
-      {initial && (
-        <p className="text-xs text-td-muted">目前版本：{initial.version}（歷史單據保留送件當時比對結果）</p>
+      {currentVersion != null && (
+        <p className="text-xs text-td-muted">目前版本：{currentVersion}（歷史單據保留送件當時比對結果）</p>
       )}
       <label className="block space-y-1 text-sm">
         <span>公司正式名稱</span>

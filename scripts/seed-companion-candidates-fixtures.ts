@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 config({ path: '.env.local' });
 config();
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getDb } from '../src/lib/db';
 import {
   departments,

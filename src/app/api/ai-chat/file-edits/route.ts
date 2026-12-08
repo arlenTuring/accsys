@@ -10,11 +10,13 @@ export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
   if (!employee) return NextResponse.json({ ok: false, error: '請先登入' }, { status: 401 });
 
-  // ISS-051
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const featureFlags = await getSystemFeatureFlags();
-  if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
-    return NextResponse.json({ ok: false, error: 'AI 助手功能目前未開放' }, { status: 403 });
+  // ISS-051 / ISS-093 (複查加固): 依來源（page / floating）精準檢查授權開關
+  const { checkAiAssistantFeatureEnabled } = await import('@/lib/feature-flags/assert-path');
+  const headerOrQuerySource =
+    new URL(request.url).searchParams.get('source') ?? request.headers.get('x-ai-source');
+  const preGate = await checkAiAssistantFeatureEnabled(headerOrQuerySource);
+  if (!preGate.ok) {
+    return NextResponse.json({ ok: false, error: preGate.error }, { status: 403 });
   }
 
   let form: FormData;
@@ -22,6 +24,14 @@ export async function POST(request: Request) {
     form = await request.formData();
   } catch {
     return NextResponse.json({ ok: false, error: '無法讀取內容' }, { status: 400 });
+  }
+
+  const formSource = form.get('source');
+  if (typeof formSource === 'string' && formSource.trim()) {
+    const formGate = await checkAiAssistantFeatureEnabled(formSource.trim());
+    if (!formGate.ok) {
+      return NextResponse.json({ ok: false, error: formGate.error }, { status: 403 });
+    }
   }
   const kind = String(form.get('kind') ?? '') as EditKind;
   const sourceId = String(form.get('sourceId') ?? '');

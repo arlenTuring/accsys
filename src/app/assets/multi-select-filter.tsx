@@ -219,7 +219,6 @@ export function MultiSelectFilter({
           type="text"
           value={keyword}
           aria-label={ariaLabel ?? placeholder}
-          aria-expanded={open}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             if (!open) setOpen(true);

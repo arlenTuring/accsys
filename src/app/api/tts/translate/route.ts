@@ -105,11 +105,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { text?: string; targetLang?: TargetLang };
+  let body: { text?: string; targetLang?: TargetLang; source?: 'page' | 'floating' | 'project' };
   try {
-    body = (await request.json()) as { text?: string; targetLang?: TargetLang };
+    body = (await request.json()) as {
+      text?: string;
+      targetLang?: TargetLang;
+      source?: 'page' | 'floating' | 'project';
+    };
   } catch {
     return NextResponse.json({ ok: false, error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  // ISS-093 (複查加固): 語音翻譯端點須依來源或 AI／專案助手旗標驗證授權，避免旗標關閉後仍呼叫 Vertex AI
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const flags = await getSystemFeatureFlags();
+  const source = body.source ?? request.headers.get('x-ai-source');
+  const allowed =
+    source === 'floating'
+      ? flags.global_floating_assistant
+      : source === 'page'
+        ? flags.ai_chat
+        : source === 'project'
+          ? flags.project_assistant
+          : flags.ai_chat || flags.global_floating_assistant || flags.project_assistant;
+  if (!allowed) {
+    return NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 403 });
   }
 
   const rawText = (body.text ?? '').trim();
@@ -132,10 +152,9 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ ok: false, error: 'Translation unavailable' }, { status: 502 });
-  } catch (err) {
-    console.error('[/api/tts/translate] Error:', err);
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Translation failed' },
+      { ok: false, error: 'Translation failed' },
       { status: 500 }
     );
   }

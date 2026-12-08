@@ -3,7 +3,6 @@ import { AiChatConfigError } from './config';
 import { getVertexAccessToken } from './auth';
 import {
   boundToolOutput,
-  classifyToolEffect,
   computeBackoffDelayMs,
   estimateContentsTokens,
   evaluateToolPolicy,

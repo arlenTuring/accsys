@@ -14,6 +14,11 @@ export async function GET(
   req: Request,
   context: { params: Promise<{ fileId: string }> },
 ) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/seal-editions/download');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403 });
+  }
   const actor = await getCurrentEmployee();
   if (!actor) {
     return NextResponse.json({ error: '請先登入系統' }, { status: 401 });

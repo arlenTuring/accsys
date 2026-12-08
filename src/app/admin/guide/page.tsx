@@ -12,7 +12,7 @@ export default async function AdminGuidePage() {
   const { allowedTiers, highestTier, currentRoleLabel } =
     resolveGuideRoleTiers(employee);
 
-  if (highestTier === 'staff') {
+  if (highestTier !== 'admin') {
     redirect('/tools/guide');
   }
 

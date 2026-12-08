@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   poweredByHeader: false,
   transpilePackages: ['pdfjs-dist'],
+  turbopack: {
+    resolveAlias: {
+      fs: { browser: './src/lib/cad-viewer/empty-node-shim.ts' },
+      path: { browser: './src/lib/cad-viewer/empty-node-shim.ts' },
+    },
+  },
   // Served by src/app/docs/[file]/route.ts after the session check; read at runtime.
   outputFileTracingIncludes: {
     '/docs/[file]': ['./assets/docs/*.pdf'],

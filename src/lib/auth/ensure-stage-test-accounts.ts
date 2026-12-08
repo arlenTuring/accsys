@@ -145,12 +145,51 @@ export async function ensureStageTestAccounts(): Promise<void> {
       name = excluded.name,
       department_id = excluded.department_id,
       title = excluded.title,
-      google_email = coalesce(employees.google_email, excluded.google_email),
+      google_email = case
+        when not exists (
+          select 1 from employees e2
+          where lower(e2.google_email) = lower(excluded.google_email)
+            and e2.employee_code <> excluded.employee_code
+        ) then excluded.google_email
+        else coalesce(employees.google_email, excluded.google_email)
+      end,
       role = excluded.role,
       is_general_manager = excluded.is_general_manager,
       is_chairman = excluded.is_chairman,
       access_enabled = true,
       disabled_at = null;
+  `);
+
+  await db.execute(sql`
+    -- 2b. ISS-025: 同步 employee_access_roles，確保 0002 (gm-test) 不殘留 admin 次要角色，且 0065 具備 admin 角色
+    delete from employee_access_roles
+    where role_code = 'admin'
+      and employee_id in (select id from employees where employee_code in ('0001', '0002'));
+
+    insert into employee_access_roles (employee_id, role_code)
+    select id, role from employees where employee_code in ('0001', '0002', '0009', '0017', '0032', '0046', '0053', '0060', '0065', '0075')
+    on conflict (employee_id, role_code) do nothing;
+
+    -- 2c. ISS-087 (複查加固): 確保 seal_custodian 系統角色名稱／啟用狀態與 seals.execute 權限完整就緒，並賦予 0075 汪怡伶（general_affairs 測試人設）複數角色，使其可直接開啟 /seal-workbench
+    insert into access_roles (code, name, description, is_system, active)
+    values ('seal_custodian', '用印管理員', '負責簽核通過後之文件 AI 用印檢核、印鑑位置調整／新增、版次產出與寄送給申請人。', true, true)
+    on conflict (code) do update set
+      name = excluded.name,
+      is_system = true,
+      active = true;
+
+    delete from access_role_permissions
+    where permission = 'forms.apply';
+
+    insert into access_role_permissions (role_id, permission)
+    select r.id, 'seals.execute'
+    from access_roles r
+    where r.code = 'seal_custodian'
+    on conflict (role_id, permission) do nothing;
+
+    insert into employee_access_roles (employee_id, role_code)
+    select id, 'seal_custodian' from employees where employee_code = '0075'
+    on conflict (employee_id, role_code) do nothing;
   `);
 
   await db.execute(sql`
@@ -163,16 +202,17 @@ export async function ensureStageTestAccounts(): Promise<void> {
   `);
 
   await db.execute(sql`
-    -- 4. 確保職務類別（job_roles / employee_job_roles）綁定執行長沈大維與董事長陳維隆為主要簽核人
+    -- 4. 確保職務類別（job_roles / employee_job_roles）綁定執行長沈大維、董事長陳維隆與總務汪怡伶為主要簽核人（E14 / ISS-069）
     insert into job_roles (code, name, description, is_system, active)
     values
       ('general_manager', '總經理', '公司總經理／執行長簽核關卡', true, true),
-      ('chairman', '董事長', '公司董事長簽核關卡', true, true)
+      ('chairman', '董事長', '公司董事長簽核關卡', true, true),
+      ('general_affairs', '總務', '資產異動等流程的總務關卡', false, true)
     on conflict (code) do update set active = true;
 
     update employee_job_roles
     set is_primary = false
-    where job_role_id in (select id from job_roles where code in ('general_manager', 'chairman'))
+    where job_role_id in (select id from job_roles where code in ('general_manager', 'chairman', 'general_affairs'))
       and department_id is null;
 
     insert into employee_job_roles (employee_id, job_role_id, department_id, is_primary)
@@ -187,6 +227,13 @@ export async function ensureStageTestAccounts(): Promise<void> {
     from employees e
     join job_roles j on j.code = 'chairman'
     where e.employee_code = '0001'
+    on conflict (job_role_id, department_id, employee_id) do update set is_primary = true;
+
+    insert into employee_job_roles (employee_id, job_role_id, department_id, is_primary)
+    select e.id, j.id, null, true
+    from employees e
+    join job_roles j on j.code = 'general_affairs'
+    where e.employee_code = '0075'
     on conflict (job_role_id, department_id, employee_id) do update set is_primary = true;
   `);
 

@@ -12,6 +12,7 @@ import {
 } from '@/lib/admin/accounts/actions';
 import type { AccountRow, LinkRequestRow } from '@/lib/admin/accounts/queries';
 import type { AccountActionResult } from '@/lib/admin/accounts/service';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { dangerBtn, smallBtn, smallInput } from '../org/org-ui';
 import { ACCOUNT_ERRORS } from './messages';
 
@@ -105,7 +106,7 @@ export function AccountsManager({
                       <div>{r.email}</div>
                       <div className="text-xs text-td-muted">
                         {r.displayName ?? '—'} · 嘗試 {r.attemptCount} 次 ·{' '}
-                        {new Date(r.lastAttemptAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+                        {formatTaipeiDateTime(r.lastAttemptAt)}
                       </div>
                       {r.conflictReason && (
                         <div className="mt-1 text-xs font-medium text-red-700">
@@ -179,13 +180,13 @@ export function AccountsManager({
                         const lockedSelfAdmin = self && r.code === 'admin' && held;
                         const toggle = () => {
                           if (r.code === 'staff') {
-                            run(() => setEmployeeRolesAction(a.id, ['staff']));
+                            run(() => setEmployeeRolesAction(a.id, ['staff'], a.roles));
                             return;
                           }
                           const next = held
                             ? a.roles.filter((c) => c !== r.code)
                             : [...a.roles.filter((c) => c !== 'staff'), r.code];
-                          run(() => setEmployeeRolesAction(a.id, next.length > 0 ? next : ['staff']));
+                          run(() => setEmployeeRolesAction(a.id, next.length > 0 ? next : ['staff'], a.roles));
                         };
                         return (
                           <button

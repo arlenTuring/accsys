@@ -36,7 +36,7 @@ export default async function NewAcceptancePage({
   const selected = eligible.find((o) => o.id === orderId);
   if (!selected) redirect('/acceptances/new');
 
-  const { data: suppliers } = await supabase.from('suppliers').select('id, name').order('name');
+  const { data: suppliers } = await supabase.from('suppliers').select('id, name').eq('is_active', true).order('name');
 
   return (
     <main className="page-shell-narrow">

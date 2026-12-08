@@ -358,6 +358,20 @@
       "when": 1796578871260,
       "tag": "0050_general_affairs_job_role",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796580844435,
+      "tag": "0051_r1_residual_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796745600000,
+      "tag": "0052_sprint2_medium_fixes",
+      "breakpoints": true
     }
   ]
 }

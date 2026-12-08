@@ -55,9 +55,13 @@ export const orgLevels = pgTable(
     code: text('code').notNull().unique('org_levels_code_key'),
     name: text('name').notNull(),
     rank: integer('rank').notNull().unique('org_levels_rank_key'),
+    approvalLimit: bigint('approval_limit', { mode: 'number' }),
     createdAt: createdAt(),
   },
-  (): PgTableExtraConfigValue[] => [check('org_levels_code_check', sql`code ~ '^[a-z][a-z0-9_]{0,39}$'`)]
+  (t): PgTableExtraConfigValue[] => [
+    check('org_levels_code_check', sql`code ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('org_levels_approval_limit_check', sql`${t.approvalLimit} is null or ${t.approvalLimit} >= 0`),
+  ]
 );
 
 export const departments = pgTable(
@@ -321,7 +325,10 @@ export const suppliers = pgTable('suppliers', {
   accountName: text('account_name'),
   currency: text('currency'),
   notes: text('notes'),
+  isActive: boolean('is_active').notNull().default(true),
+  version: integer('version').notNull().default(1),
   createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 // ---------------------------------------------------------------------------
@@ -2721,6 +2728,28 @@ export const companyRegulationAttachments = pgTable(
   ]
 );
 
+export const companyRegulationVersions = pgTable(
+  'company_regulation_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    regulationId: uuid('regulation_id').notNull(),
+    revisionNumber: integer('revision_number').notNull(),
+    versionLabel: text('version_label').notNull().default(''),
+    effectiveDate: text('effective_date').notNull().default(''),
+    status: text('status').notNull().default('published'),
+    title: text('title').notNull(),
+    summary: text('summary').notNull().default(''),
+    body: text('body').notNull(),
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
+    createdByEmployeeId: uuid('created_by_employee_id'),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('company_regulation_versions_reg_fkey', t.regulationId, companyRegulations.id).onDelete('cascade'),
+    index('company_regulation_versions_reg_rev_idx').on(t.regulationId, t.revisionNumber),
+  ]
+);
+
 // ---------------------------------------------------------------------------
 // Common Form Features: 經辦人設定 (filing_agents) & 表單送出前暫存草稿 (form_drafts)
 // ---------------------------------------------------------------------------
@@ -2812,6 +2841,9 @@ export const employeeSignatures = pgTable(
       sql`left(${t.imageDataUrl}, 14) = 'data:image/png' and char_length(${t.imageDataUrl}) <= 600000`
     ),
     index('employee_signatures_employee_active_idx').on(t.employeeId, t.active),
+    uniqueIndex('employee_signatures_one_default_per_employee_idx')
+      .on(t.employeeId)
+      .where(sql`${t.isDefault} = true`),
   ]
 );
 

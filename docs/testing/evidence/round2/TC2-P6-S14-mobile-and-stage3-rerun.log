@@ -1,0 +1,99 @@
+================================================================================
+ACCSYS Round 2 - Stage 6 (第 6 階段：跨模組整合、韌性、相容與驗收)
+Track D: S14 行動版 375px × 812px Safari 相容性、Hydration 檢查與第 3 階段主線回歸紀錄
+執行時間：2026-12-07 (UTC+8)
+模擬環境：CDP Emulation.setDeviceMetricsOverride(width=375, height=812, deviceScaleFactor=3, mobile=true)
+          Emulation.setTouchEmulationEnabled(enabled=true)
+          User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1
+測試原則：記錄不修正（應用程式碼 0 修改）
+================================================================================
+
+[一、全站 42 模組（51 個實測路由）375px 橫向溢出與 Hydration 實測矩陣]
+
+#  | 對應案例 | 模組 | 實測路由                                                  | H1 / 頁面標題                    | innerWidth | scrollWidth | overflowPx | 真實 Hydration Mismatch
+---|----------|------|-----------------------------------------------------------|----------------------------------|------------|-------------|------------|------------------------
+01 | R2-0402  | F01  | /login (登入頁與測試人員登入區)                           | ACCSYS 登入                      | 375        | 375         | 0          | 無
+02 | R2-0403  | F03  | /admin/accounts                                           | 帳號管理                         | 375        | 375         | 0          | 無
+03 | R2-0404  | F04  | /admin/accounts/roles                                     | 系統角色授權                     | 375        | 375         | 0          | 無
+04 | R2-0405  | F04  | /admin/org                                                | 組織與簽核架構                   | 375        | 375         | 0          | 無
+05 | R2-0405  | F04  | /admin/org/employees                                      | 員工名冊與角色                   | 375        | 375         | 0          | 無
+06 | R2-0405  | F04  | /admin/org/simulator                                      | 簽核路徑模擬器                   | 375        | 375         | 0          | 無
+07 | R2-0406  | F05  | /admin/feature-flags                                      | 功能授權 (11/11 ON)              | 375        | 375         | 0          | 無
+08 | R2-0406  | F05  | /feature-blocked?from=/requests                           | 此功能目前未開放存取             | 375        | 375         | 0          | 無
+09 | R2-0407  | F06  | /dashboard                                                | 首頁總覽（個人工作台）           | 375        | 375         | 0          | 無
+10 | R2-0408  | F07  | /tools                                                    | 工具箱                           | 375        | 375         | 0          | 無
+11 | R2-0409  | F08  | /tools/project-assistant                                  | 專案小幫手                       | 375        | 375         | 0          | 無
+12 | R2-0410  | F09  | /tools/pdf-editor                                         | PDF 編輯器                       | 375        | 375         | 0          | 無
+13 | R2-0411  | F10  | /tools/ai-chat                                            | AI 問答與表單小幫手              | 375        | 375         | 0          | 無
+14 | R2-0412  | F11  | 全域懸浮小助手 (AI FAB vs 送出申請按鈕幾何檢測)           | FAB left:16..52 vs Submit 248..344 (間距 196px，0 遮擋) | 375 | 375 | 0 | 無
+15 | R2-0413  | F12  | /admin/form-builder                                       | 表單設計器                       | 375        | 375         | 0          | 無
+16 | R2-0413  | F12  | /forms                                                    | 表單中心                         | 375        | 375         | 0          | 無
+17 | R2-0414  | F13  | /approvals                                                | 簽核中心                         | 375        | 375         | 0          | 無
+18 | R2-0414  | F13  | /f/general-seal/75e8071a-f1aa-4c98-9365-c2d3e98a9d32      | 簽核操作卡（核准 w:313 / 退回 w:313 垂直堆疊 0 重疊） | 375 | 375 | 0 | 無
+19 | R2-0415  | F14  | /email-approval                                           | 簽核連結無效或已過期             | 375        | 375         | 0          | 無
+20 | R2-0415  | F14  | /admin/email-settings                                     | 郵件通知與信內簽核設定           | 375        | 375         | 0          | 無
+21 | R2-0416  | F15  | /requests & /f/purchase-request/new                       | 請購單                           | 375        | 375         | 0          | 無
+22 | R2-0417  | F16  | /purchase-orders & /purchase-orders/new                   | 採購單                           | 375        | 375         | 0          | 無
+23 | R2-0418  | F17  | /acceptances & /f/acceptance/new                          | 驗收單                           | 375        | 375         | 0          | 無
+24 | R2-0419  | F18  | /case-tracking                                            | 案件追蹤                         | 375        | 375         | 0          | 無
+25 | R2-0420  | F19  | /expense-requests & /f/procurement-payment/new            | 費用申請單(採購付款)             | 375        | 375         | 0          | 無
+26 | R2-0421  | F20  | /expense-claims & /f/expense-claim/new                    | 費用申請單                       | 375        | 375         | 0          | 無
+27 | R2-0422  | F21  | /travel-expenses & /f/travel-expense/new                  | 出差報告暨旅費報支單             | 375        | 375         | 0          | 無
+28 | R2-0423  | F22  | /applications/drafts                                      | 草稿庫                           | 375        | 375         | 0          | 無
+29 | R2-0424  | F23  | /applications (附件檢視與統編提醒卡)                      | 我的申請單據                     | 375        | 375         | 0          | 無
+30 | R2-0425  | F24  | /seal-requests & /f/contract-seal/new                     | 用印申請單(合約類)               | 375        | 375         | 0          | 無
+31 | R2-0426  | F25  | /f/general-seal/new                                       | 用印申請單(非合約類)             | 375        | 375         | 0          | 無
+32 | R2-0427  | F26  | /f/invoice-seal/new                                       | 用印申請單(開立發票/Invoice)     | 375        | 375         | 0          | 無
+33 | R2-0428  | F27  | /seal-workbench & /seal-workbench/c5ee8021-...            | 公司用印工作台（1:1 比例預覽）   | 375        | 375         | 0          | 無
+34 | R2-0429  | F28  | /admin/company                                            | 公司資訊與印鑑庫                 | 375        | 375         | 0          | 無
+35 | R2-0430  | F29  | /f/budget-request/new                                     | 預算申請單                       | 375        | 375         | 0          | 無
+36 | R2-0431  | F30  | /f/budget-change/new                                      | 預算變更申請單                   | 375        | 375         | 0          | 無
+37 | R2-0432  | F31  | /budget-codes                                             | 預算管理平台                     | 375        | 375         | 0          | 無
+38 | R2-0433  | F32  | /my-tasks/budget                                          | 專案預算回報                     | 375        | 375         | 0          | 無
+39 | R2-0434  | F33  | /assets/import                                            | 資產匯入                         | 375        | 375         | 0          | 無
+40 | R2-0435  | F34  | /asset-transfers & /f/asset-transfer/new                  | 資產異動申請單                   | 375        | 375         | 0          | 無
+41 | R2-0436  | F35  | /assets & /assets/mine                                    | 資產清冊與我的保管資產           | 375        | 375         | 0          | 無
+42 | R2-0437  | F36  | /assets/fields                                            | 資產欄位管理                     | 375        | 375         | 0          | 無
+43 | R2-0438  | F37  | /assets/inventory-forms                                   | 資產盤點                         | 375        | 375         | 0          | 無
+44 | R2-0439  | F38  | /announcements & /surveys & /regulations                  | 公告中心 / 問卷中心 / 規章清單   | 375        | 375         | 0          | 無
+45 | R2-0439  | F38  | /regulations/53be9c74-9603-4c7f-bb94-7a3b4cd2fe94         | 出勤管理辦法（規章詳情頁）       | 375        | 375         | 0          | FAIL（重現 ISS-091：RegulationVersionHistory `toLocaleString('zh-TW')` SSR/CSR Hydration Mismatch）
+46 | R2-0440  | F39  | /admin/master-data & /admin                               | 主資料管理 / 系統管理總覽        | 375        | 375         | 0          | 無
+47 | R2-0441  | F40  | /notifications                                            | 通知中心                         | 375        | 375         | 0          | Layout Warning（重現 ISS-087：窄版與寬版雙清單同時渲染，行動版 DOM 出現重複項目）
+48 | R2-0442  | F41  | 使用者選單「我的簽名檔」Dialog（375px 觸控畫布）          | 個人簽名檔管理（Canvas 309×158） | 375        | 375         | 0          | 無（Modal rect left:16..359 完美收斂於 375px 內）
+49 | R2-0443  | F42  | /admin/system-logs                                        | 系統日誌                         | 375        | 375         | 0          | 無
+
+[二、第 3 階段主線回歸測試（一般用印全流程：Staff 送單 → 主管簽核 → 總經理決行 → 用印工作台蓋印與交付）]
+
+1. 申請人送單（375px Safari，帳號：0017 阮振瑋 `wayne@turing-drive.com`）
+   - 路由：`/f/general-seal/new` → 送出後導向 `/f/general-seal/75e8071a-f1aa-4c98-9365-c2d3e98a9d32`
+   - 單號：`20261207SG0001`（案號：`CP115120008`）
+   - 備註：`[Stage6-主線回歸] 375px Safari 一般用印跨階段全流程回歸驗證`
+   - 附件：`stage6-seal-regression.pdf`（1 頁 A4 PDF，ClamAV 掃毒通過 `clean`；Vertex AI `model_unavailable` 非阻擋提醒正常降級）
+   - 幾何驗證：懸浮小助手 FAB (`left:16..52, top:760..796`) 與「送出申請」按鈕 (`left:248..344, top:745..781`) 水平淨距 196px，完全無遮擋。
+
+2. 第 1 關部門主管簽核（375px Safari，帳號：0053 楊為任 `nickyang@turing-drive.com`）
+   - 路由：`/f/general-seal/75e8071a-f1aa-4c98-9365-c2d3e98a9d32`
+   - 行動版簽核按鈕幾何：核准 (`w:313, h:36, top:645..681`)、退回 (`w:313, h:36, top:743..779`) 垂直堆疊無重疊。
+   - 結果：`2026/12/07 15:14` 核准通過，自動推進至第 2 關（總經理 沈大維）。
+
+3. 第 2 關總經理決行（375px Safari，帳號：0002 沈大維 `david_shen@turing-drive.com`）
+   - 結果：`2026/12/07 15:15` 核准通過，單據狀態轉為 `已核准`（進度 2/2 關），並於同筆交易自動建立 `seal_fulfillment_tasks` (`c5ee8021-8263-43e5-8a17-3b33f5b5f429`)。
+
+4. 用印工作台 1:1 壓印與版次交付（375px Safari，帳號：0065 吳旭東 `ivan_wu@turing-drive.com`）
+   - 路由：`/seal-workbench/c5ee8021-8263-43e5-8a17-3b33f5b5f429`（`iw=375, sw=375, overflowPx=0`）
+   - AI 自動預蓋：`台灣智駕合約專用章 (42×30mm)` + `負責人小章（陳維隆）(16×16mm)`
+   - 執行動作：點擊「確認蓋章並寄送（產出第 v1 版）」，寄送對象 `0017 阮振瑋 (wayne@turing-drive.com)`
+   - 產出版次：`第 1 版 (v1)`（Edition File ID: `58c115cd-f4a6-495b-8155-11973b19be69`，時間 `2026-12-07 15:17:27`，檔案 `stage6-seal-regression_已用印_v1.pdf`，大小 `104.5 KB`，蓋印 2 處）
+
+5. 申請人端驗收下載已用印正式版 PDF（375px Safari，帳號：0017 阮振瑋）
+   - 單據頁即時同步顯示「公司用印與版次寄送紀錄 → 第 1 版 (v1) 目前最新版次」
+   - 實測下載 `GET /api/seal-editions/58c115cd-f4a6-495b-8155-11973b19be69`：
+     * HTTP Status: `200 OK`
+     * Content-Type: `application/pdf`
+     * Byte Length: `107,003 bytes`
+     * PDF Header / Trailer: `%PDF-1.7` ... `%%EOF`（二進位結構完整無損）
+
+[三、環境還原確認]
+- `/admin/feature-flags` 11/11 功能授權模組全數為開啟（ON）
+- CDP 行動裝置模擬已透過 `Emulation.clearDeviceMetricsOverride` 清除並解除瀏覽器鎖定
+================================================================================

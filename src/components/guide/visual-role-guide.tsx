@@ -37,6 +37,10 @@ export function VisualRoleGuide({
     : allowedTiers[0] ?? 'staff';
 
   const [activeTier, setActiveTier] = useState<GuideRoleTier>(safeInitialTier);
+  // ISS-096 (複查加固): 當 allowedTiers 因工作階段角色收斂而不再包含原 activeTier 時，即時收斂至合法階層，杜絕殘留 admin 狀態
+  const effectiveTier: GuideRoleTier = allowedTiers.includes(activeTier)
+    ? activeTier
+    : safeInitialTier;
   const [activeTab, setActiveTab] = useState<'scenarios' | 'qa'>('scenarios');
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>('');
   const [openQaIds, setOpenQaIds] = useState<Record<string, boolean>>({});
@@ -45,17 +49,17 @@ export function VisualRoleGuide({
   const tierScenarios = useMemo(
     () =>
       GUIDE_SCENARIOS.filter(
-        (s) => s.tier === activeTier && allowedTiers.includes(s.tier)
+        (s) => s.tier === effectiveTier && allowedTiers.includes(s.tier)
       ),
-    [activeTier, allowedTiers]
+    [effectiveTier, allowedTiers]
   );
 
   const tierQaItems = useMemo(
     () =>
       GUIDE_QA_ITEMS.filter(
-        (q) => q.tier === activeTier && allowedTiers.includes(q.tier)
+        (q) => q.tier === effectiveTier && allowedTiers.includes(q.tier)
       ),
-    [activeTier, allowedTiers]
+    [effectiveTier, allowedTiers]
   );
 
   const currentScenario = useMemo(() => {
@@ -63,7 +67,7 @@ export function VisualRoleGuide({
     return found ?? tierScenarios[0];
   }, [tierScenarios, selectedScenarioId]);
 
-  const tierMeta = ROLE_TIER_META[activeTier];
+  const tierMeta = ROLE_TIER_META[effectiveTier];
 
   const handleTierChange = (tier: GuideRoleTier) => {
     if (!allowedTiers.includes(tier)) return;
@@ -129,7 +133,7 @@ export function VisualRoleGuide({
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {allowedTiers.map((tier) => {
             const meta = ROLE_TIER_META[tier];
-            const isSelected = activeTier === tier;
+            const isSelected = effectiveTier === tier;
             const scenarioCount = GUIDE_SCENARIOS.filter((s) => s.tier === tier).length;
             const qaCount = GUIDE_QA_ITEMS.filter((q) => q.tier === tier).length;
             return (
@@ -296,6 +300,7 @@ export function VisualRoleGuide({
                       title="點擊放大檢視圖片"
                     >
                       <div className="aspect-16/10 w-full overflow-hidden bg-slate-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={step.imageSrc}
                           alt={step.imageAlt}
@@ -418,6 +423,7 @@ export function VisualRoleGuide({
                               className="group relative block w-full overflow-hidden bg-slate-100 text-left"
                             >
                               <div className="aspect-16/9 w-full overflow-hidden">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
                                   src={qStep.imageSrc}
                                   alt={qStep.imageAlt}
@@ -481,6 +487,7 @@ export function VisualRoleGuide({
               </button>
             </div>
             <div className="max-h-[70vh] overflow-auto bg-slate-100 p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={lightbox.src}
                 alt={lightbox.alt}

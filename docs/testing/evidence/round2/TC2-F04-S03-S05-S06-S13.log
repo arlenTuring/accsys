@@ -1,0 +1,27 @@
+# Phase 2 Evidence: F04 組織架構（TC2-F04-S03 / S05 / S06 / S07 / S13）
+Timestamp: 2026-12-07 05:35–05:48 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F04-S13 / ISS-033 回歸]
+- 重現步驟：進入 `/admin/org`（部門頁籤），於新增部門表單不選擇「部門主管」送出。
+- 實測結果：前端與後端 `parseDepartment`（`src/lib/admin/org/validate.ts`）同步攔截，畫面顯示「請選擇部門主管」，原 ISS-033（允許無主管部門）不再出現。
+- 關聯截圖：`TC2-F04-S02-missing-manager-error.png`、`TC2-F04-S01-departments-overview.png`。
+
+[TC2-F04-S02 必填、格式與循環防護]
+- 部門代碼重複：`departments_code_key` 與 `upsertDepartment` 唯一性檢核阻擋重複代碼。
+- 主管未選：阻擋並顯示「請選擇部門主管」。
+- 員工編號重複：`employees_employee_code_key` 與 `conflict` 檢核阻擋並回傳 `duplicate_code`。
+- 階層循環防護：`validateDepartmentParent`（`src/lib/admin/org/departments.ts`）遍歷祖先鏈，將部門設為自身或子孫部門下層時阻擋回傳循環錯誤。
+
+[TC2-F04-S03 權限與越權存取]
+- 路由與導覽：一般員工（`staff`）側欄不顯示「組織架構」入口；直接存取 `/admin/org` 各子路由由 `requireAdminPermission('org.manage')` 攔截拒絕；Server Actions 均經過 `guardOrgManage()` 驗證，未授權回傳錯誤且不洩漏資料。
+
+[TC2-F04-S05 刪除保護與停用查詢]
+- `deleteDepartment` 檢查在職員工、下層子部門與歷史單據引用（`assertDepartmentUnused`），已被引用之部門僅能「停用」不可硬刪除；勾選「顯示已停用」可查回停用項目。
+
+[TC2-F04-S06 主管異動對新單／在途單影響]
+- 簽核引擎於單據送出（或重送）時動態查詢 `departments.manager_employee_id` 解析「部門主管」關卡，更換部門主管後新送出單據第一關即時指向新主管；已在途單據則保留建立時寫入 `approval_steps` 之關卡快照紀錄。
+
+[TC2-F04-S07 組織層級核決上限 — 失敗 -> ISS-078]
+- `/admin/org/levels` 可設定各層級「核決上限（NT$）」（如部級 50,000、處級 100,000），寫入 `org_levels.approval_limit`；
+- 惟檢視 `src/lib/approval-engine/org-snapshot.ts`（`loadOrgSnapshot`）與 `resolveFlow`，簽核引擎完全未讀取 `org_levels.approval_limit`，層級核決上限不會影響簽核流程模擬與實際路由計算。已登錄 `ISS-078`（截圖：`TC2-F04-S07-ISS-078-org-levels.png`）。

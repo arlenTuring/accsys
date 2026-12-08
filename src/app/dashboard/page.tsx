@@ -11,9 +11,13 @@ import { getMyApplicationsAll } from '@/lib/applications/my-applications';
 import { getMyTaskCounts } from '@/lib/approvals/pending-count';
 import { getMyApprovalQueueAll } from '@/lib/approvals/queue';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { computeDashboardTaskMetrics } from '@/lib/dashboard/metrics';
+import { resolveFeatureFlagForPath } from '@/lib/feature-flags/definitions';
+import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import { FINANCE_LINKS } from '@/lib/forms/catalog';
 import { getFormCatalog } from '@/lib/forms/catalog-server';
 import { getUnreadNotificationCount } from '@/lib/notifications/queries';
+import { canExecuteSealWorkbench } from '@/lib/seal-fulfillment/service';
 import { sealAmountLabel } from '@/lib/seal-requests/constants';
 import { taipeiToday } from '@/lib/taipei-date';
 
@@ -38,7 +42,10 @@ export default async function DashboardPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?error=not_registered');
 
-  await activateDueScheduled();
+  const featureFlags = await getSystemFeatureFlags();
+  if (featureFlags.company_info_hub) {
+    await activateDueScheduled();
+  }
 
   const [pendingQueue, taskCounts, unread, myApplications, categories, announcements, unreadAnnouncements] =
     await Promise.all([
@@ -47,19 +54,21 @@ export default async function DashboardPage() {
       getUnreadNotificationCount(),
       getMyApplicationsAll(),
       getFormCatalog(),
-      listVisibleAnnouncements({
-        employeeId: employee.id,
-        departmentId: employee.departmentId,
-      }),
-      listUnreadForEmployee({
-        employeeId: employee.id,
-        departmentId: employee.departmentId,
-        limit: 20,
-      }),
+      featureFlags.company_info_hub
+        ? listVisibleAnnouncements({
+            employeeId: employee.id,
+            departmentId: employee.departmentId,
+          })
+        : Promise.resolve([]),
+      featureFlags.company_info_hub
+        ? listUnreadForEmployee({
+            employeeId: employee.id,
+            departmentId: employee.departmentId,
+            limit: 20,
+          })
+        : Promise.resolve([]),
     ]);
 
-  // ISS-024: 待辦總數與側欄一致（含用印待辦）
-  const pendingCount = taskCounts.total > 0 ? taskCounts.total : pendingQueue.length + (taskCounts.pendingSealTasks ?? 0);
   const roleLabelParts = [
     ROLE_LABELS[employee.role] ?? employee.role,
     ...((employee.roles ?? [])
@@ -71,6 +80,15 @@ export default async function DashboardPage() {
     (a) => a.status === 'pending_approval' || a.status === 'returned'
   ).length;
   const returnedCount = myApplications.filter((a) => a.status === 'returned').length;
+  // ISS-076: 首頁「待我簽核」卡片嚴格對應待簽單據數（pendingQueue.length），全站綜合待辦另計於「我的待辦總計」並同步套用功能開關
+  const metrics = computeDashboardTaskMetrics({
+    pendingQueueLength: pendingQueue.length,
+    returnedCount,
+    myInProgressCount,
+    taskCounts,
+    canExecuteSeals: canExecuteSealWorkbench(employee),
+    featureFlags,
+  });
   const isFinance =
     employee.role === 'finance' ||
     employee.role === 'admin' ||
@@ -81,9 +99,13 @@ export default async function DashboardPage() {
         p === 'finance.assets' ||
         p === 'forms.read_all'
     );
+  const visibleFinanceLinks = FINANCE_LINKS.filter((l) => {
+    const flag = resolveFeatureFlagForPath(l.href);
+    return !flag || Boolean(featureFlags[flag]);
+  });
   const unreadAnnouncementIds = new Set(unreadAnnouncements.map((a) => a.id));
   const homeAnnouncements = announcements
-    .filter((a) => a.status === 'published' || a.status === 'expired' || a.status === 'scheduled')
+    .filter((a) => a.status === 'published')
     .slice(0, 5);
 
   return (
@@ -97,8 +119,8 @@ export default async function DashboardPage() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/applications" className="btn-secondary !min-h-8 !px-3 !py-1 text-xs">
-            我的待辦 ({pendingCount})
+          <Link href={metrics.primaryTodoHref} className="btn-secondary !min-h-8 !px-3 !py-1 text-xs">
+            我的待辦總計 ({metrics.totalTodoCount})
           </Link>
           <Link href="/forms" className="btn-primary !min-h-8 !px-3 !py-1 text-xs">
             <IconPlus className="h-3.5 w-3.5" />
@@ -117,11 +139,11 @@ export default async function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-td-muted">待我簽核</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-td-blue-dark">
-                {pendingCount}
+                {metrics.pendingApprovalCount}
               </p>
             </div>
-            <span className={pendingCount > 0 ? 'badge-returned' : 'badge-withdrawn'}>
-              {pendingCount > 0 ? '需處理' : '無待簽'}
+            <span className={metrics.pendingApprovalCount > 0 ? 'badge-returned' : 'badge-withdrawn'}>
+              {metrics.pendingApprovalCount > 0 ? '需處理' : '無待簽'}
             </span>
           </Link>
 
@@ -132,7 +154,7 @@ export default async function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-td-muted">我的進行中申請</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-td-blue-dark">
-                {myInProgressCount}
+                {metrics.myInProgressCount}
               </p>
             </div>
             <span className="badge-pending">追蹤中</span>
@@ -145,11 +167,11 @@ export default async function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-td-muted">退回待修改</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-td-blue-dark">
-                {returnedCount}
+                {metrics.returnedCount}
               </p>
             </div>
-            <span className={returnedCount > 0 ? 'badge-returned' : 'badge-withdrawn'}>
-              {returnedCount > 0 ? '待補件' : '正常'}
+            <span className={metrics.returnedCount > 0 ? 'badge-returned' : 'badge-withdrawn'}>
+              {metrics.returnedCount > 0 ? '待補件' : '正常'}
             </span>
           </Link>
 
@@ -158,7 +180,9 @@ export default async function DashboardPage() {
             className="card flex items-center justify-between !p-4 transition hover:border-[#94A3B8]"
           >
             <div>
-              <p className="text-xs font-medium text-td-muted">未讀通知與公告</p>
+              <p className="text-xs font-medium text-td-muted">
+                {featureFlags.company_info_hub ? '未讀通知與公告' : '未讀通知'}
+              </p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-td-blue-dark">
                 {unread + unreadAnnouncements.length}
               </p>
@@ -167,18 +191,42 @@ export default async function DashboardPage() {
           </Link>
         </section>
 
+        {metrics.otherTaskBreakdown.length > 0 && (
+          <section className="card flex flex-wrap items-center justify-between gap-2 !px-4 !py-2.5 text-xs">
+            <span className="font-medium text-td-muted">
+              其他專項待辦（共 {metrics.otherTaskCount} 項，不計入「待我簽核」單據數）：
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {metrics.otherTaskBreakdown.map((item) => (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  className="inline-flex items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2.5 py-1 font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
+                >
+                  <span>{item.label}</span>
+                  <span className="font-mono font-semibold tabular-nums text-td-blue">{item.count}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Main 2-Column Workspace Grid */}
         <section className="grid gap-5 lg:grid-cols-[1.75fr_1fr]">
           <div className="space-y-5">
-            {/* Pending Approvals Table */}
-            {pendingCount > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-td-blue-dark">待我簽核單據</h2>
-                  <Link href="/applications?status=to_approve" className="text-xs font-semibold text-td-blue hover:underline">
-                    查看全部 ({pendingCount}) →
-                  </Link>
+            {/* Pending Approvals Table — 嚴格對應上方「待我簽核」KPI 卡片筆數 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-td-blue-dark">待我簽核單據</h2>
+                <Link href="/applications?status=to_approve" className="text-xs font-semibold text-td-blue hover:underline">
+                  查看全部 ({metrics.pendingApprovalCount}) →
+                </Link>
+              </div>
+              {pendingQueue.length === 0 ? (
+                <div className="card !py-6 text-center text-xs text-td-muted">
+                  目前沒有待簽核單據（0 筆）。
                 </div>
+              ) : (
                 <div className="erp-table-wrap">
                   <table className="erp-table">
                     <thead>
@@ -207,8 +255,8 @@ export default async function DashboardPage() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Recent Applications Table */}
             <div className="space-y-2">
@@ -267,44 +315,46 @@ export default async function DashboardPage() {
 
           {/* Right Column: Announcements & Quick Launch */}
           <aside className="space-y-5">
-            <div className="card space-y-3 !p-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-td-blue-dark">公司公告</h2>
-                <Link href="/announcements" className="text-xs font-semibold text-td-blue hover:underline">
-                  全部公告 →
-                </Link>
+            {featureFlags.company_info_hub && (
+              <div className="card space-y-3 !p-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-td-blue-dark">公司公告</h2>
+                  <Link href="/announcements" className="text-xs font-semibold text-td-blue hover:underline">
+                    全部公告 →
+                  </Link>
+                </div>
+                {homeAnnouncements.length === 0 ? (
+                  <p className="text-xs text-td-muted">目前沒有公告。</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {homeAnnouncements.map((a) => {
+                      const isUnread = unreadAnnouncementIds.has(a.id);
+                      return (
+                        <li key={a.id} className="py-2.5 first:pt-0 last:pb-0">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <Link
+                              href={`/announcements/${a.id}`}
+                              className="truncate text-sm font-medium text-td-blue-dark hover:text-td-blue hover:underline"
+                            >
+                              {a.pinned ? '[置頂] ' : ''}
+                              {a.title}
+                            </Link>
+                            {isUnread && <span className="badge-pending shrink-0">未讀</span>}
+                          </div>
+                          <p className="mt-0.5 font-mono text-xs tabular-nums text-td-muted">
+                            {a.publishedAt
+                              ? taipeiToday(a.publishedAt)
+                              : a.publishAt
+                                ? taipeiToday(a.publishAt)
+                                : ''}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-              {homeAnnouncements.length === 0 ? (
-                <p className="text-xs text-td-muted">目前沒有公告。</p>
-              ) : (
-                <ul className="divide-y divide-slate-100">
-                  {homeAnnouncements.map((a) => {
-                    const isUnread = unreadAnnouncementIds.has(a.id);
-                    return (
-                      <li key={a.id} className="py-2.5 first:pt-0 last:pb-0">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <Link
-                            href={`/announcements/${a.id}`}
-                            className="truncate text-sm font-medium text-td-blue-dark hover:text-td-blue hover:underline"
-                          >
-                            {a.pinned ? '[置頂] ' : ''}
-                            {a.title}
-                          </Link>
-                          {isUnread && <span className="badge-pending shrink-0">未讀</span>}
-                        </div>
-                        <p className="mt-0.5 font-mono text-xs tabular-nums text-td-muted">
-                          {a.publishedAt
-                            ? taipeiToday(a.publishedAt)
-                            : a.publishAt
-                              ? taipeiToday(a.publishAt)
-                              : ''}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            )}
 
             {/* Quick Form Launch */}
             <div className="card space-y-3 !p-4">
@@ -334,11 +384,11 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {isFinance && (
+            {isFinance && visibleFinanceLinks.length > 0 && (
               <div className="card space-y-2 !p-4">
                 <h2 className="text-sm font-semibold text-td-blue-dark">財會與資產管理</h2>
                 <div className="divide-y divide-slate-100">
-                  {FINANCE_LINKS.map((l) => (
+                  {visibleFinanceLinks.map((l) => (
                     <Link
                       key={l.href}
                       href={l.href}

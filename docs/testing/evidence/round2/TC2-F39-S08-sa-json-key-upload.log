@@ -1,0 +1,5 @@
+[TC2-F39-S08] Service Account JSON 金鑰檔上傳格式檢核實測紀錄
+執行時間：2026-12-07 05:16 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. `/admin/email-settings` 支援匯入／貼上 Google Service Account JSON 金鑰，後端檢核 `type: "service_account"`、`client_email`、`private_key` 等必要結構，格式錯誤時明確拒絕（見 `TC2-F39-S03-invalid-json-rejected.png`），格式正確才接受並就緒（見 `TC2-F39-S01-email-settings-ready.png`）。

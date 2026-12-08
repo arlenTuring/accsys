@@ -1,0 +1,6 @@
+[TC2-F01-S06] 離職停用與角色異動後重新登入權限更新實測紀錄
+執行時間：2026-12-07 04:55 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 帳號 `accessEnabled = false` 時，不論透過 Google OIDC（`identity.ts` 回傳 `access_disabled`）、QA 登入（`qa-login/route.ts` 回傳 `access_disabled`）或開發快速登入皆拒絕建立 Session。
+2. 切換身分與增減角色（例如一般員工 `0046` 賴昭宇 vs 複數角色 `0901` vs 系統管理員 `0065`）重新登入及登出（見 `TC2-F01-S01-logout-redirect.png`）後，左側導覽列選單與頁面存取權限即時依新角色聯集呈現。

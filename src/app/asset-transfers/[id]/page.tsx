@@ -9,16 +9,17 @@ import { PrintButton } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
 import { getDetailQueueNavigation } from '@/lib/applications/my-applications';
 import { approveAssetTransferStep, returnAssetTransferStep, withdrawAssetTransfer } from '@/lib/asset-transfers/actions';
-import { ASSET_TRANSFER_TYPE_LABELS, type AssetTransferType } from '@/lib/asset-transfers/constants';
+import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { getAssetTransferDetail } from '@/lib/asset-transfers/queries';
 import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { parseUploadFailed } from '@/lib/attachments/batch';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 const day = (iso: string) => iso.replaceAll('-', '/');
-const stamp = (d: Date) => d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
-const typeLabel = (t: string) => ASSET_TRANSFER_TYPE_LABELS[t as AssetTransferType] ?? t;
+const stamp = (d: Date) => formatTaipeiDateTime(d, 'datetime') || '—';
+const typeLabel = (t: string) => formatAssetTransferTypeLabel(t) || t;
 
 function Item({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -59,6 +60,7 @@ export default async function AssetTransferDetailPage({
   const isApplicant = employee?.id === detail.applicantEmployeeId;
   const canSelfEdit = isApplicant && detail.status === 'pending_approval' && detail.currentStepOrder === 1;
   const canResubmit = isApplicant && detail.status === 'returned';
+  const canWithdraw = isApplicant && (detail.status === 'pending_approval' || detail.status === 'returned');
   const returnedStep = detail.status === 'returned' ? detail.steps.find((s) => s.status === 'returned') : undefined;
   const p = detail.parties;
 
@@ -93,7 +95,7 @@ export default async function AssetTransferDetailPage({
               修改並重新送出
             </Link>
           )}
-          {canSelfEdit && <WithdrawButton requestId={detail.id} onWithdraw={withdrawAssetTransfer} redirectTo="/asset-transfers" />}
+          {canWithdraw && <WithdrawButton requestId={detail.id} onWithdraw={withdrawAssetTransfer} redirectTo="/asset-transfers" />}
         </div>
       </section>
 

@@ -1,0 +1,6 @@
+[TC2-F03-S03] 功能授權管理權限與模組關閉攔截（/feature-blocked）實測紀錄
+執行時間：2026-12-07 05:09 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 以財會人員（`0009`）存取 `/admin/feature-flags` 被拒絕，僅系統管理員（`0065`）可進入並切換模組開關。
+2. 暫時關閉 `tools_workspace` 模組後，直接瀏覽 `/tools` 立即由伺服器端 `assertFeatureEnabledForPath` 攔截並導向 `/feature-blocked`（參見截圖 `TC2-F03-S02-feature-blocked.png`），側欄入口同步隱藏且 API／Server Action 拒絕執行。

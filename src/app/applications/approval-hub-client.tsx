@@ -286,14 +286,16 @@ export function ApprovalMasterDetailHub({
   }, [myItems, mySort]);
 
   // Clean up stale checkedKeys if pendingApprovals changes
-  useEffect(() => {
+  const [prevSyncSource, setPrevSyncSource] = useState({ pendingApprovals, rowStatus });
+  if (prevSyncSource.pendingApprovals !== pendingApprovals || prevSyncSource.rowStatus !== rowStatus) {
+    setPrevSyncSource({ pendingApprovals, rowStatus });
     const valid = new Set(
       pendingApprovals
         .filter((p) => !rowStatus[itemKey(p.formType, p.id)])
         .map((p) => itemKey(p.formType, p.id))
     );
     setCheckedKeys((prev) => prev.filter((k) => valid.has(k)));
-  }, [pendingApprovals, rowStatus]);
+  }
 
   function openDrawer(next: DrawerSelection) {
     setSelected(next);
@@ -492,12 +494,17 @@ export function ApprovalMasterDetailHub({
   async function handleQuickReturn(item: PendingApprovalRichItem) {
     const key = itemKey(item.formType, item.id);
     if (rowStatus[key]) return;
+    const trimmedReason = drawerReturnReason.trim();
+    if (!trimmedReason) {
+      setActionError('請填寫退回原因');
+      return;
+    }
     setActionError(null);
     setRowStatus((prev) => ({ ...prev, [key]: 'returning' }));
     const res = await quickReturnFormAction(
       item.formType,
       item.id,
-      drawerReturnReason,
+      trimmedReason,
       item.version ?? undefined
     );
     if (!res.ok) {
@@ -1030,7 +1037,7 @@ export function ApprovalMasterDetailHub({
                                 {tr('編輯')}
                               </Link>
                             )}
-                            {item.canSelfEditBeforeFirstApproval && (
+                            {(item.canWithdraw ?? item.canSelfEditBeforeFirstApproval) && (
                               <button
                                 type="button"
                                 disabled={withdrawingKey === key}
@@ -1189,7 +1196,7 @@ export function ApprovalMasterDetailHub({
                                     {tr('編輯')}
                                   </Link>
                                 )}
-                                {item.canSelfEditBeforeFirstApproval && (
+                                {(item.canWithdraw ?? item.canSelfEditBeforeFirstApproval) && (
                                   <button
                                     type="button"
                                     disabled={withdrawingKey === key}
@@ -1533,15 +1540,25 @@ export function ApprovalMasterDetailHub({
               {selected.kind === 'pending' && drawerReturnMode && (
                 <div className="space-y-2.5 rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-3.5">
                   <label className="block text-xs font-semibold text-[#92400E]">
-                    退回修改原因說明
+                    <span>退回修改原因說明 <span className="text-rose-600">*</span></span>
                     <textarea
                       rows={3}
+                      required
+                      maxLength={1000}
                       value={drawerReturnReason}
-                      onChange={(e) => setDrawerReturnReason(e.target.value)}
+                      onChange={(e) => {
+                        setDrawerReturnReason(e.target.value);
+                        if (actionError === '請填寫退回原因') setActionError(null);
+                      }}
                       placeholder={t.approvalsPage.returnReasonPlaceholder}
                       className="mt-1.5 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-base md:text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
                     />
                   </label>
+                  {!drawerReturnReason.trim() && (
+                    <p className="text-[11px] font-medium text-rose-700">
+                      退回理由為必填欄位，請具體說明需補充或修正事項。
+                    </p>
+                  )}
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
@@ -1552,11 +1569,12 @@ export function ApprovalMasterDetailHub({
                     </button>
                     <button
                       type="button"
-                      disabled={Boolean(
-                        rowStatus[itemKey(selected.item.formType, selected.item.id)]
-                      )}
+                      disabled={
+                        !drawerReturnReason.trim() ||
+                        Boolean(rowStatus[itemKey(selected.item.formType, selected.item.id)])
+                      }
                       onClick={() => void handleQuickReturn(selected.item)}
-                      className="btn-danger !min-h-8 !px-3 !py-1 text-xs"
+                      className="btn-danger !min-h-8 !px-3 !py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {t.approvalsPage.confirmReturn}
                     </button>

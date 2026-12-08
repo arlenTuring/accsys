@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { SurveyCloseButton } from '@/app/surveys/[id]/survey-close-button';
+import { SurveyDeleteDraftButton } from '@/app/surveys/[id]/survey-delete-draft-button';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { activateDueSurveys, canManageSurveys, listSurveysForViewer } from '@/lib/surveys/service';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
@@ -47,14 +49,19 @@ function ManageList(props: {
                 <p className="text-xs text-td-muted">
                   {STATUS_LABEL[s.status] ?? s.status}
                   {s.status === 'scheduled' && s.opensAt
-                    ? ` · ${s.opensAt.toLocaleString('zh-TW', { hour12: false })}`
+                    ? ` · ${formatTaipeiDateTime(s.opensAt)}`
                     : ''}
-                  {s.closesAt ? ` · 截止 ${s.closesAt.toLocaleString('zh-TW', { hour12: false })}` : ''}
+                  {s.closesAt ? ` · 截止 ${formatTaipeiDateTime(s.closesAt)}` : ''}
                 </p>
               </div>
-              {props.showClose && s.status === 'open' && (
-                <SurveyCloseButton surveyId={s.id} version={s.version} />
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {s.status === 'draft' && (
+                  <SurveyDeleteDraftButton surveyId={s.id} title={s.title} />
+                )}
+                {props.showClose && s.status === 'open' && (
+                  <SurveyCloseButton surveyId={s.id} version={s.version} />
+                )}
+              </div>
             </li>
           ))}
         </ul>

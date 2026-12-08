@@ -4,6 +4,11 @@ import type { FlowContext, FlowDef, ResolvedStep } from '@/lib/approval/flow/typ
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
 import { ACTIVE_ASSET_STATUSES, type AssetStatus } from '@/lib/asset-transfers/constants';
+import {
+  BUDGET_DISPATCH_REQUIRED_MESSAGE,
+  hasBudgetDispatchTask,
+  isBudgetRequestFormKey,
+} from '@/lib/budget-codes/dispatch-authz';
 import { isConfiguredFilingAgent } from '@/lib/filing-agents/queries';
 import {
   assets,
@@ -17,10 +22,13 @@ import {
   formDefinitionVersions,
   formSubmissions,
   jobRoles,
+  notifications,
   procurementCases,
   projects,
   suppliers,
 } from '@/lib/db/schema';
+import { ASSET_TRANSFER_FORM } from './migrated/asset-transfer';
+import { ensureAssetTransferPublished } from './queries';
 import { projectUsableBy } from '@/lib/projects/access';
 import { taipeiToday } from '@/lib/taipei-date';
 import { applyPaymentSchedule } from './payment';
@@ -181,7 +189,11 @@ async function assertRefs(tx: Tx, refs: NormalizedSubmission['refs'], applicantI
   await check(refs.budgetCodes, (l) => tx.select({ id: budgetCodes.id }).from(budgetCodes).where(inArray(budgetCodes.id, l)), '預算編號');
   // Restricted projects only for their members (same rule as the pickers and the assistant).
   await check(refs.projects, (l) => tx.select({ id: projects.id }).from(projects).where(and(inArray(projects.id, l), projectUsableBy(applicantId))), '專案（或您無權使用）');
-  await check(refs.suppliers, (l) => tx.select({ id: suppliers.id }).from(suppliers).where(inArray(suppliers.id, l)), '廠商');
+  await check(
+    refs.suppliers,
+    (l) => tx.select({ id: suppliers.id }).from(suppliers).where(and(inArray(suppliers.id, l), eq(suppliers.isActive, true))),
+    '廠商',
+  );
   if (refs.assets.length > 0) {
     const ids = [...new Set(refs.assets)];
     const rows = await tx.select({ id: assets.id, tag: assets.tag, status: assets.status }).from(assets).where(inArray(assets.id, ids));
@@ -226,6 +238,11 @@ function flowContext(
   key: string,
   value: NormalizedSubmission
 ): FlowContext {
+  const rawTotal = value.promoted.totalAmount;
+  const parsedTotal =
+    rawTotal !== null && rawTotal !== '' && Number.isFinite(Number(rawTotal))
+      ? Number(rawTotal)
+      : null;
   return {
     applicantEmployeeId: parties.applicantId,
     filerEmployeeId: parties.filerId,
@@ -233,6 +250,7 @@ function flowContext(
     formKey: key,
     today: taipeiToday(),
     fields: value.flowFields,
+    totalAmount: parsedTotal,
   };
 }
 
@@ -309,8 +327,11 @@ const promotedColumns = (v: NormalizedSubmission) => ({
 
 type Claimed = { ok: true; submissionId: string; formNumber: string };
 
-export function createSubmission(actor: Actor, key: string, input: CreateInput, hooks?: TxHooks): Promise<CreateResult> {
-  if (!actor) return Promise.resolve(fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員'));
+export async function createSubmission(actor: Actor, key: string, input: CreateInput, hooks?: TxHooks): Promise<CreateResult> {
+  if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
+  if (key === ASSET_TRANSFER_FORM.key) {
+    await ensureAssetTransferPublished(actor.id);
+  }
   const operation = 'custom_form.create';
   return runInTransaction<Claimed & { replayed?: boolean }>(
     operation,
@@ -330,6 +351,13 @@ export function createSubmission(actor: Actor, key: string, input: CreateInput, 
         if (!isAgent) abort('validation', '這張表單不能代為申請');
       }
       if (!canFile(def.visibility, applicant)) abort('validation', '選取的申請人沒有這張表單的填寫權限');
+      // ISS-089 (merged R1 ISS-045): 年度預算申請單必須由財會派發 budget_dispatch 任務予該申請人後方可建立送出
+      if (isBudgetRequestFormKey(def.key)) {
+        const dispatched = await hasBudgetDispatchTask(applicantId, tx);
+        if (!dispatched) {
+          abort('forbidden', BUDGET_DISPATCH_REQUIRED_MESSAGE);
+        }
+      }
       const link = sourceFieldOf(def.schema);
       const raw = rest.data && typeof rest.data === 'object' ? (rest.data as Record<string, unknown>) : {};
       const source = link ? await loadSource(tx, def, link, raw[link.id], applicantId) : null;
@@ -479,6 +507,16 @@ export function reviseSubmission(actor: Actor, id: string, mode: 'update' | 'res
         message: '申請人的帳號已停用，無法修改或重新送出',
       });
       const def = await versionOfSubmission(tx, id);
+      // ISS-089 (複查加固): 修改或退回重送預算申請單時，同步確認申請人具備財會預算派發任務資格
+      if (isBudgetRequestFormKey(def.key)) {
+        const dispatched = await hasBudgetDispatchTask(form.applicantEmployeeId, tx);
+        if (!dispatched) {
+          abort(
+            'forbidden',
+            '此「預算申請單」僅限收到財會預算填報派發通知的負責人填寫、修改與重送；請從「我的任務 -> 預算填報任務」進入處理'
+          );
+        }
+      }
       const link = sourceFieldOf(def.schema);
       let data = input?.data;
       if (link) {
@@ -624,6 +662,17 @@ export function withdrawSubmission(actor: Actor, id: string): Promise<ActionResu
       );
     }
     await bumpForm(tx, FORM, form.id, { status: 'withdrawn', currentStepOrder: null });
+    await tx
+      .update(notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(notifications.formType, FORM),
+          eq(notifications.formId, form.id),
+          eq(notifications.type, 'approval_requested'),
+          eq(notifications.isRead, false)
+        )
+      );
     await recordAudit(tx, { actorEmployeeId: actor.id, action: `${FORM}.withdrawn`, entityType: FORM, entityId: form.id });
     return { ok: true as const };
   });

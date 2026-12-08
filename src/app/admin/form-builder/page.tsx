@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { hasPermission } from '@/lib/authz/permissions';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getCopySources, getFormBuilderList } from '@/lib/form-builder/queries';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { FormTable } from './form-table';
 import { NewFormPanel } from './new-form-panel';
 
@@ -10,7 +11,10 @@ export default async function FormBuilderListPage() {
   const data = await getFormBuilderList();
   if (!data) redirect('/dashboard');
   const sources = await getCopySources();
-  const forms = data.forms.map(({ updatedAt, ...f }) => ({ ...f, updatedLabel: updatedAt.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) }));
+  const forms = data.forms.map(({ updatedAt, ...f }) => ({
+    ...f,
+    updatedLabel: formatTaipeiDateTime(updatedAt, 'minute') || '—',
+  }));
   const canDelete = Boolean(employee && hasPermission(employee.permissions, 'forms.delete'));
   return (
     <main className="page-shell space-y-5">

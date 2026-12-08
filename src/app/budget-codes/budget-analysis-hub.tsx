@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   publishBudgetAnalysisReport,
@@ -199,8 +199,7 @@ export function BudgetAnalysisHub({
   >(null);
   // 報告寄發介面預設是內縮的（false），使用者點擊開啟之後才展開
   const [isSendPanelOpen, setIsSendPanelOpen] = useState<boolean>(false);
-  const [selectedAnalysisTag, setSelectedAnalysisTag] = useState<string>('ALL');
-  const [unitComments, setUnitComments] = useState<Record<string, string>>({});
+  const [unitComments] = useState<Record<string, string>>({});
   const [reportTitle, setReportTitle] = useState<string>(
     '115 年度全公司各部門暨專案預算執行率與差異綜合分析報告'
   );
@@ -713,14 +712,12 @@ export function BudgetAnalysisHub({
       );
       const rawExecSum = rawMonthlyExec.reduce((s, v) => s + v, 0) || 1;
 
-      let cumApproved = 0;
       let cumExecuted = 0;
       const monthlyTrend = monthBudgetWeights.map((w, idx) => {
         const mApproved = Math.round(approved * w);
         const mExecuted = Math.round(
           executed * ((rawMonthlyExec[idx] ?? 0.08) / rawExecSum)
         );
-        cumApproved += mApproved;
         cumExecuted += mExecuted;
         const mVariance = mExecuted - mApproved;
         const cumRatePct =
@@ -777,17 +774,6 @@ export function BudgetAnalysisHub({
     return activeTags.map((tag) => buildReportDashboardForTag(tag));
   }, [generatedTargets, buildReportDashboardForTag]);
 
-  const aggregatedDashboardData = useMemo(
-    () =>
-      generatedReportDashboards[0] ??
-      buildReportDashboardForTag(selectedAnalysisTag),
-    [
-      generatedReportDashboards,
-      buildReportDashboardForTag,
-      selectedAnalysisTag,
-    ]
-  );
-
   const toggleTargetSelection = (tag: string) => {
     setSelectedTargets((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
@@ -798,7 +784,6 @@ export function BudgetAnalysisHub({
     const nextTargets =
       selectedTargets.length > 0 ? [...selectedTargets] : ['ALL'];
     setGeneratedTargets(nextTargets);
-    setSelectedAnalysisTag(nextTargets[0] ?? 'ALL');
     setOpenMultiDropdown(null);
   };
 
@@ -813,44 +798,13 @@ export function BudgetAnalysisHub({
     return tag;
   };
 
-  const generateDraftAnalysisText = () => {
-    const deptUnits = richUnitAnalyses.filter((u) => u.scope === 'department');
-    const projUnits = richUnitAnalyses.filter((u) => u.scope === 'project');
-    const totalCurr = richUnitAnalyses.reduce(
-      (s, u) => s + u.currentYearAmount,
-      0
-    );
-    const totalExec = richUnitAnalyses.reduce(
-      (s, u) => s + u.executedAmount,
-      0
-    );
-    const execRate =
-      totalCurr > 0 ? `${((totalExec / totalCurr) * 100).toFixed(1)}%` : '0%';
-    const remainingSum = totalCurr - totalExec;
-    const deptSum = deptUnits.reduce((s, u) => s + u.currentYearAmount, 0);
-    const projSum = projUnits.reduce((s, u) => s + u.currentYearAmount, 0);
-    const changeFormsCount = formRecords.filter(
-      (r) => r.formKey === 'budget-change' && r.fiscalYear === analysisYear
-    ).length;
-
+  const [prevAnalysisYear, setPrevAnalysisYear] = useState(analysisYear);
+  if (prevAnalysisYear !== analysisYear) {
+    setPrevAnalysisYear(analysisYear);
     setReportTitle(
       `${analysisYear} 年度全公司各部門暨專案預算執行率與差異分析報告`
     );
-    setExecutiveSummary(
-      [
-        `一、【全公司預算執行率總覽】：${analysisYear} 年度全公司核定預算總額為 NT$ ${totalCurr.toLocaleString()}（含 ${deptUnits.length} 個部門共 NT$ ${deptSum.toLocaleString()}、${projUnits.length} 項專案共 NT$ ${projSum.toLocaleString()}），目前實際已執行金額為 NT$ ${totalExec.toLocaleString()}，整體預算執行率為 ${execRate}，剩餘可用預算額度為 NT$ ${remainingSum.toLocaleString()}。`,
-        `二、【部門與專案執行重點】：本年度研發與自駕場域商轉專案為核心投入重點，主要動支科目集中於「研究發展費（車規感測器與控制器材料）」、「資訊服務費（雲端 AI 訓練算力）」及「認證測試費」。`,
-        `三、【預算變更與流用動態】：${analysisYear} 年度截至目前共計 ${changeFormsCount} 筆預算變更／流用申請，均已完成跨科目額度檢核並留存簽核軌跡。`,
-        `四、【財會管理建議】：請各部門主管與專案負責人持續檢視實際動支達成率（B/A）與當前預算剩餘差異，若單一科目執行率接近上限，請提前提出預算變更或流用申請。`,
-      ].join('\n')
-    );
-  };
-
-  useEffect(() => {
-    setReportTitle(
-      `${analysisYear} 年度全公司各部門暨專案預算執行率與差異分析報告`
-    );
-  }, [analysisYear]);
+  }
 
   const toggleRecipient = (empId: string) => {
     setSelectedRecipients((prev) =>

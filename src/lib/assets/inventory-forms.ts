@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ACTIVE_ASSET_STATUSES, ASSET_STATUSES, type AssetStatus } from '@/lib/asset-transfers/constants';
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
@@ -65,6 +65,13 @@ function parseBatchMeta(raw: string | null, fallbackCreatorId: string): Handover
           dispatchedAt: String(parsed.dispatchedAt ?? ''),
           completedByEmployeeId: parsed.completedByEmployeeId ?? null,
           completedByName: parsed.completedByName ?? null,
+          voided: parsed.voided === true,
+          voidedAt: typeof parsed.voidedAt === 'string' ? parsed.voidedAt : undefined,
+          voidedByEmployeeId: typeof parsed.voidedByEmployeeId === 'string' ? parsed.voidedByEmployeeId : undefined,
+          voidReason: typeof parsed.voidReason === 'string' ? parsed.voidReason : undefined,
+          reassignedAt: typeof parsed.reassignedAt === 'string' ? parsed.reassignedAt : undefined,
+          reassignedByEmployeeId: typeof parsed.reassignedByEmployeeId === 'string' ? parsed.reassignedByEmployeeId : undefined,
+          previousCustodianEmployeeId: typeof parsed.previousCustodianEmployeeId === 'string' ? parsed.previousCustodianEmployeeId : undefined,
         };
       }
     } catch {
@@ -179,6 +186,9 @@ export async function createInventoryHandoverForms(
   const instructions = String(input.instructions ?? '').trim();
 
   const res = await runInTransaction('asset_inventory.create_handover_forms', async (tx) => {
+    // ISS-056: 交易級鎖防止雙擊或雙清點人同時對同一位保管人重複派發未結案清點單
+    await tx.execute(sql`select pg_advisory_xact_lock(4242002509)`);
+
     const [inspector] = await tx
       .select({ id: employees.id, code: employees.employeeCode, name: employees.name })
       .from(employees)
@@ -198,6 +208,36 @@ export async function createInventoryHandoverForms(
 
     if (custodians.length === 0) {
       abort('validation', '找不到指定的財產擁有者');
+    }
+
+    const openBatches = await tx
+      .select({
+        id: assetInventoryBatches.id,
+        sourceSheet: assetInventoryBatches.sourceSheet,
+        createdByEmployeeId: assetInventoryBatches.createdByEmployeeId,
+      })
+      .from(assetInventoryBatches)
+      .where(
+        and(
+          eq(assetInventoryBatches.sourceWorkbook, HANDOVER_WORKBOOK_MARKER),
+          eq(assetInventoryBatches.status, 'open'),
+        ),
+      );
+    const openByCustodian = new Map<string, string>();
+    for (const ob of openBatches) {
+      const m = parseBatchMeta(ob.sourceSheet, ob.createdByEmployeeId);
+      if (m.custodianEmployeeId && !m.voided) {
+        openByCustodian.set(m.custodianEmployeeId, m.formNumber);
+      }
+    }
+    const duplicateCustodians = custodians
+      .filter((c) => openByCustodian.has(c.id))
+      .map((c) => `${c.name}（${openByCustodian.get(c.id)}）`);
+    if (duplicateCustodians.length > 0) {
+      abort(
+        'conflict',
+        `以下保管人已有進行中的財產清點單，請先完成結案或作廢後再重新派發：${duplicateCustodians.join('、')}`,
+      );
     }
 
     const allCustodianAssets = await tx
@@ -379,7 +419,8 @@ export async function createInventoryHandoverForms(
 /**
  * 財產清點單僅由清點人（財會、總務或管理員）主動派發時建立，不再於載入頁面時自動補建虛擬／範例清點單。
  */
-export async function ensureCustodianOpenHandoverForm(_actor: RegisterActor): Promise<void> {
+export async function ensureCustodianOpenHandoverForm(actor: RegisterActor): Promise<void> {
+  void actor;
   return;
 }
 
@@ -473,6 +514,9 @@ export async function listInventoryHandoverForms(actor: RegisterActor): Promise<
       inspectorConfirmedLines,
       bothConfirmedLines,
       allLinesConfirmedByBoth: totalLines > 0 && bothConfirmedLines === totalLines,
+      voided: meta.voided === true,
+      voidedAt: meta.voidedAt ?? null,
+      voidReason: meta.voidReason ?? null,
     };
   });
 }
@@ -559,6 +603,9 @@ export async function getInventoryHandoverFormDetail(
     inspectorConfirmedLines,
     bothConfirmedLines,
     allLinesConfirmedByBoth: lines.length > 0 && bothConfirmedLines === lines.length,
+    voided: meta.voided === true,
+    voidedAt: meta.voidedAt ?? null,
+    voidReason: meta.voidReason ?? null,
     lines,
     // 依真實登入身份決定：系統管理員賦予財產清點人權限者（或本單指定清點人）為清點人，本單財產擁有者本人為保管人
     canActAsCustodian: isCustodian,
@@ -1053,19 +1100,27 @@ export async function reassignInventoryHandoverCustodian(
     const [custodian] = await tx
       .select({
         id: employees.id,
+        code: employees.employeeCode,
         name: employees.name,
+        departmentName: departments.name,
         accessEnabled: employees.accessEnabled,
       })
       .from(employees)
+      .innerJoin(departments, eq(departments.id, employees.departmentId))
       .where(eq(employees.id, newCustodianEmployeeId))
       .limit(1);
     if (!custodian?.accessEnabled) abort('validation', '新保管人帳號不存在或已停用');
 
     const meta = parseBatchMeta(batch.sourceSheet, batch.createdByEmployeeId);
+    if (meta.custodianEmployeeId === custodian.id) {
+      abort('validation', '新保管人與目前保管人相同，無需改派');
+    }
     const nextMeta = {
       ...meta,
       custodianEmployeeId: custodian.id,
+      custodianEmployeeCode: custodian.code,
       custodianName: custodian.name,
+      custodianDepartmentName: custodian.departmentName,
       reassignedAt: new Date().toISOString(),
       reassignedByEmployeeId: actor.id,
       previousCustodianEmployeeId: meta.custodianEmployeeId,

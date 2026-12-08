@@ -134,7 +134,13 @@ export async function quickReturnFormAction(
   reason: string,
   expectedVersion?: number
 ): Promise<ActionResult> {
-  const trimmed = reason.trim() || '請補充說明後重送';
+  const trimmed = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmed) {
+    return fail('validation', '請填寫退回原因');
+  }
+  if (trimmed.length > 1000) {
+    return fail('validation', '退回原因不可超過 1000 字元');
+  }
   const version =
     typeof expectedVersion === 'number' && Number.isFinite(expectedVersion)
       ? expectedVersion

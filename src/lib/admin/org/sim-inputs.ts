@@ -27,10 +27,36 @@ const KIND: Record<string, SimInputKind> = {
   project: 'project',
 };
 
-/** The form fields the flow looks at (conditions, field-based approvers), as simulator inputs. */
+function flowUsesOrgHierarchy(blocks: FlowDef['blocks']): boolean {
+  for (const b of blocks) {
+    if (b.type === 'condition') {
+      if (
+        b.branches.some((br) => flowUsesOrgHierarchy(br.blocks)) ||
+        flowUsesOrgHierarchy(b.otherwise.blocks)
+      ) {
+        return true;
+      }
+    } else if (
+      (b.source.kind === 'department_manager' || b.source.kind === 'org_chain') &&
+      b.source.escalateByApprovalLimit !== false
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The form fields the flow looks at (conditions, field-based approvers, plus semantic amount for org_levels.approval_limit), as simulator inputs. */
 export function simulationInputs(schema: FormSchema, flow: FlowDef): SimInput[] {
   const fields = allFields(schema);
-  return flowFieldIds(flow).flatMap((id): SimInput[] => {
+  const referencedIds = [...flowFieldIds(flow)];
+  if (flowUsesOrgHierarchy(flow.blocks)) {
+    const amountField = fields.find((f) => f.semantic === 'amount');
+    if (amountField && !referencedIds.includes(amountField.id)) {
+      referencedIds.push(amountField.id);
+    }
+  }
+  return referencedIds.flatMap((id): SimInput[] => {
     const [tableId, columnId] = id.split('.');
     if (columnId) {
       const t = fields.find((x) => x.id === tableId);

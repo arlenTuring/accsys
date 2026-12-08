@@ -78,6 +78,8 @@ export type EmailSystemConfig = {
   templates: EmailTemplateDefinition[];
   /** 最近發信與攔截紀錄（最多保留 50 筆供管理員檢視） */
   recentLogs: EmailDeliveryLogEntry[];
+  /** ISS-056: 連線與模板設定版本號（樂觀鎖，避免雙人編輯覆蓋；背景發信日誌不遞增此版號） */
+  settingsVersion: number;
   updatedAt: string;
   updatedByEmail?: string;
 };
@@ -244,6 +246,7 @@ function buildDefaultConfig(): EmailSystemConfig {
     serviceAccountJson: defaultSaJson,
     templates: DEFAULT_EMAIL_TEMPLATES,
     recentLogs: [],
+    settingsVersion: 1,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -308,6 +311,10 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
         recentLogs: Array.isArray(saved.recentLogs)
           ? saved.recentLogs.slice(0, 50)
           : [],
+        settingsVersion:
+          typeof saved.settingsVersion === 'number' && Number.isFinite(saved.settingsVersion) && saved.settingsVersion >= 1
+            ? Math.trunc(saved.settingsVersion)
+            : 1,
         updatedAt: saved.updatedAt || defaults.updatedAt,
         updatedByEmail: saved.updatedByEmail,
       };
@@ -345,6 +352,10 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
         return {
           ...defaults,
           ...saved,
+          settingsVersion:
+            typeof saved.settingsVersion === 'number' && Number.isFinite(saved.settingsVersion) && saved.settingsVersion >= 1
+              ? Math.trunc(saved.settingsVersion)
+              : 1,
           serviceAccountJson:
             saved.serviceAccountJson || defaults.serviceAccountJson,
           templates: mergeTemplatesWithDefaults(saved.templates),
@@ -359,17 +370,65 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
 }
 
 export async function saveEmailSystemConfig(
-  nextConfig: EmailSystemConfig
-): Promise<void> {
+  nextConfig: EmailSystemConfig,
+  options?: { expectedVersion?: number },
+): Promise<{ ok: true; config: EmailSystemConfig } | { ok: false; error: string }> {
+  let finalConfig: EmailSystemConfig = {
+    ...nextConfig,
+    settingsVersion: Math.max(1, Math.trunc(nextConfig.settingsVersion ?? 1)),
+  };
+
+  try {
+    await ensureSettingsTable();
+    const conflict = await getDb().transaction(async (tx) => {
+      const rows = await tx.execute<{ config: Partial<EmailSystemConfig> }>(
+        sql`SELECT config FROM system_email_settings WHERE code = 'default' FOR UPDATE`
+      );
+      const saved = rows[0]?.config;
+      const currentVer =
+        saved && typeof saved.settingsVersion === 'number' && Number.isFinite(saved.settingsVersion)
+          ? Math.trunc(saved.settingsVersion)
+          : 1;
+      if (
+        saved &&
+        options?.expectedVersion != null &&
+        Number.isFinite(options.expectedVersion) &&
+        currentVer !== Math.trunc(options.expectedVersion)
+      ) {
+        return `信箱設定或模板已被其他管理員更新（目前版本 ${currentVer}），請重新整理頁面後再儲存`;
+      }
+      const nextVer = saved ? currentVer + 1 : Math.max(1, finalConfig.settingsVersion);
+      finalConfig = {
+        ...finalConfig,
+        recentLogs: Array.isArray(saved?.recentLogs) ? saved.recentLogs.slice(0, 50) : finalConfig.recentLogs,
+        settingsVersion: nextVer,
+      };
+      const payload = JSON.stringify(finalConfig);
+      await tx.execute(sql`
+        INSERT INTO system_email_settings (code, config, updated_at)
+        VALUES ('default', ${payload}::jsonb, now())
+        ON CONFLICT (code) DO UPDATE
+        SET config = EXCLUDED.config,
+            updated_at = now()
+      `);
+      return null;
+    });
+    if (conflict) {
+      return { ok: false, error: conflict };
+    }
+  } catch {
+    // ignore DB error if running in pure unit test environment
+  }
+
   const storageDir = getStorageSecretsDir();
   // Always persist serviceAccountJson to deploy/secrets/gmail-service-account.json and writable storage dir if valid
   if (
-    nextConfig.serviceAccountJson &&
-    parseServiceAccountKey(nextConfig.serviceAccountJson)
+    finalConfig.serviceAccountJson &&
+    parseServiceAccountKey(finalConfig.serviceAccountJson)
   ) {
-    cachedDefaultSaJson = nextConfig.serviceAccountJson;
+    cachedDefaultSaJson = finalConfig.serviceAccountJson;
     const formattedSa = JSON.stringify(
-      JSON.parse(nextConfig.serviceAccountJson),
+      JSON.parse(finalConfig.serviceAccountJson),
       null,
       2
     );
@@ -392,46 +451,54 @@ export async function saveEmailSystemConfig(
   ]) {
     try {
       mkdirSync(dirname(cfgPath), { recursive: true });
-      writeFileSync(cfgPath, JSON.stringify(nextConfig, null, 2), 'utf8');
+      writeFileSync(cfgPath, JSON.stringify(finalConfig, null, 2), 'utf8');
     } catch {
       // ignore
     }
   }
 
-  try {
-    await ensureSettingsTable();
-    const payload = JSON.stringify(nextConfig);
-    await getDb().execute(sql`
-      INSERT INTO system_email_settings (code, config, updated_at)
-      VALUES ('default', ${payload}::jsonb, now())
-      ON CONFLICT (code) DO UPDATE
-      SET config = EXCLUDED.config,
-          updated_at = now()
-    `);
-  } catch {
-    // ignore DB error if running in pure unit test environment
-  }
+  return { ok: true, config: finalConfig };
 }
 
 export async function appendEmailDeliveryLog(
   entry: EmailDeliveryLogEntry
 ): Promise<void> {
   try {
-    const current = await getEmailSystemConfig();
-    const recentLogs = [entry, ...(current.recentLogs ?? [])].slice(0, 50);
-    const nextConfig: EmailSystemConfig = {
-      ...current,
-      recentLogs,
-    };
     await ensureSettingsTable();
-    const payload = JSON.stringify(nextConfig);
-    await getDb().execute(sql`
-      INSERT INTO system_email_settings (code, config, updated_at)
-      VALUES ('default', ${payload}::jsonb, now())
-      ON CONFLICT (code) DO UPDATE
-      SET config = EXCLUDED.config,
-          updated_at = now()
+    const entryJson = JSON.stringify([entry]);
+    const updated = await getDb().execute<{ code: string }>(sql`
+      UPDATE system_email_settings
+      SET config = jsonb_set(
+        config,
+        '{recentLogs}',
+        (
+          SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
+          FROM (
+            SELECT elem
+            FROM jsonb_array_elements(${entryJson}::jsonb || COALESCE(config->'recentLogs', '[]'::jsonb)) WITH ORDINALITY AS t(elem, ord)
+            ORDER BY ord
+            LIMIT 50
+          ) sub
+        ),
+        true
+      ),
+      updated_at = now()
+      WHERE code = 'default'
+      RETURNING code
     `);
+    if (updated.length === 0) {
+      const current = await getEmailSystemConfig();
+      const nextConfig: EmailSystemConfig = {
+        ...current,
+        recentLogs: [entry, ...(current.recentLogs ?? [])].slice(0, 50),
+      };
+      const payload = JSON.stringify(nextConfig);
+      await getDb().execute(sql`
+        INSERT INTO system_email_settings (code, config, updated_at)
+        VALUES ('default', ${payload}::jsonb, now())
+        ON CONFLICT (code) DO NOTHING
+      `);
+    }
   } catch {
     // Non-blocking log
   }

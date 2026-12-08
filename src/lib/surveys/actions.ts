@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { notifyAiKnowledgeUpdated } from '@/lib/ai-chat/knowledge-sync';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { checkFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import * as service from '@/lib/surveys/service';
 
 function revalidateSurveyPaths(surveyId?: string, reason = 'survey_updated') {
@@ -20,6 +21,8 @@ export async function createSurveyAction(input: {
   description?: string;
   audienceType?: 'company' | 'department' | 'employees';
 }) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.createSurvey(actor, input);
   if (result.ok) revalidateSurveyPaths(result.survey.id);
@@ -27,6 +30,8 @@ export async function createSurveyAction(input: {
 }
 
 export async function deleteDraftSurveyAction(surveyId: string) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.deleteDraftSurvey(actor, surveyId);
   if (result.ok) revalidateSurveyPaths(surveyId, 'survey_draft_deleted');
@@ -37,6 +42,8 @@ export async function updateSurveyBasicsAction(
   surveyId: string,
   input: { title: string; description?: string }
 ) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.updateSurveyBasics(actor, surveyId, input);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -44,6 +51,8 @@ export async function updateSurveyBasicsAction(
 }
 
 export async function upsertQuestionAction(surveyId: string, q: service.SurveyQuestionInput) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.upsertQuestion(actor, surveyId, q);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -51,6 +60,8 @@ export async function upsertQuestionAction(surveyId: string, q: service.SurveyQu
 }
 
 export async function deleteQuestionAction(surveyId: string, questionId: string) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.deleteQuestion(actor, surveyId, questionId);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -58,6 +69,8 @@ export async function deleteQuestionAction(surveyId: string, questionId: string)
 }
 
 export async function uploadQuestionMediaAction(surveyId: string, questionId: string, formData: FormData) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const { uploadQuestionMedia } = await import('@/lib/surveys/media');
   const result = await uploadQuestionMedia(actor, surveyId, questionId, formData.get('file'));
@@ -66,6 +79,8 @@ export async function uploadQuestionMediaAction(surveyId: string, questionId: st
 }
 
 export async function removeQuestionMediaAction(surveyId: string, mediaId: string) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const { removeQuestionMedia } = await import('@/lib/surveys/media');
   const result = await removeQuestionMedia(actor, surveyId, mediaId);
@@ -78,6 +93,8 @@ export async function publishSurveyAction(
   expectedVersion: number,
   options?: { opensAt?: string | null; closesAt?: string | null }
 ) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.publishSurvey(actor, surveyId, expectedVersion, options);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -89,6 +106,8 @@ export async function saveSurveyDraftMetaAction(
   expectedVersion: number,
   input?: { opensAt?: string | null; closesAt?: string | null }
 ) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.saveSurveyDraftMeta(actor, surveyId, expectedVersion, input);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -96,6 +115,8 @@ export async function saveSurveyDraftMetaAction(
 }
 
 export async function closeSurveyAction(surveyId: string, expectedVersion: number) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const result = await service.closeSurvey(actor, surveyId, expectedVersion);
   if (result.ok) revalidateSurveyPaths(surveyId);
@@ -103,6 +124,8 @@ export async function closeSurveyAction(surveyId: string, expectedVersion: numbe
 }
 
 export async function saveSurveyDraftAction(surveyId: string, answers: Record<string, unknown>) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   if (!actor) return { ok: false as const, error: '請先登入' };
   const result = await service.saveResponseDraft({
@@ -116,6 +139,8 @@ export async function saveSurveyDraftAction(surveyId: string, answers: Record<st
 }
 
 export async function submitSurveyAction(surveyId: string, answers: Record<string, unknown>) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   if (!actor) return { ok: false as const, error: '請先登入' };
   const result = await service.submitResponse({
@@ -129,6 +154,8 @@ export async function submitSurveyAction(surveyId: string, answers: Record<strin
 }
 
 export async function exportSurveyCsvAction(surveyId: string) {
+  const gate = await checkFeatureEnabledForPath('/surveys');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   if (!actor) return { ok: false as const, error: '請先登入' };
   if (!(await service.canViewSurveyResults(actor))) {

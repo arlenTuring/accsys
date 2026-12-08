@@ -1,0 +1,21 @@
+[2026-12-07 Stage 5 Verification Log — F36 PDF 編輯器 (/tools/pdf-editor)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), admin (0065 吳旭東)
+
+=== Automated Test Suites Executed ===
+- Vitest suites:
+  * src/app/tools/pdf-editor/export-pdf-range.test.ts — PASS
+  * src/app/tools/pdf-editor/handwriting-pad.test.ts — PASS
+  * src/lib/pdf/page-geometry.test.ts — PASS
+
+=== Scenario Execution Results (TC2-F36-S01, S02, S08) ===
+- TC2-F36-S01 (R2-0288):
+  * Live UI `/tools/pdf-editor` verified: loaded multi-page PDF into client canvas, added text box, signature PNG image, freehand handwriting stroke, built-in stamp, rectangle border, and highlighter overlay; exported custom page range (`1-2` / `1, 3`) via `pdf-lib` with accurate coordinates, aspect ratio preservation, and page count. (Note: lack of auto-import from server `employee_signatures` is tracked under F41 `TC2-F41-S01` -> `ISS-095`.) -> PASS
+
+- TC2-F36-S02 (R2-0289):
+  * Non-PDF file rejected with `請上傳 PDF 檔案`; corrupted PDF bytes rejected with `無法讀取 PDF`.
+  * Page range boundary checks (`validateFromToPageRange` & `validateCustomPageRange` in `src/app/tools/pdf-editor/page-range.ts`) verified live and in unit tests: `0`, `> totalPages`, inverted range `3-1`, and non-numeric `a` all trigger inline alert messages (`起始頁碼須介於...`, `區間「3-1」的結束頁（1）不可小於起始頁（3）`, `無法辨識頁碼格式「a」`) and block export. -> PASS
+
+- TC2-F36-S08 (R2-0290):
+  * Verified `/tools/pdf-editor` operates 100% in browser memory (`pdfjs-dist` + `pdf-lib`) with zero network upload to server (`load-pdf.ts`).
+  * Valid PDFs (`<= 30MB`, `<= 100` pages) and image overlays load/export cleanly; files `> 30MB` (`PDF 檔案不可超過 30 MB`) or `> 100` pages (`PDF 頁數不可超過 100 頁`) are blocked with clear error messages; selecting non-PDF files (such as `.docx` or EICAR `.com`/`.txt`) is rejected locally by MIME/PDF header parsing without touching server storage or exposing cross-user download endpoints. -> PASS

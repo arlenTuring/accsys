@@ -377,18 +377,24 @@ export function BudgetSheetsBuilder({
   );
 
   // 當切換專案時，若既有預算編號已有設定該專案的負責人則自動帶入
-  useEffect(() => {
+  const [prevProjSync, setPrevProjSync] = useState({ effectiveScope, selectedProjCode, budgetCodes });
+  if (
+    prevProjSync.effectiveScope !== effectiveScope ||
+    prevProjSync.selectedProjCode !== selectedProjCode ||
+    prevProjSync.budgetCodes !== budgetCodes
+  ) {
+    setPrevProjSync({ effectiveScope, selectedProjCode, budgetCodes });
     if (effectiveScope !== 'project' || !selectedProjCode) {
       setOwnerEmployeeCode('');
-      return;
+    } else {
+      const existingWithOwner = budgetCodes.find(
+        (b) => b.projectCode === selectedProjCode && b.ownerEmployeeCode
+      );
+      if (existingWithOwner?.ownerEmployeeCode) {
+        setOwnerEmployeeCode(existingWithOwner.ownerEmployeeCode);
+      }
     }
-    const existingWithOwner = budgetCodes.find(
-      (b) => b.projectCode === selectedProjCode && b.ownerEmployeeCode
-    );
-    if (existingWithOwner?.ownerEmployeeCode) {
-      setOwnerEmployeeCode(existingWithOwner.ownerEmployeeCode);
-    }
-  }, [effectiveScope, selectedProjCode, budgetCodes]);
+  }
 
   // 依據目前選擇的「表單類型 + 年度 + 部門/專案 + 編號組成格式」建構標準科目項次，並確保預算編號 100% 唯一不重複
   const buildDefaultRows = () => {
@@ -471,24 +477,30 @@ export function BudgetSheetsBuilder({
   };
 
   useEffect(() => {
-    buildDefaultRows();
-    setError(null);
-    setSuccessMsg(null);
+    const frame = requestAnimationFrame(() => {
+      buildDefaultRows();
+      setError(null);
+      setSuccessMsg(null);
+    });
+    return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetType, varianceScope, fiscalYear, selectedDeptCode, selectedProjCode]);
 
   // 當使用者在編輯模式更動「預算編號組成格式 (formatConfig)」時，立即依新格式重新計算所有項次的唯一預算編號
   useEffect(() => {
-    setRows((prev) =>
-      recomputeAllRowCodesGuaranteedUnique(
-        prev,
-        formatConfig,
-        fiscalYear.trim() || '116',
-        prevFiscalYear,
-        unitCode,
-        otherUnitCodeSet
-      )
-    );
+    const frame = requestAnimationFrame(() => {
+      setRows((prev) =>
+        recomputeAllRowCodesGuaranteedUnique(
+          prev,
+          formatConfig,
+          fiscalYear.trim() || '116',
+          prevFiscalYear,
+          unitCode,
+          otherUnitCodeSet
+        )
+      );
+    });
+    return () => cancelAnimationFrame(frame);
   }, [formatConfig, fiscalYear, prevFiscalYear, unitCode, otherUnitCodeSet]);
 
   const updateRowField = (

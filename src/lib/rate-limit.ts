@@ -10,6 +10,7 @@ export const RATE_LIMITS = {
   adminActionPerEmployee: { limit: 60, windowSeconds: 600 },
   orgAdminActionPerEmployee: { limit: 300, windowSeconds: 600 },
   formBuilderActionPerEmployee: { limit: 300, windowSeconds: 600 },
+  teachingAiPerEmployee: { limit: 20, windowSeconds: 60 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

@@ -66,7 +66,14 @@ export async function loadOrgSnapshot(
       })
       .from(departments)
       .leftJoin(orgLevels, eq(orgLevels.id, departments.orgLevelId)),
-    tx.select({ code: orgLevels.code, name: orgLevels.name, rank: orgLevels.rank }).from(orgLevels),
+    tx
+      .select({
+        code: orgLevels.code,
+        name: orgLevels.name,
+        rank: orgLevels.rank,
+        approvalLimit: orgLevels.approvalLimit,
+      })
+      .from(orgLevels),
     tx.select({ code: jobRoles.code, name: jobRoles.name, active: jobRoles.active }).from(jobRoles),
     tx
       .select({
@@ -107,7 +114,12 @@ export async function loadOrgSnapshot(
   return {
     employees: new Map(emps.map((e) => [e.id, e])),
     departments: new Map(depts.map((d) => [d.id, d])),
-    levels: new Map(levels.map((l) => [l.code, { name: l.name, rank: l.rank }])),
+    levels: new Map(
+      levels.map((l) => [
+        l.code,
+        { name: l.name, rank: l.rank, approvalLimit: l.approvalLimit ?? null },
+      ]),
+    ),
     jobRoles: new Map(roles.map((r) => [r.code, { name: r.name, active: r.active }])),
     jobRoleBindings: bindings,
     groups: new Map(groups.map((g) => [g.id, { name: g.name, active: g.active, memberIds: memberIds.get(g.id) ?? [] }])),

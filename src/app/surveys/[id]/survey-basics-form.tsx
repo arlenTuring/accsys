@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { updateSurveyBasicsAction } from '@/lib/surveys/actions';
 
 export function SurveyBasicsForm(props: {
@@ -16,10 +16,12 @@ export function SurveyBasicsForm(props: {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
+  const [prevProps, setPrevProps] = useState({ title: props.title, description: props.description });
+  if (prevProps.title !== props.title || prevProps.description !== props.description) {
+    setPrevProps({ title: props.title, description: props.description });
     setTitle(props.title);
     setDescription(props.description);
-  }, [props.title, props.description]);
+  }
 
   return (
     <section className="card space-y-4 border-td-blue/30 !p-6">

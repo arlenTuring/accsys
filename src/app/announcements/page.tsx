@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { listAnnouncementAttachments } from '@/lib/announcements/attachments';
+import { announcementAudienceLabel } from '@/lib/announcements/labels';
 import { activateDueScheduled, listVisibleAnnouncements } from '@/lib/announcements/service';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
@@ -26,7 +27,7 @@ export default async function AnnouncementsPage({
   await assertFeatureEnabledForPath('/announcements');
   await activateDueScheduled();
 
-  const [{ t }, sp] = await Promise.all([getServerI18n(), searchParams]);
+  const [{ locale, t }, sp] = await Promise.all([getServerI18n(), searchParams]);
 
   const [readable, readRows] = await Promise.all([
     listVisibleAnnouncements({
@@ -49,9 +50,7 @@ export default async function AnnouncementsPage({
       const audienceLabel =
         a.audienceType === 'company'
           ? t.announcementsPage.audienceCompany
-          : a.audienceType === 'department'
-            ? `Dept (${a.audienceDepartmentIds?.length ?? 0})`
-            : `Members (${a.audienceEmployeeIds?.length ?? 0})`;
+          : announcementAudienceLabel(a, locale);
       const dateSource = a.publishedAt ?? a.publishAt ?? a.createdAt;
 
       return {

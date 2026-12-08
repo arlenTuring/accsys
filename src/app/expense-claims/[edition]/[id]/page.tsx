@@ -63,6 +63,7 @@ export default async function ExpenseClaimDetailPage({
   const isApplicant = employee?.id === detail.applicantEmployeeId;
   const canSelfEdit = isApplicant && detail.status === 'pending_approval' && detail.currentStepOrder === 1;
   const canResubmit = isApplicant && detail.status === 'returned';
+  const canWithdraw = isApplicant && (detail.status === 'pending_approval' || detail.status === 'returned');
   const returnedStep = detail.status === 'returned' ? detail.steps.find((s) => s.status === 'returned') : undefined;
   const payee =
     detail.payeeType === 'supplier'
@@ -98,7 +99,7 @@ export default async function ExpenseClaimDetailPage({
               修改並重新送出
             </Link>
           )}
-          {canSelfEdit && (
+          {canWithdraw && (
             <WithdrawButton requestId={detail.id} onWithdraw={withdrawExpenseClaim.bind(null, edition)} redirectTo="/expense-claims" />
           )}
         </div>

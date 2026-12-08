@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
+import { resolveInlinePreviewBytes } from '@/lib/attachments/derivatives';
 import { scanBytes, scannerConfig, ScannerUnavailable } from '@/lib/attachments/scan';
 import { promote, quarantineKey, readNoFollow, removeKey, writeNew } from '@/lib/attachments/storage';
 import {
@@ -179,6 +180,11 @@ export async function uploadAnnouncementAttachment(
   return { ok: true, attachmentId: id, scanStatus: verdict };
 }
 
+function announcementDerivativeKey(announcementId: string, attachmentId: string, mimeType: string): string {
+  const ext = mimeType.startsWith('application/vnd.openxmlformats') ? 'pdf' : 'jpg';
+  return `derivatives/announcement/${announcementId}/${attachmentId}.${ext}`;
+}
+
 export async function removeAnnouncementAttachment(
   actor: AnnouncementActor,
   announcementId: string,
@@ -203,6 +209,11 @@ export async function removeAnnouncementAttachment(
   }
   try {
     await removeKey(quarantineKey(attachmentId));
+  } catch {
+    /* best-effort */
+  }
+  try {
+    await removeKey(announcementDerivativeKey(announcementId, attachmentId, row.mime_type));
   } catch {
     /* best-effort */
   }
@@ -249,4 +260,37 @@ export async function readAnnouncementAttachmentFor(input: {
   } catch {
     return { ok: false, status: 404 };
   }
+}
+
+export async function readAnnouncementAttachmentPreviewFor(input: {
+  actor: { id: string; role: string; departmentId?: string | null } | null;
+  announcementId: string;
+  attachmentId: string;
+}): Promise<
+  | {
+      ok: true;
+      bytes: Buffer;
+      fileName: string;
+      mimeType: string;
+      kind: 'original' | 'derivative';
+    }
+  | { ok: false; status: 404 | 409; reason?: string }
+> {
+  const raw = await readAnnouncementAttachmentFor(input);
+  if (!raw.ok) return raw;
+
+  const preview = await resolveInlinePreviewBytes({
+    sourceBytes: raw.bytes,
+    fileName: raw.fileName,
+    mimeType: raw.mimeType,
+    derivativeStorageKey: announcementDerivativeKey(
+      input.announcementId,
+      input.attachmentId,
+      raw.mimeType,
+    ),
+  });
+  if (!preview.ok) {
+    return { ok: false, status: 409, reason: preview.reason };
+  }
+  return preview;
 }

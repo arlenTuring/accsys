@@ -17,12 +17,95 @@ import type {
  */
 
 type Candidate = { employeeId: string; label: string };
-type Lookup = { ok: true; candidates: Candidate[] } | { ok: false; reason: string };
+type Lookup = { ok: true; candidates: Candidate[]; notes?: string[] } | { ok: false; reason: string };
 
 const MAX_DEPTH = 50;
+const FALLBACK_AMOUNT_KEYS = [
+  '$totalAmount',
+  'totalAmount',
+  'amount',
+  'items',
+  'contractAmount',
+  'changeAmount',
+  'estimatedAmount',
+] as const;
 
-const found = (candidates: Candidate[]): Lookup => ({ ok: true, candidates });
+const found = (candidates: Candidate[], notes?: string[]): Lookup =>
+  notes && notes.length > 0 ? { ok: true, candidates, notes } : { ok: true, candidates };
 const missing = (reason: string): Lookup => ({ ok: false, reason });
+
+/**
+ * ISS-078 (複查加固): 解析單一金額值（支援數值、含千分位字串、表格 `{ total, rows }` 結構或明細陣列合計）。
+ */
+function extractNumericAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const cleaned = raw.replace(/[$,\sNTnt元]/g, '').trim();
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (Array.isArray(raw)) {
+    let sum = 0;
+    let hasRowAmount = false;
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      for (const k of ['amount', 'subtotal', 'totalAmount', 'total', 'estimatedAmount']) {
+        const parsed = extractNumericAmount(row[k]);
+        if (parsed !== null) {
+          sum += parsed;
+          hasRowAmount = true;
+          break;
+        }
+      }
+    }
+    return hasRowAmount && Number.isFinite(sum) ? sum : null;
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (obj.total !== undefined && obj.total !== null && obj.total !== '') {
+      const directTotal = extractNumericAmount(obj.total);
+      if (directTotal !== null) return directTotal;
+    }
+    if (Array.isArray(obj.rows)) {
+      return extractNumericAmount(obj.rows);
+    }
+  }
+  return null;
+}
+
+/**
+ * ISS-078: 解析此單據用於比對組織層級核決上限（org_levels.approval_limit）之核決金額。
+ * 優先取 FlowContext.totalAmount；若未顯式傳入且組織層級確實設定了 approvalLimit，
+ * 則回退檢查表單常見金額欄位（如 items 表格合計、totalAmount、amount 等）。
+ */
+function resolveApprovalAmount(ctx: FlowContext, org: OrgSnapshot): number | null {
+  if (ctx.totalAmount !== undefined && ctx.totalAmount !== null) {
+    return typeof ctx.totalAmount === 'number' && Number.isFinite(ctx.totalAmount)
+      ? ctx.totalAmount
+      : null;
+  }
+  if (ctx.totalAmount === null) {
+    // Allow fallback to structured fields if totalAmount came in as null on unpromoted schemas
+  }
+  let hasConfiguredLimit = false;
+  for (const lv of org.levels.values()) {
+    if (typeof lv.approvalLimit === 'number' && Number.isFinite(lv.approvalLimit)) {
+      hasConfiguredLimit = true;
+      break;
+    }
+  }
+  if (!hasConfiguredLimit) return null;
+
+  for (const key of FALLBACK_AMOUNT_KEYS) {
+    const parsed = extractNumericAmount(ctx.fields[key]);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
 
 function fieldIds(value: unknown): string[] {
   if (typeof value === 'string' && value.trim()) return [value.trim()];
@@ -95,7 +178,54 @@ function lookup(block: ApproverBlock, ctx: FlowContext, org: OrgSnapshot): Looku
       const deptId = chain[levelsUp];
       if (!deptId) return missing(`往上 ${levelsUp} 層沒有上層部門`);
       const dept = org.departments.get(deptId)!;
-      return single(dept.managerId, org, label, `${dept.name}尚未設定主管`);
+      const base = single(dept.managerId, org, label, `${dept.name}尚未設定主管`);
+      if (!base.ok) return base;
+
+      const amount = src.escalateByApprovalLimit === false ? null : resolveApprovalAmount(ctx, org);
+      const baseLevel = dept.levelCode ? org.levels.get(dept.levelCode) : undefined;
+      if (
+        amount === null ||
+        baseLevel?.approvalLimit === undefined ||
+        baseLevel.approvalLimit === null ||
+        amount <= baseLevel.approvalLimit
+      ) {
+        return base;
+      }
+
+      const candidates: Candidate[] = [...base.candidates];
+      const notes: string[] = [];
+      let prevLimitName = baseLevel.name;
+      let prevLimitVal = baseLevel.approvalLimit;
+
+      for (let i = levelsUp + 1; i < chain.length; i++) {
+        const ancDept = org.departments.get(chain[i]!)!;
+        const ancLevel = ancDept.levelCode ? org.levels.get(ancDept.levelCode) : undefined;
+        const ancMgr = activeEmployee(ancDept.managerId, org);
+        const ancLimit = ancLevel?.approvalLimit;
+        if (ancMgr && !candidates.some((c) => c.employeeId === ancMgr)) {
+          candidates.push({
+            employeeId: ancMgr,
+            label: `${label}（超額呈核：${ancDept.name}）`,
+          });
+          notes.push(
+            `層級核決上限延伸：單據金額 NT$ ${amount.toLocaleString()} 超過${prevLimitName}核決上限 NT$ ${prevLimitVal.toLocaleString()}，向上延伸至${ancDept.name}`,
+          );
+        } else if (!ancMgr) {
+          notes.push(
+            `層級核決上限延伸：${ancDept.name}目前無在職主管，繼續向上層延伸簽核`,
+          );
+        }
+        // ISS-078 (複查加固): 僅當該上層部門確實存在在職主管（ancMgr）且額度足以覆蓋時才停止向上延伸，
+        // 避免中層部門主管空缺或停用時提前 break 導致無人具備足夠核決權限。
+        if (ancMgr && (ancLimit === undefined || ancLimit === null || amount <= ancLimit)) {
+          break;
+        }
+        if (ancLimit !== undefined && ancLimit !== null) {
+          prevLimitName = ancLevel?.name ?? ancDept.name;
+          prevLimitVal = ancLimit;
+        }
+      }
+      return found(candidates, notes);
     }
 
     case 'department_members': {
@@ -113,28 +243,62 @@ function lookup(block: ApproverBlock, ctx: FlowContext, org: OrgSnapshot): Looku
       if ('reason' in start) return missing(start.reason);
       const startDept = org.departments.get(start.id)!;
       const fromLevel = startDept.levelCode;
-      const target =
-        (fromLevel ? src.rules.find((r) => r.fromLevel === fromLevel)?.toLevel : undefined) ?? src.defaultToLevel;
+      const matchedRule =
+        fromLevel && Array.isArray(src.rules)
+          ? src.rules.find((r) => r.fromLevel === fromLevel)?.toLevel
+          : undefined;
+      const target = matchedRule ?? src.defaultToLevel;
       if (!target) return missing(`${startDept.name}的組織層級沒有對應的簽核終點`);
       const targetRank = org.levels.get(target)?.rank;
       if (targetRank === undefined) return missing('簽核終點的組織層級不存在');
+      const amount = src.escalateByApprovalLimit === false ? null : resolveApprovalAmount(ctx, org);
       const candidates: Candidate[] = [];
+      const notes: string[] = [];
       let reached = false;
+      let satisfiedLimit = amount === null;
       for (const [idx, deptId] of ancestorsOf(start.id, org).entries()) {
         const dept = org.departments.get(deptId)!;
-        const rank = dept.levelCode ? org.levels.get(dept.levelCode)?.rank : undefined;
-        if (idx > 0 || src.includeStartDepartment) {
+        const levelInfo = dept.levelCode ? org.levels.get(dept.levelCode) : undefined;
+        const rank = levelInfo?.rank;
+        const lim = levelInfo?.approvalLimit;
+        const escalated = reached;
+        let hasActiveManagerHere = false;
+        if (idx > 0 || src.includeStartDepartment || escalated) {
           const manager = activeEmployee(dept.managerId, org);
-          if (manager) candidates.push({ employeeId: manager, label: `${label}（${dept.name}）` });
+          if (manager) {
+            hasActiveManagerHere = true;
+            if (!candidates.some((c) => c.employeeId === manager)) {
+              candidates.push({
+                employeeId: manager,
+                label: escalated ? `${label}（超額呈核：${dept.name}）` : `${label}（${dept.name}）`,
+              });
+              if (escalated) {
+                notes.push(`層級核決上限延伸：單據金額 NT$ ${amount!.toLocaleString()} 向上延伸至${dept.name}`);
+              }
+            }
+          } else if (escalated) {
+            notes.push(`層級核決上限延伸：${dept.name}目前無在職主管，繼續向上層延伸簽核`);
+          }
         }
         if (rank !== undefined && rank >= targetRank) {
           reached = true;
-          break;
+          if (amount === null) {
+            satisfiedLimit = true;
+          } else if (lim === undefined || lim === null || amount <= lim) {
+            // ISS-078 (複查加固): 若處於超額向上延伸階段（escalated），須確保該達標部門確實有在職主管才停止；
+            // 若在原目標層級即未超額（!escalated），維持原 org_chain 終點行為。
+            if (!escalated || hasActiveManagerHere) {
+              satisfiedLimit = true;
+            }
+          }
+          if (satisfiedLimit) {
+            break;
+          }
         }
       }
       if (!reached) return missing(`組織架構往上找不到「${org.levels.get(target)!.name}」層級的部門`);
       if (candidates.length === 0) return missing('沿途部門都沒有設定在職的主管');
-      return found(candidates);
+      return found(candidates, notes);
     }
 
     case 'form_party': {
@@ -268,6 +432,9 @@ export function resolveFlow(flow: FlowDef, ctx: FlowContext, org: OrgSnapshot): 
         continue;
       }
 
+      if (result.notes?.length) {
+        path.push(...result.notes);
+      }
       const explicitApplicant = block.source.kind === 'form_party' && block.source.party === 'applicant';
       for (const c of result.candidates) {
         const delegate = delegateFor(c.employeeId, ctx, org);

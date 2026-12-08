@@ -11,6 +11,14 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const { checkFeatureEnabledForAttachmentId } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForAttachmentId(id);
+  if (!gate.ok) {
+    return NextResponse.json(
+      { error: 'feature_disabled', message: gate.error },
+      { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
   const employee = await getCurrentEmployee();
   const actor = employee ? { id: employee.id, role: employee.role } : null;
   const result = await readPreviewFor(actor, id);

@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getServerI18n } from '@/lib/i18n/server';
 import { TOOL_CATALOG } from './catalog';
 
 export default async function ToolsHubPage() {
+  await assertFeatureEnabledForPath('/tools');
   if (!(await getCurrentEmployee())) redirect('/login?returnTo=/tools');
   const { t } = await getServerI18n();
 
@@ -21,15 +23,19 @@ export default async function ToolsHubPage() {
           const title =
             tool.id === 'pdf-editor'
               ? t.toolsPage.pdfEditorTitle
-              : tool.id === 'coming-soon'
-                ? t.toolsPage.comingSoonTitle
-                : tool.title;
+              : tool.id === 'cad-3d-viewer'
+                ? t.toolsPage.cadViewerTitle
+                : tool.id === 'coming-soon'
+                  ? t.toolsPage.comingSoonTitle
+                  : tool.title;
           const desc =
             tool.id === 'pdf-editor'
               ? t.toolsPage.pdfEditorDesc
-              : tool.id === 'coming-soon'
-                ? t.toolsPage.comingSoonDesc
-                : tool.description;
+              : tool.id === 'cad-3d-viewer'
+                ? t.toolsPage.cadViewerDesc
+                : tool.id === 'coming-soon'
+                  ? t.toolsPage.comingSoonDesc
+                  : tool.description;
           const badge =
             tool.status === 'ready' ? t.toolsPage.statusReady : t.toolsPage.statusSoon;
 

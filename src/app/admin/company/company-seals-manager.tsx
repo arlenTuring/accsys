@@ -28,6 +28,11 @@ export function CompanySealsManager({
   initialSeals: CompanySealItem[];
 }) {
   const [seals, setSeals] = useState<CompanySealItem[]>(initialSeals);
+  const [prevInitialSeals, setPrevInitialSeals] = useState(initialSeals);
+  if (prevInitialSeals !== initialSeals) {
+    setPrevInitialSeals(initialSeals);
+    setSeals(initialSeals);
+  }
   const [adding, setAdding] = useState(false);
 
   // Add form state
@@ -52,14 +57,7 @@ export function CompanySealsManager({
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setSeals(initialSeals);
-  }, [initialSeals]);
-
-  useEffect(() => {
-    if (!rawImageSrc) {
-      setProcessedImage(null);
-      return;
-    }
+    if (!rawImageSrc) return;
     let cancelled = false;
     processImageSourceToCroppedPng(rawImageSrc, {
       mode: 'seal',

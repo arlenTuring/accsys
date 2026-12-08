@@ -37,6 +37,11 @@ export async function OPTIONS(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const corsHeaders = buildAmpCorsHeaders(request);
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/email-approval');
+  if (!gate.ok) {
+    return NextResponse.json({ ok: false, error: gate.error }, { status: 403, headers: corsHeaders });
+  }
   try {
     let token = '';
     let decision: 'approve' | 'return' = 'approve';

@@ -9,6 +9,7 @@ import {
   SIGNATURE_PRINT_HEIGHT_MM,
   SIGNATURE_PRINT_MAX_WIDTH_MM,
 } from '@/lib/signatures/constants';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 const HEADLINE: Record<string, string> = {
   pending_approval: '簽核中',
@@ -71,16 +72,7 @@ const STATE: Record<
   },
 };
 
-const timeFmt = new Intl.DateTimeFormat('zh-TW', {
-  timeZone: 'Asia/Taipei',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-const when = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : null);
+const when = (iso: string | null) => (iso ? formatTaipeiDateTime(iso, 'minute') || null : null);
 
 function StepCard({
   stepTag,

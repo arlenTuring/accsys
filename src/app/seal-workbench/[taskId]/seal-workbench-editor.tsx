@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { confirmDialog } from '@/app/components/dialog';
 import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import {
   executeStampAndDeliverAction,
@@ -60,6 +61,13 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
 
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [optimisticEditionNumber, setOptimisticEditionNumber] = useState(
+    detail.latestEditionNumber,
+  );
+  const latestEditionNumber = Math.max(optimisticEditionNumber, detail.latestEditionNumber);
+  const [hasSavedManualDraft, setHasSavedManualDraft] = useState(() =>
+    detail.attachments.some((a) => Boolean(a.hasManualAdjustments)),
+  );
 
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const dragRef = useRef<{
@@ -260,26 +268,68 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     if (selectedBoxId === boxId) setSelectedBoxId(null);
   };
 
+  const hasLocalManualChanges = useMemo(() => {
+    if (hasSavedManualDraft) return true;
+    return detail.attachments.some((att) => {
+      const cur = drafts[att.id];
+      if (!cur) return false;
+      if (
+        cur.enablePerforation !== att.enablePerforation ||
+        cur.perforationSealId !== att.perforationSealId
+      ) {
+        return true;
+      }
+      const norm = (boxes: SealPlacementBox[]) =>
+        JSON.stringify(
+          boxes.map((b) => [b.sealId, b.pageIndex, b.xRatio, b.yRatio, b.widthMm, b.heightMm]),
+        );
+      return norm(cur.placements) !== norm(att.aiSuggestedPlacements);
+    });
+  }, [detail.attachments, drafts, hasSavedManualDraft]);
+
   const resetToAiSuggested = async () => {
+    let confirmed = false;
+    if (hasLocalManualChanges) {
+      const ok = await confirmDialog({
+        title: '重新套用 AI 預蓋位置',
+        message: '將覆蓋目前已手動調整的印章位置，並還原為 AI 辨識之預蓋座標，是否確定？',
+        confirmLabel: '確定覆蓋',
+      });
+      if (!ok) return;
+      confirmed = true;
+    }
+
     setBusy(true);
     setBanner(null);
-    const res = await rerunAiPreplacementAction(detail.taskId);
+    let res = await rerunAiPreplacementAction(detail.taskId, {
+      confirmOverwrite: confirmed,
+    });
+    if (!res.ok && 'requiresConfirm' in res && res.requiresConfirm) {
+      setBusy(false);
+      const ok = await confirmDialog({
+        title: '重新套用 AI 預蓋位置',
+        message: '將覆蓋目前已手動調整的印章位置，並還原為 AI 辨識之預蓋座標，是否確定？',
+        confirmLabel: '確定覆蓋',
+      });
+      if (!ok) return;
+      setBusy(true);
+      res = await rerunAiPreplacementAction(detail.taskId, { confirmOverwrite: true });
+    }
     setBusy(false);
     if (!res.ok) {
       setBanner({ tone: 'err', text: res.error });
       return;
     }
+    setHasSavedManualDraft(false);
     setDrafts((prev) => {
       const next = { ...prev };
-      for (const att of detail.attachments) {
-        if (att.aiSuggestedPlacements.length > 0) {
-          next[att.id] = {
-            attachmentId: att.id,
-            placements: att.aiSuggestedPlacements,
-            enablePerforation: att.enablePerforation,
-            perforationSealId: att.perforationSealId,
-          };
-        }
+      for (const refreshed of res.attachments) {
+        next[refreshed.attachmentId] = {
+          attachmentId: refreshed.attachmentId,
+          placements: refreshed.placements,
+          enablePerforation: refreshed.enablePerforation,
+          perforationSealId: refreshed.perforationSealId,
+        };
       }
       return next;
     });
@@ -293,12 +343,14 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     const res = await saveSealWorkbenchDraftAction({
       taskId: detail.taskId,
       attachments: Object.values(drafts),
+      expectedLatestEditionNumber: latestEditionNumber,
     });
     setBusy(false);
     if (!res.ok) {
       setBanner({ tone: 'err', text: res.error });
       return;
     }
+    setHasSavedManualDraft(true);
     setBanner({ tone: 'ok', text: '已暫存印章調整位置（尚未產出正式版次與寄送）' });
   };
 
@@ -311,12 +363,17 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
       recipientEmployeeIds: recipientIds,
       extraRecipients,
       note,
+      expectedNextEditionNumber: latestEditionNumber + 1,
     });
     setBusy(false);
     if (!res.ok) {
       setBanner({ tone: 'err', text: res.error });
+      if ('conflict' in res && res.conflict) {
+        router.refresh();
+      }
       return;
     }
+    setOptimisticEditionNumber(res.editionNumber);
     setNote('');
     setBanner({
       tone: 'ok',
@@ -356,7 +413,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     );
   }, [colleagueQuery, detail.applicant.id, detail.colleagues]);
 
-  const nextEdition = detail.latestEditionNumber + 1;
+  const nextEdition = latestEditionNumber + 1;
   const perforationSealAsset =
     activeDraft?.perforationSealId ? sealsById.get(activeDraft.perforationSealId) : null;
 

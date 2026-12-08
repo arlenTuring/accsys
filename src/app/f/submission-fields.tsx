@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { isDisplayOnly, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import type { TableValue } from '@/lib/custom-forms/validate';
 import { FinanceCell } from './finance-cell';
@@ -33,11 +34,13 @@ function cellText(col: TableColumn, v: unknown, row: Record<string, unknown>, la
     return typeof code === 'string' && code ? `${code} ${amountText(v)}` : amountText(v);
   }
   if (col.type === 'date') return day(v);
-  if (col.type === 'select') return col.options?.find((o) => o.value === v)?.label ?? String(v);
+  if (col.type === 'select') {
+    return col.options?.find((o) => o.value === v)?.label ?? formatAssetTransferTypeLabel(String(v));
+  }
   return String(v);
 }
 
-/** One stored value as display text (unknown option codes and missing references show as-is). */
+/** One stored value as display text (unknown option codes fall back through canonical asset-transfer alias labels). */
 export function fieldText(field: FieldDef, v: unknown, labels: Record<string, string>, data?: Record<string, unknown>): ReactNode {
   switch (field.type) {
     case 'money':
@@ -48,10 +51,21 @@ export function fieldText(field: FieldDef, v: unknown, labels: Record<string, st
       return typeof v === 'string' && v ? v.replace('T', ' ').replaceAll('-', '/') : '—';
     case 'select':
     case 'radio':
-      return field.options.find((o) => o.value === v)?.label ?? (v ? String(v) : '—');
+      return (
+        field.options.find((o) => o.value === v)?.label ??
+        (v ? formatAssetTransferTypeLabel(String(v)) : '—')
+      );
     case 'checkboxes': {
       const list = Array.isArray(v) ? v : [];
-      return list.length ? list.map((x) => field.options.find((o) => o.value === x)?.label ?? String(x)).join('、') : '—';
+      return list.length
+        ? list
+            .map(
+              (x) =>
+                field.options.find((o) => o.value === x)?.label ??
+                formatAssetTransferTypeLabel(String(x))
+            )
+            .join('、')
+        : '—';
     }
     case 'boolean':
       return v === true ? field.trueLabel : field.falseLabel;

@@ -2,13 +2,7 @@ import Link from 'next/link';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { enrichWithSnapshots } from '@/lib/ai-chat/approval-snapshot';
 import type { SubmissionListItem } from '@/lib/custom-forms/queries';
-
-const fmt = new Intl.DateTimeFormat('zh-TW', {
-  timeZone: 'Asia/Taipei',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 export async function SubmissionList({
   items,
@@ -64,7 +58,9 @@ export async function SubmissionList({
                     NT$ {s.totalAmount.toLocaleString()}
                   </span>
                 )}
-                <span className="text-xs text-td-muted">{fmt.format(s.createdAt)}</span>
+                <span className="text-xs text-td-muted">
+                  {formatTaipeiDateTime(s.createdAt, 'date') || '—'}
+                </span>
                 <Link
                   href={`/f/${s.key}/new?copyFrom=${s.id}`}
                   className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-td-blue hover:border-td-blue hover:bg-blue-50"

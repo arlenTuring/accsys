@@ -1,0 +1,5 @@
+[TC2-F40-S05] 單據撤回後待辦數字即時減少實測紀錄
+執行時間：2026-12-07 05:18 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 當單據狀態由 `pending` 或 `returned` 變更為 `withdrawn`（已撤回）後，簽核佇列（`getMyApprovalQueueAll`）與退回計數（`countReturnedForEmployee`）即時排除該單據，側欄待辦徽章與 `/applications` 各狀態計數同步遞減。

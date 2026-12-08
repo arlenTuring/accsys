@@ -64,22 +64,10 @@ export default async function NewDesignerFormPage({
   let budgetPrefill: Record<string, unknown> | undefined;
   let normalizedBudgetDraftData: Record<string, unknown> | undefined;
   if (key === 'budget-request') {
-    // ISS-045: 未收到財會派發任務者不得直接以網址開啟／送出年度預算編列單
-    const { getDb } = await import('@/lib/db');
-    const { notifications } = await import('@/lib/db/schema');
-    const { and, eq } = await import('drizzle-orm');
-    const db = getDb();
-    const [dispatchNotice] = await db
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.recipientEmployeeId, employee.id),
-          eq(notifications.formType, 'budget_dispatch'),
-        ),
-      )
-      .limit(1);
-    if (!dispatchNotice && !matchedDraft) {
+    // ISS-089 (merged ISS-045): 未收到財會派發任務者，即使持有舊草稿或帶 ?draft= 參數，亦不得開啟／填報年度預算申請單
+    const { hasBudgetDispatchTask } = await import('@/lib/budget-codes/dispatch-authz');
+    const hasDispatch = await hasBudgetDispatchTask(employee.id);
+    if (!hasDispatch) {
       redirect('/my-tasks/budget');
     }
 

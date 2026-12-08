@@ -10,6 +10,7 @@ import { saveDraftAction } from '@/lib/form-builder/actions';
 import { fieldTypeConflicts } from '@/lib/form-builder/diff';
 import { someApprover } from '@/lib/form-builder/flow-tree';
 import type { DesignerData } from '@/lib/form-builder/queries';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { ActionMessage } from '../../org/org-ui';
 import { STATUS_BADGE } from '../builder-ui';
 import { FieldsEditor, type FieldSelection } from './fields-editor';
@@ -146,7 +147,7 @@ function Designer({
         setRowVersion(r.version);
         setSaved(snapshot);
         setHasDraft(true);
-        if (quiet) setAutoSaved(new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }));
+        if (quiet) setAutoSaved(formatTaipeiDateTime(new Date(), 'time').slice(0, 5));
         else setMsg({ kind: 'ok', text: '草稿已儲存（尚未發佈，申請人看不到）' });
         return r.version;
       } catch {

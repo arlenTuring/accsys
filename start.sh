@@ -53,7 +53,13 @@ if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   exit 1
 fi
 
-export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
+if [[ -f "$ROOT/.nvmrc" ]]; then
+  WANT_NODE="$(tr -d '[:space:]' < "$ROOT/.nvmrc")"
+  if [[ -d "$HOME/.nvm/versions/node/v${WANT_NODE}/bin" ]]; then
+    export PATH="$HOME/.nvm/versions/node/v${WANT_NODE}/bin:$PATH"
+  fi
+fi
+export PATH="/Applications/Docker.app/Contents/Resources/bin:/opt/homebrew/bin:/usr/local/bin:/Applications/LibreOffice.app/Contents/MacOS:/tmp/accsys-bin:$PATH"
 
 proc_cwd() {
   lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1 || true

@@ -1,0 +1,6 @@
+[TC2-F01-S12] 登入、登出、QA 登入、開發角色登入稽核日誌實測紀錄
+執行時間：2026-12-07 04:56 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過（註：QA 登入失敗之顯示標籤瑕疵另於 TC2-F38-S13 登錄為 ISS-074）
+1. 實測執行開發角色登入（`auth.dev_login`）、QA 測試帳號登入（`auth.qa_test_login`／`auth.qa_test_login_failed`）與登出（`auth.logout`）。
+2. 於 `/admin/system-logs?tab=auth` 查得上述各類事件均已寫入 `audit_events` 資料表並顯示時間、人員與來源（參見截圖 `TC2-F38-S13-auth-logs-qa.png`）。

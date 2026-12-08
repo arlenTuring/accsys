@@ -8,6 +8,7 @@ import { confirmDialog } from '@/app/components/dialog';
 import { deleteDefinitionAction, discardDraftAction, duplicateDefinitionAction, publishDraftAction, setArchivedAction } from '@/lib/form-builder/actions';
 import { changeSummary, hasChanges } from '@/lib/form-builder/diff';
 import type { BuilderStatus, BuilderVersion } from '@/lib/form-builder/queries';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { dangerBtn, smallBtn } from '../../org/org-ui';
 import { STATUS_BADGE } from '../builder-ui';
 
@@ -239,7 +240,7 @@ export function PublishPanel({
                 <span className="font-semibold text-td-blue-dark">第 {v.version} 版</span>
                 {v.current && <span className="badge-approved">生效中</span>}
                 <span className="ml-auto text-right text-xs text-td-muted">
-                  {v.publishedAt.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}・{v.publishedByName}
+                  {formatTaipeiDateTime(v.publishedAt)}・{v.publishedByName}
                   <span className="block">單據 {v.submissionCount} 張</span>
                 </span>
               </li>

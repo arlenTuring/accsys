@@ -1,0 +1,6 @@
+[TC2-F02-S03] 帳號綁定與角色管理權限攔截實測紀錄
+執行時間：2026-12-07 05:02 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過
+1. 以一般員工（`0017` 阮振瑋）及財會人員（`0009` 許雲茹）登入後，側欄不顯示「帳號與權限管理」，直接瀏覽 `/admin/accounts` 與 `/admin/accounts/roles` 均被導回／拒絕存取。
+2. 僅具 `finance` 角色之員工不會被視為 `admin`（`actorHas` 嚴格區分 `system_admin`／`accounts_manage` 與 `finance` 權限），Server Action 亦對非管理員回傳無權限錯誤。

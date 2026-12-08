@@ -1,15 +1,49 @@
 import { NextResponse } from 'next/server';
 import { getVertexAccessToken } from '@/lib/ai-chat/auth';
 import { requireAiChatConfig } from '@/lib/ai-chat/config';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+/**
+ * ISS-103: /api/teaching-ai 已移出免登入白名單，並強制驗證：
+ * 1. 登入員工 Session（未登入回傳 401）
+ * 2. ai_chat 功能授權開關（關閉回傳 403）
+ * 3. 每位員工每分鐘速率限制（超限回傳 429）
+ * 4. 移除全域 * CORS，且回應欄位絕不外洩雲端 projectId / location 組態
+ */
+async function authorizeTeachingAiRequest(): Promise<
+  { ok: true; employeeId: string } | { ok: false; response: NextResponse }
+> {
+  const employee = await getCurrentEmployee();
+  if (!employee) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }),
+    };
+  }
+
+  const flags = await getSystemFeatureFlags();
+  if (!flags.ai_chat) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 403 }),
+    };
+  }
+
+  const rl = await hitRateLimit(`teaching_ai:${employee.id}`, RATE_LIMITS.teachingAiPerEmployee);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      response: NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429 }),
+    };
+  }
+
+  return { ok: true, employeeId: employee.id };
+}
 
 const PERSONAS: Record<string, { name: string; subject: string; persona: string; defaultVoice: string; voiceStyle: string }> = {
   math: {
@@ -106,31 +140,31 @@ function pcm24kToWav(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
   return Buffer.concat([header, pcmBuffer]);
 }
 
-let aiHistory: Array<{ role: 'user' | 'model'; text: string }> = [];
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS });
-}
+const aiHistoryByEmployee = new Map<string, Array<{ role: 'user' | 'model'; text: string }>>();
 
 export async function GET() {
+  const auth = await authorizeTeachingAiRequest();
+  if (!auth.ok) return auth.response;
+
   const cfg = requireAiChatConfig();
-  return NextResponse.json(
-    {
-      ok: true,
-      model: cfg.model,
-      ttsModel: 'gemini-2.5-flash-preview-tts',
-      projectId: cfg.projectId,
-      location: cfg.location,
-    },
-    { headers: CORS }
-  );
+  return NextResponse.json({
+    ok: true,
+    model: cfg.model,
+    ttsModel: 'gemini-2.5-flash-preview-tts',
+  });
 }
 
 export async function POST(request: Request) {
+  const auth = await authorizeTeachingAiRequest();
+  if (!auth.ok) return auth.response;
+
   const startedAt = Date.now();
   try {
     const payload = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    if (payload.reset) aiHistory = [];
+    if (payload.reset) {
+      aiHistoryByEmployee.delete(auth.employeeId);
+    }
+    const userHistory = aiHistoryByEmployee.get(auth.employeeId) ?? [];
 
     const teacherId = typeof payload.teacherId === 'string' && PERSONAS[payload.teacherId] ? payload.teacherId : 'math';
     const t = PERSONAS[teacherId]!;
@@ -154,7 +188,7 @@ export async function POST(request: Request) {
     ].filter(Boolean).join('\n');
 
     const contents = [
-      ...aiHistory.slice(-8).map((h) => ({
+      ...userHistory.slice(-8).map((h) => ({
         role: h.role,
         parts: [{ text: h.text }],
       })),
@@ -182,8 +216,10 @@ export async function POST(request: Request) {
     });
 
     if (!res.ok) {
-      const errText = await res.text();
-      return NextResponse.json({ error: `Vertex ${cfg.model} HTTP ${res.status}: ${errText.slice(0, 300)}` }, { status: 500, headers: CORS });
+      return NextResponse.json(
+        { error: `AI 服務回應異常 (HTTP ${res.status})` },
+        { status: 502 }
+      );
     }
 
     const data = (await res.json()) as Record<string, unknown>;
@@ -251,8 +287,12 @@ export async function POST(request: Request) {
     replyText = replyText.replace(/[*#_`~]/g, '').trim();
     const brainLatencyMs = Date.now() - startedAt;
 
-    aiHistory.push({ role: 'user', text: userText });
-    aiHistory.push({ role: 'model', text: replyText });
+    const nextHistory = [...userHistory.slice(-14), { role: 'user' as const, text: userText }, { role: 'model' as const, text: replyText }];
+    if (aiHistoryByEmployee.size > 100 && !aiHistoryByEmployee.has(auth.employeeId)) {
+      const oldestKey = aiHistoryByEmployee.keys().next().value;
+      if (oldestKey) aiHistoryByEmployee.delete(oldestKey);
+    }
+    aiHistoryByEmployee.set(auth.employeeId, nextHistory);
 
     // Synthesize human-like expressive voice via Local Apple Silicon MLX Megumi Ogata Clone first, fallback to Gemini Native Audio TTS
     let audioDataUrl: string | null = null;
@@ -325,25 +365,19 @@ export async function POST(request: Request) {
       // Non-fatal if audio synthesis fails
     }
 
-    return NextResponse.json(
-      {
-        model: cfg.model,
-        ttsModel: actualTtsModel,
-        voiceName: requestedVoice,
-        projectId: cfg.projectId,
-        location: cfg.location,
-        latencyMs: Date.now() - startedAt,
-        brainLatencyMs,
-        ttsLatencyMs,
-        replyText,
-        action,
-        audioDataUrl,
-        usage: data.usageMetadata || null,
-      },
-      { headers: CORS }
-    );
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: msg }, { status: 500, headers: CORS });
+    return NextResponse.json({
+      model: cfg.model,
+      ttsModel: actualTtsModel,
+      voiceName: requestedVoice,
+      latencyMs: Date.now() - startedAt,
+      brainLatencyMs,
+      ttsLatencyMs,
+      replyText,
+      action,
+      audioDataUrl,
+      usage: data.usageMetadata || null,
+    });
+  } catch {
+    return NextResponse.json({ error: '教學 AI 服務暫時無法使用' }, { status: 500 });
   }
 }

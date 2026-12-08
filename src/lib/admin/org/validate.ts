@@ -19,7 +19,7 @@ function text(v: unknown, label: string, max: number, required = true): Parsed<s
 
 const optionalId = (v: unknown): string | null | undefined => (v === null || v === undefined || v === '' ? null : isUuid(v) ? v : undefined);
 
-export type LevelInput = { code: string; name: string; rank: number };
+export type LevelInput = { code: string; name: string; rank: number; approvalLimit: number | null };
 
 export function parseLevel(raw: unknown, creating: boolean): Parsed<LevelInput> {
   const r = (raw ?? {}) as Record<string, unknown>;
@@ -29,7 +29,15 @@ export function parseLevel(raw: unknown, creating: boolean): Parsed<LevelInput> 
   if (!name.ok) return name;
   const rank = Number(r.rank);
   if (!Number.isInteger(rank) || rank < 1 || rank > 1000) return { ok: false, error: '層級高低需為 1–1000 的整數（數字越大越高）' };
-  return { ok: true, value: { code, name: name.value, rank } };
+  let approvalLimit: number | null = null;
+  if (r.approvalLimit !== undefined && r.approvalLimit !== null && String(r.approvalLimit).trim() !== '') {
+    const lim = Number(r.approvalLimit);
+    if (!Number.isInteger(lim) || lim < 0 || lim > 1_000_000_000_000) {
+      return { ok: false, error: '核決金額上限需為大於或等於 0 的整數（留空代表無上限）' };
+    }
+    approvalLimit = lim;
+  }
+  return { ok: true, value: { code, name: name.value, rank, approvalLimit } };
 }
 
 export type DepartmentInput = {

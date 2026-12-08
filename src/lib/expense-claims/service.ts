@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
 import { assertLegacyOpen } from '@/lib/custom-forms/legacy';
@@ -66,8 +66,11 @@ async function resolveRefs(tx: Tx, edition: ExpenseEdition, form: NormalizedExpe
 
   if (form.payeeSupplierId !== null) {
     if (!isUuid(form.payeeSupplierId)) abort('validation', '選取的付款廠商無效');
-    const [s] = await tx.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, form.payeeSupplierId));
-    if (!s) abort('validation', '選取的付款廠商無效');
+    const [s] = await tx
+      .select({ id: suppliers.id })
+      .from(suppliers)
+      .where(and(eq(suppliers.id, form.payeeSupplierId), eq(suppliers.isActive, true)));
+    if (!s) abort('validation', '選取的付款廠商不存在或已停用');
   }
   return { budgetCodeId: code!.id, ownerId: code!.ownerId! };
 }

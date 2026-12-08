@@ -58,13 +58,17 @@ export function TrackpadZoomFrame({
   const passThroughTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Reset zoom and switch interactive mode appropriately when switching files or toggling edit mode
-  useEffect(() => {
-    scaleRef.current = 1;
-    offsetRef.current = { x: 0, y: 0 };
+  const [prevZoomResetDeps, setPrevZoomResetDeps] = useState({ src, isEditMode });
+  if (prevZoomResetDeps.src !== src || prevZoomResetDeps.isEditMode !== isEditMode) {
+    setPrevZoomResetDeps({ src, isEditMode });
     setScale(1);
     setOffset({ x: 0, y: 0 });
     setPassThroughToIframe(false);
     setInteractiveMode(isEditMode ? 'iframe_native' : 'zoom_pan');
+  }
+  useEffect(() => {
+    scaleRef.current = 1;
+    offsetRef.current = { x: 0, y: 0 };
   }, [src, isEditMode]);
 
   // Lock ALL ancestor scroll containers AND document scroll while pointer is inside the viewer

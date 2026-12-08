@@ -311,6 +311,7 @@ export function AssetRegisterManager({
   const [showQuickImport, setShowQuickImport] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingUpdatedAt, setEditingUpdatedAt] = useState<string | null>(null);
   const [showAll23FormFields, setShowAll23FormFields] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -514,6 +515,13 @@ export function AssetRegisterManager({
     });
     setEditing(true);
     setEditingId(r.id);
+    setEditingUpdatedAt(
+      r.updatedAt instanceof Date
+        ? r.updatedAt.toISOString()
+        : typeof r.updatedAt === 'string'
+          ? new Date(r.updatedAt).toISOString()
+          : null,
+    );
     setShowEditor(true);
     setError(null);
     setNotice(null);
@@ -524,6 +532,7 @@ export function AssetRegisterManager({
     setDraft(EMPTY);
     setEditing(false);
     setEditingId(null);
+    setEditingUpdatedAt(null);
     setShowEditor((v) => !v);
     setError(null);
     setNotice(null);
@@ -602,12 +611,14 @@ export function AssetRegisterManager({
       invIdleDisposable: draft.invIdleDisposable,
       invUnusableScrap: draft.invUnusableScrap,
       invDispositionNote: draft.invDispositionNote,
+      expectedUpdatedAt: editingId ? editingUpdatedAt : null,
     });
     setSaving(false);
     if (!result.ok) return setError(result.error);
     setDraft(EMPTY);
     setEditing(false);
     setEditingId(null);
+    setEditingUpdatedAt(null);
     setShowEditor(false);
     setNotice('已儲存財產清冊資料。');
     router.refresh();

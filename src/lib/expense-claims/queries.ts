@@ -120,7 +120,11 @@ export function getDepartmentOptions(): Promise<{ id: string; name: string }[]> 
 }
 
 export function getPayeeSupplierOptions(): Promise<PayeeSupplierOption[]> {
-  return getDb().select({ id: suppliers.id, name: suppliers.name }).from(suppliers).orderBy(asc(suppliers.name));
+  return getDb()
+    .select({ id: suppliers.id, name: suppliers.name })
+    .from(suppliers)
+    .where(eq(suppliers.isActive, true))
+    .orderBy(asc(suppliers.name));
 }
 
 async function myClaims(edition: ExpenseEdition, employeeId: string): Promise<ExpenseClaimSummary[]> {

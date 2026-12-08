@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { EmployeeSignatureItem } from '@/lib/signatures/service';
 import { AnnotationLayer } from './annotation-layer';
 import {
   HandwritingPadModal,
@@ -198,7 +199,11 @@ export function resolveCrossPageDragUpdate(options: {
   };
 }
 
-export function PdfEditorApp() {
+export function PdfEditorApp({
+  initialSystemSignatures = [],
+}: {
+  initialSystemSignatures?: EmployeeSignatureItem[];
+} = {}) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
   const [pages, setPages] = useState<PdfPageView[]>([]);
@@ -2048,6 +2053,7 @@ export function PdfEditorApp() {
 
       <HandwritingPadModal
         open={showHandwritingPad}
+        initialSystemSignatures={initialSystemSignatures}
         onClose={() => {
           setShowHandwritingPad(false);
           if (tool === 'draw') setTool('select');

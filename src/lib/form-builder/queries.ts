@@ -1,11 +1,17 @@
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { actorHas } from '@/lib/authz/access';
 import { isUuid } from '@/lib/authz/forms';
 import type { FlowDef } from '@/lib/approval/flow/types';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { ASSET_TRANSFER_FORM } from '@/lib/custom-forms/migrated/asset-transfer';
 import { BUDGET_CHANGE_KEY, BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
-import { ensureObsoleteFormsPurged, getPickerOptions, type PickerOptions } from '@/lib/custom-forms/queries';
+import {
+  ensureAssetTransferPublished,
+  ensureObsoleteFormsPurged,
+  getPickerOptions,
+  type PickerOptions,
+} from '@/lib/custom-forms/queries';
 import type { FormSchema } from '@/lib/custom-forms/schema';
 import { parseVisibility, type Visibility } from '@/lib/custom-forms/visibility';
 import { getDb } from '@/lib/db';
@@ -50,7 +56,8 @@ export type BuilderList = { forms: BuilderListItem[]; categories: BuilderCategor
 
 async function requireAdmin() {
   const me = await getCurrentEmployee();
-  return me?.role === 'admin' ? me : null;
+  if (!me) return null;
+  return (await actorHas(me, 'forms.design')) ? me : null;
 }
 
 const activeCategories = () =>
@@ -68,8 +75,9 @@ const TASK_DRIVEN_INTERNAL_FORM_KEYS = new Set<string>([
 
 /** Every designer form with its state, or null for non-admins. */
 export async function getFormBuilderList(): Promise<BuilderList | null> {
-  if (!(await requireAdmin())) return null;
-  await ensureObsoleteFormsPurged();
+  const me = await requireAdmin();
+  if (!me) return null;
+  await Promise.all([ensureObsoleteFormsPurged(), ensureAssetTransferPublished(me.id)]);
   const db = getDb();
   const [rows, counts, categories] = await Promise.all([
     db

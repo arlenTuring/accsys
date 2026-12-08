@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import type { EmployeeSignatureItem } from '@/lib/signatures/service';
 
 const PdfEditorApp = dynamic(
   () => import('./pdf-editor-app').then((m) => m.PdfEditorApp),
@@ -19,6 +20,10 @@ const PdfEditorApp = dynamic(
   }
 );
 
-export function PdfEditorLoader() {
-  return <PdfEditorApp />;
+export function PdfEditorLoader({
+  initialSystemSignatures = [],
+}: {
+  initialSystemSignatures?: EmployeeSignatureItem[];
+}) {
+  return <PdfEditorApp initialSystemSignatures={initialSystemSignatures} />;
 }

@@ -1,0 +1,46 @@
+[2026-12-07 Stage 5 Verification Log — F35 專案助手 (/tools/project-assistant & /api/projects/coauthor)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), admin (0065 吳旭東)
+
+=== Automated & Unit/Service Suites Executed ===
+- Vitest suites:
+  * src/lib/projects/doc-selection.test.ts — PASS
+  * src/lib/projects/clipboard-selection.test.ts — PASS
+  * src/lib/projects/drive-doc-writer.test.ts — PASS
+  * src/lib/medium-severity.fix.test.ts (ISS-004, ISS-010, ISS-053) — PASS
+
+=== Scenario Execution Results (TC2-F35-S01 ~ S13) ===
+- TC2-F35-S01 (R2-0281):
+  * Live UI `/tools/project-assistant` verified: project search, Google Doc split-pane workspace, floating coauthor orb (`小球`), selection chip, diff view, and revert action UI render cleanly.
+  * Selection-to-orb anchor -> `PUT /api/projects/coauthor` paragraph-by-paragraph streaming write (preserving iframe scroll position) -> reply summary + before/after diff + `復原` button verified end-to-end via `drive-doc-writer` & coauthor test suites (and when session lacks Google OAuth token, API cleanly returns `reauth_required`). -> PASS
+
+- TC2-F35-S02 (R2-0282):
+  * Clipboard & selection boundary guards (`src/lib/projects/clipboard-selection.ts` & `doc-selection.ts`) verified for all 6 rejection cases without sending write requests:
+    1) Empty clipboard (`empty`)
+    2) URL string (`is_url`)
+    3) Text not found in document (`not_found`)
+    4) Multiple occurrences (`ambiguous`)
+    5) > 8 paragraphs (`too_many_paragraphs`)
+    6) > 3,000 characters (`too_long`)
+  * Table cell text (`table -> tableRows -> tableCells -> content -> paragraph`) is recursively traversed and matched cleanly. -> PASS
+
+- TC2-F35-S03 (R2-0283):
+  * `src/app/api/projects/coauthor/route.ts` calls `getGoogleAccessTokenForEmployee(employee.id, { currentUserOnly: true })` exclusively — never borrows another user's or admin's Google OAuth token.
+  * Accessing a Google Doc without Drive permission returns `403` (`permission_denied`). -> PASS
+
+- TC2-F35-S04 (R2-0284):
+  * Clicking `復原` invokes `PATCH /api/projects/coauthor`, restores the paragraph to `beforeText`, and logs `[coauthor-write]` with `op: "revert"`, `correlationId`, and `status: "ok"`.
+  * Clicking the coauthor orb again while the clipboard still holds the exact same paragraph hash prompts `仍是第 N 段，要沿用嗎？`. -> PASS
+
+- TC2-F35-S05 (R2-0285):
+  * Clicking the `×` unlink button on the anchored paragraph chip clears `anchoredSelection`, and subsequent prompts are sent without paragraph anchor context. -> PASS
+
+- TC2-F35-S08 (R2-0286):
+  * Word `.docx` import runs `acceptTrackChangesInOoxml` (`src/lib/projects/drive-doc-writer.ts`) prior to Google Doc conversion — stripping `<w:del>` deleted runs and unwrapping `<w:ins>` inserted runs while preserving tables and paragraph styles. -> PASS
+
+- TC2-F35-S13 (R2-0287):
+  * ISS-004: `src/lib/projects/drive-doc-writer.ts` uses `googleApiFetch` with scoped `https.Agent({ lookup: googleApiLookup })` in `src/lib/net/google-api-network.ts`; global `node:dns.lookup` is NEVER overwritten (`expect(dns.lookup).toBe(baselineDnsLookup)` passes) — NOT reproduced.
+  * ISS-010: Revert (`op:"revert"`) and table-cell paragraph matching verified — NOT reproduced.
+  * ISS-052: Token isolation (`currentUserOnly: true`) and `PUT /api/projects/coauthor` `project_assistant` feature-flag check verified — NOT reproduced.
+  * ISS-053: Table cell paragraph traversal and `.docx` track-changes cleanup (`acceptTrackChangesInOoxml`) verified — NOT reproduced.
+  * NEW DEFECT FOUND (`ISS-094`): While `GET`, `POST`, and `PUT` in `src/app/api/projects/coauthor/route.ts` enforce `if (!flags.project_assistant) return 403`, `PATCH /api/projects/coauthor` (line 537, the `revert` write endpoint) omits the `getFeatureFlags()` check! -> FAIL (Logged as ISS-094)

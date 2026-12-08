@@ -13,6 +13,7 @@ import {
   projects,
 } from '@/lib/db/schema';
 import { isUuid } from '@/lib/authz/forms';
+import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { allFields, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import { FORM_LABELS, FORM_TABLE, type FormType } from '@/lib/procurement/form-registry';
@@ -100,6 +101,10 @@ function resolveSelectLabel(col: TableColumn, rawVal: unknown): string | null {
         .trim();
       return stripped || matched.label;
     }
+  }
+  // ISS-086: 資產異動原因／類型列舉代碼保險轉中文，避免流出 `custodian_change` 等原始代碼
+  if (/^(reason|transferType)$/i.test(col.id)) {
+    return formatAssetTransferTypeLabel(raw) || raw;
   }
   return raw;
 }
@@ -355,7 +360,8 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
       if (applied && applied.length > 0) {
         const first = applied[0]!;
         const suffix = applied.length > 1 ? ` 等 ${applied.length} 項` : '';
-        facts.what = `【${first.reason}】${first.assetTag} ${first.assetName} → ${first.newLocation}${suffix}`;
+        const reasonLabel = formatAssetTransferTypeLabel(first.reason) || first.reason;
+        facts.what = `【${reasonLabel}】${first.assetTag} ${first.assetName} → ${first.newLocation}${suffix}`;
       } else {
         const itemsRows = (rawData.items as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
         const firstRow = itemsRows[0];
@@ -363,7 +369,11 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
         if (firstAsset) {
           const suffix = itemsRows.length > 1 ? ` 等 ${itemsRows.length} 項` : '';
           const loc = firstRow ? textOf(firstRow.newLocation) : null;
-          facts.what = `${firstAsset.tag} ${firstAsset.name}${loc ? ` → ${loc}` : ''}${suffix}`;
+          const rawReason = firstRow ? textOf(firstRow.reason) : null;
+          const reasonTag = rawReason
+            ? `【${formatAssetTransferTypeLabel(rawReason) || rawReason}】`
+            : '';
+          facts.what = `${reasonTag}${firstAsset.tag} ${firstAsset.name}${loc ? ` → ${loc}` : ''}${suffix}`;
         }
       }
     }

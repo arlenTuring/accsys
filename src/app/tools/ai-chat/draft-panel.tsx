@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CustomForm } from '@/app/f/custom-form';
 import {
   getDraftPanelAction,
@@ -79,14 +79,25 @@ export function DraftPanel({
   const [panel, setPanel] = useState<PanelState | null>(null);
   /** Bumps on every successful fetch so CustomForm remounts (it only reads `initial` once). */
   const [formMountId, setFormMountId] = useState(0);
+  const [prevDraftId, setPrevDraftId] = useState(draftId);
+  if (prevDraftId !== draftId) {
+    setPrevDraftId(draftId);
+    setPanel(null);
+    setFormMountId(0);
+    setLoading(true);
+    setError(null);
+  }
   const lastRefreshKey = useRef(refreshKey);
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
   const draftIdRef = useRef(draftId);
-  draftIdRef.current = draftId;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+    draftIdRef.current = draftId;
+  }, [dirty, draftId]);
 
   const reload = useCallback(
     async (opts?: { soft?: boolean; fromRemote?: boolean; discardLocal?: boolean }) => {
+      await Promise.resolve();
       const requestDraftId = draftIdRef.current;
       const soft = Boolean(opts?.soft);
       if (!soft) {
@@ -160,9 +171,10 @@ export function DraftPanel({
 
   useEffect(() => {
     lastRefreshKey.current = refreshKey;
-    setPanel(null);
-    setFormMountId(0);
-    void reload({ soft: false });
+    const frame = requestAnimationFrame(() => {
+      void reload({ soft: false });
+    });
+    return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- remount load on draft identity
   }, [draftId]);
 

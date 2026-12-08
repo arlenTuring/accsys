@@ -13,6 +13,7 @@ import {
   type HandoverLineItem,
 } from '@/lib/assets/inventory-form-constants';
 import type { RegisterRow } from '@/lib/assets/queries';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type CustodianAbnormalFact = Exclude<ExistenceFact, 'exists'>;
 const CUSTODIAN_ABNORMAL_FACTS: CustodianAbnormalFact[] = [
@@ -22,17 +23,7 @@ const CUSTODIAN_ABNORMAL_FACTS: CustodianAbnormalFact[] = [
 
 function formatDateTimeTw(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.replace('T', ' ');
-  return new Intl.DateTimeFormat('zh-TW', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
+  return formatTaipeiDateTime(iso, 'minute') || iso.replace('T', ' ');
 }
 
 type ActiveHandoverContext = {

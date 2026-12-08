@@ -51,7 +51,6 @@ export function AnnotationLayer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
-  const left = annotation.x * pageWidth;
   const top = annotation.y * pageHeight;
   const width = Math.max(MIN_ANNOTATION_SCREEN_PX, annotation.width * pageWidth);
   const height = Math.max(MIN_ANNOTATION_SCREEN_PX, annotation.height * pageHeight);

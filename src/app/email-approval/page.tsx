@@ -1,9 +1,15 @@
+import Link from 'next/link';
 import { eq } from 'drizzle-orm';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { employees } from '@/lib/db/schema';
 import { verifyEmailApprovalToken } from '@/lib/email/approval-token';
+import {
+  buildEmailApprovalReturnLoginHref,
+  evaluateEmailApprovalViewAccess,
+} from '@/lib/email/approval-view-access';
 import { loadEmailApprovalDocumentSummary } from '@/lib/email/submission-detail-html';
+import { checkFeatureEnabledForFormTarget } from '@/lib/feature-flags/assert-path';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import { EmailApprovalClient } from './email-approval-client';
 
@@ -82,22 +88,137 @@ export default async function EmailApprovalPage({
   const { payload } = verified;
   const db = getDb();
 
-  const [[approver], summary] = await Promise.all([
-    db
-      .select({
-        id: employees.id,
-        employeeCode: employees.employeeCode,
-        name: employees.name,
-        googleEmail: employees.googleEmail,
-        accessEnabled: employees.accessEnabled,
-      })
-      .from(employees)
-      .where(eq(employees.id, payload.approverEmployeeId))
-      .limit(1),
-    loadEmailApprovalDocumentSummary(payload.formType, payload.formId),
-  ]);
+  // ISS-085: 先僅查詢簽核人帳號並核對目前登入者身分；通過身分核驗前絕不呼叫 loadEmailApprovalDocumentSummary()
+  const [approver] = await db
+    .select({
+      id: employees.id,
+      employeeCode: employees.employeeCode,
+      name: employees.name,
+      googleEmail: employees.googleEmail,
+      accessEnabled: employees.accessEnabled,
+    })
+    .from(employees)
+    .where(eq(employees.id, payload.approverEmployeeId))
+    .limit(1);
 
-  if (!approver || !approver.accessEnabled || !summary) {
+  const loginHref = buildEmailApprovalReturnLoginHref({
+    token: rawToken,
+    intent: params.intent,
+    reason: params.reason,
+    autoClose: params.autoClose,
+  });
+
+  const access = evaluateEmailApprovalViewAccess({
+    sessionEmployee,
+    approver: approver ?? null,
+    loginHref,
+  });
+
+  if (!access.allowed) {
+    if (access.reason === 'unauthenticated') {
+      return (
+        <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="bg-slate-900 px-6 py-4 text-white">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                TURING DRIVE · ACCSYS 郵件簽核身分驗證
+              </div>
+              <h1 className="text-base font-semibold mt-0.5">
+                請先登入以檢視並處理簽核單據
+              </h1>
+            </div>
+            <div className="p-6 space-y-4 text-sm text-slate-600">
+              <p className="leading-relaxed">
+                為保護公司單據機敏資訊，未登入狀態不顯示單據申請人、金額與品項明細。請先以本封信件指定簽核人身分登入 ACCSYS 後繼續。
+              </p>
+              <div className="pt-1">
+                <a
+                  href={access.loginHref}
+                  className="btn-primary w-full inline-flex items-center justify-center py-2.5 text-sm font-semibold"
+                >
+                  前往登入並開啟簽核單據
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (access.reason === 'identity_mismatch') {
+      return (
+        <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="bg-slate-900 px-6 py-4 text-white">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                TURING DRIVE · ACCSYS 郵件簽核權限保護
+              </div>
+              <h1 className="text-base font-semibold mt-0.5">
+                登入身分與此簽核連結指定簽核人不符
+              </h1>
+            </div>
+            <div className="p-6 space-y-4 text-sm text-slate-600">
+              <p className="leading-relaxed">
+                目前登入帳號為「{access.sessionEmployeeName}（{access.sessionEmployeeCode}）」，與本封信件指定簽核人「{access.approverName}」不符，無權檢視單據內容或代為簽核。
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <a
+                  href={access.loginHref}
+                  className="btn-primary flex-1 inline-flex items-center justify-center py-2.5 text-xs font-semibold"
+                >
+                  切換簽核人帳號登入
+                </a>
+                <Link
+                  href="/applications"
+                  className="btn-secondary flex-1 inline-flex items-center justify-center py-2.5 text-xs font-semibold"
+                >
+                  返回我的簽核中心
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+          <div className="bg-slate-900 px-6 py-4 text-white">
+            <h1 className="text-lg font-bold">找不到單據或簽核人資料</h1>
+          </div>
+          <div className="p-6 space-y-4 text-sm text-slate-600">
+            <p>找不到對應的簽核單據，或簽核人帳號已停用。請直接關閉此分頁返回信箱。</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ISS-104 (複查加固): 目標單據所屬業務模組若已關閉，同步攔截郵件簽核頁載入單據摘要
+  const targetModuleGate = await checkFeatureEnabledForFormTarget(payload.formType, payload.formId);
+  if (!targetModuleGate.ok) {
+    return (
+      <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+          <div className="bg-slate-900 px-6 py-4 text-white">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              TURING DRIVE · ACCSYS 系統授權守衛
+            </div>
+            <h1 className="text-base font-semibold mt-0.5">
+              單據所屬功能模組目前未開放
+            </h1>
+          </div>
+          <div className="p-6 space-y-4 text-sm text-slate-600">
+            <p className="leading-relaxed">{targetModuleGate.error}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const summary = await loadEmailApprovalDocumentSummary(payload.formType, payload.formId);
+  if (!approver || !summary) {
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
@@ -117,14 +238,6 @@ export default async function EmailApprovalPage({
     summary.currentStepOrder === payload.stepOrder &&
     summary.version === payload.version;
 
-  // ISS-036: 顯示目前登入者與信件簽核人是否一致（未登入或身分不符皆阻擋代簽）
-  const mismatchSessionName =
-    !sessionEmployee
-      ? '__UNAUTHENTICATED__'
-      : sessionEmployee.id !== approver.id
-        ? sessionEmployee.name
-        : null;
-
   // ISS-042: GET 僅顯示確認頁，絕不在頁面載入時執行簽核寫入（防防毒預掃描誤簽）
   return (
     <EmailApprovalClient
@@ -138,7 +251,7 @@ export default async function EmailApprovalPage({
       approverEmployeeNumber={approver.employeeCode}
       summary={summary}
       isStillPendingAtTokenStep={isStillPendingAtTokenStep}
-      mismatchSessionName={mismatchSessionName}
+      mismatchSessionName={null}
     />
   );
 }

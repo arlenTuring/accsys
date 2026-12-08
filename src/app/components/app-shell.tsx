@@ -379,6 +379,7 @@ const TOOL_SUB_LINKS: RecordLink[] = [
   { label: '工具總覽', href: '/tools' },
   { label: '操作教學', href: '/tools/guide' },
   { label: 'PDF 編輯器', href: '/tools/pdf-editor' },
+  { label: '3D 模型檢視器', href: '/tools/3d-viewer' },
 ];
 
 export function AppShell({
@@ -419,13 +420,14 @@ export function AppShell({
   const effectiveBudgetTasks = flags.budget_management_platform ? rawCounts.budgetTasks : 0;
   const effectiveAssetHandovers = flags.asset_management_module ? rawCounts.assetHandovers : 0;
   const effectivePendingSurveys = flags.company_info_hub ? rawCounts.pendingSurveys : 0;
-  const effectiveSealTasks = rawCounts.pendingSealTasks ?? 0;
   const canExecuteSeals =
     profile.role === 'admin' ||
     profile.roles?.includes('admin') ||
     profile.role === 'seal_custodian' ||
     profile.roles?.includes('seal_custodian') ||
     profile.permissions.includes('seals.execute');
+  const effectiveSealTasks =
+    flags.seal_request_module && canExecuteSeals ? (rawCounts.pendingSealTasks ?? 0) : 0;
   const counts: MyTaskCounts = {
     approvalsAndReturned: rawCounts.approvalsAndReturned,
     pendingSealTasks: effectiveSealTasks,

@@ -35,6 +35,21 @@ export async function POST(request: Request) {
     input.locale = headerLocale;
   }
 
+  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const featureFlags = await getSystemFeatureFlags();
+  const requiresFloating = input.source === 'floating';
+  if (requiresFloating ? !featureFlags.global_floating_assistant : !featureFlags.ai_chat) {
+    return new Response(
+      JSON.stringify({
+        type: 'error',
+        error: requiresFloating
+          ? '全域懸浮小幫手目前為關閉狀態。'
+          : 'AI 助手模組目前為關閉狀態。',
+      }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {

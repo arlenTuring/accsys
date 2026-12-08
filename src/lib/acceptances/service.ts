@@ -63,8 +63,11 @@ const FORM = 'acceptance' as const;
 
 async function checkHeader(tx: Tx, input: { contractorSupplierId: string; acceptanceDate: string }) {
   if (!input || !isUuid(input.contractorSupplierId)) abort('validation', '請選擇驗收廠商');
-  const [supplier] = await tx.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, input.contractorSupplierId));
-  if (!supplier) abort('validation', '請選擇驗收廠商');
+  const [supplier] = await tx
+    .select({ id: suppliers.id })
+    .from(suppliers)
+    .where(and(eq(suppliers.id, input.contractorSupplierId), eq(suppliers.isActive, true)));
+  if (!supplier) abort('validation', '選取的驗收廠商不存在或已停用');
   if (!isIsoDate(input.acceptanceDate)) abort('validation', '驗收日期格式不正確');
 }
 

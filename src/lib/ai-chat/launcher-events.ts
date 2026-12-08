@@ -28,21 +28,40 @@ export type LauncherEvent = {
 const REASON_MAX = 60;
 const NO_REASON = '退回時未提供原因';
 
+function isSafeInternalNotificationPath(candidate: string | undefined): candidate is string {
+  if (!candidate) return false;
+  if (!candidate.startsWith('/') || candidate.startsWith('//')) return false;
+  if (candidate.includes('..') || candidate.includes('\\')) return false;
+  return /^\/[a-zA-Z0-9][a-zA-Z0-9/_-]*$/.test(candidate);
+}
+
 export function resolveLauncherHref(formType: string, formId: string, message = ''): string {
-  const inlinePathMatch = message.match(/[（(](\/[a-z0-9/_-]+)[）)]/i);
-  if (inlinePathMatch?.[1]?.startsWith('/seal-workbench/')) {
-    return inlinePathMatch[1];
+  const inlinePathMatch = message.match(/[（(](\/[a-zA-Z0-9][a-zA-Z0-9/_-]*)[）)]/);
+  const inlinePath = isSafeInternalNotificationPath(inlinePathMatch?.[1])
+    ? inlinePathMatch[1]
+    : null;
+  if (inlinePath?.startsWith('/seal-workbench/')) {
+    return inlinePath;
   }
   if (formType === 'budget_dispatch') return '/my-tasks/budget';
   if (formType === 'budget_analysis') return '/budget-codes/analysis';
   if (formType === 'asset_inventory_handover' || formType === 'inventory_handover') {
     return '/assets/mine';
   }
+  if (formType === 'company_announcement' && formId) {
+    return `/announcements/${formId}`;
+  }
+  if (formType === 'company_survey' && formId) {
+    return `/surveys/${formId}`;
+  }
+  if (formType === 'company_regulation' && formId) {
+    return `/regulations/${formId}`;
+  }
   if (formType in FORM_ROUTE_PREFIX && formId) {
     return `${FORM_ROUTE_PREFIX[formType as FormType]}/${formId}`;
   }
-  if (inlinePathMatch?.[1]) {
-    return inlinePathMatch[1];
+  if (inlinePath) {
+    return inlinePath;
   }
   return '/notifications';
 }
@@ -89,6 +108,27 @@ export function describeEvent(input: {
     return {
       kind: 'approval_requested',
       title: '待辦派發：財產清點單',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+  if (formType === 'company_announcement') {
+    return {
+      kind: 'request_approved',
+      title: '公司公告發布',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+  if (formType === 'company_survey') {
+    return {
+      kind: 'approval_requested',
+      title: '待填寫：內部問卷',
+      body: cleanedMessage.slice(0, 280),
+    };
+  }
+  if (formType === 'company_regulation') {
+    return {
+      kind: 'request_approved',
+      title: '公司規章發布／修訂',
       body: cleanedMessage.slice(0, 280),
     };
   }

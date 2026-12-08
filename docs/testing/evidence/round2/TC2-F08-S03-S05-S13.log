@@ -1,0 +1,16 @@
+# Phase 2 Evidence: F08 公司資料（TC2-F08-S01 / S02 / S03 / S05 / S13）
+Timestamp: 2026-12-07 06:01–06:03 (UTC+8)
+Environment: http://localhost:3001 (HEAD 038d63c)
+
+[TC2-F08-S13 / ISS-030 回歸 & TC2-F08-S02 統編格式與檢核碼驗證]
+- 檢視 `src/lib/company/tax-id.ts`（`parseStrictTaxId`、`isValidTaiwanTaxId`）與前端 `/admin/company` 表單：已移除舊版 `.slice(0, 8)` 靜默截斷，改為嚴格驗證 8 碼純數字及財政部統一編號邏輯乘數檢核碼，公司名稱空白亦阻擋。
+- 實測於 `/admin/company` 輸入檢核碼錯誤之 8 碼統編 `50773142` 點擊「儲存變更」，立即阻擋並顯示紅色警示「統一編號檢核碼不正確」，資料庫未寫入錯誤值，原 `ISS-030` 不再出現（截圖：`TC2-F08-S02-invalid-taxid-checksum.png`）。
+
+[TC2-F08-S01 標準正向儲存與版本遞增]
+- 填回正確統一編號 `50773141`（台灣圖靈鏈股份有限公司）並點擊「儲存變更」，儲存成功顯示「已儲存（版本 2）」，版本號由 `1` 遞增為 `2`（含 `expectedVersion` 樂觀鎖保護），同頁下方 5 枚公司印鑑圖檔設定正常呈現（截圖：`TC2-F08-S01-company-overview.png`、`TC2-F08-S01-version-incremented.png`）。
+
+[TC2-F08-S03 權限與越權存取]
+- 一般員工（`staff`）側欄無「公司資料」入口；直接瀏覽 `/admin/company` 或呼叫 `saveCompanyProfileAction` 均由 `company.manage` 權限檢查攔截拒絕。
+
+[TC2-F08-S05 取消勾選「啟用」之實作行為紀錄]
+- 依 `src/lib/company/service.ts` 與 `company-form.tsx` 實作確認：取消勾選「啟用 AI 發票統編比對（isActive）」後，僅停用 AI 發票辨識對公司統編之自動比對提示，不會刪除公司基本資料列或既有版本號與稽核紀錄（測畢維持「啟用」勾選狀態）。

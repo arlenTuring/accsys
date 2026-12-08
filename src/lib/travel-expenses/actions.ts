@@ -9,9 +9,15 @@ import { uploadAttachmentFor } from '@/lib/attachments/service';
 import { canReadForm } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
 import { attachments } from '@/lib/db/schema';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 import * as service from '@/lib/travel-expenses/service';
 import type { TravelExpenseInput } from '@/lib/travel-expenses/validate';
 import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
+
+async function gate(): Promise<Failure | null> {
+  const g = await checkFeatureFlagEnabled('expense_claim_module');
+  return g.ok ? null : fail('forbidden', g.error);
+}
 
 // Thin server-action wrappers: the actor always comes from the session; all
 // rules and the transaction live in service.ts. Form fields travel as a JSON
@@ -76,6 +82,8 @@ async function storeReceipts(
 }
 
 export async function submitTravelExpense(formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
   const req = await readRequest(formData);
@@ -98,6 +106,8 @@ export async function submitTravelExpense(formData: FormData): Promise<SubmitRes
 
 /** Edit before the first decision, or resubmit after a return; extra receipts may be added. */
 export async function reviseTravelExpense(id: string, mode: 'update' | 'resubmit', formData: FormData): Promise<SubmitResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   if (mode !== 'update' && mode !== 'resubmit') return fail('validation', '操作不正確');
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料');
@@ -123,18 +133,24 @@ export async function reviseTravelExpense(id: string, mode: 'update' | 'resubmit
 }
 
 export async function approveTravelExpenseStep(id: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.approveTravelExpenseStep(await getCurrentEmployee(), id, expectedVersion);
   refreshLists(id);
   return result;
 }
 
 export async function returnTravelExpenseStep(id: string, reason: string, expectedVersion: number): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.returnTravelExpenseStep(await getCurrentEmployee(), id, reason, expectedVersion);
   refreshLists(id);
   return result;
 }
 
 export async function withdrawTravelExpense(id: string): Promise<ActionResult> {
+  const blocked = await gate();
+  if (blocked) return blocked;
   const result = await service.withdrawTravelExpense(await getCurrentEmployee(), id);
   refreshLists(id);
   return result;

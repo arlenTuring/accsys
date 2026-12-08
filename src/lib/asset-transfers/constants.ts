@@ -24,6 +24,54 @@ export const ASSET_TRANSFER_TYPE_LABELS: Record<AssetTransferType, string> = {
   other: '其他',
 };
 
+const LEGACY_ASSET_TRANSFER_TYPE_ALIASES: Readonly<Record<string, string>> = {
+  borrow: '借入',
+  location_change: '放置位置異動',
+  department_change: '保管部門異動',
+  transfer: '移轉',
+  return: '歸還',
+  return_from_loan: '借出歸還',
+  disposal: '報廢處分',
+  sale: '出售',
+  donate: '捐贈',
+  loss: '遺失報損',
+};
+
+/**
+ * ISS-086: 將資產異動原因／類型列舉代碼（如 `custodian_change`、`scrap`、`lend`、`borrow`）轉為正體中文標籤；
+ * 支援大小寫與前後空白正規化，若傳入未知自訂字串則安全回退原值，空值回傳空字串。
+ */
+export function formatAssetTransferTypeLabel(code: unknown): string {
+  if (typeof code !== 'string') return '';
+  const trimmed = code.trim();
+  if (!trimmed) return '';
+  const normalized = trimmed.toLowerCase();
+  return (
+    ASSET_TRANSFER_TYPE_LABELS[normalized as AssetTransferType] ??
+    LEGACY_ASSET_TRANSFER_TYPE_ALIASES[normalized] ??
+    trimmed
+  );
+}
+
+/**
+ * ISS-086: 將多選資產異動類型陣列或逗號分隔字串轉為正體中文頓號字串（如 `保管人異動、報廢`）。
+ */
+export function formatAssetTransferTypesLabel(codes: unknown, separator = '、'): string {
+  const rawList: unknown[] = Array.isArray(codes)
+    ? codes
+    : typeof codes === 'string'
+      ? codes.split(/[、,，]+/)
+      : [];
+  const labels = [
+    ...new Set(
+      rawList
+        .map((item) => formatAssetTransferTypeLabel(item))
+        .filter((item) => item.length > 0)
+    ),
+  ];
+  return labels.join(separator);
+}
+
 /** Register status after an approved row; null keeps the current status. */
 export const STATUS_AFTER_TRANSFER: Record<AssetTransferType, AssetStatus | null> = {
   custodian_change: 'in_custody',

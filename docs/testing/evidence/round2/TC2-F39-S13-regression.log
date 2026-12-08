@@ -1,0 +1,9 @@
+[TC2-F39-S13] 第一輪問題回歸（ISS-004、ISS-017、ISS-021、ISS-022）與郵件簽核 Token 邊界檢視紀錄
+執行時間：2026-12-07 05:17 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過（註：ISS-004 架構緩和仍保留 dns.lookup 覆寫；另延伸檢視郵件簽核 Token 發現 ISS-077）
+1. ISS-004：實測透過 Gmail API 發送測試信至白名單 `arlen@turing-drive.com` 成功送達無異常（見 `TC2-F39-S01-gmail-test-sent.png`），程式碼中 `gmail-sender.ts` 仍保留 IPv4 優先之 `dns.lookup` 覆寫（於 5.7 如實標示「重測仍存在（已緩和）」）。
+2. ISS-017：財會角色（`0009`）無法進入或呼叫 `/admin/email-settings` Server Actions，不再重現。
+3. ISS-021：信箱設定與模板異動均已寫入系統日誌且於系統操作紀錄頁籤可見，不再重現。
+4. ISS-022：模板預覽採用 `<iframe sandbox="">` 防護 XSS，且未知變數保留原字串不靜默清空，不再重現。
+5. 延伸安全發現（已登錄 ISS-077）：檢視 `src/lib/email/approval-token.ts` 時發現 `getCandidateSigningSecrets()` 無條件將硬編碼 `FALLBACK_HMAC_KEY` 納入驗簽金鑰候選清單，已依規不修改程式碼並登錄至 5.6 問題紀錄表。

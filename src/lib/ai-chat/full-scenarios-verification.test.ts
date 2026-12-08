@@ -12,7 +12,7 @@ import { allFields, parseFormSchema, SOURCE_ROW_KEY, type FormSchema } from '@/l
 import { carryRows } from '@/lib/custom-forms/source';
 import { summarizeErrors, validateSubmission, type TableValue } from '@/lib/custom-forms/validate';
 import { resolveFlow } from '@/lib/approval/flow/resolve';
-import type { FlowDef, OrgSnapshot, ResolvedStep } from '@/lib/approval/flow/types';
+import type { OrgSnapshot, ResolvedStep } from '@/lib/approval/flow/types';
 import { UNIFIED_EXPENSE_CLAIM_FORM } from '@/lib/custom-forms/migrated/expense-claims';
 import {
   ACCEPTANCE_FORM,

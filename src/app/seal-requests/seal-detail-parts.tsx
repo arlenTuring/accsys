@@ -33,6 +33,7 @@ export function sealAccess(detail: SealDetailBase, employeeId: string | undefine
     isCurrentApprover: !!employeeId && currentStep?.approverEmployeeId === employeeId,
     canSelfEdit: isOwner && detail.status === 'pending_approval' && detail.currentStepOrder === 1,
     canResubmit: isOwner && detail.status === 'returned',
+    canWithdraw: isOwner && (detail.status === 'pending_approval' || detail.status === 'returned'),
     returnedStep: detail.status === 'returned' ? detail.steps.find((s) => s.status === 'returned') : undefined,
   };
 }
@@ -61,7 +62,7 @@ export async function SealDetailHeader({
   onWithdraw: (id: string) => Promise<ActionResult>;
   uploadFailed: number | null;
 }) {
-  const { canSelfEdit, canResubmit, returnedStep } = sealAccess(detail, viewerId);
+  const { canSelfEdit, canResubmit, canWithdraw, returnedStep } = sealAccess(detail, viewerId);
   return (
     <>
       <DetailQueueNav
@@ -91,7 +92,7 @@ export async function SealDetailHeader({
               修改並重新送出
             </Link>
           )}
-          {canSelfEdit && <WithdrawButton requestId={detail.id} onWithdraw={onWithdraw} redirectTo="/seal-requests" />}
+          {canWithdraw && <WithdrawButton requestId={detail.id} onWithdraw={onWithdraw} redirectTo="/seal-requests" />}
         </div>
       </section>
 

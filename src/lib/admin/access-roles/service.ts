@@ -1,9 +1,9 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
 import { actorHas } from '@/lib/authz/access';
 import { isUuid } from '@/lib/authz/forms';
 import { ALL_PERMISSIONS, SYSTEM_ROLE_PERMISSIONS } from '@/lib/authz/permissions';
-import { accessRolePermissions, accessRoles, employees } from '@/lib/db/schema';
+import { accessRolePermissions, accessRoles, employeeAccessRoles, employees } from '@/lib/db/schema';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { abort, runInTransaction, type ErrorCode, type Tx } from '@/lib/workflow/tx';
 import { parseAccessRole, type Parsed } from './validate';
@@ -39,15 +39,22 @@ async function run<T extends object>(actor: AccessRoleActor, label: string, work
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('accsys.access_roles'))`);
     const [me] = await tx.select({ role: employees.role, active: employees.accessEnabled }).from(employees).where(eq(employees.id, actor!.id));
     if (!me?.active) abort('forbidden', '只有具「權限角色」權限的管理員可以修改');
-    // Re-check inside the transaction against the DB role (permissions may have changed).
+    // Re-check inside the transaction against the DB roles (employees.role ∪ employee_access_roles).
     if (me.role !== 'admin') {
-      const [mine] = await tx
-        .select({ id: accessRoles.id })
-        .from(accessRoles)
-        .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
-        .where(and(eq(accessRoles.code, me.role), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'org.access_roles')))
-        .limit(1);
-      if (!mine) abort('forbidden', '只有具「權限角色」權限的管理員可以修改');
+      const assigned = await tx
+        .select({ roleCode: employeeAccessRoles.roleCode })
+        .from(employeeAccessRoles)
+        .where(eq(employeeAccessRoles.employeeId, actor!.id));
+      const codes = [...new Set([me.role, ...assigned.map((r) => r.roleCode)])];
+      if (!codes.includes('admin')) {
+        const [mine] = await tx
+          .select({ id: accessRoles.id })
+          .from(accessRoles)
+          .innerJoin(accessRolePermissions, eq(accessRolePermissions.roleId, accessRoles.id))
+          .where(and(inArray(accessRoles.code, codes), eq(accessRoles.active, true), eq(accessRolePermissions.permission, 'org.access_roles')))
+          .limit(1);
+        if (!mine) abort('forbidden', '只有具「權限角色」權限的管理員可以修改');
+      }
     }
     return { ok: true as const, ...(await work(tx, actor!.id)) };
   });
@@ -83,8 +90,8 @@ const audit = (tx: Tx, actorId: string, action: string, entityId: string, detail
 export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown, expectedVersion: unknown = 1) {
   const creating = id === null || id === undefined || id === '';
   return run(actor, creating ? 'create' : 'update', async (tx, actorId) => {
-    const input = need(parseAccessRole(raw, creating));
     if (creating) {
+      const input = need(parseAccessRole(raw, true));
       const [clash] = await tx.select({ id: accessRoles.id }).from(accessRoles).where(eq(accessRoles.code, input.code)).limit(1);
       if (clash) abort('conflict', '此代號已被使用，請換一個');
       const [row] = await tx
@@ -98,6 +105,12 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
 
     const row = await lockRole(tx, needId(id), expectedVersion);
     if (row.code === 'admin') abort('validation', '系統管理員的權限固定為全部，不能修改');
+    const input = need(
+      parseAccessRole(raw, false, {
+        allowEmptyPermissions: row.isSystem && row.code === 'staff',
+        isSystemRole: row.isSystem,
+      }),
+    );
     const permissions = row.isSystem && row.code === 'admin' ? [...ALL_PERMISSIONS] : input.permissions;
     const before = await tx.select({ permission: accessRolePermissions.permission }).from(accessRolePermissions).where(eq(accessRolePermissions.roleId, row.id));
     await tx
@@ -125,8 +138,14 @@ export function setAccessRoleActive(actor: AccessRoleActor, id: unknown, active:
     if (row.isSystem) abort('validation', '系統內建角色不能停用');
     if (row.active === active) abort('conflict', active ? '這個角色已是啟用狀態' : '這個角色已是停用狀態');
     if (!active) {
-      const [{ n }] = await tx.select({ n: count() }).from(employees).where(eq(employees.role, row.code));
-      if (n > 0) abort('conflict', `仍有 ${n} 位員工使用此角色，請先改派後再停用`);
+      const [{ n }] = await tx.execute<{ n: number }>(sql`
+        select count(distinct employee_id)::int as n from (
+          select id as employee_id from employees where role = ${row.code}
+          union
+          select employee_id from employee_access_roles where role_code = ${row.code}
+        ) assigned
+      `);
+      if (Number(n) > 0) abort('conflict', `仍有 ${n} 位員工使用此角色，請先改派後再停用`);
     }
     await tx
       .update(accessRoles)

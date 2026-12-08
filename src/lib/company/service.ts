@@ -164,6 +164,11 @@ export async function upsertCompanyProfile(
     };
   }
 
+  const lockVersion =
+    input.expectedVersion != null && Number.isFinite(input.expectedVersion)
+      ? Number(input.expectedVersion)
+      : existing.version;
+
   const [row] = await db
     .update(companyProfiles)
     .set({
@@ -177,11 +182,7 @@ export async function upsertCompanyProfile(
       updatedByEmployeeId: actor.id,
       updatedAt: sql`now()`,
     })
-    .where(
-      input.expectedVersion != null && Number.isFinite(input.expectedVersion)
-        ? and(eq(companyProfiles.id, existing.id), eq(companyProfiles.version, Number(input.expectedVersion)))
-        : eq(companyProfiles.id, existing.id)
-    )
+    .where(and(eq(companyProfiles.id, existing.id), eq(companyProfiles.version, lockVersion)))
     .returning();
   if (!row) {
     return { ok: false, error: '資料已被其他人更新，請重新整理後再儲存' };

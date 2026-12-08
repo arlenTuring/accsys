@@ -11,7 +11,6 @@ import {
 } from '@/app/tools/ai-chat/draft-attached-files';
 import { attachmentFieldLabel, normalizeAttachmentFieldLabel } from '@/lib/attachments/policy';
 import { reviseCustomForm, submitCustomForm, type SubmitResult } from '@/lib/custom-forms/actions';
-import { BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import type { PickerOptions } from '@/lib/custom-forms/queries';
 import type { EmployeeFilingScope } from '@/lib/filing-agents/queries';
 import { deleteFormDraftAction, saveFormDraftAction } from '@/lib/form-drafts/actions';
@@ -827,38 +826,41 @@ export function CustomForm({
   // Restore any unsynced localStorage snapshot if newer or if no server draft was loaded yet
   useEffect(() => {
     if (mode.kind !== 'create' || typeof window === 'undefined' || skipDraftRestore) return;
-    try {
-      const raw = window.localStorage.getItem(localStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        draftId?: string | null;
-        applicantId?: string;
-        values?: Values;
-        savedAt?: number;
-      };
-      if (!parsed.values) return;
-      const matchedServerDraft = initialDraftId
-        ? (savedDrafts ?? []).find((d) => d.id === initialDraftId)
-        : undefined;
-      const serverUpdatedMs = matchedServerDraft ? new Date(matchedServerDraft.updatedAt).getTime() : 0;
-      if (!initialDraftId || (parsed.savedAt && parsed.savedAt > serverUpdatedMs + 1500)) {
-        const restored = initialValues(schema, parsed.values);
-        setValues(restored);
-        if (parsed.applicantId) setApplicantId(parsed.applicantId);
-        if (!activeDraftIdRef.current && parsed.draftId) {
-          setActiveDraftId(parsed.draftId);
-          activeDraftIdRef.current = parsed.draftId;
+    const frame = requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(localStorageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as {
+          draftId?: string | null;
+          applicantId?: string;
+          values?: Values;
+          savedAt?: number;
+        };
+        if (!parsed.values) return;
+        const matchedServerDraft = initialDraftId
+          ? (savedDrafts ?? []).find((d) => d.id === initialDraftId)
+          : undefined;
+        const serverUpdatedMs = matchedServerDraft ? new Date(matchedServerDraft.updatedAt).getTime() : 0;
+        if (!initialDraftId || (parsed.savedAt && parsed.savedAt > serverUpdatedMs + 1500)) {
+          const restored = initialValues(schema, parsed.values);
+          setValues(restored);
+          if (parsed.applicantId) setApplicantId(parsed.applicantId);
+          if (!activeDraftIdRef.current && parsed.draftId) {
+            setActiveDraftId(parsed.draftId);
+            activeDraftIdRef.current = parsed.draftId;
+          }
+          lastSavedSnapshotRef.current = JSON.stringify({
+            values: restored,
+            applicantId: parsed.applicantId ?? applicantId,
+          });
+          setAutoSaveState('saved');
+          setDraftNotice('已自動還原您上次離開時尚未送出的填寫進度（支援即時自動儲存）。');
         }
-        lastSavedSnapshotRef.current = JSON.stringify({
-          values: restored,
-          applicantId: parsed.applicantId ?? applicantId,
-        });
-        setAutoSaveState('saved');
-        setDraftNotice('已自動還原您上次離開時尚未送出的填寫進度（支援即時自動儲存）。');
+      } catch {
+        // ignore localStorage read errors
       }
-    } catch {
-      // ignore localStorage read errors
-    }
+    });
+    return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

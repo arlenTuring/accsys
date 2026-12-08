@@ -12,7 +12,7 @@ import {
 import type { LauncherEvent } from '@/lib/ai-chat/launcher-events';
 import { getClientActiveLocale, useI18n } from '@/lib/i18n/context';
 import { SafeMarkdown } from '@/app/tools/ai-chat/safe-markdown';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 const MUTE_KEY = 'accsys.ai.launcher.muteUntil';
 const SEEN_CHANNEL = 'accsys-ai-launcher';
@@ -31,10 +31,12 @@ type Props = {
  */
 export function GlobalAssistant({ enabled }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
   const { locale, t } = useI18n();
   const titleId = useId();
   const [open, setOpen] = useState(false);
-  const [mutedUntil, setMutedUntil] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const muteExpireTimer = useRef<number | null>(null);
   const [events, setEvents] = useState<LauncherEvent[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [input, setInput] = useState('');
@@ -88,12 +90,25 @@ export function GlobalAssistant({ enabled }: Props) {
 
   useEffect(() => {
     if (!enabled) return;
+    let initTimer: number | undefined;
     try {
       const m = Number(sessionStorage.getItem(MUTE_KEY) || '0');
-      setMutedUntil(m);
+      const remaining = m - Date.now();
+      initTimer = window.setTimeout(() => setMuted(remaining > 0), 0);
+      if (remaining > 0) {
+        if (muteExpireTimer.current !== null) window.clearTimeout(muteExpireTimer.current);
+        muteExpireTimer.current = window.setTimeout(() => setMuted(false), remaining);
+      }
     } catch {
       /* ignore */
     }
+    return () => {
+      if (initTimer !== undefined) window.clearTimeout(initTimer);
+      if (muteExpireTimer.current !== null) {
+        window.clearTimeout(muteExpireTimer.current);
+        muteExpireTimer.current = null;
+      }
+    };
   }, [enabled]);
 
   const absorbEvents = useCallback((incoming: LauncherEvent[]) => {
@@ -214,7 +229,7 @@ export function GlobalAssistant({ enabled }: Props) {
       } catch {
         /* the draft is still listed in the conversation */
       }
-      window.location.href = `${FULL_PATH}?c=${encodeURIComponent(res.conversationId)}`;
+      router.push(`${FULL_PATH}?c=${encodeURIComponent(res.conversationId)}`);
     });
   }
 
@@ -272,7 +287,6 @@ export function GlobalAssistant({ enabled }: Props) {
 
   if (!enabled || pathname === '/login') return null;
 
-  const muted = Date.now() < mutedUntil;
   const badgeCount = unread > 0 ? unread : events.length;
 
   return (
@@ -329,8 +343,11 @@ export function GlobalAssistant({ enabled }: Props) {
                 type="button"
                 className="text-xs text-td-muted underline hover:text-td-blue-dark"
                 onClick={() => {
-                  const until = Date.now() + 60 * 60 * 1000;
-                  setMutedUntil(until);
+                  const durationMs = 60 * 60 * 1000;
+                  const until = Date.now() + durationMs;
+                  setMuted(true);
+                  if (muteExpireTimer.current !== null) window.clearTimeout(muteExpireTimer.current);
+                  muteExpireTimer.current = window.setTimeout(() => setMuted(false), durationMs);
                   try {
                     sessionStorage.setItem(MUTE_KEY, String(until));
                   } catch {
@@ -465,9 +482,9 @@ export function GlobalAssistant({ enabled }: Props) {
                 onCompositionStart={() => {
                   isComposingRef.current = true;
                 }}
-                onCompositionEnd={() => {
+                onCompositionEnd={(e) => {
                   isComposingRef.current = false;
-                  lastCompositionEndAtRef.current = performance.now();
+                  lastCompositionEndAtRef.current = e.timeStamp;
                 }}
                 onChange={(e) => {
                   setInput(e.target.value);
@@ -486,7 +503,7 @@ export function GlobalAssistant({ enabled }: Props) {
                     e.nativeEvent.isComposing ||
                     isComposingRef.current ||
                     e.nativeEvent.keyCode === 229 ||
-                    performance.now() - lastCompositionEndAtRef.current < 40
+                    e.timeStamp - lastCompositionEndAtRef.current < 40
                   ) {
                     return;
                   }
@@ -524,6 +541,7 @@ export function GlobalAssistant({ enabled }: Props) {
 }
 
 /** Legacy host export kept as no-op so nothing renders in the bottom-right corner. */
-export function GlobalAssistantHost({ enabled: _enabled }: { enabled: boolean }) {
+export function GlobalAssistantHost({ enabled }: { enabled: boolean }) {
+  void enabled;
   return null;
 }

@@ -9,8 +9,6 @@ import { config } from 'dotenv';
 config({ path: '.env.local' });
 config();
 
-const LOCAL_DEV_ADMIN = '00000000-0000-0000-0000-000000000002';
-
 async function main() {
   const url = process.env.DATABASE_URL ?? '';
   const host = (() => {

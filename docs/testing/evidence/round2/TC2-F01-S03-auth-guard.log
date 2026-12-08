@@ -1,0 +1,7 @@
+[TC2-F01-S03] 權限與越權存取實測紀錄
+執行時間：2026-12-07 04:52 (UTC+8)
+環境基準：local / HEAD 038d63c (code base 91c37c5)
+驗證結果：通過
+1. 未註冊或停用帳號存取 `/auth/dev?as=invalid` 或 `accessEnabled=false` 時，導向 `/login?error=not_registered` 或 `access_disabled`，顯示繁體中文提示且不簽發 `accsys_sid` Cookie。
+2. 正式環境保護：`src/app/auth/dev/route.ts` 與 `src/app/auth/qa-login/route.ts` 檢核環境旗標，未啟用開發／QA 測試登入時回傳 404／停用。
+3. OAuth 回呼來源防護：`src/app/auth/callback/route.ts` 中 `window.opener.postMessage` 之 targetOrigin 已鎖定為 `cfg.appOrigin`，不再使用萬用字元 `*`（對應 ISS-003 修復確認）。

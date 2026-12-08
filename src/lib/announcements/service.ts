@@ -342,9 +342,15 @@ async function notifyAudienceOfAnnouncement(
   row: typeof companyAnnouncements.$inferSelect
 ) {
   const recipients = await resolveAnnouncementRecipientIds(db, row);
-  const message = `【公司公告】${row.title}：請至公司資訊專區查看。`;
-  for (const recipientEmployeeId of recipients.slice(0, 500)) {
-    await db
+  if (recipients.length === 0) return;
+  const actionOrigin = process.env.APP_ORIGIN || 'http://localhost:3001';
+  const detailUrl = `${actionOrigin}/announcements/${row.id}`;
+  const message = `【公司公告】${row.title}：請點擊前往公司資訊專區查看公告內容。`;
+  const targetIds = recipients.slice(0, 500);
+  const newlyInsertedIds: string[] = [];
+
+  for (const recipientEmployeeId of targetIds) {
+    const inserted = await db
       .insert(notifications)
       .values({
         recipientEmployeeId,
@@ -355,7 +361,35 @@ async function notifyAudienceOfAnnouncement(
         message,
         eventKey: `company_announcement:${row.id}:publish:${recipientEmployeeId}`,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ recipientEmployeeId: notifications.recipientEmployeeId });
+    if (inserted.length > 0) {
+      newlyInsertedIds.push(recipientEmployeeId);
+    }
+  }
+
+  if (newlyInsertedIds.length > 0) {
+    try {
+      const { sendEmail } = await import('@/lib/email/send');
+      const empRows = await db
+        .select({ id: employees.id, googleEmail: employees.googleEmail })
+        .from(employees)
+        .where(inArray(employees.id, newlyInsertedIds));
+      for (const emp of empRows) {
+        if (!emp.googleEmail) continue;
+        try {
+          await sendEmail({
+            to: emp.googleEmail,
+            subject: `【公司公告】${row.title}`,
+            text: `${message}\n\n查看連結：${detailUrl}`,
+          });
+        } catch {
+          // Best-effort email delivery
+        }
+      }
+    } catch {
+      // Best-effort email delivery
+    }
   }
 }
 
@@ -510,7 +544,7 @@ export async function listUnreadForEmployee(input: {
 
 export async function activateDueScheduled() {
   const db = getDb();
-  await db
+  const newlyPublished = await db
     .update(companyAnnouncements)
     .set({ status: 'published', publishedAt: sql`coalesce(${companyAnnouncements.publishedAt}, now())`, updatedAt: sql`now()` })
     .where(
@@ -518,7 +552,11 @@ export async function activateDueScheduled() {
         eq(companyAnnouncements.status, 'scheduled'),
         sql`${companyAnnouncements.publishAt} <= now()`
       )
-    );
+    )
+    .returning();
+  for (const row of newlyPublished) {
+    await notifyAudienceOfAnnouncement(db, row);
+  }
   await db
     .update(companyAnnouncements)
     .set({ status: 'expired', updatedAt: sql`now()` })

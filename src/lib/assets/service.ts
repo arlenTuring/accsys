@@ -44,6 +44,8 @@ export type AssetInput = {
   invIdleDisposable?: string | null;
   invUnusableScrap?: string | null;
   invDispositionNote?: string | null;
+  /** ISS-056: 編輯現有財產時的樂觀鎖時間戳記（ISO 字串） */
+  expectedUpdatedAt?: string | null;
 };
 
 export type UpsertAssetResult = { ok: true; assetId: string; created: boolean } | Failure;
@@ -137,6 +139,14 @@ async function upsertInTx(
     if (!isUuid(value.id)) abort('validation', '財產識別碼不正確');
     const [byId] = await tx.select().from(assets).where(eq(assets.id, value.id)).for('update');
     if (!byId) abort('validation', '找不到要修改的財產');
+    // ISS-056: 樂觀鎖——若前端傳入 expectedUpdatedAt 且與資料庫不一致，拒絕覆蓋
+    if (
+      value.expectedUpdatedAt &&
+      byId.updatedAt instanceof Date &&
+      byId.updatedAt.toISOString() !== value.expectedUpdatedAt
+    ) {
+      abort('conflict', `財產「${byId.tag}」已被其他人更新，請重新整理頁面後再編輯`);
+    }
     if (byId.tag !== value.tag) {
       const [conflict] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.tag, value.tag)).limit(1);
       if (conflict && conflict.id !== byId.id) {

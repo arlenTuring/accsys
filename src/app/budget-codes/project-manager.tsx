@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { confirmDialog } from '@/app/components/dialog';
 import type { BudgetCodeListItem } from '@/lib/budget-codes/queries';
@@ -13,6 +13,7 @@ import {
 import type { ProjectListItem } from '@/lib/projects/queries';
 import {
   deleteSupplierAction,
+  toggleSupplierActiveAction,
   upsertSupplierAction,
 } from './supplier-actions';
 import type {
@@ -70,12 +71,15 @@ export function ProjectManager({
   suppliers?: SupplierMasterItem[];
 }) {
   const router = useRouter();
+  void departments;
+  void employees;
   const [subTab, setSubTab] = useState<MasterSubTab>('projects');
   const [localProjects, setLocalProjects] = useState<ProjectListItem[]>(projects);
-
-  useEffect(() => {
+  const [prevProjects, setPrevProjects] = useState(projects);
+  if (prevProjects !== projects) {
+    setPrevProjects(projects);
     setLocalProjects(projects);
-  }, [projects]);
+  }
 
   // Top form state (create or edit)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -267,6 +271,10 @@ export function ProjectManager({
       name: trimmedName,
       kind,
       mode: isEditing ? 'update' : 'create',
+      expectedSnapshot:
+        isEditing && editingTarget
+          ? { code: editingTarget.code, name: editingTarget.name, kind: editingTarget.kind }
+          : null,
     });
     setSaving(false);
 
@@ -339,6 +347,7 @@ export function ProjectManager({
       name: trimmedName,
       kind: inlineKind,
       mode: 'update',
+      expectedSnapshot: { code: p.code, name: p.name, kind: p.kind },
     });
     setSaving(false);
 
@@ -1202,7 +1211,7 @@ export function ProjectManager({
   );
 }
 
-/** ISS-029: 供應商主檔新增／刪除面板 */
+/** ISS-029 / ISS-079 / ISS-080: 供應商主檔新增／編輯／啟用停用／刪除面板 */
 function SupplierMasterPanel({
   suppliers,
   totalCount,
@@ -1216,41 +1225,157 @@ function SupplierMasterPanel({
 }) {
   const router = useRouter();
   const [name, setName] = useState('');
+  const [shortName, setShortName] = useState('');
   const [taxId, setTaxId] = useState('');
+  const [isForeign, setIsForeign] = useState(false);
   const [contactName, setContactName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    shortName: string;
+    taxId: string;
+    isForeign: boolean;
+    contactName: string;
+    phone: string;
+    email: string;
+    address: string;
+    isActive: boolean;
+    version: number;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgTone, setMsgTone] = useState<'ok' | 'err'>('ok');
+
+  const visibleSuppliers = useMemo(() => {
+    if (statusFilter === 'active') return suppliers.filter((s) => s.isActive !== false);
+    if (statusFilter === 'inactive') return suppliers.filter((s) => s.isActive === false);
+    return suppliers;
+  }, [suppliers, statusFilter]);
 
   async function handleCreate() {
     setBusy(true);
     setMsg(null);
-    const res = await upsertSupplierAction({ name, taxId, contactName, phone, email });
+    const res = await upsertSupplierAction({
+      name,
+      shortName,
+      taxId,
+      isForeign,
+      contactName,
+      phone,
+      email,
+      address,
+    });
     setBusy(false);
     if (!res.ok) {
+      setMsgTone('err');
       setMsg(res.error);
       return;
     }
     setName('');
+    setShortName('');
     setTaxId('');
+    setIsForeign(false);
     setContactName('');
     setPhone('');
     setEmail('');
+    setAddress('');
+    setMsgTone('ok');
     setMsg('已新增供應商');
+    router.refresh();
+  }
+
+  function startEdit(s: SupplierMasterItem) {
+    const rawTax = s.taxId ?? '';
+    const looksForeign = Boolean(rawTax && !/^\d{8}$/.test(rawTax.trim()));
+    setEditing({
+      id: s.id,
+      name: s.name,
+      shortName: s.shortName ?? '',
+      taxId: rawTax,
+      isForeign: looksForeign,
+      contactName: s.contactName ?? '',
+      phone: s.phone ?? '',
+      email: s.email ?? '',
+      address: s.address ?? '',
+      isActive: s.isActive !== false,
+      version: s.version ?? 1,
+    });
+    setMsg(null);
+  }
+
+  async function handleSaveEdit() {
+    if (!editing) return;
+    setBusy(true);
+    setMsg(null);
+    const res = await upsertSupplierAction({
+      id: editing.id,
+      name: editing.name,
+      shortName: editing.shortName,
+      taxId: editing.taxId,
+      isForeign: editing.isForeign,
+      contactName: editing.contactName,
+      phone: editing.phone,
+      email: editing.email,
+      address: editing.address,
+      isActive: editing.isActive,
+      expectedVersion: editing.version,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setMsgTone('err');
+      setMsg(res.error);
+      return;
+    }
+    setEditing(null);
+    setMsgTone('ok');
+    setMsg('已更新供應商資料');
+    router.refresh();
+  }
+
+  async function handleToggleActive(s: SupplierMasterItem) {
+    const currentlyActive = s.isActive !== false;
+    const nextActive = !currentlyActive;
+    const ok = await confirmDialog({
+      title: nextActive ? '啟用供應商' : '停用供應商',
+      message: nextActive
+        ? `確定重新啟用「${s.name}」？啟用後將重新出現於新增單據的廠商下拉選單。`
+        : `確定停用「${s.name}」？停用後將不再出現於新增單據的廠商下拉選單，但既有歷史單據與稽核紀錄不受影響。`,
+      confirmLabel: nextActive ? '確認啟用' : '確認停用',
+    });
+    if (!ok) return;
+    setBusy(true);
+    setMsg(null);
+    const res = await toggleSupplierActiveAction({
+      supplierId: s.id,
+      isActive: nextActive,
+      expectedVersion: s.version,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setMsgTone('err');
+      setMsg(res.error);
+      return;
+    }
+    setMsgTone('ok');
+    setMsg(nextActive ? `已啟用「${s.name}」` : `已停用「${s.name}」`);
     router.refresh();
   }
 
   async function handleDelete(id: string, label: string) {
     const ok = await confirmDialog({
       title: '刪除供應商',
-      message: `確定刪除「${label}」？若仍被單據引用將失敗。`,
+      message: `確定刪除「${label}」？若仍被單據引用將失敗（建議改用「停用」保留帳務完整性）。`,
       confirmLabel: '刪除',
     });
     if (!ok) return;
     setBusy(true);
     const res = await deleteSupplierAction(id);
     setBusy(false);
+    setMsgTone(res.ok ? 'ok' : 'err');
     setMsg(res.ok ? '已刪除' : res.error);
     if (res.ok) router.refresh();
   }
@@ -1263,59 +1388,228 @@ function SupplierMasterPanel({
             供應商主檔一覽（共 {totalCount} 家）
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            採購單、驗收單與費用申請單往來廠商主檔清冊（支援新增／刪除）。
+            採購單、驗收單與費用申請單往來廠商主檔清冊（支援新增／編輯／停用／刪除）。
           </p>
         </div>
-        <input
-          type="search"
-          value={supplierKeyword}
-          onChange={(e) => onKeywordChange(e.target.value)}
-          placeholder="搜尋供應商名稱、統編或聯絡人…"
-          className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="供應商狀態篩選"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+          >
+            <option value="all">全部狀態</option>
+            <option value="active">啟用中</option>
+            <option value="inactive">已停用</option>
+          </select>
+          <input
+            type="search"
+            value={supplierKeyword}
+            onChange={(e) => onKeywordChange(e.target.value)}
+            placeholder="搜尋供應商名稱、統編或聯絡人…"
+            className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          />
+        </div>
       </div>
 
-      <div className="grid gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-5">
+      <div className="grid gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-6">
         <input
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
           placeholder="供應商名稱 *"
+          maxLength={200}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-          placeholder="統編"
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+          placeholder="簡稱"
+          maxLength={100}
+          value={shortName}
+          onChange={(e) => setShortName(e.target.value)}
+        />
+        <input
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono"
+          placeholder={isForeign ? '外國稅籍編號' : '統一編號（8 碼）'}
+          maxLength={isForeign ? 30 : 8}
           value={taxId}
           onChange={(e) => setTaxId(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
           placeholder="聯絡人"
+          maxLength={100}
           value={contactName}
           onChange={(e) => setContactName(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono"
           placeholder="電話"
+          maxLength={50}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2"
+          type="email"
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
           placeholder="Email"
+          maxLength={200}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
+        <input
+          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
+          placeholder="地址（選填）"
+          maxLength={250}
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+        />
+        <label className="inline-flex items-center gap-1.5 px-1 text-xs text-slate-600">
+          <input
+            type="checkbox"
+            checked={isForeign}
+            onChange={(e) => setIsForeign(e.target.checked)}
+          />
+          外國廠商
+        </label>
         <button
           type="button"
           disabled={busy || !name.trim()}
           onClick={() => void handleCreate()}
-          className="btn-primary text-xs sm:col-span-3"
+          className="btn-primary text-xs"
         >
           新增供應商
         </button>
       </div>
-      {msg ? <p className="text-xs text-slate-600">{msg}</p> : null}
+
+      {msg ? (
+        <p
+          role="status"
+          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+            msgTone === 'err'
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+          }`}
+        >
+          {msg}
+        </p>
+      ) : null}
+
+      {editing ? (
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label="編輯供應商資料"
+          className="space-y-3 rounded-xl border border-td-blue/30 bg-blue-50/40 p-4"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-td-blue-dark">
+              編輯供應商資料（版次 v{editing.version}）
+            </h3>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setEditing(null)}
+              className="text-xs text-slate-500 hover:text-slate-700"
+            >
+              取消
+            </button>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <label className="space-y-1 text-xs text-slate-700">
+              <span>供應商名稱 *</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                maxLength={200}
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700">
+              <span>簡稱</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                maxLength={100}
+                value={editing.shortName}
+                onChange={(e) => setEditing({ ...editing, shortName: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700">
+              <span className="flex items-center justify-between">
+                <span>{editing.isForeign ? '外國稅籍編號' : '統一編號（8 碼）'}</span>
+                <span className="inline-flex items-center gap-1 font-normal text-slate-500">
+                  <input
+                    type="checkbox"
+                    checked={editing.isForeign}
+                    onChange={(e) => setEditing({ ...editing, isForeign: e.target.checked })}
+                  />
+                  外國廠商
+                </span>
+              </span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono"
+                maxLength={editing.isForeign ? 30 : 8}
+                value={editing.taxId}
+                onChange={(e) => setEditing({ ...editing, taxId: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700">
+              <span>聯絡人</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                maxLength={100}
+                value={editing.contactName}
+                onChange={(e) => setEditing({ ...editing, contactName: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700">
+              <span>聯絡電話</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono"
+                maxLength={50}
+                value={editing.phone}
+                onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700">
+              <span>Email</span>
+              <input
+                type="email"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                maxLength={200}
+                value={editing.email}
+                onChange={(e) => setEditing({ ...editing, email: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-700 sm:col-span-2">
+              <span>地址</span>
+              <input
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                maxLength={250}
+                value={editing.address}
+                onChange={(e) => setEditing({ ...editing, address: e.target.value })}
+              />
+            </label>
+            <div className="flex items-end justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditing(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={busy || !editing.name.trim()}
+                onClick={() => void handleSaveEdit()}
+                className="btn-primary text-xs"
+              >
+                儲存修改
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
@@ -1327,30 +1621,68 @@ function SupplierMasterPanel({
               <th className="px-3.5 py-2.5 font-semibold">聯絡人</th>
               <th className="px-3.5 py-2.5 font-semibold">聯絡電話</th>
               <th className="px-3.5 py-2.5 font-semibold">Email</th>
+              <th className="px-3.5 py-2.5 font-semibold">狀態</th>
               <th className="px-3.5 py-2.5 font-semibold">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {suppliers.map((s) => (
-              <tr key={s.id} className="hover:bg-slate-50/80">
-                <td className="px-3.5 py-2.5 font-medium text-slate-900">{s.name}</td>
-                <td className="px-3.5 py-2.5 text-slate-700">{s.shortName || '—'}</td>
-                <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.taxId || '—'}</td>
-                <td className="px-3.5 py-2.5 text-slate-700">{s.contactName || '—'}</td>
-                <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.phone || '—'}</td>
-                <td className="px-3.5 py-2.5 text-slate-700">{s.email || '—'}</td>
-                <td className="px-3.5 py-2.5">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="text-xs font-semibold text-rose-700 hover:underline"
-                    onClick={() => void handleDelete(s.id, s.name)}
-                  >
-                    刪除
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {visibleSuppliers.map((s) => {
+              const active = s.isActive !== false;
+              return (
+                <tr
+                  key={s.id}
+                  className={`hover:bg-slate-50/80 ${active ? '' : 'bg-slate-50/50 text-slate-500'}`}
+                >
+                  <td className="px-3.5 py-2.5 font-medium text-slate-900">{s.name}</td>
+                  <td className="px-3.5 py-2.5 text-slate-700">{s.shortName || '—'}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.taxId || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-slate-700">{s.contactName || '—'}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.phone || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-slate-700">{s.email || '—'}</td>
+                  <td className="px-3.5 py-2.5">
+                    {active ? (
+                      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                        啟用中
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/20">
+                        已停用
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="text-xs font-semibold text-td-blue hover:underline"
+                        onClick={() => startEdit(s)}
+                      >
+                        編輯
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={`text-xs font-semibold hover:underline ${
+                          active ? 'text-amber-700' : 'text-emerald-700'
+                        }`}
+                        onClick={() => void handleToggleActive(s)}
+                      >
+                        {active ? '停用' : '啟用'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="text-xs font-semibold text-rose-700 hover:underline"
+                        onClick={() => void handleDelete(s.id, s.name)}
+                      >
+                        刪除
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

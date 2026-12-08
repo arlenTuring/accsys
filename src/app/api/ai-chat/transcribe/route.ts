@@ -20,12 +20,14 @@ export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
   if (!employee) return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 });
 
-  // ISS-051: 語音轉寫 API 須檢查 AI 助手功能授權
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const featureFlags = await getSystemFeatureFlags();
-  if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
+  // ISS-051 / ISS-093 (複查加固): 語音轉寫 API 支援依來源（page / floating）精準檢查 AI 助手或懸浮小幫手授權
+  const { checkAiAssistantFeatureEnabled } = await import('@/lib/feature-flags/assert-path');
+  const headerOrQuerySource =
+    new URL(request.url).searchParams.get('source') ?? request.headers.get('x-ai-source');
+  const preGate = await checkAiAssistantFeatureEnabled(headerOrQuerySource);
+  if (!preGate.ok) {
     return NextResponse.json(
-      { ok: false, error: 'AI 助手功能目前未開放' },
+      { ok: false, error: preGate.error },
       { status: 403 },
     );
   }
@@ -35,6 +37,14 @@ export async function POST(request: Request) {
     form = await request.formData();
   } catch {
     return NextResponse.json({ ok: false, error: '無法讀取音訊內容。' }, { status: 400 });
+  }
+
+  const formSource = form.get('source');
+  if (typeof formSource === 'string' && formSource.trim()) {
+    const formGate = await checkAiAssistantFeatureEnabled(formSource.trim());
+    if (!formGate.ok) {
+      return NextResponse.json({ ok: false, error: formGate.error }, { status: 403 });
+    }
   }
 
   const audio = form.get('audio');

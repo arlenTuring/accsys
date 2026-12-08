@@ -7,7 +7,13 @@ import {
   markNotificationRead,
 } from '@/lib/notifications/actions';
 
-export function MarkReadButton({ notificationId }: { notificationId: string }) {
+export function MarkReadButton({
+  notificationId,
+  describedById,
+}: {
+  notificationId: string;
+  describedById?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -15,10 +21,16 @@ export function MarkReadButton({ notificationId }: { notificationId: string }) {
     <button
       type="button"
       disabled={busy}
+      aria-describedby={describedById}
       onClick={async () => {
+        if (busy) return;
         setBusy(true);
-        await markNotificationRead(notificationId);
-        router.refresh();
+        try {
+          await markNotificationRead(notificationId);
+          router.refresh();
+        } finally {
+          setBusy(false);
+        }
       }}
       className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-[#94A3B8] hover:bg-slate-50 disabled:opacity-50"
     >
@@ -37,10 +49,14 @@ export function MarkAllReadButton({ unreadCount }: { unreadCount: number }) {
       type="button"
       disabled={busy}
       onClick={async () => {
+        if (busy) return;
         setBusy(true);
-        await markAllNotificationsRead();
-        setBusy(false);
-        router.refresh();
+        try {
+          await markAllNotificationsRead();
+          router.refresh();
+        } finally {
+          setBusy(false);
+        }
       }}
       className="btn-secondary !min-h-8 !px-3 !py-1 text-xs"
     >

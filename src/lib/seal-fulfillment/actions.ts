@@ -2,16 +2,18 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { precomputeAiSealPlacementsForTask } from './ai-preplace';
+import { checkFeatureFlagEnabled } from '@/lib/feature-flags/assert-path';
 import {
-  canExecuteSealWorkbench,
   executeStampAndDeliverEdition,
+  rerunAiPreplacementForTask,
   saveWorkbenchDraftPlacements,
   type ExecuteStampAttachmentInput,
   type ExecuteStampInput,
 } from './service';
 
 export async function executeStampAndDeliverAction(input: ExecuteStampInput) {
+  const gate = await checkFeatureFlagEnabled('seal_request_module');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const res = await executeStampAndDeliverEdition(actor, input);
   if (res.ok) {
@@ -26,7 +28,10 @@ export async function executeStampAndDeliverAction(input: ExecuteStampInput) {
 export async function saveSealWorkbenchDraftAction(input: {
   taskId: string;
   attachments: ExecuteStampAttachmentInput[];
+  expectedLatestEditionNumber?: number;
 }) {
+  const gate = await checkFeatureFlagEnabled('seal_request_module');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
   const res = await saveWorkbenchDraftPlacements(actor, input);
   if (res.ok) {
@@ -35,12 +40,16 @@ export async function saveSealWorkbenchDraftAction(input: {
   return res;
 }
 
-export async function rerunAiPreplacementAction(taskId: string) {
+export async function rerunAiPreplacementAction(
+  taskId: string,
+  options?: { confirmOverwrite?: boolean },
+) {
+  const gate = await checkFeatureFlagEnabled('seal_request_module');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
   const actor = await getCurrentEmployee();
-  if (!canExecuteSealWorkbench(actor)) {
-    return { ok: false as const, error: '沒有用印管理權限' };
+  const res = await rerunAiPreplacementForTask(actor, taskId, options);
+  if (res.ok) {
+    revalidatePath(`/seal-workbench/${taskId}`);
   }
-  await precomputeAiSealPlacementsForTask(taskId, { overwriteWorking: true });
-  revalidatePath(`/seal-workbench/${taskId}`);
-  return { ok: true as const };
+  return res;
 }

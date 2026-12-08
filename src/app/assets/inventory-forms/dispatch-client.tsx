@@ -3,7 +3,12 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { createInventoryHandoverFormsAction } from '@/lib/assets/actions';
+import { promptDialog } from '@/app/components/dialog';
+import {
+  createInventoryHandoverFormsAction,
+  reassignInventoryHandoverCustodianAction,
+  voidInventoryHandoverFormAction,
+} from '@/lib/assets/actions';
 import type { HandoverFormSummary } from '@/lib/assets/inventory-form-constants';
 
 type CustodianCandidate = {
@@ -14,11 +19,19 @@ type CustodianCandidate = {
   assetCount: number;
 };
 
+type ActiveEmployeeOption = {
+  id: string;
+  employeeCode: string;
+  name: string;
+  departmentName: string;
+};
+
 type Props = {
   canDispatch: boolean;
   currentEmployeeId: string;
   currentEmployeeName: string;
   custodianCandidates: CustodianCandidate[];
+  activeEmployees?: ActiveEmployeeOption[];
   forms: HandoverFormSummary[];
 };
 
@@ -33,12 +46,15 @@ export function InventoryFormsDispatchClient({
   currentEmployeeId,
   currentEmployeeName,
   custodianCandidates,
+  activeEmployees = [],
   forms,
 }: Props) {
   const router = useRouter();
 
   // 發送財產清點單面板收合狀態（若已有清點單預設可收合或展開，提供一鍵收合／展開）
   const [dispatchOpen, setDispatchOpen] = useState<boolean>(true);
+  const [reassigningFormId, setReassigningFormId] = useState<string | null>(null);
+  const [reassignTargetId, setReassignTargetId] = useState<string>('');
 
   const [selectedCustodians, setSelectedCustodians] = useState<Set<string>>(() => {
     return new Set(custodianCandidates.map((c) => c.employeeId));
@@ -91,6 +107,45 @@ export function InventoryFormsDispatchClient({
         text: `已成功於指定時間（${scheduledAt.replace('T', ' ')}）派發 ${res.createdForms.length} 張財產清點單給保管人：${summary}`,
         createdBatchId: res.createdForms[0]?.batchId,
       });
+      router.refresh();
+    });
+  };
+
+  const handleVoidForm = async (form: HandoverFormSummary) => {
+    const reason = await promptDialog({
+      title: `作廢財產清點單 ${form.formNumber}？`,
+      message: `作廢後本單（保管人：${form.custodianName}）將停用鎖定且不再同步清冊；誤發或重複派發時可使用此功能。`,
+      label: '作廢原因（必填）',
+      maxLength: 200,
+      required: true,
+      confirmLabel: '確認作廢',
+      tone: 'danger',
+    });
+    if (!reason) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await voidInventoryHandoverFormAction(form.id, reason);
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+        return;
+      }
+      setFeedback({ ok: true, text: `已作廢財產清點單 ${res.formNumber}。` });
+      router.refresh();
+    });
+  };
+
+  const handleConfirmReassign = (form: HandoverFormSummary) => {
+    if (!reassignTargetId) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await reassignInventoryHandoverCustodianAction(form.id, reassignTargetId);
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+        return;
+      }
+      setReassigningFormId(null);
+      setReassignTargetId('');
+      setFeedback({ ok: true, text: `已將財產清點單 ${res.formNumber} 改派給新保管人。` });
       router.refresh();
     });
   };
@@ -348,23 +403,32 @@ export function InventoryFormsDispatchClient({
           <div className="grid gap-3">
             {visibleForms.map((f) => {
               const isLocked = f.status === 'locked';
+              const isVoided = Boolean(f.voided);
               const pct =
                 f.totalLines > 0 ? Math.round((f.bothConfirmedLines / f.totalLines) * 100) : 0;
+              const isReassignOpen = reassigningFormId === f.id;
               return (
                 <div
                   key={f.id}
-                  className={`card flex flex-wrap items-center justify-between gap-4 border transition hover:shadow-md ${
-                    isLocked
-                      ? 'border-emerald-200 bg-emerald-50/20'
-                      : f.allLinesConfirmedByBoth
-                        ? 'border-indigo-300 bg-indigo-50/30'
-                        : 'border-amber-200 bg-white'
+                  className={`card space-y-3 border transition hover:shadow-md ${
+                    isVoided
+                      ? 'border-slate-300 bg-slate-50/70 opacity-85'
+                      : isLocked
+                        ? 'border-emerald-200 bg-emerald-50/20'
+                        : f.allLinesConfirmedByBoth
+                          ? 'border-indigo-300 bg-indigo-50/30'
+                          : 'border-amber-200 bg-white'
                   }`}
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="mono-case font-bold text-slate-900">{f.formNumber}</span>
-                      {isLocked ? (
+                      {isVoided ? (
+                        <span className="badge-withdrawn">
+                          已作廢{f.voidReason ? `（${f.voidReason}）` : ''}
+                        </span>
+                      ) : isLocked ? (
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                           雙方全數確認・已結案
                         </span>
@@ -411,18 +475,97 @@ export function InventoryFormsDispatchClient({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canDispatch && !isLocked && (
+                      <>
+                        {activeEmployees.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => {
+                              if (isReassignOpen) {
+                                setReassigningFormId(null);
+                                setReassignTargetId('');
+                              } else {
+                                setReassigningFormId(f.id);
+                                setReassignTargetId('');
+                              }
+                            }}
+                            className="btn-secondary text-xs"
+                          >
+                            改派保管人
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => void handleVoidForm(f)}
+                          className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          作廢清點單
+                        </button>
+                      </>
+                    )}
                     <Link
                       href={`/assets/inventory-forms/${f.id}`}
                       className={`rounded-lg px-4 py-2 text-xs font-bold shadow-sm transition ${
-                        isLocked
-                          ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                        isVoided
+                          ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          : isLocked
+                            ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
+                            : 'bg-indigo-600 text-white hover:bg-indigo-700'
                       }`}
                     >
-                      {isLocked ? '檢視已結案清點單' : '開啟清點單複核／結案 →'}
+                      {isVoided
+                        ? '檢視已作廢清點單'
+                        : isLocked
+                          ? '檢視已結案清點單'
+                          : '開啟清點單複核／結案 →'}
                     </Link>
                   </div>
+                  </div>
+
+                  {isReassignOpen && !isLocked && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-xs">
+                      <label htmlFor={`reassign-${f.id}`} className="font-semibold text-slate-800">
+                        改派新保管人（原保管人離職或職務調整時使用）：
+                      </label>
+                      <select
+                        id={`reassign-${f.id}`}
+                        value={reassignTargetId}
+                        onChange={(e) => setReassignTargetId(e.target.value)}
+                        className="base-select rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">請選擇在職保管人…</option>
+                        {activeEmployees
+                          .filter((e) => e.id !== f.custodianEmployeeId)
+                          .map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.employeeCode} {e.name}（{e.departmentName}）
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={pending || !reassignTargetId}
+                        onClick={() => handleConfirmReassign(f)}
+                        className="btn-primary !py-1.5 text-xs disabled:opacity-50"
+                      >
+                        確認改派
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => {
+                          setReassigningFormId(null);
+                          setReassignTargetId('');
+                        }}
+                        className="btn-secondary !py-1.5 text-xs"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}

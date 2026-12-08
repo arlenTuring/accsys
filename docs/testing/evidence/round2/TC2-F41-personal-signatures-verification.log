@@ -1,0 +1,31 @@
+[2026-12-07 Stage 5 Verification Log — F41 個人電子簽名 (PersonalSignatureManager & lib/signatures)]
+Environment: local (http://localhost:3001) | Commit: 038d63c (base 91c37c5) | Policy: 記錄不修正 (0 app code changes)
+Personas tested: staff (0017 阮振瑋), admin (0065 吳旭東)
+
+=== Automated Test Suites Executed ===
+- Vitest suites:
+  * src/lib/signatures/image-processing.test.ts — PASS
+  * src/lib/signatures/pdf-stamp-engine.test.ts — PASS
+
+=== Scenario Execution Results (TC2-F41-S01 ~ S08) ===
+- TC2-F41-S01 (R2-0296):
+  * Live UI verified via user profile popover (`電子手繪簽章` -> `+ 新增手繪簽章` / `管理／重簽` in `src/app/components/personal-signature-manager.tsx`): supports freehand stroke drawing and image upload, automatic background removal & tight bounding-box cropping (`processImageSourceToCroppedPng`), preview, saving up to 6 signatures, setting default (`isDefault`), and automatic stamping onto form approval timelines & approved form printouts (`snapshotEmployeeSignatureForStep`).
+  * DEFECT FOUND (`ISS-095`): Expected outcome requires "PDF 編輯器與蓋印流程可帶出預設簽名", but `/tools/pdf-editor` (`src/app/tools/pdf-editor/handwriting-pad.tsx:31`) exclusively reads/writes isolated browser `localStorage` (`accsys_pdf_saved_signatures_v1`) and never loads the user's default signature from `employee_signatures`; likewise, `/seal-workbench` and `attachment-seal-placer-modal.tsx` only load `company_seals` without offering the user's default personal signature. -> FAIL (Logged as ISS-095)
+
+- TC2-F41-S02 (R2-0297):
+  * Client UI rejects empty handwriting canvas (`strokes.length === 0`), non-image files, and oversized PNGs (`> ~400KB`).
+  * DEFECT FOUND (`ISS-097`): Server-side `isValidPngDataUrl` in `src/lib/signatures/service.ts:49-53,115-118` only validates the `'data:image/png;base64,'` prefix, character length `<= 600_000`, and Base64 charset regex — it never decodes the Base64 bytes to verify the 8-byte PNG magic header (`89 50 4E 47 0D 0A 1A 0A`) or valid PNG `IHDR` dimensions, allowing arbitrary non-image bytes prefixed with `data:image/png;base64,` via `createMySignatureAction`! -> FAIL (Logged as ISS-097)
+
+- TC2-F41-S03 (R2-0298):
+  * `setDefaultEmployeeSignature` (`service.ts:173-183`) and `deleteEmployeeSignature` (`service.ts:214-224`) strictly filter `eq(employeeSignatures.employeeId, actor.id)`. Calling either Server Action with another employee's `signatureId` returns `{ ok: false, error: '找不到此簽章' }` without modifying data, and no endpoint exposes another user's private signature list. -> PASS
+
+- TC2-F41-S05 (R2-0299):
+  * Deleting a signature prompts `confirmDialog` confirmation first, soft-deletes (`active: false, isDefault: false`), and promotes the most recent remaining active signature to `isDefault: true`.
+  * Historical signed forms remain completely intact because `snapshotEmployeeSignatureForStep` (`service.ts:514-565`) copies `imageDataUrl`, `widthPx`, and `heightPx` into `approval_step_signatures` at sign-off time. -> PASS
+
+- TC2-F41-S06 (R2-0300):
+  * Deactivated employees (`employees.active = false`) are blocked by `getCurrentEmployee()`, cannot authenticate, cannot submit forms, and cannot be assigned or approve workflow steps, preventing their signatures from ever being applied to new documents. -> PASS
+
+- TC2-F41-S08 (R2-0301):
+  * Standard PNG signature upload and background removal succeed; payloads > 600,000 Base64 chars (~400KB) are rejected with size error; signatures are scoped to the authenticated owner.
+  * DEFECT FOUND (`ISS-097`): `createEmployeeSignature` (`service.ts:98-163`) and `createCompanySeal` (`service.ts:302-365`) write uploaded Base64 Data URLs directly to PostgreSQL without decoding and scanning through ClamAV `scanBytes` — an EICAR test string encoded behind `data:image/png;base64,` is NOT intercepted or quarantined by ClamAV! -> FAIL (Logged as ISS-097)

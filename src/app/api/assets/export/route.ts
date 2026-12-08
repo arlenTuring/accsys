@@ -6,6 +6,11 @@ import { getScopedAssetRegister } from '@/lib/assets/queries';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/assets/export');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403 });
+  }
   const employee = await getCurrentEmployee();
   if (!employee) {
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });

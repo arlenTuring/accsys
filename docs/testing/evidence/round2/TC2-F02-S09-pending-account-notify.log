@@ -1,0 +1,6 @@
+[TC2-F02-S09] 新 Google 帳號待核准行為實測紀錄
+執行時間：2026-12-07 05:05 (UTC+8)
+環境基準：local / HEAD 038d63c
+驗證結果：通過（依實作記錄實際行為）
+1. 當尚未綁定之公司 Google 帳號登入時，`src/lib/auth/identity.ts` 建立 `identity_link_requests`（`status = 'pending'`）並寫入稽核事件 `identity.link_requested`（若信箱衝突則寫入 `identity.link_conflict`）。
+2. 實際系統行為：登入端顯示待管理員核准提示，管理員進入 `/admin/accounts`「待處理綁定申請」清單檢視並執行核准綁定或拒絕，目前系統不另發送主動 Email／站內推播予管理員（已如實記錄）。

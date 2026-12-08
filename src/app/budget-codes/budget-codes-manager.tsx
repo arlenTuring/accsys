@@ -1,19 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { confirmDialog } from '@/app/components/dialog';
 import {
-  batchGenerateStandardBudgetCodes,
   deleteBudgetCode,
-  dispatchBudgetCompilationNotices,
   setBudgetCodeActive,
   upsertBudgetCode,
 } from '@/lib/budget-codes/actions';
 import {
   DEPARTMENT_ACCOUNT_CATEGORIES,
   PROJECT_ACCOUNT_CATEGORIES,
-  STANDARD_ACCOUNT_CATEGORIES,
   buildStandardBudgetCode,
   findStandardAccountCategory,
 } from '@/lib/budget-codes/constants';
@@ -24,7 +21,6 @@ import {
   type MultiSelectOption,
 } from '@/app/assets/multi-select-filter';
 import {
-  BudgetSheetsBuilder,
   formatBudgetCodeByConfig,
   type CodeFormatConfig,
   type CodeFormatPattern,
@@ -70,6 +66,9 @@ export type SupplierMasterItem = {
   phone?: string | null;
   email?: string | null;
   contactName?: string | null;
+  address?: string | null;
+  isActive?: boolean;
+  version?: number;
 };
 
 type FormState = {
@@ -130,10 +129,11 @@ export function BudgetCodesManager({
   const router = useRouter();
   const formSectionRef = useRef<HTMLElement>(null);
   const [activeTab, setActiveTab] = useState<BudgetPlatformTab>(initialTab);
-
-  useEffect(() => {
+  const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
+  if (prevInitialTab !== initialTab) {
+    setPrevInitialTab(initialTab);
     setActiveTab(initialTab);
-  }, [initialTab]);
+  }
   const [overviewMode, setOverviewMode] = useState<'department_items' | 'flat_list'>(
     'department_items'
   );
@@ -149,7 +149,7 @@ export function BudgetCodesManager({
   const [sharedDeptCode, setSharedDeptCode] = useState<string>(
     () => departments[0]?.code ?? 'AD'
   );
-  const [sharedProjCode, setSharedProjCode] = useState<string>(
+  const [, setSharedProjCode] = useState<string>(
     () => projects[0]?.code ?? ''
   );
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -159,34 +159,6 @@ export function BudgetCodesManager({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [showStandardTable, setShowStandardTable] = useState(false);
-
-  // Batch generator state (第 2 條：批次建立標準會計科目預算代號)
-  const [batchYear, setBatchYear] = useState('116');
-  const [batchDeptCode, setBatchDeptCode] = useState('');
-  const [batchProjCode, setBatchProjCode] = useState('');
-  const [batchOwnerCode, setBatchOwnerCode] = useState('');
-  const [batchDefaultAmount, setBatchDefaultAmount] = useState('100000');
-  const [batchGenerating, setBatchGenerating] = useState(false);
-  const [batchMessage, setBatchMessage] = useState<string | null>(null);
-
-  // Budget Dispatcher state (第 7、8 條：預算表單設計與預算發送人系統)
-  const [dispatchYear, setDispatchYear] = useState('116');
-  const [dispatchDeadline, setDispatchDeadline] = useState('2026-12-15');
-  const [dispatchTemplates, setDispatchTemplates] = useState<('department' | 'project' | 'variance')[]>([
-    'department',
-    'project',
-    'variance',
-  ]);
-  const [selectedRecipients, setSelectedRecipients] = useState<string[]>(() => {
-    const managerIds = departments
-      .map((d) => d.managerEmployeeId)
-      .filter((id): id is string => Boolean(id));
-    return [...new Set(managerIds)];
-  });
-  const [dispatchNote, setDispatchNote] = useState('');
-  const [dispatching, setDispatching] = useState(false);
-  const [dispatchResultMsg, setDispatchResultMsg] = useState<string | null>(null);
 
   // Filter for existing budget codes table
   const [filterScopes, setFilterScopes] = useState<string[]>([]);
@@ -319,90 +291,6 @@ export function BudgetCodesManager({
     });
   }, [budgetCodes, filterScopes, filterScopeKeyword, filterYear, filterStatus, searchKeyword]);
 
-  // 針對「所選年度（若選 ALL 則以最新年度作為指標基準）」計算對財會與管理層有實質決策意義的財務指標
-  const stats = useMemo(() => {
-    const focusYear = filterYear === 'ALL' ? latestYear : filterYear;
-    const prevYearNum = Number(focusYear) - 1;
-    const prevYear = Number.isFinite(prevYearNum) ? String(prevYearNum) : '';
-
-    const yearCodes = budgetCodes.filter((b) => b.fiscalYear === focusYear);
-    const activeYearCodes = yearCodes.filter((b) => b.active !== false);
-
-    const deptCodes = activeYearCodes.filter((b) => Boolean(b.departmentName || b.departmentCode));
-    const projCodes = activeYearCodes.filter((b) => Boolean(b.projectName || b.projectCode));
-
-    const deptBudgetSum = Math.round(
-      deptCodes.reduce((sum, b) => sum + (b.annualBudgetAmount && b.annualBudgetAmount > 0 ? b.annualBudgetAmount : 0), 0)
-    );
-    const projBudgetSum = Math.round(
-      projCodes.reduce((sum, b) => sum + (b.annualBudgetAmount && b.annualBudgetAmount > 0 ? b.annualBudgetAmount : 0), 0)
-    );
-    const totalYearBudget = deptBudgetSum + projBudgetSum;
-
-    // 計算上一年度總預算，提供跨年度 YoY 成長率對照
-    const prevActiveCodes = prevYear
-      ? budgetCodes.filter((b) => b.fiscalYear === prevYear && b.active !== false)
-      : [];
-    const prevTotalBudget = Math.round(
-      prevActiveCodes.reduce(
-        (sum, b) => sum + (b.annualBudgetAmount && b.annualBudgetAmount > 0 ? b.annualBudgetAmount : 0),
-        0
-      )
-    );
-    const yoyDiff = prevTotalBudget > 0 ? totalYearBudget - prevTotalBudget : null;
-    const yoyPct =
-      prevTotalBudget > 0
-        ? (((totalYearBudget - prevTotalBudget) / prevTotalBudget) * 100).toFixed(1)
-        : null;
-
-    // 部門與專案涵蓋率（該年度已編列預算的部門數 / 全公司活躍部門數）
-    const coveredDeptSet = new Set(deptCodes.map((b) => b.departmentCode).filter(Boolean));
-    const coveredProjSet = new Set(projCodes.map((b) => b.projectCode).filter(Boolean));
-
-    // 治理與動支檢核指標：0 元待補額度科目、未指派負責人科目、已被單據動支引用科目
-    const zeroAmountCount = activeYearCodes.filter(
-      (b) => !b.annualBudgetAmount || b.annualBudgetAmount <= 0
-    ).length;
-    const unassignedOwnerCount = activeYearCodes.filter((b) => !b.ownerEmployeeCode).length;
-    const utilizedCodeCount = activeYearCodes.filter((b) => (b.usageCount ?? 0) > 0).length;
-    const totalUsageRefs = activeYearCodes.reduce((s, b) => s + (b.usageCount ?? 0), 0);
-
-    const deptRatioPct =
-      totalYearBudget > 0 ? Math.round((deptBudgetSum / totalYearBudget) * 100) : 0;
-    const projRatioPct = totalYearBudget > 0 ? 100 - deptRatioPct : 0;
-
-    return {
-      focusYear,
-      prevYear,
-      totalYearBudget,
-      prevTotalBudget,
-      yoyDiff,
-      yoyPct,
-      deptBudgetSum,
-      projBudgetSum,
-      deptRatioPct,
-      projRatioPct,
-      deptCodeCount: deptCodes.length,
-      projCodeCount: projCodes.length,
-      coveredDeptCount: coveredDeptSet.size,
-      totalDeptCount: departments.length,
-      coveredProjCount: coveredProjSet.size,
-      totalProjCount: projects.length,
-      activeYearCount: activeYearCodes.length,
-      totalYearCount: yearCodes.length,
-      zeroAmountCount,
-      unassignedOwnerCount,
-      utilizedCodeCount,
-      totalUsageRefs,
-    };
-  }, [budgetCodes, filterYear, latestYear, departments.length, projects.length]);
-
-  const switchTab = (tab: BudgetPlatformTab) => {
-    setError(null);
-    setSaveSuccessMsg(null);
-    setActiveTab(tab);
-  };
-
   const onEdit = (item: BudgetCodeListItem) => {
     setError(null);
     setSaveSuccessMsg(null);
@@ -510,6 +398,9 @@ export function BudgetCodesManager({
     setSaving(true);
     const savedCode = trimmedCode;
     const wasEditing = Boolean(editingCode);
+    const editingOrigItem = editingCode
+      ? budgetCodes.find((b) => b.code === editingCode) ?? null
+      : null;
     const result = await upsertBudgetCode({
       code: trimmedCode,
       departmentCode: form.departmentCode || null,
@@ -520,6 +411,14 @@ export function BudgetCodesManager({
       ownerEmployeeCode: form.projectCode ? form.ownerEmployeeCode || null : null,
       mode: editingCode ? 'update' : 'create',
       editingCode: editingCode ?? null,
+      expectedSnapshot: editingOrigItem
+        ? {
+            code: editingOrigItem.code,
+            category: editingOrigItem.category,
+            fiscalYear: editingOrigItem.fiscalYear,
+            annualBudgetAmount: editingOrigItem.annualBudgetAmount,
+          }
+        : null,
     });
     setSaving(false);
     if (result.ok) {
@@ -529,53 +428,6 @@ export function BudgetCodesManager({
       router.refresh();
     } else {
       setError(result.error);
-    }
-  };
-
-  const onBatchGenerate = async () => {
-    setError(null);
-    setBatchMessage(null);
-    setBatchGenerating(true);
-    const res = await batchGenerateStandardBudgetCodes({
-      fiscalYear: batchYear,
-      departmentCode: batchDeptCode || null,
-      projectCode: batchProjCode || null,
-      ownerEmployeeCode: batchProjCode ? batchOwnerCode || null : null,
-      defaultAmount: Number(batchDefaultAmount),
-    });
-    setBatchGenerating(false);
-    if (res.ok) {
-      const skippedNote =
-        res.skippedCount && res.skippedCount > 0
-          ? `（另有 ${res.skippedCount} 筆已存在之預算編號自動略過，不重複建立）`
-          : '';
-      setBatchMessage(
-        `已成功為「${batchDeptCode || batchProjCode}」建立 ${res.createdOrUpdatedCount} 筆標準會計科目預算編號${skippedNote}！`
-      );
-      router.refresh();
-    } else {
-      setError(res.error);
-    }
-  };
-
-  const onDispatchNotices = async () => {
-    setError(null);
-    setDispatchResultMsg(null);
-    setDispatching(true);
-    const res = await dispatchBudgetCompilationNotices({
-      fiscalYear: dispatchYear,
-      deadlineDate: dispatchDeadline,
-      recipientEmployeeIds: selectedRecipients,
-      templateTypes: dispatchTemplates,
-      customNote: dispatchNote,
-    });
-    setDispatching(false);
-    if (res.ok) {
-      setDispatchResultMsg(
-        `已成功發送 ${res.sentCount} 則「${dispatchYear} 年度預算編列通知」予指定部門主管／預算負責人！`
-      );
-    } else {
-      setError(res.error);
     }
   };
 
@@ -620,18 +472,6 @@ export function BudgetCodesManager({
     setTogglingId(null);
     if (result.ok) router.refresh();
     else setError(result.error);
-  };
-
-  const toggleTemplateType = (t: 'department' | 'project' | 'variance') => {
-    setDispatchTemplates((prev) =>
-      prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
-    );
-  };
-
-  const toggleRecipient = (empId: string) => {
-    setSelectedRecipients((prev) =>
-      prev.includes(empId) ? prev.filter((id) => id !== empId) : [...prev, empId]
-    );
   };
 
   const navItems: {

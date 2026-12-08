@@ -3,6 +3,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { acknowledgeAction, markReadAction } from '@/lib/announcements/actions';
+import {
+  announcementCategoryLabel,
+  formatAttachmentScanStatusLabel,
+} from '@/lib/announcements/labels';
 import { formatBytesLabel } from '@/lib/attachments/policy';
 import { useI18n } from '@/lib/i18n/context';
 import type { AnnouncementFileItem } from './announcement-files';
@@ -68,6 +72,10 @@ export function AnnouncementsExpandableGrid({
   const { t } = useI18n();
   const [expandedId, setExpandedId] = useState<string | null>(initialExpandedId ?? null);
   const [animatingId, setAnimatingId] = useState<string | null>(null);
+  const animatingIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    animatingIdRef.current = animatingId;
+  }, [animatingId]);
   const [readIds, setReadIds] = useState<Set<string>>(
     () => new Set(items.filter((i) => i.readAt).map((i) => i.id))
   );
@@ -88,10 +96,13 @@ export function AnnouncementsExpandableGrid({
   useEffect(() => {
     if (!expandedId) return;
     if (readIds.has(expandedId)) return;
-    setReadIds((prev) => new Set(prev).add(expandedId));
+    const frame = requestAnimationFrame(() => {
+      setReadIds((prev) => new Set(prev).add(expandedId));
+    });
     startTransition(async () => {
       await markReadAction(expandedId);
     });
+    return () => cancelAnimationFrame(frame);
   }, [expandedId, readIds]);
 
   const filteredItems = items.filter((item) => {
@@ -204,7 +215,7 @@ export function AnnouncementsExpandableGrid({
       const sx = oldRect.width / Math.max(newRect.width, 1);
       const sy = oldRect.height / Math.max(newRect.height, 1);
 
-      const isTarget = id === expandedId || id === animatingId;
+      const isTarget = id === expandedId || id === animatingIdRef.current;
       if (
         Math.abs(dx) < 1 &&
         Math.abs(dy) < 1 &&
@@ -233,7 +244,7 @@ export function AnnouncementsExpandableGrid({
         }
       );
 
-      if (id === animatingId) {
+      if (id === animatingIdRef.current) {
         animation.onfinish = () => setAnimatingId(null);
       }
     }
@@ -263,7 +274,7 @@ export function AnnouncementsExpandableGrid({
 
   function categoryLabel(cat: string): string {
     const map = t.announcementsPage.category as Record<string, string>;
-    return map[cat] ?? cat;
+    return map[cat] ?? announcementCategoryLabel(cat);
   }
 
   const activeOriginalIndex = expandedId
@@ -485,7 +496,9 @@ export function AnnouncementsExpandableGrid({
                                   ) : (
                                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                       <span>{f.fileName}</span>
-                                      <span className="text-[11px]">({f.scanStatus})</span>
+                                      <span className="text-[11px]">
+                                        （{formatAttachmentScanStatusLabel(f.scanStatus)}）
+                                      </span>
                                     </span>
                                   )}
                                 </li>

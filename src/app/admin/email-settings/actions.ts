@@ -27,11 +27,12 @@ import {
   type WorkScenarioExecutionResult,
 } from '@/lib/email/work-scenarios';
 
-/** ISS-017: 僅系統管理員可變更信箱金鑰／白名單／模板 */
+/** ISS-017: 僅系統管理員可變更信箱金鑰／白名單／模板（含複數角色之 admin） */
 async function requireAdminActor() {
   const employee = await getCurrentEmployee();
-  if (!employee || employee.role !== 'admin') return null;
-  return employee;
+  if (!employee) return null;
+  if (employee.role === 'admin' || employee.roles.includes('admin')) return employee;
+  return null;
 }
 
 /** ISS-021: 信箱／模板異動寫入 audit_events 供系統日誌查詢 */
@@ -63,6 +64,7 @@ export async function updateEmailConnectionSettingsAction(input: {
   testModeOnly: boolean;
   allowedTestRecipients: string[];
   serviceAccountJsonInput?: string;
+  expectedVersion?: number;
 }): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
   | { ok: false; error: string }
@@ -123,21 +125,27 @@ export async function updateEmailConnectionSettingsAction(input: {
     updatedByEmail: actor.email,
   };
 
-  await saveEmailSystemConfig(updated);
+  const saveRes = await saveEmailSystemConfig(updated, {
+    expectedVersion: input.expectedVersion,
+  });
+  if (!saveRes.ok) {
+    return { ok: false, error: saveRes.error };
+  }
   await recordEmailSettingsAudit(actor.id, 'email_settings.connection_updated', {
-    enabled: updated.enabled,
-    delegatedUser: updated.delegatedUser,
-    displayFromEmail: updated.displayFromEmail,
-    testModeOnly: updated.testModeOnly,
-    allowedTestRecipients: updated.allowedTestRecipients,
+    enabled: saveRes.config.enabled,
+    delegatedUser: saveRes.config.delegatedUser,
+    displayFromEmail: saveRes.config.displayFromEmail,
+    testModeOnly: saveRes.config.testModeOnly,
+    allowedTestRecipients: saveRes.config.allowedTestRecipients,
     serviceAccountUpdated: Boolean(input.serviceAccountJsonInput?.trim()),
+    settingsVersion: saveRes.config.settingsVersion,
     actorName: `${actor.name}（${actor.employeeCode}）`,
   });
   revalidatePath('/admin/email-settings');
 
   return {
     ok: true,
-    config: toPublicEmailConfig(updated),
+    config: toPublicEmailConfig(saveRes.config),
     message: '已儲存 Google Service Account 與信箱發送設定',
   };
 }
@@ -150,6 +158,7 @@ export async function updateEmailTemplatesAction(input: {
     bodyTextTemplate: string;
     bodyHtmlTemplate: string;
   }>;
+  expectedVersion?: number;
 }): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
   | { ok: false; error: string }
@@ -179,21 +188,30 @@ export async function updateEmailTemplatesAction(input: {
     updatedByEmail: actor.email,
   };
 
-  await saveEmailSystemConfig(updated);
+  const saveRes = await saveEmailSystemConfig(updated, {
+    expectedVersion: input.expectedVersion,
+  });
+  if (!saveRes.ok) {
+    return { ok: false, error: saveRes.error };
+  }
   await recordEmailSettingsAudit(actor.id, 'email_settings.template_updated', {
     templateIds: input.templates.map((t) => t.id),
+    settingsVersion: saveRes.config.settingsVersion,
     actorName: `${actor.name}（${actor.employeeCode}）`,
   });
   revalidatePath('/admin/email-settings');
 
   return {
     ok: true,
-    config: toPublicEmailConfig(updated),
+    config: toPublicEmailConfig(saveRes.config),
     message: '已更新信件內容模板設定',
   };
 }
 
-export async function resetEmailTemplateToDefaultAction(templateId: string): Promise<
+export async function resetEmailTemplateToDefaultAction(
+  templateId: string,
+  expectedVersion?: number,
+): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
   | { ok: false; error: string }
 > {
@@ -215,12 +233,15 @@ export async function resetEmailTemplateToDefaultAction(templateId: string): Pro
     updatedByEmail: actor.email,
   };
 
-  await saveEmailSystemConfig(updated);
+  const saveRes = await saveEmailSystemConfig(updated, { expectedVersion });
+  if (!saveRes.ok) {
+    return { ok: false, error: saveRes.error };
+  }
   revalidatePath('/admin/email-settings');
 
   return {
     ok: true,
-    config: toPublicEmailConfig(updated),
+    config: toPublicEmailConfig(saveRes.config),
     message: `已將「${def.name}」還原為系統預設樣板`,
   };
 }

@@ -13,8 +13,9 @@ export function WithdrawButton({
 }: {
   requestId: string;
   onWithdraw: (id: string) => Promise<ActionResult>;
-  redirectTo: string;
+  redirectTo?: string;
 }) {
+  void redirectTo;
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

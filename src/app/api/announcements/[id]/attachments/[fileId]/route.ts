@@ -1,16 +1,56 @@
 import { NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { readAnnouncementAttachmentFor } from '@/lib/announcements/attachments';
-import { contentDisposition } from '@/lib/attachments/validate';
+import {
+  readAnnouncementAttachmentFor,
+  readAnnouncementAttachmentPreviewFor,
+} from '@/lib/announcements/attachments';
+import { contentDisposition, contentDispositionInline } from '@/lib/attachments/validate';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string; fileId: string }> }
 ) {
+  const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
+  const gate = await checkFeatureEnabledForPath('/api/announcements/attachments');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   const { id, fileId } = await params;
   const employee = await getCurrentEmployee();
+  const isPreview = new URL(request.url).searchParams.get('preview') === '1';
+
+  if (isPreview) {
+    const preview = await readAnnouncementAttachmentPreviewFor({
+      actor: employee,
+      announcementId: id,
+      attachmentId: fileId,
+    });
+    if (!preview.ok) {
+      const message =
+        preview.reason === 'conversion_failed'
+          ? '預覽服務無法轉換此 Office 檔案，請直接下載原檔查看。'
+          : preview.reason === 'unsupported_preview'
+            ? '此格式無法站內預覽，請下載原檔查看。'
+            : '無法讀取附件預覽。';
+      return NextResponse.json(
+        { error: preview.reason ?? 'not_available', message },
+        { status: preview.status, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+    return new NextResponse(new Uint8Array(preview.bytes), {
+      headers: {
+        'Content-Type': preview.mimeType,
+        'Content-Length': String(preview.bytes.length),
+        'Content-Disposition': contentDispositionInline(preview.fileName),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+        'Cache-Control': 'private, no-store',
+      },
+    });
+  }
+
   const result = await readAnnouncementAttachmentFor({
     actor: employee,
     announcementId: id,

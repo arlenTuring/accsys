@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { scanBytes, scannerConfig, ScannerUnavailable } from '@/lib/attachments/scan';
 import { recordAudit } from '@/lib/audit/record';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { DEFAULT_COMPANY_CODE } from '@/lib/company/service';
@@ -45,11 +46,196 @@ export type CompanySealItem = {
 
 const MAX_SIGNATURES_PER_EMPLOYEE = 6;
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const PNG_MAGIC_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const MAX_PNG_DIMENSION_PX = 2400;
+const PNG_ALLOWED_DEPTHS_BY_COLOR_TYPE: Readonly<Record<number, ReadonlySet<number>>> = {
+  0: new Set([1, 2, 4, 8, 16]), // Grayscale
+  2: new Set([8, 16]), // Truecolor RGB
+  3: new Set([1, 2, 4, 8]), // Indexed-color (requires PLTE before IDAT)
+  4: new Set([8, 16]), // Grayscale + Alpha
+  6: new Set([8, 16]), // Truecolor RGBA
+};
 
-function isValidPngDataUrl(raw: string, maxChars: number): boolean {
-  if (!raw.startsWith(PNG_DATA_URL_PREFIX)) return false;
-  if (raw.length <= PNG_DATA_URL_PREFIX.length || raw.length > maxChars) return false;
-  return /^[A-Za-z0-9+/=\s]+$/.test(raw.slice(PNG_DATA_URL_PREFIX.length));
+export type VerifiedPngInfo =
+  | { ok: true; widthPx: number; heightPx: number; byteLength: number }
+  | { ok: false; reason: 'magic_mismatch' | 'invalid_ihdr' | 'invalid_dimensions' | 'corrupt_chunks' };
+
+/**
+ * ISS-097 (含複查加固): Strictly verifies PNG 8-byte magic signature, IHDR header dimensions (1..maxDimensionPx),
+ * W3C/ISO PNG spec (colorType, bitDepth) valid pairings, PLTE presence before IDAT for indexed-color PNGs,
+ * at least one non-empty IDAT chunk, and clean IEND termination without trailing bytes.
+ */
+export function parseVerifiedPngBytes(
+  bytes: Uint8Array,
+  options?: { maxDimensionPx?: number },
+): VerifiedPngInfo {
+  const maxDim = options?.maxDimensionPx ?? MAX_PNG_DIMENSION_PX;
+  // Minimum valid PNG: 8 (magic) + 25 (IHDR) + 12 (IDAT header/crc) + 12 (IEND) = 57 bytes
+  if (bytes.length < 45) {
+    return { ok: false, reason: 'magic_mismatch' };
+  }
+  for (let i = 0; i < PNG_MAGIC_BYTES.length; i++) {
+    if (bytes[i] !== PNG_MAGIC_BYTES[i]) {
+      return { ok: false, reason: 'magic_mismatch' };
+    }
+  }
+
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ihdrLen = buf.readUInt32BE(8);
+  const ihdrType = buf.subarray(12, 16).toString('ascii');
+  if (ihdrLen !== 13 || ihdrType !== 'IHDR' || buf.length < 33) {
+    return { ok: false, reason: 'invalid_ihdr' };
+  }
+
+  const widthPx = buf.readUInt32BE(16);
+  const heightPx = buf.readUInt32BE(20);
+  if (widthPx < 1 || widthPx > maxDim || heightPx < 1 || heightPx > maxDim) {
+    return { ok: false, reason: 'invalid_dimensions' };
+  }
+
+  const bitDepth = buf[24]!;
+  const colorType = buf[25]!;
+  const compression = buf[26]!;
+  const filter = buf[27]!;
+  const interlace = buf[28]!;
+  const allowedDepths = PNG_ALLOWED_DEPTHS_BY_COLOR_TYPE[colorType];
+  if (
+    !allowedDepths ||
+    !allowedDepths.has(bitDepth) ||
+    compression !== 0 ||
+    filter !== 0 ||
+    (interlace !== 0 && interlace !== 1)
+  ) {
+    return { ok: false, reason: 'invalid_ihdr' };
+  }
+
+  // Walk PNG chunks from offset 8 to confirm framing integrity, PLTE/IDAT rules, and exact IEND end.
+  let offset = 8;
+  let hasPlte = false;
+  let hasIdat = false;
+  let sawIend = false;
+  while (offset < buf.length) {
+    if (offset + 12 > buf.length) {
+      return { ok: false, reason: 'corrupt_chunks' };
+    }
+    const chunkLen = buf.readUInt32BE(offset);
+    const chunkType = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    if (!/^[A-Za-z]{4}$/.test(chunkType)) {
+      return { ok: false, reason: 'corrupt_chunks' };
+    }
+    const nextOffset = offset + 12 + chunkLen;
+    if (nextOffset > buf.length || nextOffset < offset) {
+      return { ok: false, reason: 'corrupt_chunks' };
+    }
+    if (chunkType === 'PLTE') {
+      if (hasIdat || chunkLen < 3 || chunkLen > 768 || chunkLen % 3 !== 0) {
+        return { ok: false, reason: 'corrupt_chunks' };
+      }
+      hasPlte = true;
+    }
+    if (chunkType === 'IDAT' && chunkLen > 0) {
+      if (colorType === 3 && !hasPlte) {
+        return { ok: false, reason: 'corrupt_chunks' };
+      }
+      hasIdat = true;
+    }
+    if (chunkType === 'IEND') {
+      if (chunkLen !== 0 || nextOffset !== buf.length) {
+        return { ok: false, reason: 'corrupt_chunks' };
+      }
+      sawIend = true;
+      offset = nextOffset;
+      break;
+    }
+    offset = nextOffset;
+  }
+
+  if (!hasIdat || !sawIend || offset !== buf.length) {
+    return { ok: false, reason: 'corrupt_chunks' };
+  }
+
+  return { ok: true, widthPx, heightPx, byteLength: buf.length };
+}
+
+function decodePngDataUrlToBuffer(raw: string, maxChars: number): Buffer | null {
+  if (!raw.startsWith(PNG_DATA_URL_PREFIX)) return null;
+  if (raw.length <= PNG_DATA_URL_PREFIX.length || raw.length > maxChars) return null;
+  const body = raw.slice(PNG_DATA_URL_PREFIX.length).replace(/\s+/g, '');
+  if (!body || body.length % 4 !== 0) return null;
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body)) {
+    return null;
+  }
+  const buf = Buffer.from(body, 'base64');
+  return buf.length > 0 ? buf : null;
+}
+
+export async function validateAndScanPngDataUrl(input: {
+  rawDataUrl: string;
+  maxChars: number;
+  maxDimensionPx?: number;
+  actorEmployeeId: string;
+  auditEntity: 'employee_signature' | 'company_seal';
+  invalidFormatMessage: string;
+}): Promise<
+  | { ok: true; png: { widthPx: number; heightPx: number; byteLength: number } }
+  | { ok: false; error: string }
+> {
+  const bytes = decodePngDataUrlToBuffer(input.rawDataUrl, input.maxChars);
+  if (!bytes) {
+    return { ok: false, error: input.invalidFormatMessage };
+  }
+
+  let scanner;
+  try {
+    scanner = scannerConfig();
+  } catch (err) {
+    if (err instanceof ScannerUnavailable) {
+      return { ok: false, error: '影像安全掃描服務未設定，暫時無法上傳，請聯絡系統管理員' };
+    }
+    throw err;
+  }
+
+  const verdict = await scanBytes(bytes, scanner);
+  if (verdict === 'infected') {
+    try {
+      await recordAudit(getDb(), {
+        actorEmployeeId: input.actorEmployeeId,
+        action:
+          input.auditEntity === 'employee_signature'
+            ? 'employee_signature.scan_rejected'
+            : 'company_seal.scan_rejected',
+        entityType: input.auditEntity,
+        entityId: input.actorEmployeeId,
+        details: { reason: 'infected', byteLength: bytes.length },
+      });
+    } catch {
+      /* do not mask virus rejection if audit write fails */
+    }
+    return { ok: false, error: '檔案未通過病毒安全掃描，已拒絕儲存' };
+  }
+  if (verdict !== 'clean' && verdict !== 'unscanned') {
+    return { ok: false, error: '影像安全掃描失敗，請稍後再試或聯絡系統管理員' };
+  }
+
+  const png = parseVerifiedPngBytes(bytes, { maxDimensionPx: input.maxDimensionPx });
+  if (!png.ok) {
+    if (png.reason === 'invalid_dimensions') {
+      return {
+        ok: false,
+        error: `PNG 影像像素尺寸超出允許範圍（寬高須介於 1 至 ${input.maxDimensionPx ?? MAX_PNG_DIMENSION_PX} px）`,
+      };
+    }
+    return { ok: false, error: input.invalidFormatMessage };
+  }
+
+  return {
+    ok: true,
+    png: {
+      widthPx: png.widthPx,
+      heightPx: png.heightPx,
+      byteLength: png.byteLength,
+    },
+  };
 }
 
 function mapSignatureRow(row: typeof employeeSignatures.$inferSelect): EmployeeSignatureItem {
@@ -103,24 +289,51 @@ export async function createEmployeeSignature(input: {
   makeDefault?: boolean;
 }): Promise<{ ok: true; signature: EmployeeSignatureItem } | { ok: false; error: string }> {
   const actor = await getCurrentEmployee();
-  if (!actor) return { ok: false, error: '請先登入後再操作' };
+  if (!actor || (actor as { accessEnabled?: boolean }).accessEnabled === false) {
+    return { ok: false, error: '請先登入後再操作' };
+  }
 
   const label = (input.label?.trim() || '預設簽名').slice(0, 40);
-  const widthPx = Math.round(Number(input.widthPx));
-  const heightPx = Math.round(Number(input.heightPx));
-  if (!Number.isFinite(widthPx) || widthPx <= 0 || !Number.isFinite(heightPx) || heightPx <= 0) {
+  const requestedWidthPx = Math.round(Number(input.widthPx));
+  const requestedHeightPx = Math.round(Number(input.heightPx));
+  if (
+    !Number.isFinite(requestedWidthPx) ||
+    requestedWidthPx <= 0 ||
+    !Number.isFinite(requestedHeightPx) ||
+    requestedHeightPx <= 0
+  ) {
     return { ok: false, error: '簽章尺寸無效，請重新繪製' };
   }
   const imageDataUrl = input.imageDataUrl.trim();
-  if (!isValidPngDataUrl(imageDataUrl, 600_000)) {
-    return { ok: false, error: '簽章圖檔格式無效或檔案過大（上限約 400KB PNG）' };
+  const verified = await validateAndScanPngDataUrl({
+    rawDataUrl: imageDataUrl,
+    maxChars: 600_000,
+    maxDimensionPx: MAX_PNG_DIMENSION_PX,
+    actorEmployeeId: actor.id,
+    auditEntity: 'employee_signature',
+    invalidFormatMessage: '簽章圖檔格式無效或檔案過大（請使用真實 PNG 圖檔，上限約 400KB）',
+  });
+  if (!verified.ok) {
+    return verified;
   }
+  // ISS-097 (複查加固): 一律採用伺服器實測解碼之 PNG IHDR 真實寬高，阻擋前端傳入偽造超大 widthPx / heightPx 破壞簽核排版
+  const widthPx = verified.png.widthPx;
+  const heightPx = verified.png.heightPx;
 
   return getDb().transaction(async (tx) => {
-    const existing = await tx
-      .select({ id: employeeSignatures.id })
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`employee-signatures:${actor.id}`}, 0))`,
+    );
+    const lockedRows = await tx
+      .select({
+        id: employeeSignatures.id,
+        active: employeeSignatures.active,
+        isDefault: employeeSignatures.isDefault,
+      })
       .from(employeeSignatures)
-      .where(and(eq(employeeSignatures.employeeId, actor.id), eq(employeeSignatures.active, true)));
+      .where(eq(employeeSignatures.employeeId, actor.id))
+      .for('update');
+    const existing = lockedRows.filter((r) => r.active);
 
     if (existing.length >= MAX_SIGNATURES_PER_EMPLOYEE) {
       return {
@@ -129,12 +342,13 @@ export async function createEmployeeSignature(input: {
       };
     }
 
-    const shouldBeDefault = input.makeDefault !== false || existing.length === 0;
-    if (shouldBeDefault && existing.length > 0) {
+    const hasExistingDefault = existing.some((r) => r.isDefault);
+    const shouldBeDefault = input.makeDefault !== false || existing.length === 0 || !hasExistingDefault;
+    if (shouldBeDefault && lockedRows.length > 0) {
       await tx
         .update(employeeSignatures)
         .set({ isDefault: false, updatedAt: sql`now()` })
-        .where(eq(employeeSignatures.employeeId, actor.id));
+        .where(and(eq(employeeSignatures.employeeId, actor.id), eq(employeeSignatures.isDefault, true)));
     }
 
     const [created] = await tx
@@ -166,31 +380,52 @@ export async function setDefaultEmployeeSignature(
   signatureId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const actor = await getCurrentEmployee();
-  if (!actor) return { ok: false, error: '請先登入後再操作' };
+  if (!actor || (actor as { accessEnabled?: boolean }).accessEnabled === false) {
+    return { ok: false, error: '請先登入後再操作' };
+  }
   if (!/^[0-9a-f-]{36}$/i.test(signatureId)) return { ok: false, error: '無效的簽章編號' };
 
   return getDb().transaction(async (tx) => {
-    const [target] = await tx
-      .select({ id: employeeSignatures.id })
+    // ISS-100: Serialize concurrent default-switch requests per employee via advisory + row-level FOR UPDATE lock.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`employee-signatures:${actor.id}`}, 0))`,
+    );
+    const lockedRows = await tx
+      .select({
+        id: employeeSignatures.id,
+        active: employeeSignatures.active,
+        isDefault: employeeSignatures.isDefault,
+      })
       .from(employeeSignatures)
-      .where(
-        and(
-          eq(employeeSignatures.id, signatureId),
-          eq(employeeSignatures.employeeId, actor.id),
-          eq(employeeSignatures.active, true),
-        ),
-      );
+      .where(eq(employeeSignatures.employeeId, actor.id))
+      .for('update');
+
+    const target = lockedRows.find((r) => r.id === signatureId && r.active);
     if (!target) return { ok: false as const, error: '找不到此簽章' };
 
     await tx
       .update(employeeSignatures)
       .set({ isDefault: false, updatedAt: sql`now()` })
-      .where(eq(employeeSignatures.employeeId, actor.id));
+      .where(
+        and(
+          eq(employeeSignatures.employeeId, actor.id),
+          eq(employeeSignatures.isDefault, true),
+          ne(employeeSignatures.id, target.id),
+        ),
+      );
 
-    await tx
-      .update(employeeSignatures)
-      .set({ isDefault: true, updatedAt: sql`now()` })
-      .where(eq(employeeSignatures.id, target.id));
+    if (!target.isDefault) {
+      await tx
+        .update(employeeSignatures)
+        .set({ isDefault: true, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(employeeSignatures.id, target.id),
+            eq(employeeSignatures.employeeId, actor.id),
+            eq(employeeSignatures.active, true),
+          ),
+        );
+    }
 
     await recordAudit(tx, {
       actorEmployeeId: actor.id,
@@ -207,20 +442,22 @@ export async function deleteEmployeeSignature(
   signatureId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const actor = await getCurrentEmployee();
-  if (!actor) return { ok: false, error: '請先登入後再操作' };
+  if (!actor || (actor as { accessEnabled?: boolean }).accessEnabled === false) {
+    return { ok: false, error: '請先登入後再操作' };
+  }
   if (!/^[0-9a-f-]{36}$/i.test(signatureId)) return { ok: false, error: '無效的簽章編號' };
 
   return getDb().transaction(async (tx) => {
-    const [target] = await tx
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`employee-signatures:${actor.id}`}, 0))`,
+    );
+    const lockedRows = await tx
       .select()
       .from(employeeSignatures)
-      .where(
-        and(
-          eq(employeeSignatures.id, signatureId),
-          eq(employeeSignatures.employeeId, actor.id),
-          eq(employeeSignatures.active, true),
-        ),
-      );
+      .where(eq(employeeSignatures.employeeId, actor.id))
+      .for('update');
+
+    const target = lockedRows.find((r) => r.id === signatureId && r.active);
     if (!target) return { ok: false as const, error: '找不到此簽章' };
 
     await tx
@@ -228,21 +465,21 @@ export async function deleteEmployeeSignature(
       .set({ active: false, isDefault: false, updatedAt: sql`now()` })
       .where(eq(employeeSignatures.id, target.id));
 
-    if (target.isDefault) {
-      const [nextDefault] = await tx
-        .select({ id: employeeSignatures.id })
-        .from(employeeSignatures)
-        .where(
-          and(eq(employeeSignatures.employeeId, actor.id), eq(employeeSignatures.active, true)),
-        )
-        .orderBy(desc(employeeSignatures.createdAt))
-        .limit(1);
-      if (nextDefault) {
-        await tx
-          .update(employeeSignatures)
-          .set({ isDefault: true, updatedAt: sql`now()` })
-          .where(eq(employeeSignatures.id, nextDefault.id));
-      }
+    // ISS-100 (複查加固): 只要刪除此筆後剩餘啟用中簽章沒有任何一筆為 isDefault=true（包含歷史無預設資料之自癒），直接由已鎖定列自動遞補最新一筆為預設
+    const remainingActive = lockedRows
+      .filter((r) => r.id !== target.id && r.active)
+      .sort((a, b) => {
+        const ta = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+        const tb = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+        return tb - ta;
+      });
+    const hasRemainingDefault = remainingActive.some((r) => r.isDefault);
+    if ((target.isDefault || !hasRemainingDefault) && remainingActive.length > 0) {
+      const nextDefault = remainingActive[0]!;
+      await tx
+        .update(employeeSignatures)
+        .set({ isDefault: true, updatedAt: sql`now()` })
+        .where(eq(employeeSignatures.id, nextDefault.id));
     }
 
     await recordAudit(tx, {
@@ -333,8 +570,16 @@ export async function createCompanySeal(input: {
   }
 
   const imageDataUrl = input.imageDataUrl.trim();
-  if (!isValidPngDataUrl(imageDataUrl, 1_200_000)) {
-    return { ok: false, error: '印章影像格式無效或過大（請使用去背 PNG，上限約 850KB）' };
+  const verified = await validateAndScanPngDataUrl({
+    rawDataUrl: imageDataUrl,
+    maxChars: 1_200_000,
+    maxDimensionPx: MAX_PNG_DIMENSION_PX,
+    actorEmployeeId: actor.id,
+    auditEntity: 'company_seal',
+    invalidFormatMessage: '印章影像格式無效或過大（請使用真實去背 PNG，上限約 850KB）',
+  });
+  if (!verified.ok) {
+    return verified;
   }
 
   const companyCode = (input.companyCode ?? DEFAULT_COMPANY_CODE).trim() || DEFAULT_COMPANY_CODE;
@@ -373,12 +618,28 @@ export async function updateCompanySeal(input: {
   name?: string;
   widthMm?: number;
   heightMm?: number;
+  imageDataUrl?: string;
   active?: boolean;
   autoStampInternalForms?: boolean;
 }): Promise<{ ok: true; seal: CompanySealItem } | { ok: false; error: string }> {
   const actor = await requireCompanyAdmin();
   if (!actor) return { ok: false, error: '需要主檔管理權限' };
   if (!/^[0-9a-f-]{36}$/i.test(input.sealId)) return { ok: false, error: '無效的印章編號' };
+
+  let nextImageDataUrl: string | undefined;
+  if (input.imageDataUrl !== undefined) {
+    const trimmedUrl = input.imageDataUrl.trim();
+    const verified = await validateAndScanPngDataUrl({
+      rawDataUrl: trimmedUrl,
+      maxChars: 1_200_000,
+      maxDimensionPx: MAX_PNG_DIMENSION_PX,
+      actorEmployeeId: actor.id,
+      auditEntity: 'company_seal',
+      invalidFormatMessage: '印章影像格式無效或過大（請使用真實去背 PNG，上限約 850KB）',
+    });
+    if (!verified.ok) return verified;
+    nextImageDataUrl = trimmedUrl;
+  }
 
   return getDb().transaction(async (tx) => {
     const [existing] = await tx
@@ -421,6 +682,7 @@ export async function updateCompanySeal(input: {
         name,
         widthMm: widthMm.toFixed(2),
         heightMm: heightMm.toFixed(2),
+        ...(nextImageDataUrl !== undefined ? { imageDataUrl: nextImageDataUrl } : {}),
         active,
         autoStampInternalForms,
         updatedAt: sql`now()`,

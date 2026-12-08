@@ -290,23 +290,25 @@ export function ProjectAssistantClient({
   const [liveFilesByProject, setLiveFilesByProject] = useState<
     Record<string, HistoricalDriveItem[]>
   >({});
-  const [dynamicFolderChildren, setDynamicFolderChildren] = useState<
+  const [dynamicFolderChildren] = useState<
     Record<string, HistoricalDriveItem[]>
   >({});
-  const [loadingFolderIds, setLoadingFolderIds] = useState<Set<string>>(new Set());
   const [driveAuthUser, setDriveAuthUser] = useState<string>(() => viewer.email || '');
   const hideLocked = true;
   const effectiveViewer = viewer;
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem('td_drive_auth_user');
-      if (saved && saved.trim()) {
-        setDriveAuthUser(saved.trim());
+    const frame = requestAnimationFrame(() => {
+      try {
+        const saved = window.localStorage.getItem('td_drive_auth_user');
+        if (saved && saved.trim()) {
+          setDriveAuthUser(saved.trim());
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [activeTab]);
 
   // Every time a user enters a project, immediately check Google Drive for new/updated files

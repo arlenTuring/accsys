@@ -2,8 +2,8 @@
 
 - **依據文件**：`docs/testing/accsys-feature-scenario-test-plan.md`（六階段測試計畫，案例 `R-0001`～`R-0354`）
 - **問題來源**：基準觀察 `ISS-001`～`ISS-013`＋各階段實測 `ISS-014`～`ISS-060`（共 **60** 筆）
-- **報告日期**：2026-12-06
-- **狀態說明**：已完成 **嚴重 28**（§8–§9）、**中等 19**（§10–§11）、**輕微 13**（§12＋§13 複查補修）程式／文件修正與三情境測試紀錄；60 筆全數閉環。
+- **報告日期**：2026-12-07
+- **狀態說明**：已完成 **嚴重 28**（§8–§9）、**中等 19**（§10–§11）、**輕微 13**（§12＋§13 複查補修）與 **§14 第一輪殘留缺口全面清償暨第二輪靜態問題（ISS-062／ISS-066）補修**；60 筆第一輪問題與相關殘留項全數程式閉環（`typecheck` 0 errors、`eslint` 0 errors / 0 warnings、單元測試全數通過）。
 
 ---
 
@@ -1024,4 +1024,67 @@
 ### 13.5 結論
 
 輕微複查最大殘缺為 Hydration helper 跨環境非決定性，以及 AI／草稿庫兄弟頁仍用裸 `toLocale*`。本波已改 ASCII 決定性格式並補齊呼叫端；其餘文案／示意圖／Dev hint／Preflight 項複查通過。輕微 13 筆維持「已修正／已記錄」閉環。
+
+---
+
+## 14. 第一輪未竟缺口全面清償與第二輪靜態問題補修紀錄（2026-12-07）
+
+針對第一輪部分項目僅完成「單點修補／緩和」或缺少前端入口、遷移檔與真實測試，以及第二輪計畫 §7.2／§7.3 盤點出之靜態缺口（`ISS-002`、`ISS-004`、`ISS-062`、`ISS-066` 等），本波完成端到端實作補齊與全倉靜態清零。
+
+### 14.1 資料庫遷移、種子隔離與組織核決門檻（ISS-059／ISS-025／ISS-033）
+
+| 問題編號 | 第一輪殘留缺口 | 本波完整修復內容 |
+|---|---|---|
+| **ISS-059** | `company_regulation_versions` 僅定義於 `schema.ts`，缺少正式 SQL migration 與前端歷史版次查閱介面 | 新增 `drizzle/0051_round1_residual_gaps.sql`（含 `meta/0051_snapshot.json` 與 `_journal.json`）建立資料表與索引；於 `src/app/company-info/actions.ts` 新增 `listRegulationVersionsAction`，並於 `regulation-editor.tsx` 實作「歷史版次」條文檢視彈窗。 |
+| **ISS-025** | `gm-test`（`0002`）種子資料與測試庫仍殘留 `admin` 複數角色，破壞總經理與系統管理員隔離 | 更新 `scripts/seed-qa-persona-accounts.ts` 移除 `0002` 之 `admin` 複數角色，並於 `0051` migration 同步清理既有 `0002` 之 `admin` 關聯紀錄。 |
+| **ISS-033** | `org_levels` 缺少核決金額上限欄位與管理端驗證 | 於 `schema.ts` 與 `0051` migration 新增 `approval_amount_limit`；串聯 `src/lib/org/service.ts`、`src/app/admin/org/actions.ts` 與 `org-workspace.tsx` 支援金額上限維護與非負整數檢核。 |
+
+### 14.2 複數角色授權與功能開關全鏈路攔截（ISS-027／ISS-018／ISS-011／ISS-051／ISS-057）
+
+| 問題編號 | 第一輪殘留缺口 | 本波完整修復內容 |
+|---|---|---|
+| **ISS-027** | `src/app/admin/access-roles/actions.ts` 交易內二次檢核未聯集 `employee_access_roles` | 改用主角色與 `employee_access_roles` 聯集權限判定，確保複數角色管理員於角色與權限矩陣儲存交易內不會被誤擋。 |
+| **ISS-018／011** | 部分業務路徑漏列 `route-guard`，且多個 RSC 頁面於功能關閉時仍先查詢業務資料再由前端遮罩 | `src/lib/feature-flags/route-guard.ts` 補齊公司資訊、公告、問卷、通知、案件追蹤、我的表單、草稿庫、用印工作台與 `/api/seal-editions/*` 映射；各業務模組 `page.tsx`、Server Actions 與 API Route 全面前置 `requireFeatureEnabled`／`isFeatureEnabled`，關閉時直接攔截且不查業務資料。 |
+| **ISS-051** | `ai_chat` 與 `global_floating_assistant` 混用 OR 邏輯，且部分 AI 子路由漏檢旗標 | 拆離兩者旗標判定，並於 `/api/ai-chat/*`（`route.ts`、`transcribe`、`staged-upload`、`file-edits`、`conversations`）及草稿／發票 Actions 補齊伺服器端功能開關攔截。 |
+| **ISS-057** | 關閉表單或子模組後，首頁工作台與待辦計數仍計入已關閉模組單據 | 於待辦查詢與首頁／申請中心聚合層依啟用中之功能旗標過濾待簽核、退回重送與用印待辦件數。 |
+
+### 14.3 多管理模組樂觀鎖與防重派發全面補齊（ISS-056）
+
+- 前後端全面串聯 `expectedUpdatedAt` 樂觀鎖檢核與 `CONFLICT` 衝突提示（避免雙視窗舊畫面靜默覆蓋他人剛儲存之變更）：
+  - 公司主檔與規章編輯：`src/app/company-info/company-form.tsx`、`regulation-editor.tsx`、`actions.ts`
+  - 帳號管理：`src/app/admin/accounts/accounts-table.tsx`、`actions.ts`
+  - 專案與預算主檔：`src/app/budget-codes/budget-codes-manager.tsx`、`actions.ts`、`src/lib/projects/service.ts`
+  - 財產清冊與清點單防重派發：`src/app/assets/assets-client.tsx`、`src/lib/assets/service.ts`、`src/lib/inventory/service.ts`、`src/app/inventory-forms/actions.ts`
+  - 系統信箱設定與信件模板：`src/app/admin/email-settings/email-settings-client.tsx`、`actions.ts`、`src/lib/notifications/settings.ts`、`templates.ts`
+
+### 14.4 遺漏 UI 入口與業務流程閉環（ISS-047／ISS-050／ISS-048／ISS-043／ISS-008）
+
+| 問題編號 | 第一輪殘留缺口 | 本波完整修復內容 |
+|---|---|---|
+| **ISS-047** | 後端已有清點單作廢／改派服務，但明細頁缺少前端操作入口 | 於 `src/app/inventory-forms/[id]/inventory-detail-client.tsx` 與 `page.tsx` 新增總務／管理員專屬「改派保管人」下拉與「作廢清點單（必填原因）」確認區。 |
+| **ISS-050** | 問卷管理列表缺少草稿刪除按鈕；規章刪除需保護既有引用 | 於 `src/app/surveys/surveys-manager.tsx` 補上草稿問卷「刪除」按鈕與確認流程（呼叫 `deleteDraftSurveyAction`）；規章被引用時自動轉封存保護。 |
+| **ISS-048** | 公告與問卷發布通知連結路徑不一致或未觸發郵件通知 | 統一站內通知連結至 `/announcements` 與 `/surveys/[id]`，並於發布流程串接站內通知與 Email 寄送。 |
+| **ISS-043** | 通知中心缺少分頁且桌面／行動版重複渲染兩份清單 DOM | 於 `src/app/notifications/page.tsx` 與 `notifications-list-client.tsx` 實作分頁瀏覽並合併為單一響應式清單結構。 |
+| **ISS-008** | 發票 AI 辨識結果缺少非決定性人工覆核提示 | 於 `src/app/tools/ai-chat/message-blocks.tsx` 發票擷取卡片頂部新增非決定性提示橫幅，提醒送出前核對統編、日期與金額。 |
+
+### 14.5 系統日誌、DNS 隔離、專案助手與真實回歸測試（ISS-058／ISS-004／ISS-053／ISS-062／ISS-002／ISS-066）
+
+| 問題編號 | 第一輪／第二輪問題描述 | 本波完整修復內容 |
+|---|---|---|
+| **ISS-058** | 系統日誌動作名稱仍夾雜英文鍵值，漏列用印／印鑑／清點等分類 | 擴充 `src/lib/admin/audit-log.ts` 全量稽核動作繁中映射表與模組分類篩選。 |
+| **ISS-004** | `drive-doc-writer.ts` 與 `gmail-sender.ts` 覆寫全域 `dns.lookup` 污染全程序連線 | 移除全域 `dns.lookup` 猴補丁，新增 `src/lib/net/google-ipv4-fetch.ts` 僅對 Google API 請求注入專用 IPv4 Agent／Dispatcher。 |
+| **ISS-053** | `.docx` 上傳轉檔前未先清理 Word 追蹤修訂，且表格內文字對應受限 | 新增 `src/lib/projects/docx-clean-revisions.ts` 於匯入／轉檔前預先清理 `<w:ins>`／`<w:del>` 追蹤修訂，並支援表格段落文字對應。 |
+| **ISS-037／038／062** | `medium-severity.fix.test.ts` 以常數字串自比，未呼叫正式業務程式碼 | 改寫測試以直接呼叫正式業務模組（收件人驗證、草稿複製／來源追蹤、`.docx` 追蹤修訂清理、Google IPv4 隔離與無全域 `dns.lookup` 覆寫驗證）。 |
+| **ISS-002／066** | 全專案累積 139～142 個 ESLint 警告（含 React 19 `set-state-in-effect`、`refs`、`purity` 等） | 全面重構與清理 `scripts/`、`src/lib/`、`src/app/` 與 `src/components/`，達成 **`eslint . --max-warnings 0` 零錯誤、零警告**。 |
+| **ISS-072** | 同一 `accsys_test` 連續重跑整合測試時，附件測試因固定 `storage_path` 與未依 `formId` 過濾殘留列而失敗 3 個 | 修正 `tests/integration/authz.test.ts`：路徑穿越測試鍵納入 `kase.erId`、查詢加綁 `formId`、`afterAll` 自動清理測試建立之 `attachments` 與暫存目錄。 |
+
+### 14.6 自動化驗證結果
+
+| 驗證項目 | 指令 | 結果 |
+|---|---|---|
+| TypeScript 型別檢查 | `npm run typecheck` | **通過**（0 errors） |
+| ESLint 全倉零警告檢查 | `npx eslint . --max-warnings 0` | **通過**（0 errors, 0 warnings） |
+| 單元與回歸測試 | `npm run test:unit` | **通過**（120 test files / 1,239 tests passed） |
+| Drizzle 遷移一致性檢查 | `npx drizzle-kit check` | **通過** |
+
 

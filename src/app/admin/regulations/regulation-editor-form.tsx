@@ -31,6 +31,7 @@ export type RegulationFormInitial = {
   status: 'draft' | 'published' | 'archived';
   pinned: boolean;
   sortOrder: number;
+  revisionNumber?: number;
 };
 
 export function RegulationEditorForm(props: {
@@ -62,6 +63,7 @@ export function RegulationEditorForm(props: {
   );
   const [pinned, setPinned] = useState(Boolean(props.initial.pinned));
   const [sortOrder, setSortOrder] = useState(String(props.initial.sortOrder ?? 50));
+  const [revisionNumber, setRevisionNumber] = useState<number>(props.initial.revisionNumber ?? 1);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,6 +91,7 @@ export function RegulationEditorForm(props: {
       status,
       pinned,
       sortOrder: Number(sortOrder) || 50,
+      ...(props.mode === 'edit' ? { expectedRevisionNumber: revisionNumber } : {}),
     };
 
     startTransition(async () => {
@@ -106,7 +109,8 @@ export function RegulationEditorForm(props: {
           setError(res.error);
           return;
         }
-        setNotice('已儲存規章變更，並已同步更新 AI 知識庫索引！');
+        setRevisionNumber(res.regulation.revisionNumber);
+        setNotice('已儲存規章變更，並已同步更新歷史版本快照與 AI 知識庫索引！');
         router.refresh();
       }
     });
@@ -146,9 +150,9 @@ export function RegulationEditorForm(props: {
   async function handleDeleteRegulation() {
     if (!props.initial.id) return;
     const ok = await confirmDialog({
-      title: `刪除「${title}」？`,
-      message: '確定要刪除此規章嗎？此操作無法復原。',
-      confirmLabel: '刪除',
+      title: `刪除或封存「${title}」？`,
+      message: '若此規章曾發布、含附件或已被引用，系統將自動轉為封存狀態以保留稽核歷程；純草稿則會移除。',
+      confirmLabel: '確認執行',
       tone: 'danger',
     });
     if (!ok) return;
@@ -156,6 +160,12 @@ export function RegulationEditorForm(props: {
       const res = await deleteRegulationAction(props.initial.id!);
       if (!res.ok) {
         setError(res.error);
+        return;
+      }
+      if (res.archived) {
+        setStatus('archived');
+        setNotice('此規章曾發布或具附件／引用紀錄，已自動轉為封存狀態以保留稽核歷程。');
+        router.refresh();
         return;
       }
       router.push('/admin/regulations');

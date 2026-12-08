@@ -260,27 +260,68 @@ export async function publishSurvey(
     details: { status, opensAt: opensAt.toISOString(), closesAt: closesAt?.toISOString() ?? null, questionCount: questions.length, version: row.version },
   });
 
-  // ISS-048: 立即開放時通知受眾
+  // ISS-048: 立即開放時通知受眾（含站內通知與 best-effort Email）
   if (status === 'open') {
-    const recipientIds = await resolveSurveyRecipientIds(db, row);
-    const message = `【內部問卷】${row.title}：請至公司資訊專區填寫。`;
-    for (const recipientEmployeeId of recipientIds.slice(0, 500)) {
-      await db
-        .insert(notifications)
-        .values({
-          recipientEmployeeId,
-          type: 'request_approved',
-          formType: 'company_survey',
-          formId: surveyId,
-          caseNumber: `SRV-${surveyId.slice(0, 8)}`,
-          message,
-          eventKey: `company_survey:${surveyId}:publish:${recipientEmployeeId}`,
-        })
-        .onConflictDoNothing();
-    }
+    await notifyAudienceOfSurvey(db, row);
   }
 
   return { ok: true as const, survey: row };
+}
+
+async function notifyAudienceOfSurvey(
+  db: ReturnType<typeof getDb>,
+  row: typeof companySurveys.$inferSelect,
+) {
+  const recipientIds = await resolveSurveyRecipientIds(db, row);
+  if (recipientIds.length === 0) return;
+  const actionOrigin = process.env.APP_ORIGIN || 'http://localhost:3001';
+  const detailUrl = `${actionOrigin}/surveys/${row.id}`;
+  const message = `【內部問卷】${row.title}：請點擊前往公司資訊專區填寫問卷。`;
+  const newlyInsertedIds: string[] = [];
+
+  for (const recipientEmployeeId of recipientIds.slice(0, 500)) {
+    const inserted = await db
+      .insert(notifications)
+      .values({
+        recipientEmployeeId,
+        type: 'approval_requested',
+        formType: 'company_survey',
+        formId: row.id,
+        caseNumber: `SRV-${row.id.slice(0, 8)}`,
+        message,
+        eventKey: `company_survey:${row.id}:publish:${recipientEmployeeId}`,
+      })
+      .onConflictDoNothing()
+      .returning({ recipientEmployeeId: notifications.recipientEmployeeId });
+    if (inserted.length > 0) {
+      newlyInsertedIds.push(recipientEmployeeId);
+    }
+  }
+
+  if (newlyInsertedIds.length > 0) {
+    try {
+      const { employees } = await import('@/lib/db/schema');
+      const { sendEmail } = await import('@/lib/email/send');
+      const empRows = await db
+        .select({ id: employees.id, googleEmail: employees.googleEmail })
+        .from(employees)
+        .where(inArray(employees.id, newlyInsertedIds));
+      for (const emp of empRows) {
+        if (!emp.googleEmail) continue;
+        try {
+          await sendEmail({
+            to: emp.googleEmail,
+            subject: `【內部問卷】${row.title}`,
+            text: `${message}\n\n填寫連結：${detailUrl}`,
+          });
+        } catch {
+          // Best-effort email delivery
+        }
+      }
+    } catch {
+      // Best-effort email delivery
+    }
+  }
 }
 
 async function resolveSurveyRecipientIds(
@@ -704,10 +745,14 @@ export async function listPendingSurveysForEmployee(input: {
 
 export async function activateDueSurveys() {
   const db = getDb();
-  await db
+  const newlyOpened = await db
     .update(companySurveys)
     .set({ status: 'open', updatedAt: sql`now()` })
-    .where(and(eq(companySurveys.status, 'scheduled'), sql`${companySurveys.opensAt} <= now()`));
+    .where(and(eq(companySurveys.status, 'scheduled'), sql`${companySurveys.opensAt} <= now()`))
+    .returning();
+  for (const row of newlyOpened) {
+    await notifyAudienceOfSurvey(db, row);
+  }
   await db
     .update(companySurveys)
     .set({ status: 'closed', closedAt: sql`coalesce(${companySurveys.closedAt}, now())`, updatedAt: sql`now()` })

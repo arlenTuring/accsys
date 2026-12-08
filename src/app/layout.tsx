@@ -7,7 +7,6 @@ import './globals.css';
 import { getMyTaskCounts } from '@/lib/approvals/pending-count';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getSidebarEmployeeProfile } from '@/lib/auth/sidebar-profile';
-import { DEFAULT_FEATURE_FLAGS } from '@/lib/feature-flags/definitions';
 import { ensureLocalLicenseStudioRunning } from '@/lib/feature-flags/local-license-server';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import { getFormCatalog } from '@/lib/forms/catalog-server';
@@ -28,6 +27,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t.common.appName,
     description: t.common.companyName,
+    // ISS-088 / ISS-091: 禁止行動版 Safari 自動將單號或日期轉換為 tel:/date 巢狀 <a> 導致 Hydration Mismatch
+    formatDetection: {
+      telephone: false,
+      date: false,
+      email: false,
+      address: false,
+    },
   };
 }
 
