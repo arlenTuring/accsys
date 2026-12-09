@@ -707,7 +707,7 @@ class BrowserOcctWorkerSlot {
 
   private ensureWorker(): Worker {
     if (!this.worker) {
-      this.worker = new Worker('/occt-step-worker.js');
+      this.worker = new Worker('/occt-step-worker.js?v=csp2');
     }
     return this.worker;
   }

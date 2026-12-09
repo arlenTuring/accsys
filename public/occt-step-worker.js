@@ -244,7 +244,7 @@ function mapRepNodes(node, byKey) {
 
 function ensureOcct() {
   if (!occtPromise) {
-    self.importScripts('/occt-import-js.js');
+    self.importScripts('/occt-import-js.js?v=csp2');
     occtPromise = self.occtimportjs({
       locateFile(file) {
         return file.endsWith('.wasm') ? '/occt-import-js.wasm' : file;

@@ -521,5 +521,27 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
       new NextRequest('https://accsys.turing-drive.org/api/ai-chat/send', { headers: cookie }),
     );
     expect(apiRes.headers.get('content-security-policy')).not.toContain('wasm-unsafe-eval');
+
+    // Regression: Emscripten embind in upstream occt-import-js uses `newFunc(Function, ...)`
+    // unless `DYNAMIC_EXECUTION=0` closures are used, which triggers Chrome CSP
+    // `Evaluating a string as JavaScript violates Content Security Policy` in production
+    // where `'unsafe-eval'` is intentionally disallowed. Verify our vendored loader
+    // decodes a real STEP assembly under V8 `--disallow-code-generation-from-strings`.
+    const { execFileSync } = await import('node:child_process');
+    const stepSamplePath = path.join(OCCT_TESTFILES_DIR, 'cax-if', 'as1_pe_203.stp');
+    const loaderPath = path.join(process.cwd(), 'public', 'occt-import-js.js');
+    const out = execFileSync(
+      process.execPath,
+      [
+        '--disallow-code-generation-from-strings',
+        '-e',
+        `const fs=require('fs');const occt=require(${JSON.stringify(loaderPath)});` +
+          `occt().then(m=>{const r=m.ReadStepFile(new Uint8Array(fs.readFileSync(${JSON.stringify(stepSamplePath)})),null);` +
+          `console.log(JSON.stringify({ok:r.success,meshes:r.meshes.length}));process.exit(0);})` +
+          `.catch(e=>{console.error(e);process.exit(1);});`,
+      ],
+      { encoding: 'utf8', timeout: 15000 },
+    );
+    expect(JSON.parse(out.trim())).toEqual({ ok: true, meshes: 18 });
   });
 });

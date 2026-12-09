@@ -58,3 +58,8 @@ declare module 'occt-import-js' {
     options?: OcctInitOptions,
   ): Promise<OcctModule>;
 }
+
+declare module '*/public/occt-import-js.js' {
+  import occtimportjs from 'occt-import-js';
+  export default occtimportjs;
+}

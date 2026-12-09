@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       fs: { browser: './src/lib/cad-viewer/empty-node-shim.ts' },
       path: { browser: './src/lib/cad-viewer/empty-node-shim.ts' },
+      'occt-import-js': './public/occt-import-js.js',
     },
   },
   // Served by src/app/docs/[file]/route.ts after the session check; read at runtime.

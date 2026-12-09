@@ -34,7 +34,11 @@ let cachedOcctPromise: Promise<OcctModule> | null = null;
 export async function getOcctInstance(): Promise<OcctModule> {
   if (!cachedOcctPromise) {
     cachedOcctPromise = (async () => {
-      const mod = await import('occt-import-js');
+      // Import our CSP-safe vendored Emscripten loader (`DYNAMIC_EXECUTION=0`
+      // pure closures; zero `new Function` / `eval`) rather than upstream
+      // `node_modules/occt-import-js`, so strict production CSP without
+      // `'unsafe-eval'` never blocks embind initialization.
+      const mod = await import('../../../public/occt-import-js.js');
       const initOcct = mod.default;
       const isBrowser = typeof window !== 'undefined';
       return initOcct(
