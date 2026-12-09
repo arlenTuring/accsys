@@ -31,7 +31,20 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: '/:path*', headers: STATIC_SECURITY_HEADERS }];
+    return [
+      { source: '/:path*', headers: STATIC_SECURITY_HEADERS },
+      {
+        source: '/occt-step-worker.js',
+        headers: [
+          ...STATIC_SECURITY_HEADERS,
+          {
+            key: 'Content-Security-Policy',
+            value:
+              "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'",
+          },
+        ],
+      },
+    ];
   },
 };
 

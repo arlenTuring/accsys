@@ -484,7 +484,7 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
     ).rejects.toThrow(/瀏覽器無法讀取「T4_20260407\.step」/);
   });
 
-  it('scopes wasm-unsafe-eval strictly to routes opting into allowWasm without loosening global production CSP', () => {
+  it('scopes wasm-unsafe-eval strictly to routes opting into allowWasm without loosening global production CSP', async () => {
     const defaultProdCsp = buildCsp('nonce-1', false);
     expect(defaultProdCsp).not.toContain('wasm-unsafe-eval');
     expect(defaultProdCsp).not.toContain('unsafe-eval');
@@ -499,5 +499,27 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
     expect(tokens).toContain("'wasm-unsafe-eval'");
     expect(tokens).not.toContain("'unsafe-eval'");
     expect(tokens).not.toContain("'unsafe-inline'");
+
+    // Regression: SPA <Link> navigation from /dashboard or /tools into /tools/3d-viewer
+    // retains the initial HTML document CSP, so proxy() must attach 'wasm-unsafe-eval'
+    // to app HTML documents while keeping /api/* free of it.
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+    const cookie = { cookie: '__Host-accsys_sid=test-session' };
+    const landingRes = proxy(
+      new NextRequest('https://accsys.turing-drive.org/tools', { headers: cookie }),
+    );
+    const landingTokens = landingRes.headers
+      .get('content-security-policy')!
+      .split('; ')
+      .find((d) => d.startsWith('script-src'))!
+      .split(/\s+/);
+    expect(landingTokens).toContain("'wasm-unsafe-eval'");
+    expect(landingTokens).not.toContain("'unsafe-eval'");
+
+    const apiRes = proxy(
+      new NextRequest('https://accsys.turing-drive.org/api/ai-chat/send', { headers: cookie }),
+    );
+    expect(apiRes.headers.get('content-security-policy')).not.toContain('wasm-unsafe-eval');
   });
 });

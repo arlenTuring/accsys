@@ -9,6 +9,26 @@ import {
   stopActiveSpeech,
 } from '@/lib/tts/speech';
 import {
+  createStreamingSentenceSpeaker,
+  type StreamingSentenceSpeaker,
+} from '@/lib/tts/streaming-speech';
+import {
+  startHandsFreeVadSession,
+  type HandsFreeState,
+  type HandsFreeVadHandle,
+} from '@/lib/ai-chat/handsfree-vad-client';
+import {
+  startGeminiLiveCall,
+  type LiveCallHandle,
+  type LiveCallStatus,
+} from '@/lib/ai-chat/live-call-client';
+import { streamAssistantTurnClient } from '@/lib/ai-chat/sse-turn-client';
+import {
+  RealtimeCallDock,
+  RealtimeModeControls,
+  type ActiveVoiceMode,
+} from './realtime-voice-bar';
+import {
   bootstrapAssistantConversation,
   createConversationAction,
   getAiChatStatus,
@@ -66,8 +86,7 @@ import {
 import { formatSizeCompare, optimizeChatImage } from './optimize-chat-image';
 import { SafeMarkdown } from './safe-markdown';
 import type { ChatProgressStep } from '@/lib/ai-chat/progress';
-import type { AiChatActionResult } from '@/lib/ai-chat/turn';
-import { getClientActiveLocale, useI18n } from '@/lib/i18n/context';
+import { useI18n } from '@/lib/i18n/context';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
 type UiMessage = {
@@ -122,84 +141,6 @@ function restoredStatus(
   return statusAfterInvoiceCheck(invoice) === 'ready' ? 'attach_failed' : 'needs_confirm';
 }
 
-async function streamAssistantTurn(
-  body: {
-    message: string;
-    clientMessageId: string;
-    conversationId: string;
-    stagedAttachmentIds: string[];
-    targetDraftId?: string;
-    replyToMessageId?: string;
-    locale?: string;
-  },
-  onStep: (step: ChatProgressStep) => void
-): Promise<AiChatActionResult> {
-  const activeLocale = getClientActiveLocale(
-    body.locale === 'en' || body.locale === 'ja' || body.locale === 'zh-Hant'
-      ? body.locale
-      : 'zh-Hant'
-  );
-  const res = await fetch('/api/ai-chat/send', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-accsys-locale': activeLocale,
-    },
-    body: JSON.stringify({ ...body, locale: activeLocale }),
-    credentials: 'same-origin',
-  });
-  if (!res.ok || !res.body) {
-    let error = '傳送失敗，請稍後再試。';
-    try {
-      const j = (await res.json()) as { error?: string };
-      if (j.error) error = j.error;
-    } catch {
-      /* keep */
-    }
-    return { ok: false, error };
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let final: AiChatActionResult | null = null;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const chunks = buffer.split('\n\n');
-    buffer = chunks.pop() ?? '';
-    for (const chunk of chunks) {
-      const line = chunk
-        .split('\n')
-        .map((l) => l.trim())
-        .find((l) => l.startsWith('data:'));
-      if (!line) continue;
-      let payload: unknown;
-      try {
-        payload = JSON.parse(line.replace(/^data:\s*/, ''));
-      } catch {
-        continue;
-      }
-      if (!payload || typeof payload !== 'object') continue;
-      const ev = payload as {
-        type?: string;
-        step?: ChatProgressStep;
-        result?: AiChatActionResult;
-        error?: string;
-      };
-      if (ev.type === 'step' && ev.step) onStep(ev.step);
-      else if (ev.type === 'result' && ev.result) final = ev.result;
-      else if (ev.type === 'error' && typeof ev.error === 'string') {
-        final = { ok: false, error: ev.error };
-      }
-    }
-  }
-
-  return final ?? { ok: false, error: '沒有收到助手回覆，請再試一次。' };
-}
-
 export function AiChatApp() {
   const { locale, t, tr } = useI18n();
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -236,6 +177,24 @@ export function AiChatApp() {
   const [statusMeta, setStatusMeta] = useState<{ model: string; ok: boolean } | null>(null);
   const [inboxHint, setInboxHint] = useState<string | null>(null);
   const [turnSteps, setTurnSteps] = useState<ChatProgressStep[]>([]);
+  const [streamingReplyText, setStreamingReplyText] = useState('');
+  const [autoSpeakReplies, setAutoSpeakReplies] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<ActiveVoiceMode>('off');
+  const [liveStatus, setLiveStatus] = useState<LiveCallStatus>('ended');
+  const [handsFreeState, setHandsFreeState] = useState<HandsFreeState>('listening');
+  const [liveModelName, setLiveModelName] = useState<string | null>(null);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [callMuted, setCallMuted] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [aiLevel, setAiLevel] = useState(0);
+  const [liveUserTranscript, setLiveUserTranscript] = useState('');
+  const [liveAiTranscript, setLiveAiTranscript] = useState('');
+  const turnAbortRef = useRef<AbortController | null>(null);
+  const sentenceSpeakerRef = useRef<StreamingSentenceSpeaker | null>(null);
+  const handsFreeRef = useRef<HandsFreeVadHandle | null>(null);
+  const liveCallRef = useRef<LiveCallHandle | null>(null);
+  const onSendRef = useRef<(override?: string) => void>(() => {});
+  const pendingRef = useRef(false);
   const bootGen = useRef(0);
   const docsDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const sidebarDragRef = useRef<{ startX: number; startW: number } | null>(null);
@@ -1002,7 +961,12 @@ export function AiChatApp() {
 
   useEffect(() => {
     stopActiveSpeech();
+    sentenceSpeakerRef.current?.interrupt();
     const frame = requestAnimationFrame(() => setSpeakingMessageId(null));
+    return () => cancelAnimationFrame(frame);
+  }, [locale]);
+
+  useEffect(() => {
     const modelTexts = messages
       .filter((m) => m.role === 'model')
       .map((m) => extractSpeakableMessageContent(m))
@@ -1010,8 +974,218 @@ export function AiChatApp() {
     if (modelTexts.length > 0) {
       prewarmSpeechTranslations(modelTexts, locale);
     }
-    return () => cancelAnimationFrame(frame);
   }, [locale, messages, extractSpeakableMessageContent]);
+
+  useLayoutEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
+
+  const stopAllRealtimeVoice = useCallback(() => {
+    handsFreeRef.current?.stop();
+    handsFreeRef.current = null;
+    liveCallRef.current?.hangup();
+    liveCallRef.current = null;
+    sentenceSpeakerRef.current?.interrupt();
+    sentenceSpeakerRef.current = null;
+    setVoiceMode('off');
+    setCallMuted(false);
+    setMicLevel(0);
+    setAiLevel(0);
+    setLiveUserTranscript('');
+    setLiveAiTranscript('');
+    setFallbackNotice(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      handsFreeRef.current?.stop();
+      liveCallRef.current?.hangup();
+      sentenceSpeakerRef.current?.interrupt();
+      turnAbortRef.current?.abort();
+    };
+  }, []);
+
+  const startHandsFreeMode = useCallback(
+    async (notice?: string) => {
+      liveCallRef.current?.hangup();
+      liveCallRef.current = null;
+      handsFreeRef.current?.stop();
+      handsFreeRef.current = null;
+      setCallMuted(false);
+      setFallbackNotice(notice ?? null);
+      setLiveUserTranscript('');
+      setLiveAiTranscript('');
+      setVoiceMode('handsfree');
+      setError(null);
+      try {
+        const handle = await startHandsFreeVadSession({
+          locale,
+          isAiBusyOrSpeaking: () =>
+            pendingRef.current || Boolean(sentenceSpeakerRef.current?.isSpeaking()),
+          onStateChange: (st) => setHandsFreeState(st),
+          onMicLevel: (lvl) => setMicLevel(lvl),
+          onInterimTranscript: (txt) => setLiveUserTranscript(txt),
+          onBargeIn: () => {
+            sentenceSpeakerRef.current?.interrupt();
+            turnAbortRef.current?.abort();
+            setStreamingReplyText('');
+            setLiveAiTranscript('');
+            setTurnSteps([]);
+          },
+          onUtteranceCommit: (spokenText) => {
+            setLiveUserTranscript('');
+            onSendRef.current(spokenText);
+          },
+          onError: (msg) => {
+            setError(msg);
+          },
+        });
+        handsFreeRef.current = handle;
+      } catch {
+        setVoiceMode('off');
+        setError(
+          locale === 'en'
+            ? 'Microphone permission is required for hands-free voice conversation.'
+            : locale === 'ja'
+              ? 'ハンズフリー音声対話を利用するにはマイクの権限を許可してください。'
+              : '無法開啟麥克風，請確認瀏覽器已允許麥克風權限。'
+        );
+      }
+    },
+    [locale]
+  );
+
+  const startGeminiLiveMode = useCallback(async () => {
+    handsFreeRef.current?.stop();
+    handsFreeRef.current = null;
+    sentenceSpeakerRef.current?.interrupt();
+    liveCallRef.current?.hangup();
+    liveCallRef.current = null;
+    setCallMuted(false);
+    setFallbackNotice(null);
+    setLiveUserTranscript('');
+    setLiveAiTranscript('');
+    setVoiceMode('gemini_live');
+    setLiveStatus('connecting');
+    setError(null);
+
+    const activeTabNow = tabs.find((t) => t.tabId === activeTabId) ?? null;
+    const targetDraftId =
+      boundDraft?.draftId ??
+      (activeTabNow?.resourceType === 'application_draft' ? activeTabNow.resourceId : null);
+
+    try {
+      const handle = await startGeminiLiveCall({
+        conversationId: conversationIdRef.current,
+        targetDraftId,
+        locale,
+        source: 'page',
+        onStatusChange: (st, meta) => {
+          setLiveStatus(st);
+          if (meta?.model) setLiveModelName(meta.model);
+          if (meta?.conversationId && meta.conversationId !== conversationIdRef.current) {
+            setConversationId(meta.conversationId);
+            setDrawerRefresh((n) => n + 1);
+          }
+          if (st === 'ended') {
+            setVoiceMode((prev) => (prev === 'gemini_live' ? 'off' : prev));
+          }
+        },
+        onMicLevel: (lvl) => setMicLevel(lvl),
+        onAiLevel: (lvl) => setAiLevel(lvl),
+        onInputTranscript: (txt) => setLiveUserTranscript(txt),
+        onOutputTranscript: (txt) => setLiveAiTranscript(txt),
+        onStep: (step) => setTurnSteps((prev) => upsertProgressStep(prev, step)),
+        onUiPatch: (patch) => {
+          if (patch.openResources.length) applyOpenResources(patch.openResources);
+          setDraftSyncTick((n) => n + 1);
+          setDrawerRefresh((n) => n + 1);
+        },
+        onTurnSaved: (saved) => {
+          setMessages((prev) => {
+            const next = [...prev];
+            if (saved.userText) {
+              next.push({
+                id: saved.userMessageId ?? newClientId(),
+                role: 'user',
+                text: saved.userText,
+              });
+            }
+            next.push({
+              id: saved.modelMessageId ?? newClientId(),
+              role: 'model',
+              text: saved.replyText,
+              toolsUsed: saved.toolsUsed,
+              blocks: saved.blocks,
+            });
+            return next;
+          });
+          if (saved.openResources.length) applyOpenResources(saved.openResources);
+          setDraftSyncTick((n) => n + 1);
+          setDrawerRefresh((n) => n + 1);
+          window.setTimeout(() => setTurnSteps([]), 2200);
+        },
+        onFallbackHandsFree: ({ conversationId: fallbackConvId }) => {
+          liveCallRef.current = null;
+          if (fallbackConvId && fallbackConvId !== conversationIdRef.current) {
+            setConversationId(fallbackConvId);
+            setDrawerRefresh((n) => n + 1);
+          }
+          const fallbackMsg =
+            locale === 'en'
+              ? 'Gemini Live native audio endpoint is unavailable in this environment — seamlessly switched to Hands-Free Streaming Duplex.'
+              : locale === 'ja'
+                ? 'この環境では Gemini Live ネイティブ音声エンドポイントが未設定のため、自動的にハンズフリー連続音声対話へ切り替えました。'
+                : '此環境尚未開啟 Vertex Gemini Live 原生音訊端點，已自動無縫切換為「免持連續語音對話（逐字串流 ＋ 分句即時朗讀 ＋ 開口即打斷）」。';
+          void startHandsFreeMode(fallbackMsg);
+        },
+        onError: (msg) => {
+          setError(msg);
+        },
+      });
+      liveCallRef.current = handle;
+    } catch {
+      setVoiceMode('off');
+      setError(
+        locale === 'en'
+          ? 'Microphone permission is required for Live Voice Call.'
+          : locale === 'ja'
+            ? 'Live 通話を利用するにはマイクの権限を許可してください。'
+            : '無法開啟麥克風進行即時通話，請確認瀏覽器已授權麥克風。'
+      );
+    }
+  }, [activeTabId, applyOpenResources, boundDraft?.draftId, locale, startHandsFreeMode, tabs]);
+
+  // Support launching directly into Live Voice Call via `/tools/ai-chat?live=1`
+  const autoLaunchedLiveRef = useRef(false);
+  useEffect(() => {
+    if (autoLaunchedLiveRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const liveParam = params.get('live');
+    if (liveParam === '1' || liveParam === 'handsfree') {
+      autoLaunchedLiveRef.current = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('live');
+      window.history.replaceState({}, '', url.toString());
+      const timer = window.setTimeout(() => {
+        if (liveParam === 'handsfree') {
+          void startHandsFreeMode();
+        } else {
+          void startGeminiLiveMode();
+        }
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [startGeminiLiveMode, startHandsFreeMode]);
+
+  const toggleCallMute = useCallback(() => {
+    setCallMuted((prev) => {
+      const next = !prev;
+      handsFreeRef.current?.setMuted(next);
+      liveCallRef.current?.setMuted(next);
+      return next;
+    });
+  }, []);
 
   function toggleSpeakMessage(message: UiMessage) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -1054,6 +1228,33 @@ export function AiChatApp() {
       }
       return;
     }
+    // If user types or clicks a choice button while a Gemini Live call is actively connected (and no files attached),
+    // inject directly into the live audio session so Gemini responds immediately in live voice!
+    if (
+      voiceMode === 'gemini_live' &&
+      liveCallRef.current &&
+      liveStatus !== 'connecting' &&
+      liveStatus !== 'ended' &&
+      attachments.length === 0 &&
+      text
+    ) {
+      if (override === undefined) {
+        setInput('');
+        setReplyingTo(null);
+        setEditingMessageId(null);
+      }
+      setLiveUserTranscript(text);
+      void liveCallRef.current.sendTextInCall(text);
+      return;
+    }
+
+    // Interrupt any active speech before starting the new turn
+    stopActiveSpeech();
+    setSpeakingMessageId(null);
+    sentenceSpeakerRef.current?.interrupt();
+    sentenceSpeakerRef.current = null;
+    setStreamingReplyText('');
+
     const stagedAttachmentIds = attachments
       .filter((a) => canSendToModel(a.status) && a.stagedId)
       .map((a) => a.stagedId!);
@@ -1152,7 +1353,21 @@ export function AiChatApp() {
         }
       }
 
-      const result = await streamAssistantTurn(
+      const turnAbort = new AbortController();
+      turnAbortRef.current = turnAbort;
+      const shouldSpeakStream = autoSpeakReplies || voiceMode === 'handsfree';
+      const turnSpeaker = shouldSpeakStream
+        ? createStreamingSentenceSpeaker({
+            uiLocale: locale,
+            onSpeakingChange: (speaking) => {
+              handsFreeRef.current?.notifyAiSpeaking(speaking);
+              setAiLevel(speaking ? 0.55 : 0);
+            },
+          })
+        : null;
+      sentenceSpeakerRef.current = turnSpeaker;
+
+      const result = await streamAssistantTurnClient(
         {
           message: text,
           clientMessageId,
@@ -1162,13 +1377,35 @@ export function AiChatApp() {
           targetDraftId: draftTargetId ?? undefined,
           replyToMessageId: replyToMessageId ?? undefined,
           locale,
+          source: 'page',
         },
-        (step) => setTurnSteps((prev) => upsertProgressStep(prev, step))
+        {
+          signal: turnAbort.signal,
+          onStep: (step) => setTurnSteps((prev) => upsertProgressStep(prev, step)),
+          onTextDelta: (_delta, snapshot, round) => {
+            setStreamingReplyText(snapshot);
+            if (voiceMode === 'handsfree') {
+              setLiveAiTranscript(snapshot.slice(-220));
+            }
+            turnSpeaker?.pushSnapshot(snapshot, round);
+          },
+        }
       );
+      if (turnAbortRef.current === turnAbort) {
+        turnAbortRef.current = null;
+      }
+      setStreamingReplyText('');
+      setLiveAiTranscript('');
       if (bootGen.current && expectedConversation !== conversationId) {
         // Stale response for a previous conversation — ignore UI open side-effects.
       }
       if (!result.ok) {
+        turnSpeaker?.interrupt();
+        if (result.error === 'interrupted') {
+          setTurnSteps([]);
+          if (voiceMode === 'handsfree') setHandsFreeState('listening');
+          return;
+        }
         setError(result.error);
         setMessages((prev) => prev.filter((m) => m.id !== clientMessageId));
         setInput(keptInput);
@@ -1176,9 +1413,14 @@ export function AiChatApp() {
         setReplyingTo(keptReplyingTo);
         setEditingMessageId(keptEditingId);
         setTurnSteps([]);
+        if (voiceMode === 'handsfree') setHandsFreeState('listening');
         return;
       }
       if (result.conversationId !== expectedConversation) return;
+      turnSpeaker?.finish(result.reply);
+      if (voiceMode === 'handsfree' && !turnSpeaker?.isSpeaking()) {
+        setHandsFreeState('listening');
+      }
       setInput('');
       setEditingMessageId(null);
       setReplyingTo(null);
@@ -1224,6 +1466,20 @@ export function AiChatApp() {
       window.setTimeout(() => setTurnSteps([]), 2500);
     });
   }
+
+  useEffect(() => {
+    onSendRef.current = onSend;
+  });
+
+  useEffect(() => {
+    if (!streamingReplyText) return;
+    const el = messagesRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 220) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [streamingReplyText]);
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
   const showDocs = tabs.length > 0 && !docsCollapsed;
@@ -1320,6 +1576,36 @@ export function AiChatApp() {
         <h1 className="min-w-0 flex-1 truncate text-xl font-semibold text-td-blue-dark">
           {title === 'AI 助手' || title === '新對話' ? tr(title) : title}
         </h1>
+        <RealtimeModeControls
+          locale={locale}
+          voiceMode={voiceMode}
+          autoSpeakReplies={autoSpeakReplies}
+          disabled={!statusMeta?.ok}
+          onToggleAutoSpeak={() => {
+            setAutoSpeakReplies((prev) => {
+              const next = !prev;
+              if (!next) {
+                sentenceSpeakerRef.current?.interrupt();
+                stopActiveSpeech();
+              }
+              return next;
+            });
+          }}
+          onToggleHandsFree={() => {
+            if (voiceMode === 'handsfree') {
+              stopAllRealtimeVoice();
+            } else {
+              void startHandsFreeMode();
+            }
+          }}
+          onToggleGeminiLive={() => {
+            if (voiceMode === 'gemini_live') {
+              stopAllRealtimeVoice();
+            } else {
+              void startGeminiLiveMode();
+            }
+          }}
+        />
         {conversationId && (
           <button
             type="button"
@@ -1376,6 +1662,30 @@ export function AiChatApp() {
           style={showDocs ? ({ flex: '1 1 auto', '--chat-max': `calc(100% - ${docsWidth}px)` } as React.CSSProperties) : undefined}
         >
           <div className="mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-td-border bg-white">
+            {voiceMode !== 'off' && (
+              <RealtimeCallDock
+                locale={locale}
+                voiceMode={voiceMode}
+                liveStatus={liveStatus}
+                handsFreeState={handsFreeState}
+                liveModelName={liveModelName}
+                fallbackNotice={fallbackNotice}
+                muted={callMuted}
+                micLevel={micLevel}
+                aiLevel={aiLevel}
+                userTranscript={liveUserTranscript}
+                aiTranscript={liveAiTranscript}
+                onToggleMute={toggleCallMute}
+                onSwitchMode={() => {
+                  if (voiceMode === 'gemini_live') {
+                    void startHandsFreeMode();
+                  } else {
+                    void startGeminiLiveMode();
+                  }
+                }}
+                onHangup={stopAllRealtimeVoice}
+              />
+            )}
             {hasOlder && conversationId && messages[0] && (
               <button
                 type="button"
@@ -1620,7 +1930,36 @@ export function AiChatApp() {
                 </div>
               )}
               {turnSteps.length > 0 && <TurnProgressList steps={turnSteps} />}
-              {pending && turnSteps.length === 0 && <ClaudeThinkingFallback />}
+              {streamingReplyText && (
+                <div className="mr-auto flex w-full max-w-[60rem] flex-col items-start gap-1.5">
+                  <article className="w-full space-y-2 rounded-lg text-base leading-relaxed text-td-blue-dark">
+                    <SafeMarkdown text={streamingReplyText} />
+                  </article>
+                  <div className="flex items-center gap-2 text-xs text-td-muted">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-td-blue">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-td-blue" aria-hidden="true" />
+                      {locale === 'en'
+                        ? 'Streaming live…'
+                        : locale === 'ja'
+                          ? 'リアルタイム生成中…'
+                          : '即時逐字生成中…'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sentenceSpeakerRef.current?.interrupt();
+                        turnAbortRef.current?.abort();
+                        setStreamingReplyText('');
+                        setTurnSteps([]);
+                      }}
+                      className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
+                    >
+                      {locale === 'en' ? 'Stop' : locale === 'ja' ? '停止' : '停止回應'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {pending && turnSteps.length === 0 && !streamingReplyText && <ClaudeThinkingFallback />}
             </div>
 
             <div className="relative border-t border-td-border p-3">

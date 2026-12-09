@@ -31,8 +31,10 @@ export function proxy(request: NextRequest) {
   const csp = pathname.startsWith('/api/attachments/')
     ? ATTACHMENT_CSP
     : buildCsp(nonce, process.env.NODE_ENV === 'development', {
-        allowWasm:
-        pathname.startsWith('/tools/3d-viewer') || pathname.startsWith('/f/'),
+        // Every non-API HTML document must carry 'wasm-unsafe-eval' so Next.js
+        // client-side <Link> SPA navigation from /, /my-tasks, or /tools into
+        // /tools/3d-viewer (OpenCASCADE WASM) does not inherit a WASM-blocking CSP.
+        allowWasm: !pathname.startsWith('/api/'),
       });
 
   let res: NextResponse;
@@ -60,5 +62,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|pdf.worker.min.mjs|occt-import-js\\.wasm|occt-import-js\\.js|occt-step-worker\\.js|admin-guide/|guide/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|pdf.worker.min.mjs|occt-import-js\\.wasm|occt-import-js\\.js|occt-step-worker\\.js|pcm-capture-worklet\\.js|admin-guide/|guide/).*)'],
 };

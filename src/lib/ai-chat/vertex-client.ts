@@ -54,6 +54,14 @@ function endpoint(cfg: AiChatConfig): string {
   return `https://${location}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:generateContent`;
 }
 
+function streamEndpoint(cfg: AiChatConfig): string {
+  const { projectId, location, model } = cfg;
+  if (location === 'global') {
+    return `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/global/publishers/google/models/${model}:streamGenerateContent?alt=sse`;
+  }
+  return `https://${location}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:streamGenerateContent?alt=sse`;
+}
+
 const SYSTEM = [
   '你是 ACCSYS（公司採購／費用／簽核系統）的 AI 助手。',
   '多語系回覆原則（極重要）：請嚴格依照每回合【語言要求 / Language Instruction】指定的目標語言（繁體中文 zh-Hant、英文 English、或日文 日本語）撰寫完整回覆與思考摘要。當目標語言為英文或日文時，請將系統內的表單名稱、欄位名稱、簽核狀態與動作說明自然翻譯成專業流暢的英文或日文（單號與人名保留原名或括號並列），絕對禁止因為資料庫欄位或系統工作狀態是中文就直接用中文回覆使用者！語氣清楚精簡。',
@@ -142,7 +150,7 @@ function addUsage(
   into.total += um.totalTokenCount ?? 0;
 }
 
-function buildSystemInstructionForLocale(locale: 'zh-Hant' | 'en' | 'ja'): string {
+export function buildSystemInstructionForLocale(locale: 'zh-Hant' | 'en' | 'ja'): string {
   if (locale === 'ja') {
     return `${SYSTEM}\n\n【本ターンの強制言語設定：日本語 (ja)】現在の画面言語モードは「日（日本語）」です。過去の会話履歴（History）やツール返却値に中国語や英語が含まれていても、本ターンの思考プロセス（Thoughts）および最終回答はすべて 100% 自然で丁寧なビジネス日本語（です・ます調）で記述してください。中国語での回答は厳禁です。`;
   }
@@ -150,6 +158,239 @@ function buildSystemInstructionForLocale(locale: 'zh-Hant' | 'en' | 'ja'): strin
     return `${SYSTEM}\n\n[MANDATORY TURN LANGUAGE: English (en)] The current UI language mode is "EN (English)". Regardless of whether previous conversation history or tool outputs contain Chinese or Japanese, ALL of your thinking summaries (Thoughts) and your entire final response MUST be written 100% in clear, professional English!`;
   }
   return `${SYSTEM}\n\n【本回合強制語言設定：繁體中文 (zh-Hant)】目前畫面語言模式為「中（繁體中文）」。無論上方歷史對話紀錄（History）中是否曾出現日文（日本語）或英文，本回合的所有思考過程（Thoughts）與最終回覆必須 100% 使用繁體中文（臺灣商務用語）撰寫，嚴禁輸出日文或英文句子！`;
+}
+
+/**
+ * Merges candidate parts across `:streamGenerateContent?alt=sse` chunks while preserving
+ * opaque fields such as `thoughtSignature` and `functionCall.id` verbatim (Harness M1).
+ */
+export function mergeStreamedCandidateParts(target: Part[], incoming: Part[]): void {
+  for (const rawPart of incoming) {
+    if (!rawPart || typeof rawPart !== 'object') continue;
+    const part: Part = { ...rawPart };
+    const prev = target.length > 0 ? target[target.length - 1] : undefined;
+
+    const isPureTextLike = (p: Part | undefined): boolean =>
+      Boolean(
+        p &&
+          typeof p.text === 'string' &&
+          !p.functionCall &&
+          !p.functionResponse &&
+          !p.inlineData &&
+          !p.fileData
+      );
+
+    if (
+      prev &&
+      isPureTextLike(prev) &&
+      isPureTextLike(part) &&
+      Boolean(prev.thought) === Boolean(part.thought) &&
+      !prev.thoughtSignature
+    ) {
+      prev.text = `${String(prev.text)}${String(part.text)}`;
+      for (const [k, v] of Object.entries(part)) {
+        if (k !== 'text' && v !== undefined) {
+          prev[k] = v;
+        }
+      }
+    } else {
+      target.push(part);
+    }
+  }
+}
+
+/**
+ * Extracts complete SSE event JSON payloads from a rolling UTF-8 text buffer.
+ */
+export function drainSsePayloads(buffer: string): { events: GenerateResponse[]; rest: string } {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  const blocks = normalized.split('\n\n');
+  const rest = blocks.pop() ?? '';
+  const events: GenerateResponse[] = [];
+  for (const block of blocks) {
+    const dataLines = block
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trim())
+      .filter(Boolean);
+    if (dataLines.length === 0) continue;
+    const joined = dataLines.join('\n');
+    if (joined === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(joined) as GenerateResponse;
+      if (parsed && typeof parsed === 'object') events.push(parsed);
+    } catch {
+      // Ignore malformed keepalive line
+    }
+  }
+  return { events, rest };
+}
+
+type StreamCallbacks = {
+  onThoughtPreview?: (thought: string) => void;
+  onVisibleTextDelta?: (delta: string, snapshot: string) => void;
+};
+
+async function callGenerateStream(
+  cfg: AiChatConfig,
+  token: string,
+  contents: Array<{ role: string; parts: Part[] }>,
+  toolMode: 'AUTO' | 'NONE',
+  signal: AbortSignal,
+  trace?: TurnTrace,
+  locale: 'zh-Hant' | 'en' | 'ja' = 'zh-Hant',
+  callbacks?: StreamCallbacks
+): Promise<GenerateResponse> {
+  const body: Record<string, unknown> = {
+    systemInstruction: { parts: [{ text: buildSystemInstructionForLocale(locale) }] },
+    contents,
+    generationConfig: {
+      temperature: 0.3,
+      // Thinking models spend budget on thought parts; keep headroom for visible text.
+      maxOutputTokens: 4096,
+      thinkingConfig: { thinkingLevel: 'LOW', includeThoughts: true },
+    },
+    tools: [{ functionDeclarations: AI_CHAT_TOOL_DECLARATIONS }],
+    toolConfig: { functionCallingConfig: { mode: toolMode } },
+  };
+
+  const payloadJson = JSON.stringify(body);
+  const maxAttempts = 3;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await fetch(streamEndpoint(cfg), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'x-goog-user-project': cfg.projectId,
+      },
+      body: payloadJson,
+      signal,
+    });
+
+    if (!res.ok) {
+      const raw = await res.text();
+      // If a custom gateway does not expose :streamGenerateContent, fall back transparently once
+      if (res.status === 404 || res.status === 405 || res.status === 501) {
+        return callGenerate(cfg, token, contents, toolMode, signal, trace, locale);
+      }
+      if (attempt < maxAttempts - 1 && isRetryableHttpStatus(res.status, raw) && !signal.aborted) {
+        const delayMs = computeBackoffDelayMs(attempt);
+        trace?.emit('model.request', {
+          retryAttempt: attempt + 1,
+          httpStatus: res.status,
+          backoffDelayMs: delayMs,
+        });
+        await sleepWithAbort(delayMs, signal);
+        continue;
+      }
+
+      let detail = raw.slice(0, 240);
+      try {
+        const j = JSON.parse(raw) as { error?: { message?: string } };
+        if (j.error?.message) detail = j.error.message.slice(0, 240);
+      } catch {
+        // keep
+      }
+      throw new AiChatConfigError(`model_http_${res.status}:${detail}`);
+    }
+
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!res.body || contentType.includes('application/json')) {
+      const raw = await res.text();
+      const parsed = JSON.parse(raw) as GenerateResponse | GenerateResponse[];
+      if (Array.isArray(parsed)) {
+        const mergedParts: Part[] = [];
+        let finishReason: string | undefined;
+        let latestUsage: GenerateResponse['usageMetadata'];
+        for (const item of parsed) {
+          const itemParts = item.candidates?.[0]?.content?.parts ?? [];
+          mergeStreamedCandidateParts(mergedParts, itemParts);
+          if (item.candidates?.[0]?.finishReason) finishReason = item.candidates[0].finishReason;
+          if (item.usageMetadata) latestUsage = item.usageMetadata;
+        }
+        const visible = textFromParts(mergedParts);
+        if (visible && functionCallsFromParts(mergedParts).length === 0) {
+          callbacks?.onVisibleTextDelta?.(visible, visible);
+        }
+        return {
+          candidates: [{ content: { role: 'model', parts: mergedParts }, finishReason }],
+          usageMetadata: latestUsage,
+        };
+      }
+      const singleParts = parsed.candidates?.[0]?.content?.parts ?? [];
+      const visible = textFromParts(singleParts);
+      if (visible && functionCallsFromParts(singleParts).length === 0) {
+        callbacks?.onVisibleTextDelta?.(visible, visible);
+      }
+      return parsed;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let sseBuffer = '';
+    const mergedParts: Part[] = [];
+    let finishReason: string | undefined;
+    let latestUsage: GenerateResponse['usageMetadata'];
+    let cumulativeVisible = '';
+    let cumulativeThought = '';
+    let sawFunctionCall = false;
+
+    const consumeEvent = (ev: GenerateResponse) => {
+      const cand = ev.candidates?.[0];
+      const chunkParts = cand?.content?.parts ?? [];
+      if (cand?.finishReason) finishReason = cand.finishReason;
+      if (ev.usageMetadata) latestUsage = ev.usageMetadata;
+
+      for (const p of chunkParts) {
+        if (p.functionCall) {
+          sawFunctionCall = true;
+        }
+      }
+
+      mergeStreamedCandidateParts(mergedParts, chunkParts);
+
+      for (const p of chunkParts) {
+        if (p.thought && typeof p.text === 'string' && p.text) {
+          cumulativeThought = `${cumulativeThought}${p.text}`.slice(0, 800);
+          callbacks?.onThoughtPreview?.(cumulativeThought.trim());
+        } else if (!p.thought && typeof p.text === 'string' && p.text && !sawFunctionCall) {
+          const cleanedDelta = p.text.replace(/\*\*/g, '');
+          if (cleanedDelta) {
+            cumulativeVisible += cleanedDelta;
+            callbacks?.onVisibleTextDelta?.(cleanedDelta, cumulativeVisible.trimStart());
+          }
+        }
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      sseBuffer += decoder.decode(value, { stream: true });
+      const { events, rest } = drainSsePayloads(sseBuffer);
+      sseBuffer = rest;
+      for (const ev of events) {
+        consumeEvent(ev);
+      }
+    }
+    sseBuffer += decoder.decode();
+    if (sseBuffer.trim()) {
+      const { events } = drainSsePayloads(`${sseBuffer}\n\n`);
+      for (const ev of events) {
+        consumeEvent(ev);
+      }
+    }
+
+    return {
+      candidates: [{ content: { role: 'model', parts: mergedParts }, finishReason }],
+      usageMetadata: latestUsage,
+    };
+  }
+
+  throw new AiChatConfigError('model_http_503:max_retries_exceeded');
 }
 
 async function callGenerate(
@@ -498,7 +739,10 @@ export async function generateChatReply(
       }
 
       const thinkId = `think_${round}`;
+      const replyId = `reply_${round}`;
       const thinkStarted = Date.now();
+      let replyStarted: number | null = null;
+      let lastThoughtEmitAt = 0;
       emitStep({
         id: thinkId,
         kind: 'thinking',
@@ -512,7 +756,51 @@ export async function generateChatReply(
         contents: contents.length,
         estimatedInputTokens,
       });
-      const data = await callGenerate(cfg, token, contents, 'AUTO', taskAbort.signal, trace, locale);
+      const data = await callGenerateStream(
+        cfg,
+        token,
+        contents,
+        'AUTO',
+        taskAbort.signal,
+        trace,
+        locale,
+        {
+          onThoughtPreview: (thoughtPreview) => {
+            const now = Date.now();
+            if (now - lastThoughtEmitAt < 120) return;
+            lastThoughtEmitAt = now;
+            emitStep({
+              id: thinkId,
+              kind: 'thinking',
+              label: round === 0 ? stepThinkInitial : stepThinkFollowUp,
+              status: 'running',
+              detail: thoughtPreview || undefined,
+              startedAt: thinkStarted,
+            });
+          },
+          onVisibleTextDelta: (delta, snapshot) => {
+            if (replyStarted === null) {
+              replyStarted = Date.now();
+              emitStep({
+                id: thinkId,
+                kind: 'thinking',
+                label: round === 0 ? stepThinkInitial : stepThinkFollowUp,
+                status: 'done',
+                startedAt: thinkStarted,
+                endedAt: replyStarted,
+              });
+              emitStep({
+                id: replyId,
+                kind: 'reply',
+                label: stepReplyLabel,
+                status: 'running',
+                startedAt: replyStarted,
+              });
+            }
+            onProgress?.({ type: 'text_delta', delta, snapshot, round });
+          },
+        }
+      );
       addUsage(usage, data.usageMetadata);
       const parts = data.candidates?.[0]?.content?.parts ?? [];
       const finishReason = data.candidates?.[0]?.finishReason;
@@ -520,7 +808,7 @@ export async function generateChatReply(
       const calls = allCalls.slice(0, cfg.maxToolsPerRound);
       const overflowCalls = allCalls.slice(cfg.maxToolsPerRound);
       const thought = thoughtsFromParts(parts);
-      const thinkEnded = Date.now();
+      const thinkEnded = replyStarted ?? Date.now();
       emitStep({
         id: thinkId,
         kind: 'thinking',
@@ -542,22 +830,23 @@ export async function generateChatReply(
       });
 
       if (allCalls.length === 0) {
-        const replyId = `reply_${round}`;
-        const replyStarted = Date.now();
-        emitStep({
-          id: replyId,
-          kind: 'reply',
-          label: stepReplyLabel,
-          status: 'running',
-          startedAt: replyStarted,
-        });
+        const effectiveReplyStarted = replyStarted ?? Date.now();
+        if (replyStarted === null) {
+          emitStep({
+            id: replyId,
+            kind: 'reply',
+            label: stepReplyLabel,
+            status: 'running',
+            startedAt: effectiveReplyStarted,
+          });
+        }
         const text = textFromParts(parts) || fallbackTextFromTools();
         emitStep({
           id: replyId,
           kind: 'reply',
           label: stepReplyLabel,
           status: 'done',
-          startedAt: replyStarted,
+          startedAt: effectiveReplyStarted,
           endedAt: Date.now(),
         });
         if (!text) {
@@ -569,6 +858,16 @@ export async function generateChatReply(
           throw new AiChatConfigError('model_empty_text');
         }
         return { text, usage, toolsUsed, principalHint, blocks, openResources };
+      }
+      if (replyStarted !== null) {
+        emitStep({
+          id: replyId,
+          kind: 'reply',
+          label: stepReplyLabel,
+          status: 'done',
+          startedAt: replyStarted,
+          endedAt: Date.now(),
+        });
       }
 
       // Preserve raw model response parts verbatim (keeps thoughtSignature intact) (M1)
@@ -675,7 +974,32 @@ export async function generateChatReply(
         ],
       },
     ];
-    const final = await callGenerate(cfg, token, finalContents, 'NONE', taskAbort.signal, trace, locale);
+    let finalReplyStarted: number | null = null;
+    const finalReplyId = 'reply_final';
+    const final = await callGenerateStream(
+      cfg,
+      token,
+      finalContents,
+      'NONE',
+      taskAbort.signal,
+      trace,
+      locale,
+      {
+        onVisibleTextDelta: (delta, snapshot) => {
+          if (finalReplyStarted === null) {
+            finalReplyStarted = Date.now();
+            emitStep({
+              id: finalReplyId,
+              kind: 'reply',
+              label: stepReplyLabel,
+              status: 'running',
+              startedAt: finalReplyStarted,
+            });
+          }
+          onProgress?.({ type: 'text_delta', delta, snapshot, round: cfg.maxToolRounds });
+        },
+      }
+    );
     addUsage(usage, final.usageMetadata);
     const finalParts = final.candidates?.[0]?.content?.parts ?? [];
     const finalThought = thoughtsFromParts(finalParts);
@@ -686,8 +1010,18 @@ export async function generateChatReply(
       status: 'done',
       detail: finalThought || undefined,
       startedAt: finalThinkStarted,
-      endedAt: Date.now(),
+      endedAt: finalReplyStarted ?? Date.now(),
     });
+    if (finalReplyStarted !== null) {
+      emitStep({
+        id: finalReplyId,
+        kind: 'reply',
+        label: stepReplyLabel,
+        status: 'done',
+        startedAt: finalReplyStarted,
+        endedAt: Date.now(),
+      });
+    }
     const text = textFromParts(finalParts) || fallbackTextFromTools();
     if (!text) {
       console.warn('[ai-chat] model_empty_text after tools', {

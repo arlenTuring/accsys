@@ -7,6 +7,10 @@ export type AiChatConfig = {
   projectId: string;
   location: string;
   model: string;
+  /** Regional location for Vertex Gemini Live Bidi WebSocket (defaults to us-central1 when location is global). */
+  liveLocation: string;
+  /** Primary Vertex Gemini Live native-audio model slug (override via AI_CHAT_LIVE_MODEL). */
+  liveModel: string;
   /**
    * Optional SA email to impersonate via ADC source credentials.
    * Must be set explicitly via env — never hardcoded as a production default.
@@ -33,6 +37,7 @@ export function isLocalAppOrigin(origin: string | undefined): boolean {
 }
 
 export const DEFAULT_AI_CHAT_MODEL = 'gemini-4-carbon';
+export const DEFAULT_AI_CHAT_LIVE_MODEL = 'gemini-live-2.5-flash-native-audio';
 
 /**
  * Local: enabled when APP_ORIGIN is localhost unless AI_CHAT_ENABLED=false.
@@ -52,6 +57,10 @@ export function loadAiChatConfig(env: Env = process.env): AiChatConfig {
   const impRaw = env.AI_CHAT_IMPERSONATE_SA;
   const impersonateServiceAccount =
     impRaw === undefined || impRaw.trim() === '' ? null : impRaw.trim();
+  const location = (env.AI_CHAT_LOCATION || 'global').trim();
+  const liveLocation = (
+    env.AI_CHAT_LIVE_LOCATION || (location === 'global' ? 'us-central1' : location)
+  ).trim();
 
   return {
     enabled,
@@ -59,8 +68,10 @@ export function loadAiChatConfig(env: Env = process.env): AiChatConfig {
     projectId:
       projectId ||
       (isLocal ? '' : ''), // never invent a cloud project id
-    location: (env.AI_CHAT_LOCATION || 'global').trim(),
+    location,
     model: (env.AI_CHAT_MODEL || DEFAULT_AI_CHAT_MODEL).trim(),
+    liveLocation,
+    liveModel: (env.AI_CHAT_LIVE_MODEL || DEFAULT_AI_CHAT_LIVE_MODEL).trim(),
     impersonateServiceAccount,
     maxHistoryTurns: 20,
     maxInputChars: 6000,

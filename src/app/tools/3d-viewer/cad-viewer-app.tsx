@@ -643,6 +643,37 @@ export function CadViewerApp({
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
   const [toolbarStatusText, setToolbarStatusText] = useState('');
 
+  // Self-heal stale tabs opened prior to CSP update: probe an 8-byte valid WASM header;
+  // if the current Document CSP blocks WebAssembly compilation, reload once to pick up fresh headers.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof WebAssembly === 'undefined') return;
+    let cancelled = false;
+    const minimalWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    WebAssembly.compile(minimalWasm)
+      .then(() => {
+        try {
+          window.sessionStorage.removeItem('accsys.cad.wasmCspReloaded');
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/Content Security Policy|unsafe-eval|wasm-unsafe-eval/i.test(msg)) return;
+        try {
+          if (window.sessionStorage.getItem('accsys.cad.wasmCspReloaded') === '1') return;
+          window.sessionStorage.setItem('accsys.cad.wasmCspReloaded', '1');
+        } catch {
+          return;
+        }
+        window.location.reload();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Stage 2: Interactive Engineering Measurements
   const [measureMode, setMeasureMode] = useState(false);
   const [pendingMeasurePoint, setPendingMeasurePoint] =

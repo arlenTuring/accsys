@@ -6,11 +6,16 @@ import {
   ackLauncherEventsAction,
   createConversationAction,
   pollLauncherEventsAction,
-  sendAiChatMessage,
   startResubmissionAction,
 } from '@/lib/ai-chat/actions';
 import type { LauncherEvent } from '@/lib/ai-chat/launcher-events';
+import { streamAssistantTurnClient } from '@/lib/ai-chat/sse-turn-client';
 import { getClientActiveLocale, useI18n } from '@/lib/i18n/context';
+import { stopActiveSpeech } from '@/lib/tts/speech';
+import {
+  createStreamingSentenceSpeaker,
+  type StreamingSentenceSpeaker,
+} from '@/lib/tts/streaming-speech';
 import { SafeMarkdown } from '@/app/tools/ai-chat/safe-markdown';
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -41,6 +46,8 @@ export function GlobalAssistant({ enabled }: Props) {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [replies, setReplies] = useState<Array<{ id: string; role: 'user' | 'model'; text: string }>>([]);
+  const [streamingText, setStreamingText] = useState('');
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [unread, setUnread] = useState(0);
@@ -49,6 +56,8 @@ export function GlobalAssistant({ enabled }: Props) {
   const hoverCloseTimer = useRef<number | null>(null);
   const isComposingRef = useRef(false);
   const lastCompositionEndAtRef = useRef(0);
+  const turnAbortRef = useRef<AbortController | null>(null);
+  const speakerRef = useRef<StreamingSentenceSpeaker | null>(null);
 
   const clearHoverClose = useCallback(() => {
     if (hoverCloseTimer.current !== null) {
@@ -251,30 +260,52 @@ export function GlobalAssistant({ enabled }: Props) {
 
   function sendQuick() {
     const text = input.trim();
-    if (!text) return;
+    if (!text || pending) return;
     ensureConversation((id) => {
       const clientMessageId = crypto.randomUUID();
       setReplies((prev) => [...prev, { id: clientMessageId, role: 'user', text }]);
       setInput('');
+      setError(null);
+      setStreamingText('');
+      speakerRef.current?.interrupt();
+      stopActiveSpeech();
+
       start(async () => {
-        const res = await sendAiChatMessage({
-          message: text,
-          clientMessageId,
-          conversationId: id,
-          locale: getClientActiveLocale(locale),
-          // ISS-054
-          pagePath: pathname,
-          pageTitle: typeof document !== 'undefined' ? document.title : null,
-          source: 'floating',
-        } as Parameters<typeof sendAiChatMessage>[0] & {
-          pagePath?: string;
-          pageTitle?: string | null;
-          source?: string;
-        });
+        const abort = new AbortController();
+        turnAbortRef.current = abort;
+        const speaker = autoSpeak
+          ? createStreamingSentenceSpeaker({ uiLocale: locale })
+          : null;
+        speakerRef.current = speaker;
+
+        const res = await streamAssistantTurnClient(
+          {
+            message: text,
+            clientMessageId,
+            conversationId: id,
+            locale: getClientActiveLocale(locale),
+            pagePath: pathname,
+            pageTitle: typeof document !== 'undefined' ? document.title : null,
+            source: 'floating',
+          },
+          {
+            signal: abort.signal,
+            onTextDelta: (_delta, snapshot, round) => {
+              setStreamingText(snapshot);
+              speaker?.pushSnapshot(snapshot, round);
+            },
+          }
+        );
+
+        setStreamingText('');
         if (!res.ok) {
-          setError(res.error);
+          speaker?.interrupt();
+          if (res.error !== 'interrupted') {
+            setError(res.error);
+          }
           return;
         }
+        speaker?.finish(res.reply);
         setConversationId(res.conversationId);
         setReplies((prev) => [
           ...prev.filter((m) => m.id !== clientMessageId),
@@ -338,7 +369,46 @@ export function GlobalAssistant({ enabled }: Props) {
             <h2 id={titleId} className="text-sm font-bold text-td-blue-dark">
               {t.assistantWidget.title}
             </h2>
-            <div className="flex gap-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={autoSpeak}
+                title={
+                  locale === 'en'
+                    ? 'Read streamed replies aloud'
+                    : locale === 'ja'
+                      ? '回答を自動音声読み上げ'
+                      : '即時語音朗讀回覆'
+                }
+                onClick={() => {
+                  setAutoSpeak((prev) => {
+                    const next = !prev;
+                    if (!next) {
+                      speakerRef.current?.interrupt();
+                      stopActiveSpeech();
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-td-blue ${
+                  autoSpeak
+                    ? 'border-td-blue bg-td-blue-light text-td-blue'
+                    : 'border-[#CBD5E1] bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-3 w-3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                <span>{locale === 'en' ? 'Voice' : locale === 'ja' ? '音声' : '朗讀'}</span>
+              </button>
               <button
                 type="button"
                 className="text-xs text-td-muted underline hover:text-td-blue-dark"
@@ -470,8 +540,13 @@ export function GlobalAssistant({ enabled }: Props) {
                 <SafeMarkdown text={m.text} />
               </div>
             ))}
+            {streamingText && (
+              <div className="rounded-lg border border-td-blue/20 bg-slate-50 px-2.5 py-1.5 text-xs">
+                <SafeMarkdown text={streamingText} />
+              </div>
+            )}
             {error && <p className="text-xs text-amber-800">{error}</p>}
-            {pending && <p className="text-xs text-td-muted">{t.common.processing}</p>}
+            {pending && !streamingText && <p className="text-xs text-td-muted">{t.common.processing}</p>}
           </div>
 
           <div className="space-y-2 border-t border-td-border p-3">
@@ -517,22 +592,84 @@ export function GlobalAssistant({ enabled }: Props) {
                 {t.assistantWidget.sendButton}
               </button>
             </div>
-            <Link
-              href={conversationId ? `${FULL_PATH}?c=${encodeURIComponent(conversationId)}` : FULL_PATH}
-              className="block text-center text-xs font-medium text-td-blue underline"
-              onClick={() => {
-                setOpen(false);
-                if (conversationId) {
-                  try {
-                    sessionStorage.setItem('accsys.ai.activeConversation', conversationId);
-                  } catch {
-                    /* ignore */
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-xs">
+              <Link
+                href={conversationId ? `${FULL_PATH}?c=${encodeURIComponent(conversationId)}` : FULL_PATH}
+                className="font-medium text-td-blue underline hover:text-td-blue-dark"
+                onClick={() => {
+                  setOpen(false);
+                  if (conversationId) {
+                    try {
+                      sessionStorage.setItem('accsys.ai.activeConversation', conversationId);
+                    } catch {
+                      /* ignore */
+                    }
                   }
-                }
-              }}
-            >
-              {t.assistantWidget.continueInFull}
-            </Link>
+                }}
+              >
+                {t.assistantWidget.continueInFull}
+              </Link>
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={
+                    conversationId
+                      ? `${FULL_PATH}?c=${encodeURIComponent(conversationId)}&live=handsfree`
+                      : `${FULL_PATH}?live=handsfree`
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-0.5 font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
+                  onClick={() => {
+                    setOpen(false);
+                    if (conversationId) {
+                      try {
+                        sessionStorage.setItem('accsys.ai.activeConversation', conversationId);
+                      } catch {
+                        /* ignore */
+                      }
+                    }
+                  }}
+                >
+                  <span>
+                    {locale === 'en' ? 'Hands-Free' : locale === 'ja' ? 'ハンズフリー' : '免持對話'}
+                  </span>
+                </Link>
+                <Link
+                  href={
+                    conversationId
+                      ? `${FULL_PATH}?c=${encodeURIComponent(conversationId)}&live=1`
+                      : `${FULL_PATH}?live=1`
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-td-blue/30 bg-td-blue-light/70 px-2 py-0.5 font-semibold text-td-blue transition hover:bg-td-blue hover:text-white"
+                  onClick={() => {
+                    setOpen(false);
+                    if (conversationId) {
+                      try {
+                        sessionStorage.setItem('accsys.ai.activeConversation', conversationId);
+                      } catch {
+                        /* ignore */
+                      }
+                    }
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M3 12h2m3-5v10m4-13v16m4-11v6m3-3h2"
+                    />
+                  </svg>
+                  <span>
+                    {locale === 'en' ? 'Live Call' : locale === 'ja' ? 'Live 通話' : 'Live 通話'}
+                  </span>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       )}

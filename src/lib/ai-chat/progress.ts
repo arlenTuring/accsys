@@ -21,6 +21,14 @@ export type ChatProgressStep = {
 
 export type ChatProgressEvent =
   | { type: 'step'; step: ChatProgressStep }
+  | {
+      type: 'text_delta';
+      /** Incremental visible text chunk (already stripped of `**`). */
+      delta: string;
+      /** Cumulative visible text emitted in the current generation round. */
+      snapshot: string;
+      round: number;
+    }
   | { type: 'heartbeat'; at: number };
 
 export type TurnProgressSink = (event: ChatProgressEvent) => void;
