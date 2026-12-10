@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { gzipSync, zlibSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { computeCadBlobFingerprint } from '@/lib/cad-viewer/cad-mesh-cache';
 import {
   loadCadModelFromBuffer,
   loadCadModelFromFile,
@@ -636,5 +637,42 @@ endsolid RightBracket
     expect(multiModel.stats.totalTriangles).toBe(2);
     expect(multiModel.bounds.max[0]).toBeCloseTo(30, 3);
     expect(multiModel.bounds.max[2]).toBeCloseTo(5, 3);
+  });
+
+  it('reports monotonic percentage progress with wave merge-scatter and computes deterministic Blob cache fingerprints', async () => {
+    const stepText = new TextDecoder().decode(buildCurvedCatiaStepAssembly());
+    // Scramble DATA lines into reverse entity order (mirroring SolidWorks SwSTEP hash-bucket output)
+    const [beforeData, afterData] = stepText.split('DATA;\n');
+    const [dataBody, tailSec] = afterData.split('\nENDSEC;');
+    const reversedDataLines = dataBody
+      .split('\n')
+      .filter((l) => l.trim().length > 0)
+      .reverse()
+      .join('\n');
+    const scrambledStep = `${beforeData}DATA;\n${reversedDataLines}\nENDSEC;${tailSec}`;
+
+    const blob = new Blob([new TextEncoder().encode(scrambledStep)]);
+    const percents: number[] = [];
+
+    const model = await parsePartitionedStepBlob(blob, 'scrambled_sw.stp', {
+      onProgress: (_label, pct) => {
+        if (typeof pct === 'number') percents.push(pct);
+      },
+    });
+
+    expect(model.stats.occurrenceCount).toBe(2);
+    expect(model.stats.uniquePrototypeCount).toBe(1);
+    expect(percents.length).toBeGreaterThanOrEqual(3);
+    expect(percents[0]).toBeGreaterThanOrEqual(1);
+    expect(percents[percents.length - 1]).toBe(99);
+
+    const fp1 = await computeCadBlobFingerprint(blob);
+    const fp2 = await computeCadBlobFingerprint(blob);
+    const mutated = new Blob([
+      new TextEncoder().encode(`${scrambledStep}\n/* modified */`),
+    ]);
+    const fp3 = await computeCadBlobFingerprint(mutated);
+    expect(fp1).toBe(fp2);
+    expect(fp3).not.toBe(fp1);
   });
 });

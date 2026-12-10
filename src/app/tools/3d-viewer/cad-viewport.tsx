@@ -266,7 +266,14 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
   let currentModel: CadModel | null = null;
   let currentUpAxis: UpAxis = 'Z';
+  let currentFramedKey = '';
+  let userCameraTouched = false;
   let batches: InstancedBatch[] = [];
+
+  const handleControlsStart = () => {
+    userCameraTouched = true;
+  };
+  controls.addEventListener('start', handleControlsStart);
   let currentEdgeMaterial: THREE.LineBasicMaterial | null = null;
   const occurrenceBoxMap = new Map<string, THREE.Box3>();
   const occurrenceLookup = new Map<string, CadModel['occurrences'][number]>();
@@ -779,6 +786,13 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   };
 
   const rebuildModel = (model: CadModel, upAxis: UpAxis) => {
+    const nextFrameKey = `${model.fileName}|${model.fileSizeBytes}|${upAxis}`;
+    const isIncrementalSameModel = nextFrameKey === currentFramedKey;
+    if (!isIncrementalSameModel) {
+      currentFramedKey = nextFrameKey;
+      userCameraTouched = false;
+    }
+
     currentModel = model;
     currentUpAxis = upAxis;
     rootGroup.clear();
@@ -950,11 +964,19 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     applySectionPlane(latestSectionState);
     applyMeasurements(latestMeasureParams);
 
-    frameBoxAlongDirection(
-      fullSceneBox,
-      new THREE.Vector3(1, 0.72, 1),
-      new THREE.Vector3(0, 1, 0),
-    );
+    if (!isIncrementalSameModel || !userCameraTouched) {
+      frameBoxAlongDirection(
+        fullSceneBox,
+        new THREE.Vector3(1, 0.72, 1),
+        new THREE.Vector3(0, 1, 0),
+      );
+    } else {
+      // Expand far clipping & max orbit distance smoothly without resetting user's live camera angle!
+      perspCamera.far = Math.max(perspCamera.far, sceneSphereRadius * 80);
+      perspCamera.updateProjectionMatrix();
+      controls.maxDistance = Math.max(controls.maxDistance, sceneSphereRadius * 120);
+      requestRender();
+    }
   };
 
   const setOrthographic = (orthographic: boolean) => {
@@ -1101,6 +1123,7 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     renderer.domElement.removeEventListener('pointerup', handlePointerUp);
     renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+    controls.removeEventListener('start', handleControlsStart);
     controls.dispose();
     for (const d of disposables) d.dispose();
     for (const d of sectionDisposables) d.dispose();

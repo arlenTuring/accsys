@@ -26,10 +26,13 @@ import type {
   Mat4Tuple,
 } from './types';
 
-const STREAM_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MiB streaming chunks
-const TARGET_BATCH_BYTES = 20 * 1024 * 1024; // ~20 MiB per mini-STEP batch (keeps OCCT WASM heap < 460 MB)
-const MAX_SINGLE_JOB_BYTES = 20 * 1024 * 1024; // Split multi-solid representations exceeding 20 MiB
-const COALESCE_GAP_BYTES = 512 * 1024; // Coalesce nearby Blob.slice() ranges within 512 KiB
+const STREAM_CHUNK_BYTES = 32 * 1024 * 1024; // 32 MiB streaming chunks (fewer Blob IPC hops)
+const TARGET_BATCH_BYTES = 12 * 1024 * 1024; // ~12 MiB per mini-STEP batch (tighter load balancing across 8-10 workers)
+const MAX_SINGLE_JOB_BYTES = 8 * 1024 * 1024; // Split multi-solid representations exceeding 8 MiB into parallel sub-jobs
+const WAVE_READ_WINDOW_BYTES = 32 * 1024 * 1024; // 32 MiB sequential window for multi-batch streaming merge-scatter
+const WAVE_FAST_PREVIEW_MAX_BYTES = 56 * 1024 * 1024; // Wave 0 fast preview cap (~400-800 parts in first seconds)
+const WAVE_STEADY_MAX_BYTES = 480 * 1024 * 1024; // Memory-bounded steady-state wave cap (~480 MiB mini-STEP buffers, halved wave sweeps)
+const COALESCE_GAP_BYTES = 1024 * 1024; // 1 MiB gap coalescing for one-time Pass 2 placement coordinate reads
 const DEFAULT_CAD_RGB: [number, number, number] = [0.76, 0.8, 0.85];
 
 const LEAF_SHAPE_REP_TYPES = new Set([
@@ -62,7 +65,13 @@ const BREP_ITEM_TYPES = new Set([
   'COMPLEX_TRIANGULATED_SURFACE_SET',
 ]);
 
-export type StepProgressCallback = (label: string) => void;
+export type StepProgressCallback = (label: string, percent?: number) => void;
+
+export interface PartitionedStepParseOptions {
+  onProgress?: StepProgressCallback;
+  /** Emitted throttled (~every 2.5s) as batches complete so the 3D viewport renders interactively right away. */
+  onPartialModel?: (partialModel: CadModel) => void;
+}
 
 class StepCsrGraph {
   stmtOff: Float64Array;
@@ -654,65 +663,6 @@ function detectContextScaleToMm(
   return 1;
 }
 
-/** Coalesces sorted statement IDs into minimal `Blob.slice()` reads and returns concatenated mini-STEP bytes. */
-async function readStatementsSubsetBytes(
-  file: Blob,
-  graph: StepCsrGraph,
-  sortedIds: Uint32Array,
-  headerBytes: Uint8Array,
-  syntheticFooterText: string,
-): Promise<Uint8Array> {
-  type ByteSpan = { start: number; end: number; ids: number[] };
-  const spans: ByteSpan[] = [];
-
-  for (let i = 0; i < sortedIds.length; i++) {
-    const id = sortedIds[i];
-    const off = graph.stmtOff[id];
-    const len = graph.stmtLen[id];
-    if (len === 0) continue;
-    const end = off + len;
-    const prev = spans[spans.length - 1];
-    if (
-      prev &&
-      off >= prev.end &&
-      off - prev.end <= COALESCE_GAP_BYTES &&
-      end - prev.start <= STREAM_CHUNK_BYTES
-    ) {
-      prev.end = end;
-      prev.ids.push(id);
-    } else {
-      spans.push({ start: off, end, ids: [id] });
-    }
-  }
-
-  const footerBytes = new TextEncoder().encode(syntheticFooterText);
-  let totalOutLen = headerBytes.byteLength + footerBytes.byteLength;
-  for (let i = 0; i < sortedIds.length; i++) {
-    const len = graph.stmtLen[sortedIds[i]];
-    if (len > 0) totalOutLen += len + 1; // + '\n'
-  }
-
-  const out = new Uint8Array(totalOutLen);
-  let wp = 0;
-  out.set(headerBytes, wp);
-  wp += headerBytes.byteLength;
-
-  for (const span of spans) {
-    const buf = new Uint8Array(await file.slice(span.start, span.end).arrayBuffer());
-    for (const id of span.ids) {
-      const localStart = graph.stmtOff[id] - span.start;
-      const len = graph.stmtLen[id];
-      out.set(buf.subarray(localStart, localStart + len), wp);
-      wp += len;
-      out[wp++] = 10; // '\n'
-    }
-  }
-
-  out.set(footerBytes, wp);
-  wp += footerBytes.byteLength;
-  return wp === out.byteLength ? out : out.subarray(0, wp);
-}
-
 /** Packs an in-process `OcctMesh` into the same compact typed-array structure produced by `occt-step-worker.js`. */
 function packOcctMeshInProcess(
   mesh: OcctMesh,
@@ -975,7 +925,7 @@ class BrowserOcctWorkerSlot {
 
   private ensureWorker(): Worker {
     if (!this.worker) {
-      this.worker = new Worker('/occt-step-worker.js?v=csp2');
+      this.worker = new Worker('/occt-step-worker.js?v=fast3');
     }
     return this.worker;
   }
@@ -985,6 +935,52 @@ class BrowserOcctWorkerSlot {
       this.worker.terminate();
       this.worker = null;
     }
+  }
+
+  /** Pre-compiles OpenCASCADE WASM in background during Pass 1 file indexing; resolves `false` if unavailable. */
+  warmup(): Promise<boolean> {
+    return new Promise((resolve) => {
+      let w: Worker;
+      try {
+        w = this.ensureWorker();
+      } catch {
+        this.reset();
+        resolve(false);
+        return;
+      }
+
+      const id = this.reqSeq++;
+      const cleanup = () => {
+        w.removeEventListener('message', onMsg);
+        w.removeEventListener('error', onErr);
+      };
+      const onMsg = (ev: MessageEvent) => {
+        const data = ev.data as { id?: number; ok?: boolean } | undefined;
+        if (!data || data.id !== id) return;
+        cleanup();
+        if (!data.ok) {
+          this.reset();
+          resolve(false);
+          return;
+        }
+        resolve(true);
+      };
+      const onErr = () => {
+        cleanup();
+        this.reset();
+        resolve(false);
+      };
+
+      w.addEventListener('message', onMsg);
+      w.addEventListener('error', onErr);
+      try {
+        w.postMessage({ id, warmup: true });
+      } catch {
+        cleanup();
+        this.reset();
+        resolve(false);
+      }
+    });
   }
 
   runBatch(
@@ -1105,11 +1101,44 @@ async function runBatchInProcess(
 export async function parsePartitionedStepBlob(
   file: Blob,
   fileName: string,
-  onProgress?: StepProgressCallback,
+  onProgressOrOptions?: StepProgressCallback | PartitionedStepParseOptions,
 ): Promise<CadModel> {
+  const onProgress =
+    typeof onProgressOrOptions === 'function'
+      ? onProgressOrOptions
+      : onProgressOrOptions?.onProgress;
+  const onPartialModel =
+    typeof onProgressOrOptions === 'object' && onProgressOrOptions !== null
+      ? onProgressOrOptions.onPartialModel
+      : undefined;
+
   const startedAt = performance.now();
   const totalBytes = file.size;
 
+  // Pre-warm Web Worker pool in parallel while Pass 1 indexes the file on the main thread
+  const canUseBrowserWorkers =
+    typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  const hwThreads =
+    typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+      ? navigator.hardwareConcurrency
+      : 4;
+  const maxWorkerCap = totalBytes > 1200 * 1024 * 1024 ? 8 : 10;
+  const targetPoolSize =
+    canUseBrowserWorkers && totalBytes >= 2 * 1024 * 1024
+      ? Math.max(1, Math.min(maxWorkerCap, Math.max(2, hwThreads - 1)))
+      : canUseBrowserWorkers
+        ? Math.min(2, Math.max(1, hwThreads - 1))
+        : 0;
+  const prewarmedSlots = Array.from(
+    { length: targetPoolSize },
+    () => new BrowserOcctWorkerSlot(),
+  );
+  const prewarmPromise: Promise<boolean[]> =
+    prewarmedSlots.length > 0
+      ? Promise.all(prewarmedSlots.map((s) => s.warmup()))
+      : Promise.resolve([]);
+
+  try {
   const graph = new StepCsrGraph(
     Math.min(33_554_432, Math.max(65_536, Math.ceil(totalBytes / 60))),
     Math.min(100_663_296, Math.max(131_072, Math.ceil(totalBytes / 24))),
@@ -1145,11 +1174,29 @@ export async function parsePartitionedStepBlob(
   let carryBaseOffset = 0;
 
   // ============================================================================
-  // PASS 1: Streaming 16 MiB CSR Statement & Assembly Graph Indexer
+  // PASS 1: Pipelined 32 MiB Streaming CSR Statement & Assembly Graph Indexer
   // ============================================================================
+  let nextSlicePromise: Promise<ArrayBuffer> | null =
+    totalBytes > 0
+      ? file.slice(0, Math.min(totalBytes, STREAM_CHUNK_BYTES)).arrayBuffer()
+      : null;
+
   for (let offset = 0; offset < totalBytes; offset += STREAM_CHUNK_BYTES) {
     const end = Math.min(totalBytes, offset + STREAM_CHUNK_BYTES);
-    const sliceBytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+    const nextOffset = offset + STREAM_CHUNK_BYTES;
+    const prefetchNext =
+      nextOffset < totalBytes
+        ? file
+            .slice(
+              nextOffset,
+              Math.min(totalBytes, nextOffset + STREAM_CHUNK_BYTES),
+            )
+            .arrayBuffer()
+        : null;
+    const sliceBytes = new Uint8Array(
+      await (nextSlicePromise ?? file.slice(offset, end).arrayBuffer()),
+    );
+    nextSlicePromise = prefetchNext;
 
     let buf: Uint8Array;
     let bufBaseOffset: number;
@@ -1699,8 +1746,11 @@ export async function parsePartitionedStepBlob(
       carryBaseOffset = end;
     }
 
+    const pass1Pct =
+      totalBytes > 0 ? Math.min(18, Math.max(1, Math.round((end / totalBytes) * 18))) : 10;
     onProgress?.(
       `正在索引 STEP 幾何相依圖（${formatMb(end)} / ${formatMb(totalBytes)}）…`,
+      pass1Pct,
     );
     await yieldToUi();
   }
@@ -2344,9 +2394,9 @@ export async function parsePartitionedStepBlob(
     }
   }
 
-  // Group jobs into ~20 MiB mini-STEP batches sorted by file offset for sequential disk/Blob locality,
-  // isolating oversized (> 16 MiB) single-solid NURBS jobs so LPT parallel worker scheduling can run them concurrently.
-  const OVERSIZED_SINGLE_SOLID_BYTES = 16 * 1024 * 1024;
+  // Partition jobs into compact batches (`TARGET_BATCH_BYTES` = 12 MiB) and isolate oversized (> 10 MiB)
+  // single-solid NURBS jobs so parallel worker waves keep all CPU cores saturated without tail stragglers.
+  const OVERSIZED_SINGLE_SOLID_BYTES = 10 * 1024 * 1024;
   const normalJobs: TessellationJob[] = [];
   const monsterBatches: TessellationJob[][] = [];
 
@@ -2358,19 +2408,59 @@ export async function parsePartitionedStepBlob(
     }
   }
 
-  normalJobs.sort((a, b) => {
+  // Sort normal jobs smallest-first for initial fast-preview wave packing, then by offset for remaining batches
+  normalJobs.sort((a, b) => a.estimatedBytes - b.estimatedBytes);
+  monsterBatches.sort((a, b) => b[0].estimatedBytes - a[0].estimatedBytes);
+
+  const batchEstimatedBytes = (b: TessellationJob[]): number => {
+    let sum = 0;
+    for (let i = 0; i < b.length; i++) sum += b[i].estimatedBytes;
+    return sum;
+  };
+
+  // Pack Wave 0 fast-preview batches from the lightest normal parts so 400-800 parts render on screen right away
+  const fastPreviewBatches: TessellationJob[][] = [];
+  let previewAccumBytes = 0;
+  let normalSplitIdx = 0;
+  let curPreviewBatch: TessellationJob[] = [];
+  let curPreviewBatchBytes = 0;
+  const FAST_PREVIEW_BATCH_TARGET = 6 * 1024 * 1024;
+
+  while (
+    normalSplitIdx < normalJobs.length &&
+    previewAccumBytes < WAVE_FAST_PREVIEW_MAX_BYTES &&
+    fastPreviewBatches.length < 10
+  ) {
+    const job = normalJobs[normalSplitIdx];
+    if (
+      curPreviewBatch.length > 0 &&
+      curPreviewBatchBytes + job.estimatedBytes > FAST_PREVIEW_BATCH_TARGET
+    ) {
+      fastPreviewBatches.push(curPreviewBatch);
+      curPreviewBatch = [];
+      curPreviewBatchBytes = 0;
+      if (fastPreviewBatches.length >= 10) break;
+    }
+    curPreviewBatch.push(job);
+    curPreviewBatchBytes += job.estimatedBytes;
+    previewAccumBytes += job.estimatedBytes;
+    normalSplitIdx++;
+  }
+  if (curPreviewBatch.length > 0) {
+    fastPreviewBatches.push(curPreviewBatch);
+  }
+
+  const remainingNormalJobs = normalJobs.slice(normalSplitIdx);
+  remainingNormalJobs.sort((a, b) => {
     const offA = a.closureIds.length > 0 ? graph.stmtOff[a.closureIds[0]] : 0;
     const offB = b.closureIds.length > 0 ? graph.stmtOff[b.closureIds[0]] : 0;
     return offA - offB;
   });
 
-  // Sort monster single-solid batches largest-first (LPT) so 6 Web Workers process them simultaneously at the start
-  monsterBatches.sort((a, b) => b[0].estimatedBytes - a[0].estimatedBytes);
-
   const normalBatches: TessellationJob[][] = [];
   let pendingBatch: TessellationJob[] = [];
   let pendingBytes = 0;
-  for (const job of normalJobs) {
+  for (const job of remainingNormalJobs) {
     if (
       pendingBatch.length > 0 &&
       pendingBytes + job.estimatedBytes > TARGET_BATCH_BYTES
@@ -2386,35 +2476,56 @@ export async function parsePartitionedStepBlob(
     normalBatches.push(pendingBatch);
   }
 
-  // Place the lightest normal batch at `batches[0]` so the single-worker availability probe finishes in <100ms,
-  // immediately unleashing all Web Workers onto `monsterBatches` + remaining `normalBatches` in parallel.
-  const batches: TessellationJob[][] = [];
-  if (normalBatches.length > 0) {
-    let lightestIdx = 0;
-    let lightestBytes = Infinity;
-    for (let i = 0; i < normalBatches.length; i++) {
-      let bSum = 0;
-      for (const j of normalBatches[i]) bSum += j.estimatedBytes;
-      if (bSum < lightestBytes) {
-        lightestBytes = bSum;
-        lightestIdx = i;
-      }
-    }
-    batches.push(normalBatches[lightestIdx]);
-    batches.push(...monsterBatches);
-    for (let i = 0; i < normalBatches.length; i++) {
-      if (i !== lightestIdx) batches.push(normalBatches[i]);
-    }
-  } else {
-    batches.push(...monsterBatches);
+  // Group batches into memory-bounded streaming waves (`waves: TessellationJob[][][]`):
+  // - Wave 0: `fastPreviewBatches` (puts hundreds of parts in the interactive 3D viewport within seconds)
+  // - Waves 1..N: Interleaved `monsterBatches` + `normalBatches` (~288 MiB max per wave, LPT-sorted inside each wave)
+  const waves: TessellationJob[][][] = [];
+  if (fastPreviewBatches.length > 0) {
+    waves.push(fastPreviewBatches);
   }
 
+  const interleavedQueue: TessellationJob[][] = [];
+  let mCursor = 0;
+  let nCursor = 0;
+  while (mCursor < monsterBatches.length || nCursor < normalBatches.length) {
+    if (mCursor < monsterBatches.length) interleavedQueue.push(monsterBatches[mCursor++]);
+    if (mCursor < monsterBatches.length) interleavedQueue.push(monsterBatches[mCursor++]);
+    if (nCursor < normalBatches.length) interleavedQueue.push(normalBatches[nCursor++]);
+  }
+
+  let curWave: TessellationJob[][] = [];
+  let curWaveBytes = 0;
+  for (const b of interleavedQueue) {
+    const bBytes = batchEstimatedBytes(b);
+    if (curWave.length > 0 && curWaveBytes + bBytes > WAVE_STEADY_MAX_BYTES) {
+      // LPT (largest first) within each steady wave so heavy solids never become end-of-wave stragglers
+      curWave.sort((x, y) => batchEstimatedBytes(y) - batchEstimatedBytes(x));
+      waves.push(curWave);
+      curWave = [];
+      curWaveBytes = 0;
+    }
+    curWave.push(b);
+    curWaveBytes += bBytes;
+  }
+  if (curWave.length > 0) {
+    curWave.sort((x, y) => batchEstimatedBytes(y) - batchEstimatedBytes(x));
+    waves.push(curWave);
+  }
+
+  const totalBatchesCount = waves.reduce((acc, w) => acc + w.length, 0);
+
   // ============================================================================
-  // PASS 3: Parallel Multi-Worker (or In-Process Fallback) OpenCASCADE Tessellation
+  // PASS 3: Wave-Bucketed Sequential Merge-Scatter + Multi-Worker OCCT Tessellation
   // ============================================================================
-  const buildBatchMiniStep = async (
-    batchJobs: TessellationJob[],
-  ): Promise<Uint8Array> => {
+  type BatchPlan = {
+    orderedUnion: Uint32Array;
+    footerBytes: Uint8Array;
+    totalOutLen: number;
+  };
+
+  const textEncoder = new TextEncoder();
+
+  const prepareBatchPlan = (batchJobs: TessellationJob[]): BatchPlan => {
     currentStamp++;
     if (currentStamp >= 0xffffffff) {
       visitStamp.fill(0);
@@ -2451,7 +2562,6 @@ export async function parsePartitionedStepBlob(
     }
     if (extraPsaSeeds.length > 0) {
       const psaClosure = computeClosure(extraPsaSeeds);
-      // Note: computeClosure increments currentStamp, so check inclusion via a lightweight Set only for tiny ~20 PSA nodes
       const existing = new Set<number>(unionArr);
       for (let i = 0; i < psaClosure.ids.length; i++) {
         const pid = psaClosure.ids[i];
@@ -2537,8 +2647,6 @@ export async function parsePartitionedStepBlob(
       footerLines.push(`#${sdrId}=SHAPE_DEFINITION_REPRESENTATION(#${pdsId},#${repSynId});`);
 
       let fallbackStyleRefs = styledTargetAssignments.get(job.repId);
-      // When face-level STYLED_ITEMs are suppressed on large (>20k-entity) batches and neither rep nor solid
-      // carries a direct STYLED_ITEM, promote the dominant face PRESENTATION_STYLE_ASSIGNMENT in O(1) to the solid.
       if (
         (!fallbackStyleRefs || fallbackStyleRefs.length === 0) &&
         MAX_SUBSHAPE_STYLES_PER_BATCH === 0
@@ -2575,9 +2683,6 @@ export async function parsePartitionedStepBlob(
       }
     }
 
-    // Always attach solid/shell/representation-level STYLED_ITEMs (O(1) in OpenCASCADE XCAFDoc_ColorTool).
-    // Only emit sub-shape (ADVANCED_FACE) STYLED_ITEMs on compact batches (<= 20,000 entities) to avoid
-    // OpenCASCADE's quadratic O(F^2) `XCAFDoc_ShapeTool::AddSubShape` scan on 100k-face CATIA/SolidWorks assemblies.
     let subShapeStyleCount = 0;
     for (const cid of orderedUnion) {
       const styleRefs = styledTargetAssignments.get(cid);
@@ -2608,18 +2713,129 @@ export async function parsePartitionedStepBlob(
     footerLines.push('ENDSEC;');
     footerLines.push('END-ISO-10303-21;\n');
 
-    const miniBytes = await readStatementsSubsetBytes(
-      file,
-      graph,
-      orderedUnion,
-      headerBytes,
-      footerLines.join('\n'),
-    );
-    return normalizeStepFortranExponentsInPlace(miniBytes);
+    const footerBytes = textEncoder.encode(footerLines.join('\n'));
+    let totalOutLen = headerBytes.byteLength + footerBytes.byteLength;
+    for (let i = 0; i < orderedUnion.length; i++) {
+      const len = graph.stmtLen[orderedUnion[i]];
+      if (len > 0) totalOutLen += len + 1;
+    }
+
+    return { orderedUnion, footerBytes, totalOutLen };
   };
 
-  // Estimate physical assembly span in mm from placement origins so large vehicle/machinery assemblies
-  // use a consistent physical chord tolerance (e.g. ~2 mm on a 12 m bus) rather than generating 40k triangles per M6 bolt.
+  /**
+   * Materializes ALL mini-STEP batch buffers for an entire wave in ONE sequential `0 -> file.size` sweep!
+   * Eliminates the O(batches * file.size) Chromium `Blob.slice()` IPC storm on SolidWorks `SwSTEP` files
+   * where every part's entity IDs are scattered across the entire multi-GB file.
+   */
+  const materializeWaveMiniSteps = async (
+    waveBatches: TessellationJob[][],
+  ): Promise<Uint8Array[]> => {
+    const batchCount = waveBatches.length;
+    if (batchCount === 0) return [];
+
+    const plans = new Array<BatchPlan>(batchCount);
+    const outBufs = new Array<Uint8Array>(batchCount);
+    const readIdx = new Int32Array(batchCount);
+    const writePos = new Int32Array(batchCount);
+
+    for (let k = 0; k < batchCount; k++) {
+      const plan = prepareBatchPlan(waveBatches[k]);
+      plans[k] = plan;
+      const buf = new Uint8Array(plan.totalOutLen);
+      buf.set(headerBytes, 0);
+      outBufs[k] = buf;
+      writePos[k] = headerBytes.byteLength;
+    }
+
+    while (true) {
+      let minOff = Infinity;
+      for (let k = 0; k < batchCount; k++) {
+        const ids = plans[k].orderedUnion;
+        let ri = readIdx[k];
+        while (ri < ids.length && graph.stmtLen[ids[ri]] === 0) {
+          ri++;
+        }
+        readIdx[k] = ri;
+        if (ri < ids.length) {
+          const off = graph.stmtOff[ids[ri]];
+          if (off < minOff) minOff = off;
+        }
+      }
+
+      if (minOff === Infinity) break;
+
+      const windowStart = minOff;
+      const windowTargetEnd = Math.min(
+        totalBytes,
+        windowStart + WAVE_READ_WINDOW_BYTES,
+      );
+      let actualReadEnd = windowTargetEnd;
+
+      for (let k = 0; k < batchCount; k++) {
+        const ids = plans[k].orderedUnion;
+        let ti = readIdx[k];
+        while (ti < ids.length) {
+          const id = ids[ti];
+          const off = graph.stmtOff[id];
+          if (off >= windowTargetEnd) break;
+          const endOff = off + graph.stmtLen[id];
+          if (endOff > actualReadEnd) actualReadEnd = endOff;
+          ti++;
+        }
+      }
+      actualReadEnd = Math.min(totalBytes, actualReadEnd);
+
+      const chunk = new Uint8Array(
+        await file.slice(windowStart, actualReadEnd).arrayBuffer(),
+      );
+
+      for (let k = 0; k < batchCount; k++) {
+        const ids = plans[k].orderedUnion;
+        const dst = outBufs[k];
+        let ri = readIdx[k];
+        let wp = writePos[k];
+        while (ri < ids.length) {
+          const id = ids[ri];
+          const len = graph.stmtLen[id];
+          if (len === 0) {
+            ri++;
+            continue;
+          }
+          const off = graph.stmtOff[id];
+          if (off >= windowTargetEnd) break;
+          const localStart = off - windowStart;
+          dst.set(chunk.subarray(localStart, localStart + len), wp);
+          wp += len;
+          dst[wp++] = 10; // '\n'
+          ri++;
+        }
+        readIdx[k] = ri;
+        writePos[k] = wp;
+      }
+    }
+
+    const finalized = new Array<Uint8Array>(batchCount);
+    for (let k = 0; k < batchCount; k++) {
+      const dst = outBufs[k];
+      const fb = plans[k].footerBytes;
+      let wp = writePos[k];
+      dst.set(fb, wp);
+      wp += fb.byteLength;
+      const view = wp === dst.byteLength ? dst : dst.subarray(0, wp);
+      finalized[k] = normalizeStepFortranExponentsInPlace(view);
+    }
+    return finalized;
+  };
+
+  const buildBatchMiniStep = async (
+    batchJobs: TessellationJob[],
+  ): Promise<Uint8Array> => {
+    const arr = await materializeWaveMiniSteps([batchJobs]);
+    return arr[0];
+  };
+
+  // Estimate physical assembly span in mm from placement origins
   let minPtX = Infinity, minPtY = Infinity, minPtZ = Infinity;
   let maxPtX = -Infinity, maxPtY = -Infinity, maxPtZ = -Infinity;
   const sampleUnitScale =
@@ -2648,66 +2864,375 @@ export async function parsePartitionedStepBlob(
     activeLeafRepIds.size > 400 ||
     allJobs.length > 40 ||
     totalBytes > 120 * 1024 * 1024;
-  const isUltraLargeStep = totalBytes > 512 * 1024 * 1024;
-  const isMultiGbStep = totalBytes > 1536 * 1024 * 1024;
+  const isUltraLargeStep = totalBytes > 450 * 1024 * 1024;
+  const isMultiGbStep = totalBytes > 1200 * 1024 * 1024;
 
-  const defaultParams: OcctTriangulationParams = isMultiGbStep
-    ? {
-        // On multi-GB (1.5 GB – 5 GB) full-vehicle NURBS assemblies, per-part bounding-box-relative deflection
-        // prevents 4-meter chassis/body panels with thousands of 1mm micro-fillets from stalling BRepMesh_IncrementalMesh,
-        // while still keeping small 30mm parts accurate (~0.9mm).
-        linearUnit: 'millimeter',
-        linearDeflectionType: 'bounding_box_ratio',
-        linearDeflection: 0.03,
-        angularDeflection: 0.95,
-      }
-    : isHeavyAssembly && assemblySpanMm > 500
+  const defaultParams: OcctTriangulationParams =
+    isMultiGbStep && assemblySpanMm > 500
       ? {
           linearUnit: 'millimeter',
           linearDeflectionType: 'absolute_value',
-          linearDeflection: isUltraLargeStep
-            ? Math.max(1.8, Math.min(4.5, assemblySpanMm * 0.00035))
-            : Math.max(0.8, Math.min(3.0, assemblySpanMm * 0.00018)),
-          angularDeflection: isUltraLargeStep ? 0.78 : 0.65,
+          linearDeflection: Math.max(
+            4.5,
+            Math.min(10.0, assemblySpanMm * 0.00095),
+          ),
+          angularDeflection: 1.25,
         }
-      : isHeavyAssembly
+      : isMultiGbStep
         ? {
             linearUnit: 'millimeter',
             linearDeflectionType: 'bounding_box_ratio',
-            linearDeflection: isUltraLargeStep ? 0.014 : 0.008,
-            angularDeflection: isUltraLargeStep ? 0.78 : 0.65,
+            linearDeflection: 0.048,
+            angularDeflection: 1.25,
           }
-        : {
-            linearUnit: 'millimeter',
-          };
+        : isHeavyAssembly && assemblySpanMm > 500
+          ? {
+              linearUnit: 'millimeter',
+              linearDeflectionType: 'absolute_value',
+              linearDeflection: isUltraLargeStep
+                ? Math.max(2.5, Math.min(6.5, assemblySpanMm * 0.00055))
+                : Math.max(1.0, Math.min(3.5, assemblySpanMm * 0.00022)),
+              angularDeflection: isUltraLargeStep ? 1.05 : 0.72,
+            }
+          : isHeavyAssembly
+            ? {
+                linearUnit: 'millimeter',
+                linearDeflectionType: 'bounding_box_ratio',
+                linearDeflection: isUltraLargeStep ? 0.024 : 0.01,
+                angularDeflection: isUltraLargeStep ? 1.05 : 0.72,
+              }
+            : {
+                linearUnit: 'millimeter',
+              };
 
   const coarseRetryParams: OcctTriangulationParams = {
     linearUnit: 'millimeter',
     linearDeflectionType: 'bounding_box_ratio',
-    linearDeflection: isMultiGbStep ? 0.04 : 0.025,
-    angularDeflection: isMultiGbStep ? 1.0 : 0.88,
+    linearDeflection: isMultiGbStep ? 0.06 : isUltraLargeStep ? 0.038 : 0.025,
+    angularDeflection: isMultiGbStep ? 1.4 : isUltraLargeStep ? 1.15 : 0.9,
   };
 
   const skipEdges = isHeavyAssembly;
   const meshesByJobKey = new Map<string, PackedWorkerMesh[]>();
-  const canUseBrowserWorkers =
-    typeof window !== 'undefined' && typeof Worker !== 'undefined';
-  const hwThreads =
-    typeof navigator !== 'undefined' && navigator.hardwareConcurrency
-      ? navigator.hardwareConcurrency
-      : 4;
-  const workerCount = canUseBrowserWorkers
-    ? Math.max(1, Math.min(6, batches.length, Math.max(1, hwThreads - 1)))
-    : 0;
+
+  const nonMmScale = [...contextScaleCache.values()].find(
+    (s) => Math.abs(s - 1) > 1e-3,
+  );
+  const resolvedUnitLabel =
+    nonMmScale === undefined
+      ? 'mm'
+      : Math.abs(nonMmScale - 25.4) < 1e-2
+        ? 'in (→mm)'
+        : Math.abs(nonMmScale - 304.8) < 1e-1
+          ? 'ft (→mm)'
+          : Math.abs(nonMmScale - 10) < 1e-2
+            ? 'cm (→mm)'
+            : Math.abs(nonMmScale - 1000) < 1e-1
+              ? 'm (→mm)'
+              : Math.abs(nonMmScale - 0.001) < 1e-5
+                ? 'µm (→mm)'
+                : `×${nonMmScale} (→mm)`;
+
+  // Reusable O(1) prototype cache so incremental progressive 3D snapshots take < 5 ms to build
+  const builtProtoCache = new Map<
+    number,
+    { meshCount: number; proto: CadMeshPrototype }
+  >();
+
+  const assembleModelSnapshot = (allowEmpty: boolean): CadModel | null => {
+    const prototypes: Record<string, CadMeshPrototype> = {};
+    const repToProtoId = new Map<number, string>();
+    let totalProtoTriangles = 0;
+
+    for (const [repId, subKeys] of repSubJobKeys.entries()) {
+      let meshCount = 0;
+      for (let si = 0; si < subKeys.length; si++) {
+        const mList = meshesByJobKey.get(subKeys[si]);
+        if (mList) meshCount += mList.length;
+      }
+      if (meshCount === 0) continue;
+
+      const protoId = `step-rep-${repId}`;
+      const cached = builtProtoCache.get(repId);
+      let proto: CadMeshPrototype | null;
+
+      if (cached && cached.meshCount === meshCount) {
+        proto = cached.proto;
+      } else {
+        const collectedMeshes: PackedWorkerMesh[] = [];
+        for (let si = 0; si < subKeys.length; si++) {
+          const mList = meshesByJobKey.get(subKeys[si]);
+          if (mList) {
+            for (let mi = 0; mi < mList.length; mi++) {
+              collectedMeshes.push(mList[mi]);
+            }
+          }
+        }
+        const rep = reps.get(repId);
+        proto = mergePackedMeshesToPrototype(
+          protoId,
+          rep?.name || `Rep_${repId}`,
+          collectedMeshes,
+        );
+        if (proto) {
+          builtProtoCache.set(repId, { meshCount, proto });
+        }
+      }
+
+      if (proto) {
+        prototypes[protoId] = proto;
+        repToProtoId.set(repId, protoId);
+        totalProtoTriangles += proto.triangleCount;
+      }
+    }
+
+    if (Object.keys(prototypes).length === 0 || totalProtoTriangles === 0) {
+      if (allowEmpty) return null;
+      throw new Error(
+        `OpenCASCADE 未能從「${fileName}」萃取出有效的 3D 曲面或實體網格。`,
+      );
+    }
+
+    const occurrences: CadOccurrence[] = [];
+    let nodeSeq = 1;
+    let occSeq = 1;
+
+    const buildPdTree = (
+      pdId: number,
+      displayName: string,
+      parentMatrix: Mat4Tuple,
+      ancestorPath: string[],
+      ancestorStack: Set<number>,
+    ): CadTreeNode | null => {
+      if (ancestorStack.has(pdId)) return null;
+      ancestorStack.add(pdId);
+
+      const currentPath = [...ancestorPath, displayName];
+      const directLeaves = getLeafRepsForPd(pdId).filter((l) =>
+        repToProtoId.has(l.leafRepId),
+      );
+      const childNauos = childrenByPd.get(pdId) ?? [];
+
+      const childNodes: CadTreeNode[] = [];
+      const descendantOccIds: string[] = [];
+
+      if (directLeaves.length === 1 && childNauos.length === 0) {
+        const leaf = directLeaves[0];
+        const protoId = repToProtoId.get(leaf.leafRepId)!;
+        const proto = prototypes[protoId];
+        const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
+        const worldBounds = transformBounds(proto.localBounds, worldMatrix);
+        const nodeId = `step-node-${nodeSeq++}`;
+        const occId = `step-occ-${occSeq++}`;
+
+        occurrences.push({
+          id: occId,
+          treeNodeId: nodeId,
+          name: displayName,
+          path: currentPath,
+          prototypeId: protoId,
+          worldMatrix,
+          overrideColor: null,
+          worldBounds,
+        });
+        ancestorStack.delete(pdId);
+        return {
+          id: nodeId,
+          name: displayName,
+          kind: 'part',
+          occurrenceId: occId,
+          occurrenceIds: [occId],
+          children: [],
+        };
+      }
+
+      for (let i = 0; i < directLeaves.length; i++) {
+        const leaf = directLeaves[i];
+        const protoId = repToProtoId.get(leaf.leafRepId)!;
+        const proto = prototypes[protoId];
+        const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
+        const worldBounds = transformBounds(proto.localBounds, worldMatrix);
+        const partName =
+          directLeaves.length === 1
+            ? displayName
+            : `${displayName} [${i + 1}]`;
+        const nodeId = `step-node-${nodeSeq++}`;
+        const occId = `step-occ-${occSeq++}`;
+
+        occurrences.push({
+          id: occId,
+          treeNodeId: nodeId,
+          name: partName,
+          path: [...currentPath, ...(directLeaves.length > 1 ? [partName] : [])],
+          prototypeId: protoId,
+          worldMatrix,
+          overrideColor: null,
+          worldBounds,
+        });
+        descendantOccIds.push(occId);
+        childNodes.push({
+          id: nodeId,
+          name: partName,
+          kind: 'part',
+          occurrenceId: occId,
+          occurrenceIds: [occId],
+          children: [],
+        });
+      }
+
+      for (const nauo of childNauos) {
+        const relMat =
+          nauoTransform.get(nauo.id) ?? ([...IDENTITY_MAT4] as Mat4Tuple);
+        const childWorld = multiplyMat4(parentMatrix, relMat);
+        const baseChildName = getProductLabel(nauo.relatedPd);
+        const childNode = buildPdTree(
+          nauo.relatedPd,
+          baseChildName,
+          childWorld,
+          currentPath,
+          ancestorStack,
+        );
+        if (childNode) {
+          childNodes.push(childNode);
+          for (let oi = 0; oi < childNode.occurrenceIds.length; oi++) {
+            descendantOccIds.push(childNode.occurrenceIds[oi]);
+          }
+        }
+      }
+
+      ancestorStack.delete(pdId);
+      if (descendantOccIds.length === 0) return null;
+
+      return {
+        id: `step-node-${nodeSeq++}`,
+        name: displayName,
+        kind: 'assembly',
+        occurrenceId: null,
+        occurrenceIds: descendantOccIds,
+        children: childNodes,
+      };
+    };
+
+    const topNodes: CadTreeNode[] = [];
+    for (const rPd of rootPds) {
+      const built = buildPdTree(
+        rPd,
+        getProductLabel(rPd),
+        [...IDENTITY_MAT4] as Mat4Tuple,
+        [],
+        new Set<number>(),
+      );
+      if (built) topNodes.push(built);
+    }
+
+    if (occurrences.length === 0) {
+      for (const [repId, protoId] of repToProtoId.entries()) {
+        const proto = prototypes[protoId];
+        const partName = proto.name || `Part_${repId}`;
+        const nodeId = `step-node-${nodeSeq++}`;
+        const occId = `step-occ-${occSeq++}`;
+        const worldMatrix = [...IDENTITY_MAT4] as Mat4Tuple;
+        const worldBounds: CadBoundingBox = proto.localBounds;
+        occurrences.push({
+          id: occId,
+          treeNodeId: nodeId,
+          name: partName,
+          path: [fileName, partName],
+          prototypeId: protoId,
+          worldMatrix,
+          overrideColor: null,
+          worldBounds,
+        });
+        topNodes.push({
+          id: nodeId,
+          name: partName,
+          kind: 'part',
+          occurrenceId: occId,
+          occurrenceIds: [occId],
+          children: [],
+        });
+      }
+    }
+
+    const rootNode: CadTreeNode =
+      topNodes.length === 1
+        ? topNodes[0]
+        : {
+            id: 'step-root',
+            name: fileName.replace(/\.[^.]+$/, '') || fileName,
+            kind: 'assembly',
+            occurrenceId: null,
+            occurrenceIds: occurrences.map((o) => o.id),
+            children: topNodes,
+          };
+
+    let totalTriangles = 0;
+    let totalVertices = 0;
+    for (const occ of occurrences) {
+      const p = prototypes[occ.prototypeId];
+      if (p) {
+        totalTriangles += p.triangleCount;
+        totalVertices += p.vertexCount;
+      }
+    }
+
+    return {
+      fileName,
+      fileSizeBytes: totalBytes,
+      format: 'step',
+      defaultUpAxis: 'Z',
+      unitLabel: resolvedUnitLabel,
+      rootNode,
+      prototypes,
+      occurrences,
+      bounds: mergeBounds(occurrences.map((o) => o.worldBounds)),
+      stats: {
+        uniquePrototypeCount: Object.keys(prototypes).length,
+        occurrenceCount: occurrences.length,
+        totalTriangles,
+        totalVertices,
+        binarySkippedCount: 0,
+        parseDurationMs: Math.round(performance.now() - startedAt),
+      },
+      warnings: [],
+    };
+  };
 
   let completedBatches = 0;
   let completedJobs = 0;
   const totalJobsCount = allJobs.length;
+  let lastPartialEmitAt = 0;
+  let lastEmittedMeshKeysCount = 0;
 
-  const reportBatchProgress = () => {
+  const maybeEmitPartialSnapshot = (force = false) => {
+    if (!onPartialModel) return;
+    if (completedJobs >= totalJobsCount) return; // Final pass emits complete model
+    if (meshesByJobKey.size === 0 || meshesByJobKey.size === lastEmittedMeshKeysCount) {
+      return;
+    }
+    const now = performance.now();
+    if (!force && now - lastPartialEmitAt < 2500) return;
+    const partial = assembleModelSnapshot(true);
+    if (partial) {
+      lastPartialEmitAt = performance.now();
+      lastEmittedMeshKeysCount = meshesByJobKey.size;
+      onPartialModel(partial);
+    }
+  };
+
+  const reportBatchProgress = (forcePartial = false) => {
+    const jobRatio = totalJobsCount > 0 ? completedJobs / totalJobsCount : 0;
+    const batchRatio =
+      totalBatchesCount > 0 ? completedBatches / totalBatchesCount : 0;
+    const blendedRatio = jobRatio * 0.65 + batchRatio * 0.35;
+    const pct = Math.min(98, Math.max(20, Math.round(20 + blendedRatio * 78)));
+    const liveHint =
+      lastEmittedMeshKeysCount > 0 ? ' · 畫面已可自由旋轉檢視' : '';
     onProgress?.(
-      `正在三角化 NURBS 曲面零件（批次 ${completedBatches} / ${batches.length}，已完成 ${completedJobs.toLocaleString()} / ${totalJobsCount.toLocaleString()} 件）…`,
+      `正在平行三角化 NURBS 曲面零件（批次 ${completedBatches} / ${totalBatchesCount}，已完成 ${completedJobs.toLocaleString()} / ${totalJobsCount.toLocaleString()} 件${liveHint}）…`,
+      pct,
     );
+    maybeEmitPartialSnapshot(forcePartial);
   };
 
   const executeBatchWithFallbackSplit = async (
@@ -2718,12 +3243,16 @@ export async function parsePartitionedStepBlob(
       params: OcctTriangulationParams,
     ) => Promise<Map<string, PackedWorkerMesh[]>>,
     useCoarse = false,
+    prebuiltBytes?: Uint8Array,
   ): Promise<void> => {
     const isOversizedSingleSolid =
       batchJobs.length === 1 &&
       batchJobs[0].estimatedBytes > OVERSIZED_SINGLE_SOLID_BYTES;
     const effectiveCoarse = useCoarse || isOversizedSingleSolid;
-    const bytes = await buildBatchMiniStep(batchJobs);
+    const bytes =
+      prebuiltBytes && prebuiltBytes.byteLength > 0
+        ? prebuiltBytes
+        : await buildBatchMiniStep(batchJobs);
     const keys = batchJobs.map((j) => j.jobKey);
     try {
       const result = await runner(
@@ -2753,7 +3282,9 @@ export async function parsePartitionedStepBlob(
       }
       if (!effectiveCoarse) {
         try {
-          const singleRes = await runner(bytes, keys, coarseRetryParams);
+          const retryBytes =
+            bytes.byteLength > 0 ? bytes : await buildBatchMiniStep(batchJobs);
+          const singleRes = await runner(retryBytes, keys, coarseRetryParams);
           for (const [k, v] of singleRes.entries()) {
             meshesByJobKey.set(k, v);
           }
@@ -2765,336 +3296,93 @@ export async function parsePartitionedStepBlob(
     }
   };
 
-  let ranWithWorkers = false;
-  if (workerCount > 0 && batches.length > 0) {
-    const slots = Array.from(
-      { length: workerCount },
-      () => new BrowserOcctWorkerSlot(),
-    );
-    try {
-      // Probe first batch on slot 0 to confirm `/occt-step-worker.js` is reachable (e.g. falls back gracefully in unit test mocks)
-      const firstBatch = batches[0];
-      const firstBytes = await buildBatchMiniStep(firstBatch);
-      const firstParams =
-        firstBatch.length === 1 &&
-        firstBatch[0].estimatedBytes > OVERSIZED_SINGLE_SOLID_BYTES
-          ? coarseRetryParams
-          : defaultParams;
-      const firstMap = await slots[0].runBatch(
-        firstBytes,
-        firstBatch.map((j) => j.jobKey),
-        firstParams,
-        skipEdges,
-      );
-      for (const [k, v] of firstMap.entries()) {
-        meshesByJobKey.set(k, v);
-      }
-      completedBatches = 1;
-      completedJobs += firstBatch.length;
-      reportBatchProgress();
-      ranWithWorkers = true;
+  const prewarmStatuses = await prewarmPromise;
+  const readySlots: BrowserOcctWorkerSlot[] = [];
+  for (let i = 0; i < prewarmedSlots.length; i++) {
+    if (prewarmStatuses[i] && readySlots.length < totalBatchesCount) {
+      readySlots.push(prewarmedSlots[i]);
+    } else {
+      prewarmedSlots[i].reset();
+    }
+  }
 
-      let nextBatchIdx = 1;
-      const runSlotLoop = async (slot: BrowserOcctWorkerSlot) => {
-        while (nextBatchIdx < batches.length) {
-          const bIdx = nextBatchIdx++;
-          const batchJobs = batches[bIdx];
-          await executeBatchWithFallbackSplit(batchJobs, (b, keys, params) =>
-            slot.runBatch(b, keys, params, skipEdges),
+  if (waves.length > 0) {
+    onProgress?.(
+      `正在準備第 1 / ${waves.length} 波幾何資料區塊（共 ${totalJobsCount.toLocaleString()} 件獨立零件）…`,
+      20,
+    );
+    await yieldToUi();
+
+    let nextWaveBuffersPromise: Promise<Uint8Array[]> | null =
+      materializeWaveMiniSteps(waves[0]);
+
+    for (let wIdx = 0; wIdx < waves.length; wIdx++) {
+      const waveBatches = waves[wIdx];
+      const waveBuffers = await nextWaveBuffersPromise!;
+
+      // Overlap main-thread sequential Blob prefetch of wave (wIdx + 1) with Worker C++ WASM execution of wave wIdx!
+      nextWaveBuffersPromise =
+        wIdx + 1 < waves.length
+          ? materializeWaveMiniSteps(waves[wIdx + 1])
+          : null;
+
+      if (readySlots.length > 0) {
+        let localIdx = 0;
+        const activeSlots = readySlots.slice(
+          0,
+          Math.min(readySlots.length, waveBatches.length),
+        );
+        const runWaveSlot = async (slot: BrowserOcctWorkerSlot) => {
+          while (localIdx < waveBatches.length) {
+            const k = localIdx++;
+            const batchJobs = waveBatches[k];
+            const buf = waveBuffers[k];
+            waveBuffers[k] = new Uint8Array(0); // Release reference immediately as buffer transfers to Worker
+            await executeBatchWithFallbackSplit(
+              batchJobs,
+              (b, keys, params) => slot.runBatch(b, keys, params, skipEdges),
+              false,
+              buf,
+            );
+            completedBatches++;
+            reportBatchProgress(false);
+          }
+        };
+        await Promise.all(activeSlots.map((slot) => runWaveSlot(slot)));
+      } else {
+        for (let k = 0; k < waveBatches.length; k++) {
+          const batchJobs = waveBatches[k];
+          const buf = waveBuffers[k];
+          waveBuffers[k] = new Uint8Array(0);
+          await executeBatchWithFallbackSplit(
+            batchJobs,
+            (b, keys, params) => runBatchInProcess(b, keys, params, skipEdges),
+            false,
+            buf,
           );
           completedBatches++;
-          reportBatchProgress();
+          reportBatchProgress(false);
+          await yieldToUi();
         }
-      };
-
-      await Promise.all(slots.map((slot) => runSlotLoop(slot)));
-    } catch {
-      if (!ranWithWorkers) {
-        // Worker script unavailable (e.g. non-HTTP test runner) -> transparent in-process fallback below
-        meshesByJobKey.clear();
-        completedBatches = 0;
-        completedJobs = 0;
       }
-    } finally {
-      for (const s of slots) s.reset();
-    }
-  }
 
-  if (!ranWithWorkers) {
-    for (let bIdx = 0; bIdx < batches.length; bIdx++) {
-      const batchJobs = batches[bIdx];
-      await executeBatchWithFallbackSplit(batchJobs, (b, keys, params) =>
-        runBatchInProcess(b, keys, params, skipEdges),
-      );
-      completedBatches = bIdx + 1;
-      reportBatchProgress();
-      await yieldToUi();
+      // Guarantee an immediate 3D viewport snapshot right after Wave 0 (Fast Preview Wave) finishes!
+      if (wIdx === 0) {
+        maybeEmitPartialSnapshot(true);
+      }
     }
   }
 
   // ============================================================================
-  // PASS 4: Assemble Prototypes, Hierarchical BOM Tree & World Occurrences
+  // PASS 4: Assemble Final Prototypes, Hierarchical BOM Tree & World Occurrences
   // ============================================================================
-  onProgress?.('正在組裝 3D 零件階層與世界座標矩陣…');
+  onProgress?.('正在組裝完整 3D 零件階層與世界座標矩陣…', 99);
   await yieldToUi();
 
-  const prototypes: Record<string, CadMeshPrototype> = {};
-  const repToProtoId = new Map<number, string>();
-  let totalProtoTriangles = 0;
-
-  for (const [repId, subKeys] of repSubJobKeys.entries()) {
-    const collectedMeshes: PackedWorkerMesh[] = [];
-    for (const sk of subKeys) {
-      const mList = meshesByJobKey.get(sk);
-      if (mList) {
-        for (let mi = 0; mi < mList.length; mi++) {
-          collectedMeshes.push(mList[mi]);
-        }
-      }
-    }
-    if (collectedMeshes.length === 0) continue;
-    const rep = reps.get(repId);
-    const protoId = `step-rep-${repId}`;
-    const proto = mergePackedMeshesToPrototype(
-      protoId,
-      rep?.name || `Rep_${repId}`,
-      collectedMeshes,
-    );
-    if (proto) {
-      prototypes[protoId] = proto;
-      repToProtoId.set(repId, protoId);
-      totalProtoTriangles += proto.triangleCount;
+  return assembleModelSnapshot(false)!;
+  } finally {
+    for (const s of prewarmedSlots) {
+      s.reset();
     }
   }
-
-  if (Object.keys(prototypes).length === 0 || totalProtoTriangles === 0) {
-    throw new Error(
-      `OpenCASCADE 未能從「${fileName}」萃取出有效的 3D 曲面或實體網格。`,
-    );
-  }
-
-  const occurrences: CadOccurrence[] = [];
-  let nodeSeq = 1;
-  let occSeq = 1;
-
-  const buildPdTree = (
-    pdId: number,
-    displayName: string,
-    parentMatrix: Mat4Tuple,
-    ancestorPath: string[],
-    ancestorStack: Set<number>,
-  ): CadTreeNode | null => {
-    if (ancestorStack.has(pdId)) return null;
-    ancestorStack.add(pdId);
-
-    const currentPath = [...ancestorPath, displayName];
-    const directLeaves = getLeafRepsForPd(pdId).filter((l) =>
-      repToProtoId.has(l.leafRepId),
-    );
-    const childNauos = childrenByPd.get(pdId) ?? [];
-
-    const childNodes: CadTreeNode[] = [];
-    const descendantOccIds: string[] = [];
-
-    // Direct leaf representations owned by this ProductDefinition
-    if (directLeaves.length === 1 && childNauos.length === 0) {
-      const leaf = directLeaves[0];
-      const protoId = repToProtoId.get(leaf.leafRepId)!;
-      const proto = prototypes[protoId];
-      const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
-      const worldBounds = transformBounds(proto.localBounds, worldMatrix);
-      const nodeId = `step-node-${nodeSeq++}`;
-      const occId = `step-occ-${occSeq++}`;
-
-      occurrences.push({
-        id: occId,
-        treeNodeId: nodeId,
-        name: displayName,
-        path: currentPath,
-        prototypeId: protoId,
-        worldMatrix,
-        overrideColor: null,
-        worldBounds,
-      });
-      ancestorStack.delete(pdId);
-      return {
-        id: nodeId,
-        name: displayName,
-        kind: 'part',
-        occurrenceId: occId,
-        occurrenceIds: [occId],
-        children: [],
-      };
-    }
-
-    for (let i = 0; i < directLeaves.length; i++) {
-      const leaf = directLeaves[i];
-      const protoId = repToProtoId.get(leaf.leafRepId)!;
-      const proto = prototypes[protoId];
-      const worldMatrix = multiplyMat4(parentMatrix, leaf.localMatrix);
-      const worldBounds = transformBounds(proto.localBounds, worldMatrix);
-      const partName =
-        directLeaves.length === 1
-          ? displayName
-          : `${displayName} [${i + 1}]`;
-      const nodeId = `step-node-${nodeSeq++}`;
-      const occId = `step-occ-${occSeq++}`;
-
-      occurrences.push({
-        id: occId,
-        treeNodeId: nodeId,
-        name: partName,
-        path: [...currentPath, ...(directLeaves.length > 1 ? [partName] : [])],
-        prototypeId: protoId,
-        worldMatrix,
-        overrideColor: null,
-        worldBounds,
-      });
-      descendantOccIds.push(occId);
-      childNodes.push({
-        id: nodeId,
-        name: partName,
-        kind: 'part',
-        occurrenceId: occId,
-        occurrenceIds: [occId],
-        children: [],
-      });
-    }
-
-    // Assembly child occurrences via NEXT_ASSEMBLY_USAGE_OCCURRENCE
-    for (const nauo of childNauos) {
-      const relMat =
-        nauoTransform.get(nauo.id) ?? ([...IDENTITY_MAT4] as Mat4Tuple);
-      const childWorld = multiplyMat4(parentMatrix, relMat);
-      const baseChildName = getProductLabel(nauo.relatedPd);
-      const childNode = buildPdTree(
-        nauo.relatedPd,
-        baseChildName,
-        childWorld,
-        currentPath,
-        ancestorStack,
-      );
-      if (childNode) {
-        childNodes.push(childNode);
-        for (let oi = 0; oi < childNode.occurrenceIds.length; oi++) {
-          descendantOccIds.push(childNode.occurrenceIds[oi]);
-        }
-      }
-    }
-
-    ancestorStack.delete(pdId);
-    if (descendantOccIds.length === 0) return null;
-
-    return {
-      id: `step-node-${nodeSeq++}`,
-      name: displayName,
-      kind: 'assembly',
-      occurrenceId: null,
-      occurrenceIds: descendantOccIds,
-      children: childNodes,
-    };
-  };
-
-  const topNodes: CadTreeNode[] = [];
-  for (const rPd of rootPds) {
-    const built = buildPdTree(
-      rPd,
-      getProductLabel(rPd),
-      [...IDENTITY_MAT4] as Mat4Tuple,
-      [],
-      new Set<number>(),
-    );
-    if (built) topNodes.push(built);
-  }
-
-  // Fallback for flat STEP files without PRODUCT_DEFINITION / SDR bindings
-  if (occurrences.length === 0) {
-    for (const [repId, protoId] of repToProtoId.entries()) {
-      const proto = prototypes[protoId];
-      const partName = proto.name || `Part_${repId}`;
-      const nodeId = `step-node-${nodeSeq++}`;
-      const occId = `step-occ-${occSeq++}`;
-      const worldMatrix = [...IDENTITY_MAT4] as Mat4Tuple;
-      const worldBounds: CadBoundingBox = proto.localBounds;
-      occurrences.push({
-        id: occId,
-        treeNodeId: nodeId,
-        name: partName,
-        path: [fileName, partName],
-        prototypeId: protoId,
-        worldMatrix,
-        overrideColor: null,
-        worldBounds,
-      });
-      topNodes.push({
-        id: nodeId,
-        name: partName,
-        kind: 'part',
-        occurrenceId: occId,
-        occurrenceIds: [occId],
-        children: [],
-      });
-    }
-  }
-
-  const rootNode: CadTreeNode =
-    topNodes.length === 1
-      ? topNodes[0]
-      : {
-          id: 'step-root',
-          name: fileName.replace(/\.[^.]+$/, '') || fileName,
-          kind: 'assembly',
-          occurrenceId: null,
-          occurrenceIds: occurrences.map((o) => o.id),
-          children: topNodes,
-        };
-
-  let totalTriangles = 0;
-  let totalVertices = 0;
-  for (const occ of occurrences) {
-    const p = prototypes[occ.prototypeId];
-    if (p) {
-      totalTriangles += p.triangleCount;
-      totalVertices += p.vertexCount;
-    }
-  }
-
-  const nonMmScale = [...contextScaleCache.values()].find(
-    (s) => Math.abs(s - 1) > 1e-3,
-  );
-  const resolvedUnitLabel =
-    nonMmScale === undefined
-      ? 'mm'
-      : Math.abs(nonMmScale - 25.4) < 1e-2
-        ? 'in (→mm)'
-        : Math.abs(nonMmScale - 304.8) < 1e-1
-          ? 'ft (→mm)'
-          : Math.abs(nonMmScale - 10) < 1e-2
-            ? 'cm (→mm)'
-            : Math.abs(nonMmScale - 1000) < 1e-1
-              ? 'm (→mm)'
-              : Math.abs(nonMmScale - 0.001) < 1e-5
-                ? 'µm (→mm)'
-                : `×${nonMmScale} (→mm)`;
-
-  return {
-    fileName,
-    fileSizeBytes: totalBytes,
-    format: 'step',
-    defaultUpAxis: 'Z',
-    unitLabel: resolvedUnitLabel,
-    rootNode,
-    prototypes,
-    occurrences,
-    bounds: mergeBounds(occurrences.map((o) => o.worldBounds)),
-    stats: {
-      uniquePrototypeCount: Object.keys(prototypes).length,
-      occurrenceCount: occurrences.length,
-      totalTriangles,
-      totalVertices,
-      binarySkippedCount: 0,
-      parseDurationMs: Math.round(performance.now() - startedAt),
-    },
-    warnings: [],
-  };
 }

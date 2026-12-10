@@ -1,4 +1,9 @@
 import { gunzipSync, inflateSync, unzlibSync, unzipSync } from 'fflate';
+import {
+  MIN_CACHEABLE_CAD_BYTES,
+  readCachedCadModel,
+  writeCachedCadModel,
+} from './cad-mesh-cache';
 import { parse3dxmlEntries } from './parse-3dxml';
 import { parseGlbOrGltfBuffer } from './parse-glb';
 import { parseFacetedStepBlob } from './parse-step-faceted';
@@ -687,12 +692,21 @@ async function probeStepGeometryFlavor(
 async function parseStepWithResilientFallbacks(
   fileOrBytes: Blob | Uint8Array,
   fileName: string,
-  onProgress?: StepProgressCallback,
+  options?: LoadCadFileOptions,
 ): Promise<CadModel> {
+  const onProgress = options?.onProgress;
+  const onPartialModel = options?.onPartialModel;
   const rawBlob =
     fileOrBytes instanceof Blob
       ? fileOrBytes
       : new Blob([toExactArrayBuffer(normalizeUtf16CadBytes(fileOrBytes))]);
+
+  if (rawBlob.size >= MIN_CACHEABLE_CAD_BYTES) {
+    const cached = await readCachedCadModel(rawBlob, fileName, onProgress);
+    if (cached) {
+      return cached;
+    }
+  }
 
   // Normalize UTF-16 STEP blobs (< 256 MB) upfront so Blob.slice scanners read clean ASCII/UTF-8 bytes
   let blob = rawBlob;
@@ -709,11 +723,18 @@ async function parseStepWithResilientFallbacks(
 
   const { hasCurvedBRep, hasAp242Tessellated } = await probeStepGeometryFlavor(blob);
 
+  const persistIfLarge = (parsed: CadModel): CadModel => {
+    if (rawBlob.size >= MIN_CACHEABLE_CAD_BYTES) {
+      void writeCachedCadModel(rawBlob, parsed);
+    }
+    return parsed;
+  };
+
   // Pure AP242 tessellated STEP (no curved NURBS): OpenCASCADE 7.6 in occt-import-js skips TRIANGULATED_FACE,
   // whereas our native faceted/tessellated reader extracts exact vertex/normal/strip topology directly.
   if (hasAp242Tessellated && !hasCurvedBRep) {
     try {
-      return await parseFacetedStepBlob(blob, fileName);
+      return persistIfLarge(await parseFacetedStepBlob(blob, fileName));
     } catch {
       // Fall through to partitioned/monolithic OCCT
     }
@@ -723,32 +744,49 @@ async function parseStepWithResilientFallbacks(
   if (blob.size > STREAMING_STEP_THRESHOLD_BYTES) {
     if (hasCurvedBRep) {
       try {
-        return await parsePartitionedStepBlob(blob, fileName, onProgress);
+        return persistIfLarge(
+          await parsePartitionedStepBlob(blob, fileName, {
+            onProgress,
+            onPartialModel,
+          }),
+        );
       } catch (partErr) {
         try {
-          return await parseFacetedStepBlob(blob, fileName);
+          return persistIfLarge(await parseFacetedStepBlob(blob, fileName));
         } catch {
           throw partErr;
         }
       }
     }
     try {
-      return await parseFacetedStepBlob(blob, fileName);
+      return persistIfLarge(await parseFacetedStepBlob(blob, fileName));
     } catch {
-      return await parsePartitionedStepBlob(blob, fileName, onProgress);
+      return persistIfLarge(
+        await parsePartitionedStepBlob(blob, fileName, {
+          onProgress,
+          onPartialModel,
+        }),
+      );
     }
   }
 
   // Smaller STEP (<= 24 MB): try fast monolithic OCCT first, then fault-isolated partitioned OCCT, then faceted/AP242 reader
   const exactBuffer = await blob.arrayBuffer();
   try {
-    return await parseStepIgesOrBrepBuffer(exactBuffer, fileName, 'step');
+    return persistIfLarge(
+      await parseStepIgesOrBrepBuffer(exactBuffer, fileName, 'step'),
+    );
   } catch (occtErr) {
     try {
-      return await parseFacetedStepBlob(blob, fileName);
+      return persistIfLarge(await parseFacetedStepBlob(blob, fileName));
     } catch {
       try {
-        return await parsePartitionedStepBlob(blob, fileName, onProgress);
+        return persistIfLarge(
+          await parsePartitionedStepBlob(blob, fileName, {
+            onProgress,
+            onPartialModel,
+          }),
+        );
       } catch {
         throw occtErr;
       }
@@ -760,7 +798,7 @@ async function dispatchUnzippedCadEntries(
   entries: Record<string, Uint8Array>,
   fileName: string,
   archiveSizeBytes: number,
-  onProgress?: StepProgressCallback,
+  options?: LoadCadFileOptions,
 ): Promise<CadModel> {
   const keys = Object.keys(entries).filter(
     (k) => !k.startsWith('__MACOSX/') && !k.split('/').pop()?.startsWith('._'),
@@ -831,7 +869,7 @@ async function dispatchUnzippedCadEntries(
       innerName = stripCompressedCadExtension(innerName);
     }
     if (brepKind === 'step') {
-      return parseStepWithResilientFallbacks(entryBytes, innerName, onProgress);
+      return parseStepWithResilientFallbacks(entryBytes, innerName, options);
     }
     return parseStepIgesOrBrepBuffer(
       toExactArrayBuffer(entryBytes),
@@ -898,6 +936,7 @@ async function dispatchUnzippedCadEntries(
 
 export type LoadCadFileOptions = {
   onProgress?: StepProgressCallback;
+  onPartialModel?: (partialModel: CadModel) => void;
 };
 
 /**
@@ -951,7 +990,7 @@ export async function loadCadModelFromFile(
           entries,
           fileName,
           file.size,
-          options?.onProgress,
+          options,
         );
       }
       const buffer = await file.arrayBuffer();
@@ -960,7 +999,7 @@ export async function loadCadModelFromFile(
         entries,
         fileName,
         file.size,
-        options?.onProgress,
+        options,
       );
     }
 
@@ -969,11 +1008,7 @@ export async function loadCadModelFromFile(
       detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName);
 
     if (brepKind === 'step') {
-      return await parseStepWithResilientFallbacks(
-        file,
-        fileName,
-        options?.onProgress,
-      );
+      return await parseStepWithResilientFallbacks(file, fileName, options);
     }
 
     if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {

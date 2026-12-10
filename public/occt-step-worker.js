@@ -86,16 +86,22 @@ function packOcctMesh(mesh, transferList, skipEdges) {
   let indices;
 
   if (!hasDistinctFaceColors) {
-    positions = Float32Array.from(srcPos);
-    indices = Uint32Array.from(srcIdx.length === triCount * 3 ? srcIdx : srcIdx.slice(0, triCount * 3));
+    positions = new Float32Array(srcPos);
+    indices =
+      srcIdx.length === triCount * 3
+        ? new Uint32Array(srcIdx)
+        : new Uint32Array(srcIdx.slice(0, triCount * 3));
     normals = hasValidNormals
-      ? Float32Array.from(srcNorm)
+      ? new Float32Array(srcNorm)
       : computeVertexNormals(positions, indices);
     colors = new Float32Array(srcVertexCount * 3);
-    for (let v = 0; v < srcVertexCount; v++) {
-      colors[v * 3] = defaultRgb[0];
-      colors[v * 3 + 1] = defaultRgb[1];
-      colors[v * 3 + 2] = defaultRgb[2];
+    const cr = defaultRgb[0];
+    const cg = defaultRgb[1];
+    const cb = defaultRgb[2];
+    for (let v = 0; v < colors.length; v += 3) {
+      colors[v] = cr;
+      colors[v + 1] = cg;
+      colors[v + 2] = cb;
     }
   } else {
     const triR = new Float32Array(triCount);
@@ -259,6 +265,10 @@ self.onmessage = async function (ev) {
   if (!msg || typeof msg.id !== 'number') return;
   try {
     const occt = await ensureOcct();
+    if (msg.warmup) {
+      self.postMessage({ id: msg.id, ok: true, jobs: [] });
+      return;
+    }
     const bytes = msg.bytes instanceof Uint8Array ? msg.bytes : new Uint8Array(msg.bytes);
     const result = occt.ReadStepFile(bytes, msg.params || { linearUnit: 'millimeter' });
     if (!result || !result.success) {

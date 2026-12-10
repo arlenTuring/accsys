@@ -623,12 +623,15 @@ export function CadViewerApp({
   const lastToolbarAnnounceRef = useRef('');
   const autoLoadedInitialRef = useRef(false);
   const measureSeqRef = useRef(0);
+  const activeLoadSeqRef = useRef(0);
 
   const [model, setModel] = useState<CadModel | null>(null);
   const [activeSource, setActiveSource] = useState<ActiveCadSource>({
     kind: 'local',
   });
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null);
+  const [loadingPercent, setLoadingPercent] = useState<number | null>(null);
+  const [isStreamingPartial, setIsStreamingPartial] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
@@ -1004,6 +1007,7 @@ export function CadViewerApp({
 
   const handleLoadFile = useCallback(
     async (file: File) => {
+      const loadSeq = ++activeLoadSeqRef.current;
       const fileName = file.name;
       const lower = fileName.toLowerCase();
       const isOcct =
@@ -1019,22 +1023,54 @@ export function CadViewerApp({
         file.size >= 50 * 1024 * 1024 ? `（${formatBytes(file.size)}）` : '';
       setLoadingLabel(
         isOcct
-          ? `正在啟動 OpenCASCADE 幾何核心三角化 ${fileName}${sizeTag}…`
+          ? `正在啟動多執行緒 OpenCASCADE 幾何核心解析 ${fileName}${sizeTag}…`
           : `正在於本機解碼 ${fileName}${sizeTag}…`,
       );
+      setLoadingPercent(isOcct ? 1 : null);
+      setIsStreamingPartial(false);
       setErrorMessage(null);
+      let appliedPartial = false;
       try {
         await new Promise((r) => window.setTimeout(r, 16));
         const parsed = await loadCadModelFromFile(file, fileName, {
-          onProgress: (progressLabel) => setLoadingLabel(progressLabel),
+          onProgress: (progressLabel, pct) => {
+            if (loadSeq !== activeLoadSeqRef.current) return;
+            setLoadingLabel(progressLabel);
+            if (typeof pct === 'number') {
+              setLoadingPercent(pct);
+            }
+          },
+          onPartialModel: (partialModel) => {
+            if (loadSeq !== activeLoadSeqRef.current) return;
+            setIsStreamingPartial(true);
+            if (!appliedPartial) {
+              appliedPartial = true;
+              applyLoadedModel(partialModel);
+            } else {
+              setModel(partialModel);
+            }
+          },
         });
-        applyLoadedModel(parsed);
+        if (loadSeq !== activeLoadSeqRef.current) return;
+        if (appliedPartial) {
+          setModel(parsed);
+          setExpandedNodeIds((prev) =>
+            prev.size <= 3 ? collectExpandableNodeIds(parsed.rootNode, 2) : prev,
+          );
+        } else {
+          applyLoadedModel(parsed);
+        }
       } catch (err) {
+        if (loadSeq !== activeLoadSeqRef.current) return;
         setErrorMessage(
           err instanceof Error ? err.message : '解析 3D 檔案時發生未預期錯誤。',
         );
       } finally {
-        setLoadingLabel(null);
+        if (loadSeq === activeLoadSeqRef.current) {
+          setLoadingLabel(null);
+          setLoadingPercent(null);
+          setIsStreamingPartial(false);
+        }
       }
     },
     [applyLoadedModel],
@@ -1756,13 +1792,37 @@ export function CadViewerApp({
         </div>
       </header>
 
-      {/* Native <progress> indicator during local parsing */}
+      {/* Determinate progress indicator + live progressive streaming badge */}
       {loadingLabel && (
-        <div className="card flex items-center gap-3 border-td-blue/30 bg-td-blue-light/60 py-3">
-          <label htmlFor="cad-parse-progress" className="text-sm font-medium text-td-blue-dark">
-            {loadingLabel}
-          </label>
-          <progress id="cad-parse-progress" className="h-2 flex-1 accent-td-blue" />
+        <div className="card space-y-2 border-td-blue/30 bg-td-blue-light/60 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="cad-parse-progress"
+              className="text-sm font-medium text-td-blue-dark"
+            >
+              {loadingLabel}
+            </label>
+            <div className="flex items-center gap-2">
+              {isStreamingPartial && (
+                <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" aria-hidden="true" />
+                  漸進串流預覽中 · 可直接旋轉與檢視
+                </span>
+              )}
+              {loadingPercent !== null && (
+                <span className="font-mono text-xs font-bold tabular-nums text-td-blue">
+                  {loadingPercent}%
+                </span>
+              )}
+            </div>
+          </div>
+          <progress
+            id="cad-parse-progress"
+            className="h-2 w-full accent-td-blue"
+            {...(loadingPercent !== null
+              ? { value: loadingPercent, max: 100 }
+              : {})}
+          />
         </div>
       )}
 
