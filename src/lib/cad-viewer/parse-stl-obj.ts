@@ -26,6 +26,179 @@ const OBJ_PALETTE: [number, number, number][] = [
 ];
 
 /**
+ * Detects whether an STL buffer is Binary STL vs ASCII STL, accurately handling
+ * real-world edge cases:
+ * - `Ip023`: Binary STL whose 80-byte header starts with `"solid ..."` (SolidWorks / Rhino / Blender / Netfabb)
+ * - `Ip056`: Binary STL whose declared facet count disagrees with file length (padded or slightly truncated)
+ * - `Ip022`: ASCII STL with multiple `solid ... endsolid` blocks
+ */
+function detectBinaryStl(bytes: Uint8Array, dv: DataView): boolean {
+  if (bytes.byteLength < 84) return false;
+  const triCount = dv.getUint32(80, true);
+  const expectedLen = 84 + triCount * 50;
+
+  const probeEnd = Math.min(bytes.byteLength, 1024);
+  const probeStr = new TextDecoder('iso-8859-1').decode(
+    bytes.subarray(0, probeEnd),
+  );
+  const looksLikeAsciiStl =
+    /^\s*solid\b/i.test(probeStr) &&
+    /\bfacet\s+normal\b/i.test(probeStr) &&
+    /\bvertex\b/i.test(probeStr);
+
+  if (triCount > 0 && expectedLen === bytes.byteLength && !looksLikeAsciiStl) {
+    return true;
+  }
+  if (looksLikeAsciiStl) {
+    return false;
+  }
+  if (bytes.byteLength >= 134) {
+    // Check for binary NUL or control bytes in facet body [84..probeEnd]
+    for (let i = 84; i < probeEnd; i++) {
+      const b = bytes[i];
+      if (b === 0 || (b < 9 && b !== 0)) {
+        return true;
+      }
+    }
+    if (
+      triCount > 0 &&
+      expectedLen <= bytes.byteLength &&
+      expectedLen + 4096 >= bytes.byteLength
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function decodeBinaryStlTriangles(
+  bytes: Uint8Array,
+  dv: DataView,
+): {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  indices: Uint32Array;
+} {
+  const maxPossible = Math.max(0, Math.floor((bytes.byteLength - 84) / 50));
+  const declaredCount = dv.getUint32(80, true);
+  const triCount =
+    declaredCount > 0 && declaredCount <= maxPossible
+      ? declaredCount
+      : maxPossible;
+
+  // Detect Materialise Magics "COLOR=" header if present
+  const headerAscii = new TextDecoder('ascii').decode(bytes.subarray(0, 80));
+  const magicsMode = headerAscii.includes('COLOR=');
+
+  const positions = new Float32Array(triCount * 9);
+  const normals = new Float32Array(triCount * 9);
+  const colors = new Float32Array(triCount * 9);
+  const indices = new Uint32Array(triCount * 3);
+
+  let validTris = 0;
+  for (let t = 0; t < triCount; t++) {
+    const off = 84 + t * 50;
+    let nx = dv.getFloat32(off, true);
+    let ny = dv.getFloat32(off + 4, true);
+    let nz = dv.getFloat32(off + 8, true);
+
+    const v0x = dv.getFloat32(off + 12, true);
+    const v0y = dv.getFloat32(off + 16, true);
+    const v0z = dv.getFloat32(off + 20, true);
+    const v1x = dv.getFloat32(off + 24, true);
+    const v1y = dv.getFloat32(off + 28, true);
+    const v1z = dv.getFloat32(off + 32, true);
+    const v2x = dv.getFloat32(off + 36, true);
+    const v2y = dv.getFloat32(off + 40, true);
+    const v2z = dv.getFloat32(off + 44, true);
+
+    if (
+      !Number.isFinite(v0x) ||
+      !Number.isFinite(v0y) ||
+      !Number.isFinite(v0z) ||
+      !Number.isFinite(v1x) ||
+      !Number.isFinite(v1y) ||
+      !Number.isFinite(v1z) ||
+      !Number.isFinite(v2x) ||
+      !Number.isFinite(v2y) ||
+      !Number.isFinite(v2z)
+    ) {
+      continue;
+    }
+
+    if (
+      !Number.isFinite(nx) ||
+      !Number.isFinite(ny) ||
+      !Number.isFinite(nz) ||
+      Math.hypot(nx, ny, nz) < 1e-6
+    ) {
+      const ux = v1x - v0x;
+      const uy = v1y - v0y;
+      const uz = v1z - v0z;
+      const vx = v2x - v0x;
+      const vy = v2y - v0y;
+      const vz = v2z - v0z;
+      nx = uy * vz - uz * vy;
+      ny = uz * vx - ux * vz;
+      nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      nz /= len;
+    }
+
+    const attr = dv.getUint16(off + 48, true);
+    let r = STL_DEFAULT_RGB[0];
+    let g = STL_DEFAULT_RGB[1];
+    let b = STL_DEFAULT_RGB[2];
+    if (attr & 0x8000) {
+      const c0 = (attr & 0x1f) / 31;
+      const c1 = ((attr >> 5) & 0x1f) / 31;
+      const c2 = ((attr >> 10) & 0x1f) / 31;
+      if (magicsMode) {
+        r = c0;
+        g = c1;
+        b = c2;
+      } else {
+        r = c2;
+        g = c1;
+        b = c0;
+      }
+    }
+
+    const pBase = validTris * 9;
+    positions[pBase] = v0x;
+    positions[pBase + 1] = v0y;
+    positions[pBase + 2] = v0z;
+    positions[pBase + 3] = v1x;
+    positions[pBase + 4] = v1y;
+    positions[pBase + 5] = v1z;
+    positions[pBase + 6] = v2x;
+    positions[pBase + 7] = v2y;
+    positions[pBase + 8] = v2z;
+
+    for (let k = 0; k < 3; k++) {
+      normals[pBase + k * 3] = nx;
+      normals[pBase + k * 3 + 1] = ny;
+      normals[pBase + k * 3 + 2] = nz;
+      colors[pBase + k * 3] = r;
+      colors[pBase + k * 3 + 1] = g;
+      colors[pBase + k * 3 + 2] = b;
+      indices[validTris * 3 + k] = validTris * 3 + k;
+    }
+    validTris++;
+  }
+
+  return {
+    positions: validTris === triCount ? positions : positions.subarray(0, validTris * 9),
+    normals: validTris === triCount ? normals : normals.subarray(0, validTris * 9),
+    colors: validTris === triCount ? colors : colors.subarray(0, validTris * 9),
+    indices: validTris === triCount ? indices : indices.subarray(0, validTris * 3),
+  };
+}
+
+/**
  * Parses both Binary STL (including VisCAM/Materialise 16-bit per-triangle RGB) and ASCII STL into a `CadModel`.
  */
 export function parseStlBuffer(
@@ -35,24 +208,9 @@ export function parseStlBuffer(
   const t0 = performance.now();
   const bytes = new Uint8Array(buffer);
   const cleanName = fileName.replace(/\.[^.]+$/, '') || 'STL_Part';
+  const dv = new DataView(buffer);
 
-  let isBinary = false;
-  if (bytes.byteLength >= 84) {
-    const dv = new DataView(buffer);
-    const triCount = dv.getUint32(80, true);
-    const expectedLen = 84 + triCount * 50;
-    if (triCount > 0 && expectedLen === bytes.byteLength) {
-      isBinary = true;
-    } else if (bytes.byteLength > 84) {
-      // Check if non-ASCII bytes appear in body when header wasn't strictly sized
-      const headerStr = new TextDecoder('ascii').decode(bytes.subarray(0, Math.min(256, bytes.length)));
-      if (!headerStr.trimStart().startsWith('solid') || !headerStr.includes('facet')) {
-        if (triCount > 0 && expectedLen <= bytes.byteLength && expectedLen + 512 >= bytes.byteLength) {
-          isBinary = true;
-        }
-      }
-    }
-  }
+  const isBinary = detectBinaryStl(bytes, dv);
 
   let positions: Float32Array;
   let normals: Float32Array;
@@ -60,116 +218,43 @@ export function parseStlBuffer(
   let indices: Uint32Array;
 
   if (isBinary) {
-    const dv = new DataView(buffer);
-    const maxPossible = Math.floor((bytes.byteLength - 84) / 50);
-    const declaredCount = dv.getUint32(80, true);
-    const triCount = Math.min(declaredCount, maxPossible);
-
-    // Detect Materialise Magics "COLOR=" header if present
-    const headerAscii = new TextDecoder('ascii').decode(bytes.subarray(0, 80));
-    const magicsMode = headerAscii.includes('COLOR=');
-
-    positions = new Float32Array(triCount * 9);
-    normals = new Float32Array(triCount * 9);
-    colors = new Float32Array(triCount * 9);
-    indices = new Uint32Array(triCount * 3);
-
-    for (let t = 0; t < triCount; t++) {
-      const off = 84 + t * 50;
-      let nx = dv.getFloat32(off, true);
-      let ny = dv.getFloat32(off + 4, true);
-      let nz = dv.getFloat32(off + 8, true);
-
-      const v0x = dv.getFloat32(off + 12, true);
-      const v0y = dv.getFloat32(off + 16, true);
-      const v0z = dv.getFloat32(off + 20, true);
-      const v1x = dv.getFloat32(off + 24, true);
-      const v1y = dv.getFloat32(off + 28, true);
-      const v1z = dv.getFloat32(off + 32, true);
-      const v2x = dv.getFloat32(off + 36, true);
-      const v2y = dv.getFloat32(off + 40, true);
-      const v2z = dv.getFloat32(off + 44, true);
-
-      if (Math.hypot(nx, ny, nz) < 1e-6) {
-        const ux = v1x - v0x;
-        const uy = v1y - v0y;
-        const uz = v1z - v0z;
-        const vx = v2x - v0x;
-        const vy = v2y - v0y;
-        const vz = v2z - v0z;
-        nx = uy * vz - uz * vy;
-        ny = uz * vx - ux * vz;
-        nz = ux * vy - uy * vx;
-        const len = Math.hypot(nx, ny, nz) || 1;
-        nx /= len;
-        ny /= len;
-        nz /= len;
-      }
-
-      const attr = dv.getUint16(off + 48, true);
-      let r = STL_DEFAULT_RGB[0];
-      let g = STL_DEFAULT_RGB[1];
-      let b = STL_DEFAULT_RGB[2];
-      if (attr & 0x8000) {
-        const c0 = (attr & 0x1f) / 31;
-        const c1 = ((attr >> 5) & 0x1f) / 31;
-        const c2 = ((attr >> 10) & 0x1f) / 31;
-        if (magicsMode) {
-          r = c0;
-          g = c1;
-          b = c2;
-        } else {
-          r = c2;
-          g = c1;
-          b = c0;
-        }
-      }
-
-      const pBase = t * 9;
-      positions[pBase] = v0x;
-      positions[pBase + 1] = v0y;
-      positions[pBase + 2] = v0z;
-      positions[pBase + 3] = v1x;
-      positions[pBase + 4] = v1y;
-      positions[pBase + 5] = v1z;
-      positions[pBase + 6] = v2x;
-      positions[pBase + 7] = v2y;
-      positions[pBase + 8] = v2z;
-
-      for (let k = 0; k < 3; k++) {
-        normals[pBase + k * 3] = nx;
-        normals[pBase + k * 3 + 1] = ny;
-        normals[pBase + k * 3 + 2] = nz;
-        colors[pBase + k * 3] = r;
-        colors[pBase + k * 3 + 1] = g;
-        colors[pBase + k * 3 + 2] = b;
-        indices[t * 3 + k] = t * 3 + k;
-      }
-    }
+    ({ positions, normals, colors, indices } = decodeBinaryStlTriangles(
+      bytes,
+      dv,
+    ));
   } else {
     const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
     const posArr: number[] = [];
-    const vertexRegex = /vertex\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/g;
+    const vertexRegex = /vertex\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?)/gi;
     let m: RegExpExecArray | null;
     while ((m = vertexRegex.exec(text)) !== null) {
-      posArr.push(
-        Number.parseFloat(m[1]),
-        Number.parseFloat(m[2]),
-        Number.parseFloat(m[3]),
-      );
+      const x = Number.parseFloat(m[1].replace(/[dD]/, 'e'));
+      const y = Number.parseFloat(m[2].replace(/[dD]/, 'e'));
+      const z = Number.parseFloat(m[3].replace(/[dD]/, 'e'));
+      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+        posArr.push(x, y, z);
+      }
     }
 
     const triCount = Math.floor(posArr.length / 9);
-    positions = new Float32Array(posArr.slice(0, triCount * 9));
-    indices = new Uint32Array(triCount * 3);
-    colors = new Float32Array(triCount * 9);
-    for (let i = 0; i < triCount * 3; i++) {
-      indices[i] = i;
-      colors[i * 3] = STL_DEFAULT_RGB[0];
-      colors[i * 3 + 1] = STL_DEFAULT_RGB[1];
-      colors[i * 3 + 2] = STL_DEFAULT_RGB[2];
+    if (triCount === 0 && bytes.byteLength >= 134) {
+      // Fallback: file had ASCII-like header without valid `vertex` lines -> decode as Binary STL
+      ({ positions, normals, colors, indices } = decodeBinaryStlTriangles(
+        bytes,
+        dv,
+      ));
+    } else {
+      positions = new Float32Array(posArr.slice(0, triCount * 9));
+      indices = new Uint32Array(triCount * 3);
+      colors = new Float32Array(triCount * 9);
+      for (let i = 0; i < triCount * 3; i++) {
+        indices[i] = i;
+        colors[i * 3] = STL_DEFAULT_RGB[0];
+        colors[i * 3 + 1] = STL_DEFAULT_RGB[1];
+        colors[i * 3 + 2] = STL_DEFAULT_RGB[2];
+      }
+      normals = computeVertexNormals(positions, indices);
     }
-    normals = computeVertexNormals(positions, indices);
   }
 
   if (indices.length === 0) {

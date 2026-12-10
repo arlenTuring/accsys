@@ -106,12 +106,15 @@ export async function updateAndConfirmHandoverLinesAction(
 export async function completeInventoryHandoverFormAction(batchId: string) {
   const blocked = await assetGate();
   if (blocked) return blocked;
-  const result = await handover.completeInventoryHandoverForm(await getCurrentEmployee(), batchId);
+  const actor = await getCurrentEmployee();
+  const result = await handover.completeInventoryHandoverForm(actor, batchId);
   if (result.ok) {
     revalidatePath('/assets');
     revalidatePath('/assets/mine');
     revalidatePath('/assets/inventory-forms');
     revalidatePath(`/assets/inventory-forms/${batchId}`);
+    const detail = await handover.getInventoryHandoverFormDetail(actor, batchId);
+    return { ...result, detail };
   }
   return result;
 }
@@ -119,12 +122,15 @@ export async function completeInventoryHandoverFormAction(batchId: string) {
 export async function voidInventoryHandoverFormAction(batchId: string, reason?: string) {
   const blocked = await assetGate();
   if (blocked) return blocked;
-  const result = await handover.voidInventoryHandoverForm(await getCurrentEmployee(), batchId, reason);
+  const actor = await getCurrentEmployee();
+  const result = await handover.voidInventoryHandoverForm(actor, batchId, reason);
   if (result.ok) {
     revalidatePath('/assets');
     revalidatePath('/assets/mine');
     revalidatePath('/assets/inventory-forms');
     revalidatePath(`/assets/inventory-forms/${batchId}`);
+    const detail = await handover.getInventoryHandoverFormDetail(actor, batchId);
+    return { ...result, detail };
   }
   return result;
 }
@@ -135,8 +141,9 @@ export async function reassignInventoryHandoverCustodianAction(
 ) {
   const blocked = await assetGate();
   if (blocked) return blocked;
+  const actor = await getCurrentEmployee();
   const result = await handover.reassignInventoryHandoverCustodian(
-    await getCurrentEmployee(),
+    actor,
     batchId,
     newCustodianEmployeeId,
   );
@@ -145,6 +152,8 @@ export async function reassignInventoryHandoverCustodianAction(
     revalidatePath('/assets/mine');
     revalidatePath('/assets/inventory-forms');
     revalidatePath(`/assets/inventory-forms/${batchId}`);
+    const detail = await handover.getInventoryHandoverFormDetail(actor, batchId);
+    return { ...result, detail };
   }
   return result;
 }

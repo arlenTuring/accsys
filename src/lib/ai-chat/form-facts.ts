@@ -61,6 +61,7 @@ const FIELD_MAP: Record<string, FieldMap> = {
   'purchase-request': { what: ['items'] },
   'purchase-order': { what: ['items'] },
   'budget-request': { what: ['items'] },
+  'budget-plan-request': { what: ['planTitle', 'items'] },
   'budget-change': { what: ['reason'] },
   acceptance: { what: ['items'], when: ['acceptanceDate'] },
 };
@@ -259,7 +260,7 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
 
   for (const r of rows) {
     const data = ((r.data ?? {}) as Record<string, unknown>);
-    if (r.key === 'budget-request') {
+    if (r.key === 'budget-request' || r.key === 'budget-plan-request') {
       if (isUuid(data.targetDepartmentId)) deptIds.add(data.targetDepartmentId);
       if (isUuid(data.targetProjectId)) projIds.add(data.targetProjectId);
     } else if (r.key === 'budget-change') {
@@ -330,7 +331,7 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
       ? factsFromData(r.key, parsed.schema, rawData)
       : { what: null, when: null, where: null };
 
-    if (r.key === 'budget-request') {
+    if (r.key === 'budget-request' || r.key === 'budget-plan-request') {
       const fy = textOf(rawData.fiscalYear);
       const isProject = rawData.budgetScope === 'project';
       const targetProj = isUuid(rawData.targetProjectId) ? projById.get(rawData.targetProjectId) : undefined;

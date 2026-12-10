@@ -296,6 +296,38 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
   let animFrameId = 0;
   let needsRender = true;
+  const sceneSphereCenter = new THREE.Vector3(0, 0, 0);
+  let sceneSphereRadius = 100;
+
+  const tightenPerspectiveClipPlanes = () => {
+    const camDistToCenter = perspCamera.position.distanceTo(sceneSphereCenter);
+    const camDistToTarget = perspCamera.position.distanceTo(controls.target);
+    const r = Math.max(sceneSphereRadius, 1e-4);
+    // Tightly bracket the scene bounding sphere while allowing ultra-close inspection of sub-millimeter details
+    const minNearFloor = Math.max(r * 1e-5, 1e-5);
+    const idealFar = Math.max(
+      camDistToCenter + r * 2.8,
+      camDistToTarget * 8,
+      r * 4,
+    );
+    // Keep far/near ratio within ~50,000 for crisp 24-bit depth buffer precision (eliminates Z-fighting)
+    const idealNear = Math.max(
+      Math.min(
+        Math.max(camDistToCenter - r * 1.35, minNearFloor),
+        camDistToTarget * 0.15,
+      ),
+      idealFar / 65_000,
+      minNearFloor,
+    );
+    if (
+      Math.abs(perspCamera.near - idealNear) / Math.max(perspCamera.near, 1e-6) > 0.08 ||
+      Math.abs(perspCamera.far - idealFar) / Math.max(perspCamera.far, 1e-3) > 0.08
+    ) {
+      perspCamera.near = idealNear;
+      perspCamera.far = idealFar;
+      perspCamera.updateProjectionMatrix();
+    }
+  };
 
   const requestRender = () => {
     needsRender = true;
@@ -303,11 +335,29 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
   controls.addEventListener('change', requestRender);
 
+  const handleContextLost = (ev: Event) => {
+    ev.preventDefault();
+  };
+
+  const handleContextRestored = () => {
+    if (currentModel) {
+      rebuildModel(currentModel, currentUpAxis);
+    } else {
+      requestRender();
+    }
+  };
+
+  renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+  renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
   const tick = () => {
     animFrameId = window.requestAnimationFrame(tick);
     const updated = controls.update();
     if (updated || needsRender) {
       needsRender = false;
+      if (activeCamera === perspCamera) {
+        tightenPerspectiveClipPlanes();
+      }
       renderer.render(scene, activeCamera);
     }
   };
@@ -364,10 +414,8 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
           currentUpAxis,
         );
         if (occ && proto) {
-          const snapRadiusMm = Math.max(
-            0.4,
-            Math.min(5.0, currentModel.bounds.diagonal * 0.012),
-          );
+          const diag = Math.max(currentModel.bounds.diagonal, 1e-4);
+          const snapRadiusMm = Math.min(diag * 0.015, Math.max(diag * 0.004, 5.0));
           const snapped = snapHitPointToTriangleVertex(
             rawCadPoint,
             proto,
@@ -447,7 +495,7 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     const size = new THREE.Vector3();
     box.getCenter(center);
     box.getSize(size);
-    const radius = Math.max(size.length() * 0.5, 1);
+    const radius = Math.max(size.length() * 0.5, 1e-4);
 
     const aspect =
       container.clientHeight > 0
@@ -462,8 +510,8 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     const dir = dirVec.clone().normalize();
     const camPos = center.clone().addScaledVector(dir, distance);
 
-    perspCamera.near = Math.max(radius * 0.002, 0.05);
-    perspCamera.far = Math.max(distance * 30, radius * 80, 10_000);
+    perspCamera.near = Math.max(radius * 0.001, 1e-5);
+    perspCamera.far = Math.max(distance * 30, radius * 80);
     perspCamera.position.copy(camPos);
     if (upVec) perspCamera.up.copy(upVec);
     perspCamera.updateProjectionMatrix();
@@ -473,13 +521,16 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     orthoCamera.right = (orthoFrustumHeight * aspect) / 2;
     orthoCamera.top = orthoFrustumHeight / 2;
     orthoCamera.bottom = -orthoFrustumHeight / 2;
-    orthoCamera.near = -Math.max(distance * 20, radius * 50, 10_000);
-    orthoCamera.far = Math.max(distance * 20, radius * 50, 10_000);
+    const orthoDepth = Math.max(distance * 20, radius * 50, 10);
+    orthoCamera.near = -orthoDepth;
+    orthoCamera.far = orthoDepth;
     orthoCamera.position.copy(camPos);
     orthoCamera.zoom = 1;
     if (upVec) orthoCamera.up.copy(upVec);
     orthoCamera.updateProjectionMatrix();
 
+    controls.minDistance = Math.max(radius * 0.001, 1e-5);
+    controls.maxDistance = Math.max(radius * 120, distance * 40);
     controls.target.copy(center);
     controls.update();
     requestRender();
@@ -590,10 +641,11 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
       return;
     }
 
-    const markerRadius = Math.max(
-      0.6,
-      Math.min(4.5, currentModel.bounds.diagonal * 0.009),
-    );
+    const diag = Math.max(currentModel.bounds.diagonal, 1e-4);
+    const markerRadius =
+      diag < 2
+        ? diag * 0.012
+        : Math.max(0.4, Math.min(diag * 0.008, Math.max(4.5, diag * 0.003)));
 
     if (params.pendingMeasurePoint || params.measurements.length > 0) {
       const sphereGeom = new THREE.SphereGeometry(markerRadius, 14, 10);
@@ -778,6 +830,10 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     currentEdgeMaterial = edgeMaterial;
     disposables.push(edgeMaterial);
 
+    const totalOccurrences = model.occurrences.length;
+    let emittedEdgeLineDraws = 0;
+    const MAX_EDGE_LINE_DRAW_CALLS = 3000;
+
     for (const [protoId, occList] of grouped.entries()) {
       const proto = model.prototypes[protoId];
       if (!proto) continue;
@@ -804,8 +860,15 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
       const instMesh = new THREE.InstancedMesh(geom, mat, occList.length);
       instMesh.frustumCulled = false;
 
+      // Avoid 15,000+ separate LineSegments draw calls on massive fastener-heavy assemblies
+      const allowEdgesForBatch =
+        proto.edgeSegments.length >= 6 &&
+        (totalOccurrences <= MAX_EDGE_LINE_DRAW_CALLS ||
+          (occList.length <= 120 &&
+            emittedEdgeLineDraws + occList.length <= MAX_EDGE_LINE_DRAW_CALLS));
+
       let sharedEdgeGeom: THREE.BufferGeometry | null = null;
-      if (proto.edgeSegments.length >= 6) {
+      if (allowEdgesForBatch) {
         sharedEdgeGeom = new THREE.BufferGeometry();
         sharedEdgeGeom.setAttribute(
           'position',
@@ -839,6 +902,7 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
           line.matrix.copy(m);
           rootGroup.add(line);
           edgeLines.push(line);
+          emittedEdgeLineDraws++;
         }
       });
 
@@ -865,12 +929,16 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     fullSceneBox.getSize(sceneSize);
     fullSceneBox.getCenter(sceneCenter);
 
-    const horizontalSpan = Math.max(sceneSize.x, sceneSize.z, 60);
-    const gridExtent = Math.ceil((horizontalSpan * 2.2) / 20) * 20;
+    sceneSphereCenter.copy(sceneCenter);
+    sceneSphereRadius = Math.max(sceneSize.length() * 0.5, 1e-4);
+
+    const rawSpan = Math.max(sceneSize.x, sceneSize.z, sceneSize.y * 0.5, 1e-3);
+    const gridExtent =
+      rawSpan >= 20 ? Math.ceil((rawSpan * 2.2) / 20) * 20 : rawSpan * 2.4;
     const gridHelper = new THREE.GridHelper(gridExtent, 20, 0x94a3b8, 0xcbd5e1);
     gridHelper.position.set(
       sceneCenter.x,
-      fullSceneBox.min.y - Math.max(sceneSize.y * 0.01, 0.2),
+      fullSceneBox.min.y - Math.max(sceneSize.y * 0.01, rawSpan * 0.003),
       sceneCenter.z,
     );
     gridGroup.add(gridHelper);
@@ -1031,6 +1099,8 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     resizeObserver.disconnect();
     renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
     renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+    renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
     controls.dispose();
     for (const d of disposables) d.dispose();
     for (const d of sectionDisposables) d.dispose();

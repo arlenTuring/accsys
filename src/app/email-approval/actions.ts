@@ -2,6 +2,10 @@
 
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import {
+  quickApproveFormAction,
+  quickReturnFormAction,
+} from '@/lib/applications/quick-actions';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { approveSubmissionStep, returnSubmissionStep } from '@/lib/custom-forms/service';
 import { getDb } from '@/lib/db';
@@ -9,14 +13,6 @@ import { employees, formSubmissions } from '@/lib/db/schema';
 import { verifyEmailApprovalToken } from '@/lib/email/approval-token';
 import { checkFeatureEnabledForFormTarget } from '@/lib/feature-flags/assert-path';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
-import {
-  assertVersion,
-  decideCurrentStep,
-  fail,
-  lockForm,
-  runInTransaction,
-  abort,
-} from '@/lib/workflow/tx';
 
 export type EmailApprovalDecisionInput = {
   token: string;
@@ -177,23 +173,12 @@ export async function submitEmailApprovalDecision(
         ? await approveSubmissionStep(actor, payload.formId, effectiveVersion)
         : await returnSubmissionStep(actor, payload.formId, trimmedReason, effectiveVersion);
   } else {
-    actionRes = await runInTransaction(
-      `${payload.formType}.email_${input.decision}`,
-      async (tx, outbox) => {
-        if (!approver) return fail('unauthenticated', '找不到簽核人資料') as never;
-        const form = await lockForm(tx, payload.formType, payload.formId);
-        if (!form) abort('not_found', '找不到這張申請單');
-        assertVersion(form, payload.version);
-        await decideCurrentStep(tx, outbox, {
-          formType: payload.formType,
-          form,
-          actorId: approver.id,
-          decision: input.decision,
-          reason: input.decision === 'return' ? trimmedReason : undefined,
-        });
-        return { ok: true as const };
-      }
-    );
+    // 透過統一的表單領域簽核入口執行，確保所有 13 類表單（出差旅費報支、請採驗付、費用報支、三類用印、資產異動）
+    // 於最後一關核准或退回時完整觸發後續副作用（例如資產異動自動過帳、用印排程入列、代填人通知等）
+    actionRes =
+      input.decision === 'approve'
+        ? await quickApproveFormAction(payload.formType, payload.formId, payload.version)
+        : await quickReturnFormAction(payload.formType, payload.formId, trimmedReason, payload.version);
   }
 
   if (!actionRes.ok) {

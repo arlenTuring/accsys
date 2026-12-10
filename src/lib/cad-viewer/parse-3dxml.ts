@@ -2079,7 +2079,9 @@ export function parse3dxmlEntries(
         );
         if (childTree) {
           childNodes.push(childTree);
-          collectedOccIds.push(...childTree.occurrenceIds);
+          for (let oi = 0; oi < childTree.occurrenceIds.length; oi++) {
+            collectedOccIds.push(childTree.occurrenceIds[oi]);
+          }
         }
       }
 

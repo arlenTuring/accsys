@@ -20,6 +20,7 @@ import { getBudgetCodeList, type BudgetCodeListItem } from '@/lib/budget-codes/q
 import { ensureEmployeeBudgetTasksAndHistory } from '@/lib/budget-codes/seed-budget-demo';
 import {
   BUDGET_CHANGE_KEY,
+  BUDGET_PLAN_REQUEST_KEY,
   BUDGET_REQUEST_KEY,
 } from '@/lib/custom-forms/migrated/budget';
 import { getProjectList } from '@/lib/projects/queries';
@@ -247,7 +248,11 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
         .select({ id: formDefinitions.id, key: formDefinitions.key })
         .from(formDefinitions)
         .where(
-          inArray(formDefinitions.key, [BUDGET_REQUEST_KEY, BUDGET_CHANGE_KEY])
+          inArray(formDefinitions.key, [
+            BUDGET_REQUEST_KEY,
+            BUDGET_PLAN_REQUEST_KEY,
+            BUDGET_CHANGE_KEY,
+          ])
         ),
       drizzleDb
         .select({
@@ -260,7 +265,11 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
         })
         .from(formDrafts)
         .where(
-          inArray(formDrafts.formKey, [BUDGET_REQUEST_KEY, BUDGET_CHANGE_KEY])
+          inArray(formDrafts.formKey, [
+            BUDGET_REQUEST_KEY,
+            BUDGET_PLAN_REQUEST_KEY,
+            BUDGET_CHANGE_KEY,
+          ])
         )
         .orderBy(desc(formDrafts.updatedAt)),
       drizzleDb
@@ -305,6 +314,7 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
 
   const deptById = new Map(departments.map((d) => [d.id, d]));
   const deptByCode = new Map(departments.map((d) => [d.code, d]));
+  const projById = new Map(projects.map((p) => [p.id, p]));
   const projByCode = new Map(projects.map((p) => [p.code, p]));
   const empById = new Map(employees.map((e) => [e.id, e]));
   const bcById = new Map(budgetCodes.map((b) => [b.id, b]));
@@ -340,24 +350,37 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
 
   for (const s of subRows) {
     const fKey = defKeyById.get(s.definitionId);
-    if (fKey !== BUDGET_REQUEST_KEY && fKey !== BUDGET_CHANGE_KEY) continue;
+    if (
+      fKey !== BUDGET_REQUEST_KEY &&
+      fKey !== BUDGET_PLAN_REQUEST_KEY &&
+      fKey !== BUDGET_CHANGE_KEY
+    )
+      continue;
     const raw = (s.data ?? {}) as Record<string, unknown>;
     const appEmp = empById.get(s.applicantEmployeeId);
     const appDept = deptById.get(s.departmentId);
 
-    if (fKey === BUDGET_REQUEST_KEY) {
+    if (fKey === BUDGET_REQUEST_KEY || fKey === BUDGET_PLAN_REQUEST_KEY) {
       const fy = String(raw.fiscalYear ?? '116');
       const scope =
         raw.budgetScope === 'project' ? ('project' as const) : ('department' as const);
+      const targetProj =
+        typeof raw.targetProjectId === 'string'
+          ? projById.get(raw.targetProjectId)
+          : undefined;
+      const targetDept =
+        typeof raw.targetDepartmentId === 'string'
+          ? deptById.get(raw.targetDepartmentId)
+          : undefined;
       const rawUnitCode =
         scope === 'project'
-          ? String(raw.projectCode ?? '')
-          : String(raw.departmentCode ?? appDept?.code ?? 'RD01');
+          ? String(raw.projectCode || targetProj?.code || '')
+          : String(raw.departmentCode || targetDept?.code || appDept?.code || 'RD01');
       const unitCode = rawUnitCode || appDept?.code || 'RD01';
       const unitObj =
         scope === 'project'
-          ? projByCode.get(unitCode)
-          : deptByCode.get(unitCode) ?? appDept;
+          ? targetProj ?? projByCode.get(unitCode)
+          : targetDept ?? deptByCode.get(unitCode) ?? appDept;
       const parsedLines = parseRawLines(raw);
       const lines = buildCompleteUnitLines({
         scope,
@@ -439,23 +462,35 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
   }
 
   for (const d of draftRows) {
-    if (d.formKey !== BUDGET_REQUEST_KEY && d.formKey !== BUDGET_CHANGE_KEY)
+    if (
+      d.formKey !== BUDGET_REQUEST_KEY &&
+      d.formKey !== BUDGET_PLAN_REQUEST_KEY &&
+      d.formKey !== BUDGET_CHANGE_KEY
+    )
       continue;
     const raw = (d.data ?? {}) as Record<string, unknown>;
     const appEmp = empById.get(d.ownerEmployeeId);
     const appDept = appEmp ? deptById.get(appEmp.departmentId) : undefined;
-    if (d.formKey === BUDGET_REQUEST_KEY) {
+    if (d.formKey === BUDGET_REQUEST_KEY || d.formKey === BUDGET_PLAN_REQUEST_KEY) {
       const fy = String(raw.fiscalYear ?? '116');
       const scope =
         raw.budgetScope === 'project' ? ('project' as const) : ('department' as const);
+      const targetProj =
+        typeof raw.targetProjectId === 'string'
+          ? projById.get(raw.targetProjectId)
+          : undefined;
+      const targetDept =
+        typeof raw.targetDepartmentId === 'string'
+          ? deptById.get(raw.targetDepartmentId)
+          : undefined;
       const unitCode =
         scope === 'project'
-          ? String(raw.projectCode ?? '')
-          : String(raw.departmentCode ?? appDept?.code ?? 'RD01');
+          ? String(raw.projectCode || targetProj?.code || '')
+          : String(raw.departmentCode || targetDept?.code || appDept?.code || 'RD01');
       const unitObj =
         scope === 'project'
-          ? projByCode.get(unitCode)
-          : deptByCode.get(unitCode) ?? appDept;
+          ? targetProj ?? projByCode.get(unitCode)
+          : targetDept ?? deptByCode.get(unitCode) ?? appDept;
       const parsedLines = parseRawLines(raw);
       if (parsedLines.length === 0) continue;
       const lines = buildCompleteUnitLines({

@@ -25,6 +25,7 @@ export type MyApplicationCategoryKey =
   | 'procurement'
   | 'expense'
   | 'seal'
+  | 'budget'
   | 'asset'
   | 'other';
 
@@ -32,6 +33,7 @@ export const APPLICATION_CATEGORY_LABELS: Record<MyApplicationCategoryKey, strin
   procurement: '採購流程',
   expense: '費用與差旅報支',
   seal: '用印申請',
+  budget: '預算管理',
   asset: '資產管理',
   other: '差勤與其他表單',
 };
@@ -102,6 +104,9 @@ function mapCustomCategoryKey(rawKey: string | undefined, formKey: string): MyAp
   }
   if (rawKey === 'seal' || formKey.includes('seal')) {
     return 'seal';
+  }
+  if (rawKey === 'budget' || formKey.includes('budget')) {
+    return 'budget';
   }
   if (rawKey === 'asset' || formKey.includes('asset')) {
     return 'asset';
@@ -540,6 +545,7 @@ const ORDERED_CATEGORY_KEYS: MyApplicationCategoryKey[] = [
   'procurement',
   'expense',
   'seal',
+  'budget',
   'asset',
   'other',
 ];

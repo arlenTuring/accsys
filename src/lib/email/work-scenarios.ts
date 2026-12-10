@@ -7,6 +7,7 @@ import {
   type GmailSendResult,
 } from '@/lib/email/gmail-sender';
 import {
+  renderTemplateHtml,
   renderTemplateString,
   type EmailCategoryKey,
 } from '@/lib/email/templates';
@@ -457,7 +458,7 @@ export async function executeWorkScenarioWithEmail(
     ? renderTemplateString(tpl.bodyTextTemplate, fullVars)
     : scenario.vars.message;
   const html = tpl?.bodyHtmlTemplate
-    ? renderTemplateString(tpl.bodyHtmlTemplate, fullVars)
+    ? renderTemplateHtml(tpl.bodyHtmlTemplate, fullVars)
     : undefined;
 
   const sendRes = await sendViaGmailServiceAccount(

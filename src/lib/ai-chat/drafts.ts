@@ -8,6 +8,7 @@ import { parseDefinition } from '@/lib/custom-forms/definition';
 import { publishDefinition } from '@/lib/custom-forms/publish';
 import {
   ensureAssetTransferPublished,
+  ensureTravelExpensePublished,
   ensureUnifiedExpenseClaimPublished,
   getPickerOptions,
 } from '@/lib/custom-forms/queries';
@@ -456,6 +457,9 @@ export async function resolvePublishedForm(
   }
   if (resolvedKey === ASSET_TRANSFER_FORM.key) {
     await ensureAssetTransferPublished(ownerEmployeeId);
+  }
+  if (resolvedKey === 'travel-expense') {
+    await ensureTravelExpensePublished(ownerEmployeeId);
   }
   // ISS-089 (merged R1 ISS-045): 未獲財會派發年度預算任務者，不得透過 AI 對話建立或填報預算申請單草稿
   if (isBudgetRequestFormKey(resolvedKey)) {

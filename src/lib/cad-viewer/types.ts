@@ -154,7 +154,7 @@ export type CadModel = {
   fileSizeBytes: number;
   format: CadFormatKind;
   defaultUpAxis: UpAxis;
-  unitLabel: 'mm' | 'm (→mm)';
+  unitLabel: string;
   rootNode: CadTreeNode;
   prototypes: Record<string, CadMeshPrototype>;
   occurrences: CadOccurrence[];

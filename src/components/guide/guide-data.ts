@@ -140,7 +140,7 @@ export const GUIDE_SCENARIOS: GuideScenario[] = [
       {
         stepNumber: 1,
         title: '從左側「簽核管理」選表單',
-        hint: '點左側「簽核管理」，在選單選擇請購單、費用申請單、公出差旅申請單或用印申請單。',
+        hint: '點左側「簽核管理」，在選單選擇請購單、費用申請單、公出差旅申請單、用印申請單或資產異動申請單。',
         targetLabel: '🎯 點擊：左側「簽核管理」→ 選擇表單',
         imageSrc: '/guide/real/staff-file-forms-1.webp',
         imageAlt: '簽核管理選單，框出請購單、費用申請單、公出差旅申請單、用印申請單',

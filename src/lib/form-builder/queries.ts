@@ -4,10 +4,10 @@ import { actorHas } from '@/lib/authz/access';
 import { isUuid } from '@/lib/authz/forms';
 import type { FlowDef } from '@/lib/approval/flow/types';
 import { parseDefinition } from '@/lib/custom-forms/definition';
-import { ASSET_TRANSFER_FORM } from '@/lib/custom-forms/migrated/asset-transfer';
 import { BUDGET_CHANGE_KEY, BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import {
   ensureAssetTransferPublished,
+  ensureBudgetFormsPublished,
   ensureObsoleteFormsPurged,
   getPickerOptions,
   type PickerOptions,
@@ -70,14 +70,17 @@ const activeCategories = () =>
 const TASK_DRIVEN_INTERNAL_FORM_KEYS = new Set<string>([
   BUDGET_REQUEST_KEY,
   BUDGET_CHANGE_KEY,
-  ASSET_TRANSFER_FORM.key,
 ]);
 
 /** Every designer form with its state, or null for non-admins. */
 export async function getFormBuilderList(): Promise<BuilderList | null> {
   const me = await requireAdmin();
   if (!me) return null;
-  await Promise.all([ensureObsoleteFormsPurged(), ensureAssetTransferPublished(me.id)]);
+  await Promise.all([
+    ensureObsoleteFormsPurged(),
+    ensureAssetTransferPublished(me.id),
+    ensureBudgetFormsPublished(me.id),
+  ]);
   const db = getDb();
   const [rows, counts, categories] = await Promise.all([
     db

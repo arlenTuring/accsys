@@ -1,15 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useCallback, useEffect, useState, useTransition } from 'react';
 import { promptDialog } from '@/app/components/dialog';
 import {
   createInventoryHandoverFormsAction,
   reassignInventoryHandoverCustodianAction,
   voidInventoryHandoverFormAction,
 } from '@/lib/assets/actions';
-import type { HandoverFormSummary } from '@/lib/assets/inventory-form-constants';
+import type {
+  HandoverFormSummary,
+  InventoryRealtimePatchEvent,
+} from '@/lib/assets/inventory-form-constants';
+import {
+  applyRealtimePatchToSummaries,
+  useInventoryRealtimeStream,
+} from '@/lib/assets/use-inventory-realtime';
 
 type CustodianCandidate = {
   employeeId: string;
@@ -47,9 +53,22 @@ export function InventoryFormsDispatchClient({
   currentEmployeeName,
   custodianCandidates,
   activeEmployees = [],
-  forms,
+  forms: initialForms,
 }: Props) {
-  const router = useRouter();
+  const [forms, setForms] = useState<HandoverFormSummary[]>(initialForms);
+  useEffect(() => {
+    setForms(initialForms);
+  }, [initialForms]);
+
+  const handleRealtimePatch = useCallback((patch: InventoryRealtimePatchEvent) => {
+    setForms((prev) => applyRealtimePatchToSummaries(prev, patch));
+  }, []);
+
+  const connState = useInventoryRealtimeStream({
+    url: '/api/assets/inventory-forms/stream?scope=list',
+    enabled: true,
+    onPatch: handleRealtimePatch,
+  });
 
   // 發送財產清點單面板收合狀態（若已有清點單預設可收合或展開，提供一鍵收合／展開）
   const [dispatchOpen, setDispatchOpen] = useState<boolean>(true);
@@ -107,7 +126,6 @@ export function InventoryFormsDispatchClient({
         text: `已成功於指定時間（${scheduledAt.replace('T', ' ')}）派發 ${res.createdForms.length} 張財產清點單給保管人：${summary}`,
         createdBatchId: res.createdForms[0]?.batchId,
       });
-      router.refresh();
     });
   };
 
@@ -130,7 +148,6 @@ export function InventoryFormsDispatchClient({
         return;
       }
       setFeedback({ ok: true, text: `已作廢財產清點單 ${res.formNumber}。` });
-      router.refresh();
     });
   };
 
@@ -146,7 +163,6 @@ export function InventoryFormsDispatchClient({
       setReassigningFormId(null);
       setReassignTargetId('');
       setFeedback({ ok: true, text: `已將財產清點單 ${res.formNumber} 改派給新保管人。` });
-      router.refresh();
     });
   };
 
@@ -387,12 +403,28 @@ export function InventoryFormsDispatchClient({
             </button>
           </div>
 
-          <a
-            href="/api/assets/export?scope=company&includeLeft=false"
-            className="btn-secondary inline-flex items-center gap-1.5 text-xs"
-          >
-            匯出盤點用 Excel（含雙階確認紀錄）
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold ${
+                connState === 'live'
+                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
+                  : 'border-amber-200 bg-amber-50/80 text-amber-800'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  connState === 'live' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                }`}
+              />
+              {connState === 'live' ? '清單即時同步中' : '即時同步連線中…'}
+            </span>
+            <a
+              href="/api/assets/export?scope=company&includeLeft=false"
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+            >
+              匯出盤點用 Excel（含雙階確認紀錄）
+            </a>
+          </div>
         </div>
 
         {visibleForms.length === 0 ? (
@@ -470,8 +502,13 @@ export function InventoryFormsDispatchClient({
                         清點人複核確認：{f.inspectorConfirmedLines} / {f.totalLines} 條
                       </span>
                       <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-800">
-                        🤝 雙方共同完成：{f.bothConfirmedLines} / {f.totalLines} 條 ({pct}%)
+                        雙方共同完成：{f.bothConfirmedLines} / {f.totalLines} 條 ({pct}%)
                       </span>
+                      {f.photoCount > 0 && (
+                        <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono font-semibold text-td-blue ring-1 ring-td-blue/25">
+                          位置佐證照片：{f.photoCount} 張
+                        </span>
+                      )}
                     </div>
                   </div>
 

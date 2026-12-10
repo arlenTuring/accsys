@@ -1,19 +1,24 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Field, FieldRow, Info, Req, inputCls, readOnlyCls } from '@/app/components/form-fields';
+import { Field, FieldRow, Req, inputCls, readOnlyCls } from '@/app/components/form-fields';
 import { AddRowButton, TrashButton, cellInputCls, tdCls, thCls } from '@/app/components/line-item-table';
 import { PendingFilesField } from '@/app/components/pending-files-field';
 import { TwoTierBudgetSelect } from '@/app/components/two-tier-budget-select';
 import { attachmentFieldLabel } from '@/lib/attachments/policy';
 import { centsToNumber, toCents, type Cents } from '@/lib/money';
 import { reviseTravelExpense, submitTravelExpense } from '@/lib/travel-expenses/actions';
-import { TRAVEL_COST_CATEGORIES, TRAVEL_CURRENCIES } from '@/lib/travel-expenses/constants';
 import {
-  convertToTwdCents,
+  ALL_TRAVEL_COST_CATEGORIES,
+  getTravelCategoryMeta,
+  MAX_TRAVEL_LINES,
+  TRAVEL_COST_CATEGORIES,
+  TRAVEL_CURRENCIES,
+} from '@/lib/travel-expenses/constants';
+import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
+import {
   isIsoDate,
-  parseRateMicros,
   parseTravelExpenseInput,
   type TravelCostItemInput,
   type TravelExpenseInput,
@@ -26,9 +31,9 @@ export type TravelExpenseFormMode =
   | { kind: 'update' | 'resubmit'; travelExpenseId: string; version: number; existingAttachmentCount: number };
 
 const emptyReport = (tripDate = ''): TravelReportItemInput => ({ tripDate, location: '', itinerary: '', timeSlot: '' });
-const emptyCost = (): TravelCostItemInput => ({
-  expenseDate: '',
-  category: '交通費',
+const emptyCost = (category = '交通費', expenseDate = ''): TravelCostItemInput => ({
+  expenseDate,
+  category,
   fromStation: '',
   toStation: '',
   mileage: '',
@@ -41,22 +46,16 @@ const emptyCost = (): TravelCostItemInput => ({
 const fmtMoney = (n: number) => n.toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const fmtDate = (iso: string) => iso.replaceAll('-', '/');
 
-/** NT$ for one cost row, or null while the row is incomplete. */
-function rowTwdCents(row: TravelCostItemInput): Cents | null {
-  let amount: Cents;
-  try {
-    amount = toCents(row.amount.trim());
-  } catch {
-    return null;
-  }
-  if (amount <= 0) return null;
-  const rate = parseRateMicros(row.currency === 'TWD' ? '1' : row.exchangeRate);
-  if (rate === null) return null;
-  try {
-    return convertToTwdCents(amount, rate);
-  } catch {
-    return null;
-  }
+function isBlankCostRow(row: TravelCostItemInput): boolean {
+  return (
+    row.expenseDate.trim() === '' &&
+    row.fromStation.trim() === '' &&
+    row.toStation.trim() === '' &&
+    row.mileage.trim() === '' &&
+    row.summary.trim() === '' &&
+    row.amount.trim() === '' &&
+    row.exchangeRate.trim() === ''
+  );
 }
 
 function daysBetween(start: string, end: string): string[] {
@@ -88,6 +87,8 @@ export function TravelExpenseForm({
   initial?: TravelExpenseInput;
 }) {
   const router = useRouter();
+  const blockRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   const [budgetCodeId, setBudgetCodeId] = useState(initial?.budgetCodeId ?? budgetOptions[0]?.id ?? '');
   const [advanceAmount, setAdvanceAmount] = useState(initial?.advanceAmount ?? '0');
   const [tripStartDate, setTripStartDate] = useState(initial?.tripStartDate ?? '');
@@ -105,8 +106,16 @@ export function TravelExpenseForm({
 
   const existingAttachments = mode.kind === 'create' ? 0 : mode.existingAttachmentCount;
 
-  const rowTotals = useMemo(() => costItems.map(rowTwdCents), [costItems]);
-  const totalCents = rowTotals.reduce<number>((sum, c) => sum + (c ?? 0), 0);
+  const grouped = useMemo(
+    () =>
+      groupTravelCostRows(costItems, {
+        primaryCategories: costCategories,
+        isUntouched: isBlankCostRow,
+      }),
+    [costItems, costCategories]
+  );
+
+  const totalCents = grouped.grandTotalCents;
   const advanceCents = (() => {
     try {
       return advanceAmount.trim() === '' ? 0 : toCents(advanceAmount.trim());
@@ -115,11 +124,26 @@ export function TravelExpenseForm({
     }
   })();
   const balance = centsToNumber((totalCents - advanceCents) as Cents);
+  const totalMeaningfulItems = grouped.groups.reduce((acc, g) => acc + g.itemCount, 0);
 
   const setReport = (i: number, patch: Partial<TravelReportItemInput>) =>
     setReportItems((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const setCost = (i: number, patch: Partial<TravelCostItemInput>) =>
     setCostItems((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+
+  const addCostForCategory = (category: string) => {
+    if (costItems.length >= MAX_TRAVEL_LINES) return;
+    const fresh = emptyCost(category, tripStartDate || '');
+    setCostItems((prev) => {
+      if (prev.length === 1 && isBlankCostRow(prev[0]) && prev[0].category !== category) {
+        return [fresh];
+      }
+      return [...prev, fresh];
+    });
+    requestAnimationFrame(() => {
+      blockRefs.current[category]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
 
   const canFillDays = isIsoDate(tripStartDate) && isIsoDate(tripEndDate) && tripEndDate >= tripStartDate;
   const fillDays = () => {
@@ -136,6 +160,8 @@ export function TravelExpenseForm({
 
   const onSubmit = async () => {
     setError(null);
+    const nonBlankCosts = costItems.filter((r) => !isBlankCostRow(r));
+    const effectiveCostItems = nonBlankCosts.length > 0 ? nonBlankCosts : costItems;
     const input: TravelExpenseInput = {
       budgetCodeId,
       advanceAmount,
@@ -145,10 +171,11 @@ export function TravelExpenseForm({
       tripOrderNo,
       companions,
       reportItems,
-      costItems,
+      costItems: effectiveCostItems,
     };
     if (!budgetCodeId) return setError('請選擇預算來源');
-    const parsed = parseTravelExpenseInput(input, costCategories);
+    const allowedCats = Array.from(new Set([...costCategories, ...ALL_TRAVEL_COST_CATEGORIES]));
+    const parsed = parseTravelExpenseInput(input, allowedCats);
     if (!parsed.ok) return setError(parsed.error);
     if (files.length + existingAttachments === 0) return setError('請上傳至少一個附件（報支單據、購票證明等）');
 
@@ -332,172 +359,322 @@ export function TravelExpenseForm({
         <AddRowButton onClick={() => setReportItems((prev) => [...prev, emptyReport()])} disabled={reportItems.length >= 50} />
       </section>
 
-      <section className="border-t border-dashed border-td-border px-5 py-6">
-        <h2 className="mb-3 text-sm font-semibold text-td-blue-dark">出差旅費結算</h2>
-        <div className="overflow-x-auto pb-1">
-          <table className="w-full min-w-[1280px] border-collapse">
-            <thead>
-              <tr>
-                <th className={`${thCls} w-10`} />
-                <th className={`${thCls} w-10`}>#</th>
-                <th className={`${thCls} w-40`}>
-                  日期<Req />
-                </th>
-                <th className={`${thCls} w-32`}>
-                  類別<Req />
-                  <Info text="類別選項可由後台表單設計管理；交通費請填起訖站（自行開車請填里程），住宿費、膳雜費與其他費用不需填起訖站。" />
-                </th>
-                <th className={`${thCls} w-32`}>起站</th>
-                <th className={`${thCls} w-32`}>迄站</th>
-                <th className={`${thCls} w-24`}>里程</th>
-                <th className={thCls}>
-                  備註說明(起-迄點、油資補助公里數等)<Req />
-                  <Info text="請填寫備註說明（例如：起-迄點、油資補助公里數、高鐵台北－左營、飯店住宿 2 晚等）。" />
-                </th>
-                <th className={`${thCls} w-32`}>
-                  幣別<Req />
-                  <Info text="國外出差以實際支付的幣別填寫，並填入匯率，系統會自動換算新臺幣金額。" />
-                </th>
-                <th className={`${thCls} w-32`}>
-                  金額<Req />
-                </th>
-                <th className={`${thCls} w-28`}>匯率</th>
-                <th className={`${thCls} w-32`}>新臺幣金額</th>
-              </tr>
-            </thead>
-            <tbody>
-              {costItems.map((c, i) => {
-                const isTransport = c.category === '交通費';
-                const isTwd = c.currency === 'TWD';
-                const twd = rowTotals[i];
-                return (
-                  <tr key={i}>
-                    <td className={`${tdCls} text-center`}>
-                      <TrashButton
-                        onClick={() => setCostItems((prev) => prev.filter((_, idx) => idx !== i))}
-                        disabled={costItems.length === 1}
-                      />
-                    </td>
-                    <td className={`${tdCls} text-center text-sm text-td-muted`}>{i + 1}</td>
-                    <td className={tdCls}>
-                      <input type="date" value={c.expenseDate} onChange={(e) => setCost(i, { expenseDate: e.target.value })} className={cellInputCls} />
-                    </td>
-                    <td className={tdCls}>
-                      <select
-                        value={c.category}
-                        onChange={(e) =>
-                          setCost(
-                            i,
-                            e.target.value === '交通費'
-                              ? { category: e.target.value }
-                              : { category: e.target.value, fromStation: '', toStation: '', mileage: '' }
-                          )
-                        }
-                        className={`${cellInputCls} !bg-white`}
-                      >
-                        {costCategories.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className={tdCls}>
-                      <input
-                        value={c.fromStation}
-                        onChange={(e) => setCost(i, { fromStation: e.target.value })}
-                        placeholder="請輸入文字"
-                        disabled={!isTransport}
-                        className={cellInputCls}
-                      />
-                    </td>
-                    <td className={tdCls}>
-                      <input
-                        value={c.toStation}
-                        onChange={(e) => setCost(i, { toStation: e.target.value })}
-                        placeholder="請輸入文字"
-                        disabled={!isTransport}
-                        className={cellInputCls}
-                      />
-                    </td>
-                    <td className={tdCls}>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.1"
-                        value={c.mileage}
-                        onChange={(e) => setCost(i, { mileage: e.target.value })}
-                        placeholder="0"
-                        disabled={!isTransport}
-                        className={`${cellInputCls} text-right`}
-                      />
-                    </td>
-                    <td className={tdCls}>
-                      <input value={c.summary} onChange={(e) => setCost(i, { summary: e.target.value })} placeholder="請輸入文字" className={cellInputCls} />
-                    </td>
-                    <td className={tdCls}>
-                      <select
-                        value={c.currency}
-                        onChange={(e) => setCost(i, { currency: e.target.value, exchangeRate: e.target.value === 'TWD' ? '' : c.exchangeRate })}
-                        className={`${cellInputCls} !bg-white`}
-                      >
-                        {TRAVEL_CURRENCIES.map((cur) => (
-                          <option key={cur.code} value={cur.code}>
-                            {cur.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className={tdCls}>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        inputMode="decimal"
-                        value={c.amount}
-                        onChange={(e) => setCost(i, { amount: e.target.value })}
-                        placeholder="0"
-                        className={`${cellInputCls} text-right`}
-                      />
-                    </td>
-                    <td className={tdCls}>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.0001"
-                        inputMode="decimal"
-                        value={isTwd ? '1' : c.exchangeRate}
-                        onChange={(e) => setCost(i, { exchangeRate: e.target.value })}
-                        placeholder="例：32.15"
-                        disabled={isTwd}
-                        className={`${cellInputCls} text-right`}
-                      />
-                    </td>
-                    <td className={`${tdCls} text-right text-sm font-medium text-td-blue-dark`}>
-                      {twd === null ? <span className="text-slate-400">—</span> : fmtMoney(centsToNumber(twd))}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="bg-slate-50 font-semibold">
-                <td colSpan={11} className={`${tdCls} text-right`}>
-                  合計
-                </td>
-                <td className={`${tdCls} text-right font-bold tabular-nums text-td-blue-dark`}>
-                  NT$ {fmtMoney(centsToNumber(totalCents as Cents))}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+      <section className="border-t border-dashed border-td-border px-5 py-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（依費用類別分塊統計）</h2>
+            <p className="mt-0.5 text-xs text-td-muted">
+              依類別分別填寫明細並自動計算各類小計與報支總額；國外出差請選擇實際支付幣別並填入匯率。
+            </p>
+          </div>
+          <span className="text-xs text-td-muted">
+            已填寫 <strong className="font-mono tabular-nums text-td-blue-dark">{totalMeaningfulItems}</strong> 筆費用明細
+          </span>
         </div>
-        <AddRowButton onClick={() => setCostItems((prev) => [...prev, emptyCost()])} disabled={costItems.length >= 50} />
+
+        {/* 圖 1 風格：各類別費用統計總表 */}
+        <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3.5">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse bg-white text-sm">
+              <thead>
+                <tr className="bg-[#EEF4FF] text-xs font-semibold text-td-blue-dark">
+                  {grouped.groups.map((g) => (
+                    <th key={g.category} className="border border-[#CBD5E1] px-3 py-2 text-center whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (g.entries.length === 0) {
+                            addCostForCategory(g.category);
+                          } else {
+                            blockRefs.current[g.category]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 hover:text-td-blue hover:underline"
+                      >
+                        <span>{g.category}</span>
+                        {g.itemCount > 0 && (
+                          <span className="rounded-full bg-td-blue/10 px-1.5 text-[10px] font-semibold text-td-blue tabular-nums">
+                            {g.itemCount}
+                          </span>
+                        )}
+                      </button>
+                    </th>
+                  ))}
+                  <th className="border border-[#CBD5E1] bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap">
+                    報支總額 (NT$)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {grouped.groups.map((g) => (
+                    <td
+                      key={g.category}
+                      className={`border border-[#CBD5E1] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                        g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                      }`}
+                    >
+                      {fmtMoney(g.subtotalNumber)}
+                    </td>
+                  ))}
+                  <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3.5 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                    NT$ {fmtMoney(grouped.grandTotalNumber)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* 各類別獨立區塊 */}
+        <div className="space-y-3">
+          {grouped.groups.map((group) => {
+            const { category, meta, entries, subtotalCents, subtotalNumber } = group;
+            const hasEntries = entries.length > 0;
+
+            return (
+              <div
+                key={category}
+                ref={(el) => {
+                  blockRefs.current[category] = el;
+                }}
+                className={`rounded-lg border transition-colors ${
+                  hasEntries
+                    ? 'border-td-border bg-white shadow-sm'
+                    : 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
+                }`}
+              >
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+                    hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-td-blue-dark">{category}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                          hasEntries ? 'bg-td-blue-light text-td-blue' : 'bg-slate-200/70 text-slate-500'
+                        }`}
+                      >
+                        {entries.length} 筆
+                      </span>
+                      <span className="text-xs text-td-muted">{meta.subtitle}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right text-xs">
+                      <span className="text-td-muted">{category}小計：</span>
+                      <span
+                        className={`font-mono text-sm tabular-nums ${
+                          subtotalCents > 0 ? 'font-bold text-td-blue-dark' : 'font-medium text-slate-400'
+                        }`}
+                      >
+                        NT$ {fmtMoney(subtotalNumber)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addCostForCategory(category)}
+                      disabled={costItems.length >= MAX_TRAVEL_LINES}
+                      className="btn-secondary !px-2.5 !py-1 !text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      + 新增{category}
+                    </button>
+                  </div>
+                </div>
+
+                {hasEntries && (
+                  <div className="overflow-x-auto p-3">
+                    <table className="w-full min-w-[820px] border-collapse">
+                      <thead>
+                        <tr>
+                          <th className={`${thCls} w-10`}>#</th>
+                          <th className={`${thCls} w-36`}>
+                            日期<Req />
+                          </th>
+                          {meta.hasRoute && (
+                            <>
+                              <th className={`${thCls} w-28`}>起站／起點</th>
+                              <th className={`${thCls} w-28`}>迄站／迄點</th>
+                            </>
+                          )}
+                          {meta.hasMileage && <th className={`${thCls} w-24`}>里程 (km)</th>}
+                          <th className={thCls}>
+                            備註說明<Req />
+                          </th>
+                          <th className={`${thCls} w-28`}>
+                            幣別<Req />
+                          </th>
+                          <th className={`${thCls} w-28`}>
+                            金額<Req />
+                          </th>
+                          <th className={`${thCls} w-24`}>匯率</th>
+                          <th className={`${thCls} w-28`}>新臺幣金額</th>
+                          <th className={`${thCls} w-28`}>類別／刪除</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {entries.map((entry, localIdx) => {
+                          const c = entry.row;
+                          const i = entry.originalIndex;
+                          const isTwd = c.currency === 'TWD';
+                          const twd = entry.twdCents;
+                          return (
+                            <tr key={i}>
+                              <td className={`${tdCls} text-center font-mono text-xs text-td-muted tabular-nums`}>{localIdx + 1}</td>
+                              <td className={tdCls}>
+                                <input
+                                  type="date"
+                                  value={c.expenseDate}
+                                  onChange={(e) => setCost(i, { expenseDate: e.target.value })}
+                                  className={cellInputCls}
+                                />
+                              </td>
+                              {meta.hasRoute && (
+                                <>
+                                  <td className={tdCls}>
+                                    <input
+                                      value={c.fromStation}
+                                      onChange={(e) => setCost(i, { fromStation: e.target.value })}
+                                      placeholder="起站"
+                                      className={cellInputCls}
+                                    />
+                                  </td>
+                                  <td className={tdCls}>
+                                    <input
+                                      value={c.toStation}
+                                      onChange={(e) => setCost(i, { toStation: e.target.value })}
+                                      placeholder="迄站"
+                                      className={cellInputCls}
+                                    />
+                                  </td>
+                                </>
+                              )}
+                              {meta.hasMileage && (
+                                <td className={tdCls}>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="0.1"
+                                    value={c.mileage}
+                                    onChange={(e) => setCost(i, { mileage: e.target.value })}
+                                    placeholder="0"
+                                    className={`${cellInputCls} text-right font-mono tabular-nums`}
+                                  />
+                                </td>
+                              )}
+                              <td className={tdCls}>
+                                <input
+                                  value={c.summary}
+                                  onChange={(e) => setCost(i, { summary: e.target.value })}
+                                  placeholder={meta.summaryPlaceholder}
+                                  className={cellInputCls}
+                                />
+                              </td>
+                              <td className={tdCls}>
+                                <select
+                                  value={c.currency}
+                                  onChange={(e) =>
+                                    setCost(i, {
+                                      currency: e.target.value,
+                                      exchangeRate: e.target.value === 'TWD' ? '' : c.exchangeRate,
+                                    })
+                                  }
+                                  className={`${cellInputCls} !bg-white`}
+                                >
+                                  {TRAVEL_CURRENCIES.map((cur) => (
+                                    <option key={cur.code} value={cur.code}>
+                                      {cur.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className={tdCls}>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  inputMode="decimal"
+                                  value={c.amount}
+                                  onChange={(e) => setCost(i, { amount: e.target.value })}
+                                  placeholder="0"
+                                  className={`${cellInputCls} text-right font-mono tabular-nums`}
+                                />
+                              </td>
+                              <td className={tdCls}>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.0001"
+                                  inputMode="decimal"
+                                  value={isTwd ? '1' : c.exchangeRate}
+                                  onChange={(e) => setCost(i, { exchangeRate: e.target.value })}
+                                  placeholder="例：32.15"
+                                  disabled={isTwd}
+                                  className={`${cellInputCls} text-right font-mono tabular-nums`}
+                                />
+                              </td>
+                              <td className={`${tdCls} text-right font-mono text-sm font-semibold tabular-nums text-td-blue-dark`}>
+                                {twd === null ? <span className="text-slate-400">—</span> : `NT$ ${fmtMoney(centsToNumber(twd))}`}
+                              </td>
+                              <td className={`${tdCls} text-center`}>
+                                <div className="flex items-center justify-center gap-1">
+                                  <select
+                                    value={category}
+                                    onChange={(e) => {
+                                      const nextCat = e.target.value;
+                                      const nextMeta = getTravelCategoryMeta(nextCat);
+                                      setCost(i, {
+                                        category: nextCat,
+                                        ...(nextMeta.hasRoute ? {} : { fromStation: '', toStation: '' }),
+                                        ...(nextMeta.hasMileage ? {} : { mileage: '' }),
+                                      });
+                                    }}
+                                    className="rounded border border-slate-200 bg-white px-1.5 py-1 text-xs text-td-muted hover:border-td-blue"
+                                  >
+                                    {grouped.groups.map((g) => (
+                                      <option key={g.category} value={g.category}>
+                                        {g.category}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <TrashButton
+                                    onClick={() => setCostItems((prev) => prev.filter((_, idx) => idx !== i))}
+                                    disabled={false}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 font-semibold">
+                          <td
+                            colSpan={5 + (meta.hasRoute ? 2 : 0) + (meta.hasMileage ? 1 : 0)}
+                            className={`${tdCls} text-right text-xs text-td-muted`}
+                          >
+                            {category}小計（共 {entries.length} 筆）
+                          </td>
+                          <td className={`${tdCls} text-right font-mono font-bold tabular-nums text-td-blue-dark`}>
+                            NT$ {fmtMoney(subtotalNumber)}
+                          </td>
+                          <td className={tdCls} />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <FieldRow cols={2}>
-        <Field label="合計" required>
-          <input value={fmtMoney(centsToNumber(totalCents as Cents))} readOnly className={`${readOnlyCls} text-right font-semibold`} />
+        <Field label="報支總額 (NT$)" required>
+          <input value={fmtMoney(centsToNumber(totalCents as Cents))} readOnly className={`${readOnlyCls} text-right font-mono font-bold tabular-nums`} />
           {advanceCents > 0 && (
             <p className="mt-2 text-xs text-td-muted">
               已預支 NT$ {fmtMoney(centsToNumber(advanceCents as Cents))}，

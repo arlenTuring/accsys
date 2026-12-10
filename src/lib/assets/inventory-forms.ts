@@ -8,6 +8,7 @@ import { createAppDb } from '@/lib/db/app-client';
 import { ensureVirtualAndDemoDataPurged } from '@/lib/db/purge-virtual-demo';
 import {
   assetInventoryBatches,
+  assetInventoryLinePhotos,
   assetInventoryLines,
   assets,
   departments,
@@ -23,12 +24,18 @@ import {
   type ChangeRequestType,
   type ExistenceFact,
   type HandoverBatchMeta,
+  type HandoverEvidencePhoto,
   type HandoverFormDetail,
   type HandoverFormSummary,
   type HandoverLineAnswers,
   type HandoverLineItem,
   type LocationAction,
 } from './inventory-form-constants';
+import { listInventoryPhotosByBatchIds } from './inventory-photos';
+import {
+  publishInventoryRealtimeSignal,
+  sanitizeHandoverLineForViewer,
+} from './inventory-realtime';
 
 export {
   CHANGE_TYPE_LABELS,
@@ -38,6 +45,7 @@ export {
   type ChangeRequestType,
   type ExistenceFact,
   type HandoverBatchMeta,
+  type HandoverEvidencePhoto,
   type HandoverFormDetail,
   type HandoverFormSummary,
   type HandoverLineAnswers,
@@ -143,6 +151,12 @@ function normalizeLineAnswers(raw: Record<string, unknown>, assetTag: string, ph
     custodianConfirmedAt: typeof raw.custodianConfirmedAt === 'string' ? raw.custodianConfirmedAt : null,
     custodianConfirmedById: typeof raw.custodianConfirmedById === 'string' ? raw.custodianConfirmedById : null,
     custodianConfirmedByName: typeof raw.custodianConfirmedByName === 'string' ? raw.custodianConfirmedByName : null,
+    custodianUpdatedAt:
+      typeof raw.custodianUpdatedAt === 'string'
+        ? raw.custodianUpdatedAt
+        : typeof raw.custodianConfirmedAt === 'string'
+          ? raw.custodianConfirmedAt
+          : null,
     inspectorConfirmed: raw.inspectorConfirmed === true,
     inspectorConfirmedAt: typeof raw.inspectorConfirmedAt === 'string' ? raw.inspectorConfirmedAt : null,
     inspectorConfirmedById: typeof raw.inspectorConfirmedById === 'string' ? raw.inspectorConfirmedById : null,
@@ -331,6 +345,7 @@ export async function createInventoryHandoverForms(
           custodianConfirmedAt: null,
           custodianConfirmedById: null,
           custodianConfirmedByName: null,
+          custodianUpdatedAt: null,
           inspectorConfirmed: false,
           inspectorConfirmedAt: null,
           inspectorConfirmedById: null,
@@ -379,7 +394,7 @@ export async function createInventoryHandoverForms(
 
   if (!res.ok) return res;
 
-  // Send in-app + email notification to each custodian
+  // Send in-app + email notification to each custodian + realtime dispatch signal
   const appDb = createAppDb();
   for (const f of res.createdForms) {
     const locText = meetingLocation ? `｜點交地點：${meetingLocation}` : '';
@@ -402,6 +417,17 @@ export async function createInventoryHandoverForms(
         message: msg,
         actionUrl: `${process.env.APP_ORIGIN || 'http://localhost:3001'}/assets/mine`,
       },
+    });
+    await publishInventoryRealtimeSignal({
+      kind: 'form_dispatched',
+      batchId: f.batchId,
+      formNumber: f.formNumber,
+      actorId: actor.id,
+      actorName: res.inspectorName,
+      actorRole: 'inspector',
+      summaryText: `清點人 ${res.inspectorName} 已派發財產清點單 ${f.formNumber} 予 ${f.custodianName}`,
+      changedLineIds: [],
+      changedAssetTags: [],
     });
   }
 
@@ -466,11 +492,17 @@ export async function listInventoryHandoverForms(actor: RegisterActor): Promise<
   if (visibleBatches.length === 0) return [];
 
   const batchIds = visibleBatches.map((b) => b.id);
-  const allLines = await db
-    .select()
-    .from(assetInventoryLines)
-    .where(inArray(assetInventoryLines.batchId, batchIds))
-    .orderBy(asc(assetInventoryLines.sourceRow), asc(assetInventoryLines.assetTag));
+  const [allLines, photoMaps] = await Promise.all([
+    db
+      .select()
+      .from(assetInventoryLines)
+      .where(inArray(assetInventoryLines.batchId, batchIds))
+      .orderBy(asc(assetInventoryLines.sourceRow), asc(assetInventoryLines.assetTag)),
+    listInventoryPhotosByBatchIds(batchIds).catch(() => ({
+      byLineId: new Map<string, HandoverEvidencePhoto[]>(),
+      countByBatchId: new Map<string, number>(),
+    })),
+  ]);
 
   const linesByBatch = new Map<string, Array<typeof assetInventoryLines.$inferSelect>>();
   for (const l of allLines) {
@@ -514,6 +546,7 @@ export async function listInventoryHandoverForms(actor: RegisterActor): Promise<
       inspectorConfirmedLines,
       bothConfirmedLines,
       allLinesConfirmedByBoth: totalLines > 0 && bothConfirmedLines === totalLines,
+      photoCount: photoMaps.countByBatchId.get(b.id) ?? 0,
       voided: meta.voided === true,
       voidedAt: meta.voidedAt ?? null,
       voidReason: meta.voidReason ?? null,
@@ -556,21 +589,31 @@ export async function getInventoryHandoverFormDetail(
     if (!isDeptMgr) return null;
   }
 
-  const rawLines = await db
-    .select()
-    .from(assetInventoryLines)
-    .where(eq(assetInventoryLines.batchId, batch.id))
-    .orderBy(asc(assetInventoryLines.sourceRow), asc(assetInventoryLines.assetTag));
+  const [rawLines, photoMaps] = await Promise.all([
+    db
+      .select()
+      .from(assetInventoryLines)
+      .where(eq(assetInventoryLines.batchId, batch.id))
+      .orderBy(asc(assetInventoryLines.sourceRow), asc(assetInventoryLines.assetTag)),
+    listInventoryPhotosByBatchIds([batch.id]).catch(() => ({
+      byLineId: new Map<string, HandoverEvidencePhoto[]>(),
+      countByBatchId: new Map<string, number>(),
+    })),
+  ]);
 
-  const lines: HandoverLineItem[] = rawLines.map((l, idx) => ({
-    id: l.id,
-    batchId: l.batchId,
-    lineNo: l.sourceRow ?? idx + 1,
-    assetId: l.assetId,
-    assetTag: l.assetTag,
-    physicalQuantity: l.physicalQuantity ?? 1,
-    state: normalizeLineAnswers((l.answers ?? {}) as Record<string, unknown>, l.assetTag, l.physicalQuantity),
-  }));
+  const lines: HandoverLineItem[] = rawLines.map((l, idx) => {
+    const rawItem: HandoverLineItem = {
+      id: l.id,
+      batchId: l.batchId,
+      lineNo: l.sourceRow ?? idx + 1,
+      assetId: l.assetId,
+      assetTag: l.assetTag,
+      physicalQuantity: l.physicalQuantity ?? 1,
+      state: normalizeLineAnswers((l.answers ?? {}) as Record<string, unknown>, l.assetTag, l.physicalQuantity),
+      evidencePhotos: photoMaps.byLineId.get(l.id) ?? [],
+    };
+    return sanitizeHandoverLineForViewer(rawItem, isInspectorOrAdmin);
+  });
 
   let custodianConfirmedLines = 0;
   let inspectorConfirmedLines = 0;
@@ -603,6 +646,7 @@ export async function getInventoryHandoverFormDetail(
     inspectorConfirmedLines,
     bothConfirmedLines,
     allLinesConfirmedByBoth: lines.length > 0 && bothConfirmedLines === lines.length,
+    photoCount: photoMaps.countByBatchId.get(batch.id) ?? 0,
     voided: meta.voided === true,
     voidedAt: meta.voidedAt ?? null,
     voidReason: meta.voidReason ?? null,
@@ -639,13 +683,21 @@ export type UpdateHandoverLineInput = {
 export async function updateAndConfirmHandoverLines(
   actor: RegisterActor,
   input: UpdateHandoverLineInput
-): Promise<{ ok: true; updatedCount: number; confirmedAt: string | null } | Failure> {
+): Promise<
+  | {
+      ok: true;
+      updatedCount: number;
+      confirmedAt: string | null;
+      detail: HandoverFormDetail | null;
+    }
+  | Failure
+> {
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');
   if (!isUuid(input.batchId)) return fail('validation', '清點單識別碼不正確');
   const lineIds = [...new Set((input.lineIds ?? []).filter(isUuid))];
   if (lineIds.length === 0) return fail('validation', '請至少選取一條財產明細');
 
-  return runInTransaction('asset_inventory.confirm_line', async (tx) => {
+  const txResult = await runInTransaction('asset_inventory.confirm_line', async (tx) => {
     const [emp] = await tx
       .select({ id: employees.id, name: employees.name, role: employees.role })
       .from(employees)
@@ -692,7 +744,20 @@ export async function updateAndConfirmHandoverLines(
       abort('validation', '部分財產明細不屬於此張清點單');
     }
 
-    const nowIso = input.confirm ? new Date().toISOString() : null;
+    // 查詢該批次各明細已上傳之佐證照片筆數（供不在原地／位置異動檢核）
+    const existingPhotos = await tx
+      .select({ lineId: assetInventoryLinePhotos.lineId })
+      .from(assetInventoryLinePhotos)
+      .where(inArray(assetInventoryLinePhotos.lineId, lineIds))
+      .catch(() => [] as Array<{ lineId: string }>);
+    const photoCountByLine = new Map<string, number>();
+    for (const p of existingPhotos) {
+      photoCountByLine.set(p.lineId, (photoCountByLine.get(p.lineId) ?? 0) + 1);
+    }
+
+    const eventNowIso = new Date().toISOString();
+    const nowIso = input.confirm ? eventNowIso : null;
+    const lineSummaries: string[] = [];
 
     for (const line of targetLines) {
       const current = normalizeLineAnswers(
@@ -729,19 +794,22 @@ export async function updateAndConfirmHandoverLines(
           ? input.existenceFact
           : current.existenceFact;
 
+      const linePhotoCount = photoCountByLine.get(line.id) ?? 0;
+
       if (input.party === 'custodian') {
         if (nextLocationAction === 'agree_current' && nextExistence === 'exists') {
           nextConfirmedLocation = current.originalLocation;
         } else if (
           input.confirm &&
           nextLocationAction === 'change_needed' &&
-          !nextConfirmedLocation &&
+          nextExistence === 'exists' &&
+          (!nextConfirmedLocation || nextConfirmedLocation === current.originalLocation) &&
           !nextCustodianNote &&
-          nextExistence === 'exists'
+          linePhotoCount === 0
         ) {
           abort(
             'validation',
-            `財產「${line.assetTag}（${current.assetName}）」已選擇修改，請選擇存在狀態、填寫新位置或補充說明`
+            `財產「${line.assetTag}（${current.assetName}）」選擇不在原地／位置異動，請填寫實際所在位置、補充說明或上傳現場佐證照片`
           );
         }
       }
@@ -772,7 +840,9 @@ export async function updateAndConfirmHandoverLines(
             ? Math.max(0, Math.trunc(input.physicalQuantity))
             : nextExistence === 'missing'
               ? 0
-              : line.physicalQuantity ?? current.bookQuantity
+              : current.existenceFact === 'missing' && (line.physicalQuantity ?? 0) === 0
+                ? current.bookQuantity
+                : line.physicalQuantity ?? current.bookQuantity
           : line.physicalQuantity ?? current.bookQuantity;
 
       const nextAnswers: HandoverLineAnswers = {
@@ -790,6 +860,7 @@ export async function updateAndConfirmHandoverLines(
               custodianConfirmedAt: nowIso,
               custodianConfirmedById: input.confirm ? emp.id : null,
               custodianConfirmedByName: input.confirm ? emp.name : null,
+              custodianUpdatedAt: eventNowIso,
             }
           : {
               inspectorConfirmed: input.confirm,
@@ -804,8 +875,45 @@ export async function updateAndConfirmHandoverLines(
         .set({
           physicalQuantity: nextPhysQty,
           answers: nextAnswers,
+          updatedAt: new Date(eventNowIso),
         })
         .where(eq(assetInventoryLines.id, line.id));
+
+      if (targetLines.length === 1) {
+        if (input.party === 'custodian') {
+          if (current.existenceFact === 'missing' && nextExistence !== 'missing') {
+            const locSuffix =
+              nextLocationAction === 'change_needed' &&
+              nextConfirmedLocation &&
+              nextConfirmedLocation !== current.originalLocation
+                ? `（實際位置：${nextConfirmedLocation}）`
+                : '';
+            lineSummaries.push(
+              `保管人 ${emp.name} 已即時修正「${line.assetTag} ${current.assetName}」不存在狀態 → ${EXISTENCE_FACT_LABELS[nextExistence]}${locSuffix}`
+            );
+          } else if (nextLocationAction === 'change_needed' && nextExistence === 'exists') {
+            lineSummaries.push(
+              `保管人 ${emp.name} 回報「${line.assetTag} ${current.assetName}」不在原地（實際位置：${nextConfirmedLocation || '詳見說明／佐證照片'}）`
+            );
+          } else if (nextExistence !== 'exists') {
+            lineSummaries.push(
+              `保管人 ${emp.name} 回報「${line.assetTag} ${current.assetName}」：${EXISTENCE_FACT_LABELS[nextExistence]}`
+            );
+          } else {
+            lineSummaries.push(
+              `保管人 ${emp.name} 已確認「${line.assetTag} ${current.assetName}」實盤無誤`
+            );
+          }
+        } else if (nextInspectorNote) {
+          lineSummaries.push(
+            `清點人 ${emp.name} 標記「${line.assetTag} ${current.assetName}」異常說明`
+          );
+        } else {
+          lineSummaries.push(
+            `清點人 ${emp.name} 已複核確認「${line.assetTag} ${current.assetName}」`
+          );
+        }
+      }
     }
 
     await recordAudit(tx, {
@@ -825,8 +933,47 @@ export async function updateAndConfirmHandoverLines(
       },
     });
 
-    return { ok: true as const, updatedCount: targetLines.length, confirmedAt: nowIso };
+    const partyLabel = input.party === 'custodian' ? '保管人' : '清點人';
+    const summaryText =
+      lineSummaries[0] ??
+      `${partyLabel} ${emp.name} 已批次更新 ${targetLines.length} 項財產盤點狀態`;
+
+    return {
+      ok: true as const,
+      updatedCount: targetLines.length,
+      confirmedAt: nowIso,
+      batchId: batch.id,
+      formNumber: meta.formNumber,
+      actorId: emp.id,
+      actorName: emp.name,
+      changedLineIds: targetLines.map((l) => l.id),
+      changedAssetTags: targetLines.map((l) => l.assetTag),
+      summaryText,
+    };
   });
+
+  if (!txResult.ok) return txResult;
+
+  await publishInventoryRealtimeSignal({
+    kind: 'lines_updated',
+    batchId: txResult.batchId,
+    formNumber: txResult.formNumber,
+    actorId: txResult.actorId,
+    actorName: txResult.actorName,
+    actorRole: input.party,
+    summaryText: txResult.summaryText,
+    changedLineIds: txResult.changedLineIds,
+    changedAssetTags: txResult.changedAssetTags,
+  });
+
+  const detail = await getInventoryHandoverFormDetail(actor, txResult.batchId);
+
+  return {
+    ok: true,
+    updatedCount: txResult.updatedCount,
+    confirmedAt: txResult.confirmedAt,
+    detail,
+  };
 }
 
 /**
@@ -991,7 +1138,7 @@ export async function completeInventoryHandoverForm(
       })
       .where(eq(assetInventoryBatches.id, batch.id));
 
-    await recordAudit(tx, {
+      await recordAudit(tx, {
       actorEmployeeId: emp.id,
       action: 'asset_inventory_form.completed',
       entityType: 'asset_inventory_batch',
@@ -1005,7 +1152,33 @@ export async function completeInventoryHandoverForm(
       },
     });
 
-    return { ok: true as const, formNumber: meta.formNumber, updatedAssetCount };
+    return {
+      ok: true as const,
+      formNumber: meta.formNumber,
+      updatedAssetCount,
+      actorId: emp.id,
+      actorName: emp.name,
+    };
+  }).then(async (res) => {
+    if (res.ok) {
+      await publishInventoryRealtimeSignal({
+        kind: 'form_completed',
+        batchId,
+        formNumber: res.formNumber,
+        actorId: res.actorId,
+        actorName: res.actorName,
+        actorRole: 'inspector',
+        summaryText: `財產清點單 ${res.formNumber} 已完成雙向確認並正式結案`,
+        changedLineIds: [],
+        changedAssetTags: [],
+      });
+      return {
+        ok: true as const,
+        formNumber: res.formNumber,
+        updatedAssetCount: res.updatedAssetCount,
+      };
+    }
+    return res;
   });
 }
 
@@ -1023,7 +1196,7 @@ export async function voidInventoryHandoverForm(
     return fail('forbidden', '只有財會、總務或系統管理員可以作廢財產清點單');
   }
 
-  return runInTransaction('asset_inventory.void_form', async (tx) => {
+  const res = await runInTransaction('asset_inventory.void_form', async (tx) => {
     const [batch] = await tx
       .select()
       .from(assetInventoryBatches)
@@ -1063,8 +1236,24 @@ export async function voidInventoryHandoverForm(
       details: { formNumber: meta.formNumber, reason: nextMeta.voidReason },
     });
 
-    return { ok: true as const, formNumber: meta.formNumber };
+    return { ok: true as const, formNumber: meta.formNumber, reason: nextMeta.voidReason };
   });
+
+  if (res.ok) {
+    await publishInventoryRealtimeSignal({
+      kind: 'form_voided',
+      batchId,
+      formNumber: res.formNumber,
+      actorId: actor.id,
+      actorName: '清點管理員',
+      actorRole: 'inspector',
+      summaryText: `財產清點單 ${res.formNumber} 已作廢${res.reason ? `（${res.reason}）` : ''}`,
+      changedLineIds: [],
+      changedAssetTags: [],
+    });
+    return { ok: true, formNumber: res.formNumber };
+  }
+  return res;
 }
 
 /**
@@ -1083,7 +1272,7 @@ export async function reassignInventoryHandoverCustodian(
     return fail('forbidden', '只有財會、總務或系統管理員可以改派清點單');
   }
 
-  return runInTransaction('asset_inventory.reassign_custodian', async (tx) => {
+  const res = await runInTransaction('asset_inventory.reassign_custodian', async (tx) => {
     const [batch] = await tx
       .select()
       .from(assetInventoryBatches)
@@ -1142,6 +1331,22 @@ export async function reassignInventoryHandoverCustodian(
       },
     });
 
-    return { ok: true as const, formNumber: meta.formNumber };
+    return { ok: true as const, formNumber: meta.formNumber, newCustodianName: custodian.name };
   });
+
+  if (res.ok) {
+    await publishInventoryRealtimeSignal({
+      kind: 'form_reassigned',
+      batchId,
+      formNumber: res.formNumber,
+      actorId: actor.id,
+      actorName: '清點管理員',
+      actorRole: 'inspector',
+      summaryText: `財產清點單 ${res.formNumber} 已改派新保管人為 ${res.newCustodianName}`,
+      changedLineIds: [],
+      changedAssetTags: [],
+    });
+    return { ok: true, formNumber: res.formNumber };
+  }
+  return res;
 }

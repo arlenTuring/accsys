@@ -66,6 +66,20 @@ export const FORM_CATEGORIES: FormCategory[] = [
     records: [{ label: '我的用印申請', href: '/seal-requests' }],
   },
   {
+    id: 'budget',
+    title: '預算管理',
+    description: '開放申請部門預算或專案預算；依標準會計科目組合新增預算代碼，簽核完成後自動建立或更新預算主檔。',
+    forms: [
+      {
+        title: '預算申請單',
+        description: '開放申請部門預算或專案預算；採財務預算規劃同款會計科目組合新增架構，簽核完成後自動建立或更新預算主檔。',
+        href: '/f/budget-plan-request/new',
+        legacyType: 'budget_plan_request',
+      },
+    ],
+    records: [{ label: '我的預算申請單', href: '/f/budget-plan-request' }],
+  },
+  {
     id: 'asset',
     title: '資產管理',
     description: '保管人異動、借出、合併、出售、報廢；檢視名下保管資產與財產清點單請至「我的待辦 → 我的資產管理」。',

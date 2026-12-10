@@ -75,7 +75,14 @@ function resolveActiveSection(pathname: string): PrimaryNavKey {
     isUnder(pathname, '/my-tasks') ||
     isUnder(pathname, '/seal-workbench') ||
     isUnder(pathname, '/f/budget-request') ||
-    isUnder(pathname, '/f/budget-change') ||
+    isUnder(pathname, '/f/budget-change')
+  ) {
+    return 'tasks';
+  }
+  if (isNewFormPage(pathname) || isUnder(pathname, '/forms')) {
+    return 'approvals';
+  }
+  if (
     isUnder(pathname, '/applications') ||
     isUnder(pathname, '/approvals') ||
     isUnder(pathname, '/assets/mine') ||
@@ -84,9 +91,6 @@ function resolveActiveSection(pathname: string): PrimaryNavKey {
     isRecordPage(pathname)
   ) {
     return 'tasks';
-  }
-  if (isNewFormPage(pathname) || isUnder(pathname, '/forms')) {
-    return 'approvals';
   }
   if (COMPANY_INFO_LINKS.some((l) => isUnder(pathname, l.href))) {
     return 'company';
@@ -272,19 +276,17 @@ function EmployeeAccountPopover({
           {/* Custody Assets Section */}
           {featureFlags.asset_management_module && (
             <div className="border-b border-slate-100 px-4 py-3">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-td-blue-dark">
                   {t.shell.account.custodyAssetsTitle} ({profile.custodyAssets.length})
                 </span>
-                {profile.custodyAssets.length > 0 && (
-                  <Link
-                    href="/asset-transfers/new"
-                    onClick={() => setOpen(false)}
-                    className="text-xs font-semibold text-td-blue hover:underline"
-                  >
-                    + {tr('資產異動申請單')}
-                  </Link>
-                )}
+                <Link
+                  href="/asset-transfers/new"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center gap-1 rounded border border-td-blue/30 bg-td-blue-light/60 px-2 py-0.5 text-xs font-semibold text-td-blue transition hover:border-td-blue hover:bg-td-blue hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+                >
+                  + {tr('資產異動申請單')}
+                </Link>
               </div>
 
               {profile.custodyAssets.length === 0 ? (
@@ -452,7 +454,8 @@ export function AppShell({
     (pathname === '/forms' || pathname.startsWith('/forms/')) &&
     !flags.procurement_module &&
     !flags.expense_claim_module &&
-    !flags.seal_request_module;
+    !flags.seal_request_module &&
+    !flags.asset_management_module;
   const blockedDef =
     requiredFlag && !flags[requiredFlag]
       ? getFeatureDefinition(requiredFlag)
@@ -541,7 +544,8 @@ export function AppShell({
       visible:
         flags.procurement_module ||
         flags.expense_claim_module ||
-        flags.seal_request_module,
+        flags.seal_request_module ||
+        flags.asset_management_module,
     },
     {
       key: 'finance',
@@ -635,8 +639,9 @@ export function AppShell({
                     showZeroBadge
                     active={
                       isUnder(pathname, '/assets/mine') ||
-                      isUnder(pathname, '/asset-transfers') ||
-                      isUnder(pathname, '/f/asset-transfer')
+                      (!isNewFormPage(pathname) &&
+                        (isUnder(pathname, '/asset-transfers') ||
+                          isUnder(pathname, '/f/asset-transfer')))
                     }
                   />
                 )}
@@ -661,7 +666,8 @@ export function AppShell({
 
             {categories
               .filter((cat) => {
-                if (cat.id === 'asset') return false;
+                if (cat.id === 'asset' && !flags.asset_management_module) return false;
+                if (cat.id === 'budget' && !flags.budget_management_platform) return false;
                 if (cat.id === 'procurement' && !flags.procurement_module) return false;
                 if (cat.id === 'expense' && !flags.expense_claim_module) return false;
                 if (cat.id === 'seal' && !flags.seal_request_module) return false;
@@ -678,7 +684,11 @@ export function AppShell({
                       key={f.href}
                       href={f.href}
                       label={tr(f.title)}
-                      active={isUnder(pathname, f.href)}
+                      active={
+                        isUnder(pathname, f.href) ||
+                        (f.legacyType === 'asset_transfer' &&
+                          isUnder(pathname, '/asset-transfers/new'))
+                      }
                     />
                   ))}
                 </div>
@@ -846,9 +856,9 @@ export function AppShell({
       {/* Column 1: M3 Canonical Navigation Rail */}
       <aside
         aria-label="主導覽列"
-        className="z-30 hidden w-[72px] shrink-0 flex-col items-center justify-between border-r border-td-border bg-[#F1F4F8] py-3 md:flex print:hidden"
+        className="contents print:hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:justify-between md:border-r md:border-td-border md:bg-[#F1F4F8] md:py-3 md:print:hidden"
       >
-        <div className="flex w-full flex-col items-center gap-2.5 px-1.5">
+        <div className="hidden w-full flex-col items-center gap-2.5 px-1.5 md:flex">
           <Link
             href={flags.company_info_hub ? '/announcements' : '/applications'}
             onClick={() => setSecondaryCollapsed(false)}
@@ -921,25 +931,30 @@ export function AppShell({
         </div>
 
         {/* Bottom Controls */}
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="contents md:flex md:flex-col md:items-center md:gap-2.5">
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
             title={`${tr('快速搜尋與跳轉')} (⌘K)`}
             aria-label={`${tr('快速搜尋與跳轉')} (⌘K)`}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-muted transition hover:border-[#94A3B8] hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35"
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-td-muted shadow-2xs transition hover:border-td-blue/60 hover:text-td-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35 md:flex"
           >
             <IconSearch className="h-4 w-4" />
           </button>
-          <LanguageSwitcher variant="rail" />
-          <EmployeeAccountPopover profile={profile} featureFlags={flags} />
+          <div className="hidden md:block">
+            <LanguageSwitcher variant="rail" />
+          </div>
+          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與手機左下角固定入口 */}
+          {flags.global_floating_assistant && (
+            <div className="fixed bottom-4 left-4 z-40 print:hidden md:static md:z-auto md:print:hidden">
+              <GlobalAssistant enabled={flags.global_floating_assistant} />
+            </div>
+          )}
+          <div className="hidden md:block">
+            <EmployeeAccountPopover profile={profile} featureFlags={flags} />
+          </div>
         </div>
       </aside>
-
-      {/* ISS-054: 小幫手改掛在 shell 外層固定定位，手機／桌面皆可見（不可放在 hidden md:flex rail 內） */}
-      <div className="fixed bottom-4 left-4 z-40 print:hidden md:bottom-6 md:left-[88px]">
-        <GlobalAssistant enabled={flags.global_floating_assistant} />
-      </div>
 
       {/* Column 2: Crisp White Context Navigation Pane */}
       {hasSecondaryRail && (

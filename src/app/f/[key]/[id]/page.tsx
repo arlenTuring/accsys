@@ -10,7 +10,7 @@ import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getFormSealEditionsView } from '@/lib/seal-fulfillment/service';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
-import { PrintButton } from '@/app/components/print-button';
+import { PrintButton, PrintDocumentBanner } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
 import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { parseUploadFailed } from '@/lib/attachments/batch';
@@ -215,7 +215,7 @@ function ProcurementCaseChainPanel({
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2">
       <dt className="text-xs font-semibold text-td-muted">{label}</dt>
       <dd className="mt-1 text-sm text-td-blue-dark">{children}</dd>
     </div>
@@ -273,7 +273,15 @@ export default async function DesignerFormDetailPage({
         }
       />
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <PrintDocumentBanner
+        title={detail.name}
+        formNumber={detail.formNumber}
+        caseNumber={detail.caseNumber}
+        statusLabel={STATUS_LABELS[detail.status] ?? detail.status}
+        statusBadgeClass={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}
+      />
+
+      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title">{detail.name}</h1>
           <p className="mt-1 flex items-center gap-3">
@@ -290,7 +298,7 @@ export default async function DesignerFormDetailPage({
           <Link href={`/f/${detail.key}/new?copyFrom=${detail.id}`} className="btn-secondary">
             複製此單據
           </Link>
-          <PrintButton label="列印 / 存成 PDF" />
+          <PrintButton label="列印 / 存成 PDF" formType="custom" formId={detail.id} />
           {detail.canEdit && (
             <Link href={`/f/${detail.key}/${detail.id}/edit`} className="btn-secondary">
               編輯
@@ -312,7 +320,12 @@ export default async function DesignerFormDetailPage({
       )}
 
       <section className="card">
-        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+          <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
+            申請單摘要資訊
+          </h2>
+        </div>
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Item label="申請人">
             <span className="font-semibold">{detail.applicantName}</span>
             <span className="block text-xs text-td-muted">{detail.applicantEmail ?? ''}</span>
@@ -341,7 +354,9 @@ export default async function DesignerFormDetailPage({
       </section>
 
       {(PROCUREMENT_CHAIN_KEYS.has(detail.key) || detail.caseChain.length > 1) && (
-        <ProcurementCaseChainPanel currentId={detail.id} caseNumber={detail.caseNumber} chain={detail.caseChain} />
+        <div className="print:hidden">
+          <ProcurementCaseChainPanel currentId={detail.id} caseNumber={detail.caseNumber} chain={detail.caseChain} />
+        </div>
       )}
 
       <SubmissionFields schema={detail.schema} data={detail.data} labels={detail.labels} financeEdit={detail.canFinanceFill ? detail.id : undefined} />

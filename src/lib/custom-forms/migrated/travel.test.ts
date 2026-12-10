@@ -83,6 +83,20 @@ describe('出差報告暨旅費報支單: old parser vs designer definition', ()
   const { schema } = definition();
   const cases: { name: string; p: Patch; ok: boolean }[] = [
     { name: 'accepts a complete form', p: {}, ok: true },
+    {
+      name: 'accepts all 6 travel cost categories (機票費、交通費、車資、日支費、住宿費、雜費)',
+      p: {
+        costs: [
+          { category: '機票費', amount: '9800', summary: '來回機票' },
+          { category: '交通費', amount: '1490', summary: '高鐵' },
+          { category: '車資', amount: '360', mileage: '12.5', summary: '計程車' },
+          { category: '日支費', amount: '1725', summary: '日支津貼' },
+          { category: '住宿費', amount: '2500', summary: '飯店' },
+          { category: '雜費', amount: '200', summary: '漫遊SIM卡' },
+        ],
+      },
+      ok: true,
+    },
     { name: 'foreign currency with a plausible rate', p: { costs: [{}, { category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }] }, ok: true },
     { name: 'TWD rate is 1 whatever was sent', p: { costs: [{ exchangeRate: '5' }] }, ok: true },
     { name: 'USD at 1 is implausible', p: { costs: [{ currency: 'USD', amount: '5000', exchangeRate: '1' }] }, ok: false },

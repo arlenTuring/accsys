@@ -8,6 +8,12 @@ import {
   renderEmailDocumentAndActions,
   type EmailApprovalDocumentSummary,
 } from './submission-detail-html';
+import {
+  DEFAULT_EMAIL_TEMPLATES,
+  renderTemplateHtml,
+  SAMPLE_APPROVAL_ACTIONS_HTML,
+  SAMPLE_DOCUMENT_DETAILS_HTML,
+} from './templates';
 
 describe('email approval HMAC token & anti-misclick rendering', () => {
   const sampleInput = {
@@ -138,5 +144,103 @@ describe('email approval HMAC token & anti-misclick rendering', () => {
 
     const urls = buildEmailApprovalUrls('http://localhost:3001', sampleInput);
     expect(urls.approveUrl).toContain('intent=approve');
+  });
+
+  it('embeds documentDetailsHtml and approvalActionsHtml into approval_requested HTML template WITHOUT double-escaping tags while still escaping user text', () => {
+    const travelSummary: EmailApprovalDocumentSummary = {
+      formType: 'travel_expense',
+      formId: sampleInput.formId,
+      formLabel: '出差報告暨旅費報支單',
+      formNumber: '20261209TR0001',
+      caseNumber: '20261209TR0001',
+      status: 'pending_approval',
+      version: 1,
+      currentStepOrder: 1,
+      currentStepLabel: '預算負責人',
+      applicantEmployeeId: '99999999-8888-7777-6666-555555555555',
+      applicantName: '李盈萱 <script>alert(1)</script>',
+      departmentName: '管理部 (AD)',
+      totalAmountText: 'NT$ 2,378',
+      submittedAt: new Date('2026-12-09T11:00:00Z'),
+      fields: [
+        { label: '預算來源', value: '管理部：呂孟耿（旅費｜115-AD-TR）' },
+        { label: '出差事由', value: '客戶拜訪 <img src=x onerror=alert(9)>' },
+      ],
+      tables: [],
+      steps: [
+        {
+          stepOrder: 1,
+          stepLabel: '預算負責人',
+          approverId: sampleInput.approverEmployeeId,
+          approverName: '呂孟耿',
+          status: 'pending',
+          isCurrent: true,
+          comment: null,
+          actedAt: null,
+        },
+      ],
+      detailUrl: 'http://localhost:3001/travel-expenses/11111111-2222-3333-4444-555555555555',
+    };
+
+    const rendered = renderEmailDocumentAndActions(travelSummary, {
+      appOrigin: 'http://localhost:3001',
+      recipientEmployeeId: sampleInput.approverEmployeeId,
+      includeApprovalActions: true,
+    });
+
+    const approvalTpl = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === 'approval_requested')!;
+    const fullEmailHtml = renderTemplateHtml(approvalTpl.bodyHtmlTemplate, {
+      recipientName: '呂孟耿',
+      applicantName: travelSummary.applicantName,
+      departmentName: travelSummary.departmentName,
+      formLabel: travelSummary.formLabel,
+      caseNumber: travelSummary.caseNumber,
+      stepLabel: travelSummary.currentStepLabel ?? '預算負責人',
+      message: '出差報告暨旅費報支單 20261209TR0001 待您簽核',
+      companyName: '圖靈駕馭股份有限公司 (TURING DRIVE)',
+      documentDetailsHtml: rendered.documentDetailsHtml,
+      approvalActionsHtml: rendered.approvalActionsHtml,
+    });
+
+    // 1. Structural HTML blocks MUST remain real HTML elements, NEVER escaped as &lt;div style=...
+    expect(fullEmailHtml).not.toContain('&lt;div style=');
+    expect(fullEmailHtml).not.toContain('&lt;table');
+    expect(fullEmailHtml).not.toContain('&lt;a href=');
+    expect(fullEmailHtml).not.toContain('{{documentDetailsHtml}}');
+    expect(fullEmailHtml).not.toContain('{{approvalActionsHtml}}');
+
+    // 2. Quick-approval buttons ("準許簽核" / "簽核退回") MUST exist as real clickable <a href="..."> links
+    expect(fullEmailHtml).toContain('郵件直接簽核作業');
+    expect(fullEmailHtml).toContain('準許簽核');
+    expect(fullEmailHtml).toContain('簽核退回');
+    expect(fullEmailHtml).toMatch(
+      /<a\s+href="http:\/\/localhost:3001\/email-approval\?token=[^"]+&amp;intent=approve(?:&amp;[^"]*)?"/
+    );
+    expect(fullEmailHtml).toMatch(
+      /<a\s+href="http:\/\/localhost:3001\/email-approval\?token=[^"]+&amp;intent=return(?:&amp;[^"]*)?"/
+    );
+
+    // 3. Untrusted user text inside plain variables AND inside field values MUST still be XSS-escaped!
+    expect(fullEmailHtml).not.toContain('<script>alert(1)</script>');
+    expect(fullEmailHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(fullEmailHtml).not.toContain('<img src=x onerror=alert(9)>');
+    expect(fullEmailHtml).toContain('&lt;img src=x onerror=alert(9)&gt;');
+
+    // 4. Sample preview HTML in /admin/email-settings also renders real buttons without escaped <div
+    const previewHtml = renderTemplateHtml(approvalTpl.bodyHtmlTemplate, {
+      recipientName: '沈大維',
+      applicantName: '阮振瑋',
+      departmentName: '自動駕駛系統部 (ADS)',
+      formLabel: '公出差旅申請單',
+      caseNumber: '20261117BT0001',
+      stepLabel: '第 2 關：高階主管覆核',
+      message: '待您簽核',
+      companyName: 'TURING DRIVE',
+      documentDetailsHtml: SAMPLE_DOCUMENT_DETAILS_HTML,
+      approvalActionsHtml: SAMPLE_APPROVAL_ACTIONS_HTML,
+    });
+    expect(previewHtml).not.toContain('&lt;div style=');
+    expect(previewHtml).toContain('<a href="#preview-approve"');
+    expect(previewHtml).toContain('<a href="#preview-return"');
   });
 });

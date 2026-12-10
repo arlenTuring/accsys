@@ -82,13 +82,30 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
       if (!matchedTemplate.enabled) {
         return; // Admin disabled this specific template
       }
+      const definedTemplateVars: Record<string, string> = {};
+      if (message.templateVars) {
+        for (const [k, v] of Object.entries(message.templateVars)) {
+          if (v !== undefined && v !== null) {
+            definedTemplateVars[k] = String(v);
+          }
+        }
+      }
       const vars: Record<string, string | undefined> = {
         companyName: '圖靈駕馭股份有限公司 (TURING DRIVE)',
         actionUrl: `${process.env.APP_ORIGIN || 'http://localhost:3001'}/applications`,
         recipientEmail: message.to,
         recipientName: message.to.split('@')[0],
+        departmentName: '所屬部門',
+        stepLabel: '簽核審核關卡',
+        amount: '依單據明細',
+        reason: '',
+        title: message.subject,
         message: message.text,
-        ...message.templateVars,
+        documentDetailsHtml: '',
+        documentDetailsText: '',
+        approvalActionsHtml: '',
+        approvalActionsText: '',
+        ...definedTemplateVars,
       };
       if (message.templateVars) {
         finalSubject = renderTemplateString(matchedTemplate.subjectTemplate, vars);
@@ -108,20 +125,31 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
       }
       if (!finalHtml && matchedTemplate.bodyHtmlTemplate) {
         let htmlTemplate = matchedTemplate.bodyHtmlTemplate;
-        if (
-          (vars.documentDetailsHtml || vars.approvalActionsHtml) &&
-          !htmlTemplate.includes('documentDetailsHtml') &&
-          !htmlTemplate.includes('approvalActionsHtml')
-        ) {
+        const missingDocDetails =
+          Boolean(vars.documentDetailsHtml) &&
+          !htmlTemplate.includes('documentDetailsHtml');
+        const missingApprovalActions =
+          Boolean(vars.approvalActionsHtml) &&
+          !htmlTemplate.includes('approvalActionsHtml');
+
+        if (missingDocDetails || missingApprovalActions) {
+          const injection = [
+            missingDocDetails ? '{{documentDetailsHtml}}' : '',
+            missingApprovalActions ? '{{approvalActionsHtml}}' : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
           const footerBlockRegex =
             /<div style="margin-top:\s*24px;\s*padding-top:\s*16px;[\s\S]*?<\/div>/i;
           if (footerBlockRegex.test(htmlTemplate)) {
+            htmlTemplate = htmlTemplate.replace(footerBlockRegex, injection);
+          } else if (missingApprovalActions && htmlTemplate.includes('{{documentDetailsHtml}}')) {
             htmlTemplate = htmlTemplate.replace(
-              footerBlockRegex,
-              `{{documentDetailsHtml}}\n{{approvalActionsHtml}}`
+              /\{\{\s*documentDetailsHtml\s*\}\}/,
+              '{{documentDetailsHtml}}\n{{approvalActionsHtml}}'
             );
           } else {
-            htmlTemplate = `${htmlTemplate}\n{{documentDetailsHtml}}\n{{approvalActionsHtml}}`;
+            htmlTemplate = `${htmlTemplate}\n${injection}`;
           }
         }
         // Remove any legacy footer button jumping to ACCSYS main system when approvalActionsHtml is present
@@ -131,7 +159,7 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
             ''
           );
         }
-        // ISS-022: HTML 信件變數值一律 escape，避免注入
+        // ISS-022: 純文字變數值一律 escape，系統產製之 documentDetailsHtml / approvalActionsHtml 保留結構渲染
         finalHtml = renderTemplateHtml(htmlTemplate, vars).replace(
           /max-width:\s*6[0-9]{2}px/gi,
           'max-width: 1080px; width: 100%'

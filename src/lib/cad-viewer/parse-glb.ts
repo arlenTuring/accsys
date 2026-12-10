@@ -241,7 +241,9 @@ export async function parseGlbOrGltfBuffer(
       const built = walkObject(child, currentPath);
       if (built) {
         childNodes.push(built);
-        collectedOccIds.push(...built.occurrenceIds);
+        for (let oi = 0; oi < built.occurrenceIds.length; oi++) {
+          collectedOccIds.push(built.occurrenceIds[oi]);
+        }
       }
     }
 

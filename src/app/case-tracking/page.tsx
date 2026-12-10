@@ -19,6 +19,7 @@ const CATEGORY_KEYS: MyApplicationCategoryKey[] = [
   'procurement',
   'expense',
   'seal',
+  'budget',
   'asset',
   'other',
 ];

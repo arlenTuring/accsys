@@ -16,7 +16,7 @@ import { ROLE_LABELS, STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-
 import { ApprovalActions } from '@/app/components/approval-actions';
 import { ApprovalTimeline } from '@/app/components/approval-timeline';
 import { DetailQueueNav } from '@/app/components/detail-queue-nav';
-import { PrintButton } from '@/app/components/print-button';
+import { PrintButton, PrintDocumentBanner } from '@/app/components/print-button';
 import { getDetailQueueNavigation } from '@/lib/applications/my-applications';
 
 const money = (v: string | number) => Number(v).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
@@ -79,7 +79,14 @@ export default async function ExpenseClaimDetailPage({
         preloadedNav={queueNav}
       />
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <PrintDocumentBanner
+        title={config.label}
+        formNumber={detail.caseNumber}
+        statusLabel={STATUS_LABELS[detail.status] ?? detail.status}
+        statusBadgeClass={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}
+      />
+
+      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title">{config.label}</h1>
           <p className="mt-1 flex items-center gap-3">
@@ -88,7 +95,7 @@ export default async function ExpenseClaimDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
-          <PrintButton label="列印費用申請單 / PDF" />
+          <PrintButton label="列印費用申請單 / PDF" formType={config.formType} formId={detail.id} />
           {canSelfEdit && (
             <Link href={`${base}/edit`} className="btn-secondary">
               編輯

@@ -215,7 +215,12 @@ export function resolveFeatureFlagForFormKey(
     return 'seal_request_module';
   }
 
-  if (key === 'budget-request' || key === 'budget-change') {
+  if (
+    key === 'budget-request' ||
+    key === 'budget-change' ||
+    key === 'budget-plan-request' ||
+    key === 'budget_plan_request'
+  ) {
     return 'budget_management_platform';
   }
 
@@ -315,6 +320,7 @@ export function resolveFeatureFlagForPath(
     pathname.startsWith('/my-tasks/budget/') ||
     pathname.startsWith('/f/budget-request') ||
     pathname.startsWith('/f/budget-change') ||
+    pathname.startsWith('/f/budget-plan-request') ||
     pathname.startsWith('/api/budget-codes/')
   ) {
     return 'budget_management_platform';

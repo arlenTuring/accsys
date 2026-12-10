@@ -102,7 +102,13 @@ export async function getTravelCostCategories(): Promise<string[]> {
       if (table && table.type === 'table') {
         const catCol = table.columns.find((c) => c.id === 'category' && c.type === 'select');
         const opts = (catCol?.options ?? []).map((o) => o.value.trim()).filter(Boolean);
-        if (opts.length > 0) return opts;
+        const isLegacyFour =
+          opts.length === 4 &&
+          opts.includes('交通費') &&
+          opts.includes('住宿費') &&
+          opts.includes('膳雜費') &&
+          opts.includes('其他');
+        if (opts.length > 0 && !isLegacyFour) return opts;
       }
     }
   } catch {

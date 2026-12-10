@@ -1,5 +1,4 @@
 import { cache } from 'react';
-import { ASSET_TRANSFER_FORM } from '@/lib/custom-forms/migrated/asset-transfer';
 import { BUDGET_CHANGE_KEY, BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import { getFilableDefinitions } from '@/lib/custom-forms/queries';
 import { FORM_CATEGORIES, type FormCategory, type RecordLink } from './catalog';
@@ -7,7 +6,6 @@ import { FORM_CATEGORIES, type FormCategory, type RecordLink } from './catalog';
 const TASK_DRIVEN_INTERNAL_FORM_KEYS = new Set<string>([
   BUDGET_REQUEST_KEY,
   BUDGET_CHANGE_KEY,
-  ASSET_TRANSFER_FORM.key,
 ]);
 
 const RECORD_LINK_BY_KEY: Record<string, RecordLink> = {
@@ -21,6 +19,8 @@ const RECORD_LINK_BY_KEY: Record<string, RecordLink> = {
   'contract-seal': { label: '我的用印申請', href: '/seal-requests' },
   'general-seal': { label: '我的用印申請', href: '/seal-requests' },
   'invoice-seal': { label: '我的用印申請', href: '/seal-requests' },
+  'budget-plan-request': { label: '我的預算申請單', href: '/f/budget-plan-request' },
+  'asset-transfer': { label: '我的資產異動', href: '/asset-transfers' },
 };
 
 /**
@@ -30,7 +30,7 @@ const RECORD_LINK_BY_KEY: Record<string, RecordLink> = {
 export const getFormCatalog = cache(async (): Promise<FormCategory[]> => {
   const designerForms = await getFilableDefinitions();
   const visibleForms = designerForms.filter(
-    (f) => !TASK_DRIVEN_INTERNAL_FORM_KEYS.has(f.key) && f.categoryKey !== 'asset'
+    (f) => !TASK_DRIVEN_INTERNAL_FORM_KEYS.has(f.key)
   );
 
   const byCategory = new Map<string, FormCategory>();

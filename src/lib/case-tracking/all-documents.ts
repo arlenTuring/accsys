@@ -121,6 +121,9 @@ function mapCustomCategoryKey(rawKey: string | undefined, formKey: string): MyAp
   if (rawKey === 'seal' || formKey.includes('seal')) {
     return 'seal';
   }
+  if (rawKey === 'budget' || formKey.includes('budget')) {
+    return 'budget';
+  }
   if (rawKey === 'asset' || formKey.includes('asset')) {
     return 'asset';
   }

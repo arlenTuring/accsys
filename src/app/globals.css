@@ -315,7 +315,7 @@
    ========================================================================== */
 @page {
   size: A4 portrait;
-  margin: 7mm 9mm;
+  margin: 8mm 9mm;
 }
 
 @media print {
@@ -325,9 +325,9 @@
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
-    color: #0f2544 !important;
+    color: #0f172a !important;
     font-size: 11px !important;
-    line-height: 1.32 !important;
+    line-height: 1.35 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -340,8 +340,25 @@
     margin: 0 !important;
   }
 
-  .page-shell > * + * {
-    margin-top: 0.35rem !important;
+  .page-shell > * + *,
+  .page-shell-narrow > * + * {
+    margin-top: 0.4rem !important;
+  }
+
+  /* Official corporate A4 print masthead */
+  .accsys-print-masthead {
+    border: 1px solid #cbd5e1 !important;
+    border-top: 3.5px solid #0f2544 !important;
+    border-radius: 0.25rem !important;
+    background: #f8fafc !important;
+    padding: 0.45rem 0.65rem !important;
+    margin-bottom: 0.4rem !important;
+    break-inside: avoid;
+  }
+
+  /* Hide screen-only page title block when dedicated print masthead is present */
+  .accsys-screen-doc-header {
+    display: none !important;
   }
 
   .page-title {
@@ -356,43 +373,66 @@
 
   .card,
   .card-muted {
-    padding: 0.4rem 0.6rem !important;
+    padding: 0.42rem 0.6rem !important;
     border-radius: 0.25rem !important;
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  /* Ensure metadata & form field grids stay 4-column side-by-side on A4 portrait */
+  /* Ensure metadata & form field grids stay 4-column side-by-side with crisp ERP cell borders */
   dl.grid {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    column-gap: 0.75rem !important;
-    row-gap: 0.3rem !important;
+    column-gap: 0.35rem !important;
+    row-gap: 0.35rem !important;
+  }
+
+  dl.grid > div {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 0.2rem !important;
+    background: #fafbfd !important;
+    padding: 0.22rem 0.42rem !important;
+    min-width: 0 !important;
   }
 
   dl.grid dt {
-    font-size: 0.68rem !important;
+    font-size: 0.65rem !important;
     line-height: 1.2 !important;
+    color: #526075 !important;
   }
 
   dl.grid dd {
     margin-top: 0.1rem !important;
-    font-size: 0.76rem !important;
-    line-height: 1.3 !important;
+    font-size: 0.75rem !important;
+    line-height: 1.32 !important;
+    color: #0f172a !important;
+    word-break: break-word !important;
   }
 
-  /* Compact all tables (line items, asset register, approval timeline) for 1-page A4 fit */
+  /* Compact all tables (line items, asset register, approval timeline) for 1-page A4 portrait fit without horizontal clipping */
   table {
-    font-size: 0.72rem !important;
-    line-height: 1.25 !important;
+    font-size: 0.71rem !important;
+    line-height: 1.26 !important;
     min-width: 0 !important;
     width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  table th {
+    background: #f1f5f9 !important;
+    color: #334155 !important;
+    border-color: #cbd5e1 !important;
   }
 
   table th,
   table td {
-    padding: 0.2rem 0.35rem !important;
+    padding: 0.22rem 0.35rem !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    border-color: #cbd5e1 !important;
+    word-break: break-word !important;
   }
 
   .overflow-x-auto {

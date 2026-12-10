@@ -316,29 +316,99 @@ export function escapeHtml(value: string): string {
 }
 
 /**
+ * 系統內部已逐欄位完成 escapeHtml() 之富文本 HTML 區塊變數白名單：
+ * - documentDetailsHtml：單據欄位明細、品項表格與簽核流程進度 HTML
+ * - approvalActionsHtml：郵件內快速簽核（「準許簽核」／「簽核退回」）按鈕區 HTML
+ *
+ * 這兩個變數本身即為結構化 HTML，在 renderTemplateHtml() 中不可再次整體 escapeHtml()，
+ * 否則整段明細表與快速簽核按鈕會變成純文字原始碼顯示於信件中。
+ */
+export const TRUSTED_HTML_TEMPLATE_KEYS: ReadonlySet<string> = new Set([
+  'documentDetailsHtml',
+  'approvalActionsHtml',
+]);
+
+const BLOCKED_EMAIL_HTML_TAGS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'applet',
+  'meta',
+  'base',
+  'form',
+]);
+
+/**
+ * 針對白名單 HTML 區塊做二次防禦淨化（僅針對真實 <tag ...> 標籤屬性處理，絕不破壞已跳脫之 &lt;...&gt; 純文字；
+ * 保留合法排版標籤、style 與 http/https/# 簽核連結，移除任何潛在 <script>/<iframe>/<object>、inline on*= 事件屬性與 javascript: 協定）。
+ */
+export function sanitizeTrustedEmailHtmlFragment(html: string): string {
+  const withoutBlockedBlocks = html.replace(
+    /<\s*(script|iframe|object|embed|applet|form)\b[\s\S]*?<\s*\/\s*\1\s*>/gi,
+    ''
+  );
+  return withoutBlockedBlocks.replace(
+    /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9-]*)(\s[^<>]*?)?\s*(\/?)>/g,
+    (fullTag, closingSlash: string, rawTagName: string, rawAttrs: string | undefined) => {
+      if (BLOCKED_EMAIL_HTML_TAGS.has(rawTagName.toLowerCase())) {
+        return '';
+      }
+      if (closingSlash || !rawAttrs) {
+        return fullTag;
+      }
+      const cleanedAttrs = rawAttrs
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi, '')
+        .replace(
+          /\b(href|src)\s*=\s*(["'])\s*(?:javascript:|vbscript:|data:text\/html)[^"']*\2/gi,
+          '$1=$2#$2'
+        );
+      const selfClose = fullTag.trimEnd().endsWith('/>') ? ' /' : '';
+      return `<${rawTagName}${cleanedAttrs}${selfClose}>`;
+    }
+  );
+}
+
+/**
  * 將模板字串中的 {{key}} 變數替換為實際值。
- * ISS-022: 未知變數保留原字串（不再靜默清空）；escapeValues 時對代入值做 HTML escape。
+ * ISS-022: 未知變數保留原字串（不再靜默清空）；escapeValues 時對純文字代入值做 HTML escape，
+ * 並允許 rawHtmlKeys 白名單中之系統 HTML 區塊經淨化後原樣嵌入。
  */
 export function renderTemplateString(
   template: string,
   vars: Record<string, string | undefined>,
-  options?: { escapeValues?: boolean }
+  options?: { escapeValues?: boolean; rawHtmlKeys?: ReadonlySet<string> }
 ): string {
   const escapeValues = Boolean(options?.escapeValues);
+  const rawHtmlKeys = options?.rawHtmlKeys;
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key: string) => {
+    if (!(key in vars)) return match;
     const val = vars[key];
     if (val === undefined || val === null) return match;
     const text = String(val);
-    return escapeValues ? escapeHtml(text) : text;
+    if (escapeValues) {
+      if (rawHtmlKeys?.has(key)) {
+        return sanitizeTrustedEmailHtmlFragment(text);
+      }
+      return escapeHtml(text);
+    }
+    return text;
   });
 }
 
-/** HTML 模板專用：變數值一律 escape（結構標籤仍來自模板本身） */
+/**
+ * HTML 模板專用：所有一般純文字變數值一律 escapeHtml() 防範 XSS；
+ * 系統產製之單據明細與快速簽核按鈕 HTML（documentDetailsHtml / approvalActionsHtml）
+ * 經安全淨化後保留 HTML 標籤渲染，確保郵件內快速簽核按鈕與表格正常呈現。
+ */
 export function renderTemplateHtml(
   template: string,
   vars: Record<string, string | undefined>
 ): string {
-  return renderTemplateString(template, vars, { escapeValues: true });
+  return renderTemplateString(template, vars, {
+    escapeValues: true,
+    rawHtmlKeys: TRUSTED_HTML_TEMPLATE_KEYS,
+  });
 }
 
 /**

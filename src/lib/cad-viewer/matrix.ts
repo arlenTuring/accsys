@@ -105,6 +105,9 @@ export function computeBoundsFromPositions(positions: Float32Array): CadBounding
     const x = positions[i];
     const y = positions[i + 1];
     const z = positions[i + 2];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      continue;
+    }
     if (x < minX) minX = x;
     if (y < minY) minY = y;
     if (z < minZ) minZ = z;
@@ -196,6 +199,9 @@ export function computeVertexNormals(
     const nx = uy * vz - uz * vy;
     const ny = uz * vx - ux * vz;
     const nz = ux * vy - uy * vx;
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) {
+      continue;
+    }
 
     normals[ia] += nx;
     normals[ia + 1] += ny;

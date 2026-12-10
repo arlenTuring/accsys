@@ -270,6 +270,23 @@ self.onmessage = async function (ev) {
     const byKey = new Map();
     mapRepNodes(result.root, byKey);
 
+    // Also recover __REP_<key>__ attached directly on mesh names (bare surface/shell representations)
+    for (let mIdx = 0; mIdx < meshes.length; mIdx++) {
+      const m = meshes[mIdx];
+      const mName = m && typeof m.name === 'string' ? m.name.trim() : '';
+      if (mName.startsWith('__REP_') && mName.endsWith('__')) {
+        const key = mName.slice(6, -2);
+        let arr = byKey.get(key);
+        if (!arr) {
+          arr = [];
+          byKey.set(key, arr);
+        }
+        if (arr.indexOf(mIdx) === -1) {
+          arr.push(mIdx);
+        }
+      }
+    }
+
     // Fallback when a batch has 1 job and OCCT omitted product name on root
     if (byKey.size === 0 && Array.isArray(msg.jobKeys) && msg.jobKeys.length === 1 && meshes.length > 0) {
       const all = [];
@@ -294,6 +311,8 @@ self.onmessage = async function (ev) {
 
     self.postMessage({ id: msg.id, ok: true, jobs }, transferList);
   } catch (err) {
+    // Reset WASM instance on any runtime/heap trap so subsequent jobs get a clean OpenCASCADE heap
+    occtPromise = null;
     self.postMessage({
       id: msg.id,
       ok: false,

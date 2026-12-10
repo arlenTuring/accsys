@@ -202,6 +202,8 @@ function mergeTemplatesWithDefaults(
     const isLegacyHtml =
       !custom.bodyHtmlTemplate ||
       !custom.bodyHtmlTemplate.includes('{{documentDetailsHtml}}') ||
+      (def.id === 'approval_requested' &&
+        !custom.bodyHtmlTemplate.includes('{{approvalActionsHtml}}')) ||
       !custom.bodyHtmlTemplate.includes('max-width: 1080px') ||
       !custom.bodyHtmlTemplate.includes('border-radius: 10px') ||
       custom.bodyHtmlTemplate.includes('前往 ACCSYS 系統查看完整單據') ||

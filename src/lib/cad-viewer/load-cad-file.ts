@@ -1,4 +1,4 @@
-import { inflateSync, unzipSync } from 'fflate';
+import { gunzipSync, inflateSync, unzlibSync, unzipSync } from 'fflate';
 import { parse3dxmlEntries } from './parse-3dxml';
 import { parseGlbOrGltfBuffer } from './parse-glb';
 import { parseFacetedStepBlob } from './parse-step-faceted';
@@ -22,8 +22,8 @@ export const MAX_UNZIPPED_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB ZIP-bomb pro
 
 /** Threshold above which `Blob` inputs use `Blob.slice()` random-access / chunked readers instead of single `Blob.arrayBuffer()`. */
 const STREAMING_BLOB_THRESHOLD_BYTES = 128 * 1024 * 1024; // 128 MB
-/** Threshold above which STEP files stream via `parseFacetedStepBlob` (`Blob.slice`) instead of 32-bit OpenCASCADE WASM heap. */
-const STREAMING_STEP_THRESHOLD_BYTES = 64 * 1024 * 1024; // 64 MB
+/** Threshold above which STEP files stream via `parsePartitionedStepBlob` / `parseFacetedStepBlob` instead of monolithic main-thread WASM. */
+const STREAMING_STEP_THRESHOLD_BYTES = 24 * 1024 * 1024; // 24 MB
 /** Chromium / V8 single contiguous `Blob.arrayBuffer()` limit (~2 GiB - 1). */
 const MAX_SINGLE_ARRAYBUFFER_BYTES = 2_147_483_647;
 
@@ -37,6 +37,37 @@ function isZipMagic(bytes: Uint8Array): boolean {
   );
 }
 
+function isGzipMagic(bytes: Uint8Array): boolean {
+  return bytes.length >= 3 && bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08;
+}
+
+function isZlibMagic(bytes: Uint8Array, lowerName: string): boolean {
+  if (bytes.length < 2 || bytes[0] !== 0x78) return false;
+  if (
+    !lowerName.endsWith('.stpz') &&
+    !lowerName.endsWith('.stpxz') &&
+    !lowerName.endsWith('.zlib')
+  ) {
+    return false;
+  }
+  return ((bytes[0] << 8) | bytes[1]) % 31 === 0;
+}
+
+function stripCompressedCadExtension(fileName: string): string {
+  const lower = fileName.toLowerCase().trim();
+  if (lower.endsWith('.stpz')) {
+    return `${fileName.slice(0, -5)}.stp`;
+  }
+  if (lower.endsWith('.stpxz')) {
+    return `${fileName.slice(0, -6)}.stp`;
+  }
+  if (lower.endsWith('.gz')) {
+    const base = fileName.slice(0, -3);
+    return /\.[a-z0-9]+$/i.test(base) ? base : `${base}.stp`;
+  }
+  return fileName;
+}
+
 function isGlbMagic(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 12 &&
@@ -47,13 +78,70 @@ function isGlbMagic(bytes: Uint8Array): boolean {
   );
 }
 
-function peekLeadingText(bytes: Uint8Array, maxBytes = 1024): string {
+/**
+ * Normalizes UTF-16LE / UTF-16BE CAD text streams (e.g. saved by Windows PowerShell / Notepad)
+ * into UTF-8 bytes; passes binary / UTF-8 / ANSI buffers through untouched with zero copy.
+ */
+function normalizeUtf16CadBytes(bytes: Uint8Array): Uint8Array {
+  if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) ||
+      (bytes[0] >= 0x20 &&
+        bytes[0] <= 0x7e &&
+        bytes[1] === 0x00 &&
+        bytes[2] >= 0x20 &&
+        bytes[2] <= 0x7e &&
+        bytes[3] === 0x00))
+  ) {
+    // Guard against binary STL headers that accidentally have two null bytes at 1 and 3:
+    // require at least 6 of the first 8 odd bytes to be 0x00
+    let nullOdds = 0;
+    const checkPairs = Math.min(8, Math.floor(bytes.length / 2));
+    for (let i = 0; i < checkPairs; i++) {
+      if (bytes[i * 2 + 1] === 0x00) nullOdds++;
+    }
+    if ((bytes[0] === 0xff && bytes[1] === 0xfe) || nullOdds >= checkPairs - 1) {
+      const start = bytes[0] === 0xff && bytes[1] === 0xfe ? 2 : 0;
+      return new TextEncoder().encode(
+        new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(start)),
+      );
+    }
+  }
+  if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0xfe && bytes[1] === 0xff) ||
+      (bytes[0] === 0x00 &&
+        bytes[1] >= 0x20 &&
+        bytes[1] <= 0x7e &&
+        bytes[2] === 0x00 &&
+        bytes[3] >= 0x20 &&
+        bytes[3] <= 0x7e))
+  ) {
+    let nullEvens = 0;
+    const checkPairs = Math.min(8, Math.floor(bytes.length / 2));
+    for (let i = 0; i < checkPairs; i++) {
+      if (bytes[i * 2] === 0x00) nullEvens++;
+    }
+    if ((bytes[0] === 0xfe && bytes[1] === 0xff) || nullEvens >= checkPairs - 1) {
+      const start = bytes[0] === 0xfe && bytes[1] === 0xff ? 2 : 0;
+      return new TextEncoder().encode(
+        new TextDecoder('utf-16be', { fatal: false }).decode(bytes.subarray(start)),
+      );
+    }
+  }
+  return bytes;
+}
+
+function peekLeadingText(bytes: Uint8Array, maxBytes = 2048): string {
+  const sample = normalizeUtf16CadBytes(
+    bytes.subarray(0, Math.min(bytes.length, maxBytes)),
+  );
   let start = 0;
-  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+  if (sample.length >= 3 && sample[0] === 0xef && sample[1] === 0xbb && sample[2] === 0xbf) {
     start = 3;
   }
   return new TextDecoder('utf-8', { fatal: false })
-    .decode(bytes.subarray(start, Math.min(bytes.length, start + maxBytes)))
+    .decode(sample.subarray(start))
     .trimStart();
 }
 
@@ -61,6 +149,8 @@ function detectBRepKindFromName(lowerName: string): BRepCadKind | null {
   if (
     lowerName.endsWith('.step') ||
     lowerName.endsWith('.stp') ||
+    lowerName.endsWith('.stpz') ||
+    lowerName.endsWith('.stpxz') ||
     lowerName.endsWith('.p21')
   ) {
     return 'step';
@@ -75,16 +165,21 @@ function detectBRepKindFromName(lowerName: string): BRepCadKind | null {
 }
 
 function detectBRepKindFromHead(head: string): BRepCadKind | null {
-  if (/^ISO-10303-21\s*;/i.test(head)) {
+  if (/ISO-10303-21\s*;/i.test(head)) {
     return 'step';
   }
   if (head.startsWith('DBRep_DrawableShape') || head.startsWith('CASCADE Topology')) {
     return 'brep';
   }
-  // Standard fixed 80-column IGES record has 'S' at column 73 (index 72) of line 1
-  const firstLine = head.split(/\r?\n/)[0] ?? '';
-  if (firstLine.length >= 73 && firstLine[72] === 'S' && /^[\d ]+$/.test(firstLine.slice(73, 80))) {
-    return 'iges';
+  // Standard fixed 80-column IGES record has 'S' at column 73 (index 72) of first non-empty line
+  const lines = head.split(/\r?\n/);
+  for (let i = 0; i < Math.min(lines.length, 5); i++) {
+    const line = lines[i];
+    if (!line) continue;
+    if (line.length >= 73 && line[72] === 'S' && /^[\d ]+$/.test(line.slice(73, 80))) {
+      return 'iges';
+    }
+    break;
   }
   return null;
 }
@@ -548,12 +643,128 @@ function wrapMemoryRangeError(err: unknown, fileName: string): never {
   throw err;
 }
 
+function safeDecompressStream(
+  bytes: Uint8Array,
+  mode: 'gzip' | 'zlib',
+): Uint8Array {
+  const decompressed = mode === 'gzip' ? gunzipSync(bytes) : unzlibSync(bytes);
+  if (decompressed.byteLength > MAX_UNZIPPED_BYTES) {
+    throw new Error('壓縮封裝解壓後超過 10 GB 安全上限，已中止本機載入。');
+  }
+  return decompressed;
+}
+
+const CURVED_NURBS_STEP_RE =
+  /ADVANCED_BREP_SHAPE_REPRESENTATION|ADVANCED_FACE|ORIENTED_EDGE|EDGE_CURVE|B_SPLINE_SURFACE|B_SPLINE_CURVE|CYLINDRICAL_SURFACE|CONICAL_SURFACE|SPHERICAL_SURFACE|TOROIDAL_SURFACE|PCURVE|SURFACE_OF_LINEAR_EXTRUSION|SURFACE_OF_REVOLUTION/i;
+
+const TESSELLATED_AP242_STEP_RE =
+  /TRIANGULATED_FACE|TRIANGULATED_SURFACE_SET|COMPLEX_TRIANGULATED_FACE|COMPLEX_TRIANGULATED_SURFACE_SET|TESSELLATED_SOLID|TESSELLATED_SHELL|TESSELLATED_SHAPE_REPRESENTATION/i;
+
+async function probeStepGeometryFlavor(
+  file: Blob,
+): Promise<{ hasCurvedBRep: boolean; hasAp242Tessellated: boolean }> {
+  const windowSize = 64 * 1024;
+  const ratios = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 0.97];
+  let hasCurvedBRep = false;
+  let hasAp242Tessellated = false;
+  for (const r of ratios) {
+    const off = Math.max(0, Math.min(file.size - windowSize, Math.floor(file.size * r)));
+    const end = Math.min(file.size, off + windowSize);
+    if (end <= off) continue;
+    const rawChunk = new Uint8Array(await file.slice(off, end).arrayBuffer());
+    const sample = utf8NonFatal.decode(normalizeUtf16CadBytes(rawChunk));
+    if (CURVED_NURBS_STEP_RE.test(sample)) {
+      hasCurvedBRep = true;
+    }
+    if (TESSELLATED_AP242_STEP_RE.test(sample)) {
+      hasAp242Tessellated = true;
+    }
+    if (hasCurvedBRep && hasAp242Tessellated) break;
+  }
+  return { hasCurvedBRep, hasAp242Tessellated };
+}
+
+async function parseStepWithResilientFallbacks(
+  fileOrBytes: Blob | Uint8Array,
+  fileName: string,
+  onProgress?: StepProgressCallback,
+): Promise<CadModel> {
+  const rawBlob =
+    fileOrBytes instanceof Blob
+      ? fileOrBytes
+      : new Blob([toExactArrayBuffer(normalizeUtf16CadBytes(fileOrBytes))]);
+
+  // Normalize UTF-16 STEP blobs (< 256 MB) upfront so Blob.slice scanners read clean ASCII/UTF-8 bytes
+  let blob = rawBlob;
+  if (fileOrBytes instanceof Blob && fileOrBytes.size <= 256 * 1024 * 1024) {
+    const head4 = new Uint8Array(
+      await fileOrBytes.slice(0, Math.min(32, fileOrBytes.size)).arrayBuffer(),
+    );
+    const normHead = normalizeUtf16CadBytes(head4);
+    if (normHead !== head4) {
+      const fullBytes = new Uint8Array(await fileOrBytes.arrayBuffer());
+      blob = new Blob([toExactArrayBuffer(normalizeUtf16CadBytes(fullBytes))]);
+    }
+  }
+
+  const { hasCurvedBRep, hasAp242Tessellated } = await probeStepGeometryFlavor(blob);
+
+  // Pure AP242 tessellated STEP (no curved NURBS): OpenCASCADE 7.6 in occt-import-js skips TRIANGULATED_FACE,
+  // whereas our native faceted/tessellated reader extracts exact vertex/normal/strip topology directly.
+  if (hasAp242Tessellated && !hasCurvedBRep) {
+    try {
+      return await parseFacetedStepBlob(blob, fileName);
+    } catch {
+      // Fall through to partitioned/monolithic OCCT
+    }
+  }
+
+  // Medium-to-large STEP (>= 24 MB): bypass monolithic main-thread WASM heap
+  if (blob.size > STREAMING_STEP_THRESHOLD_BYTES) {
+    if (hasCurvedBRep) {
+      try {
+        return await parsePartitionedStepBlob(blob, fileName, onProgress);
+      } catch (partErr) {
+        try {
+          return await parseFacetedStepBlob(blob, fileName);
+        } catch {
+          throw partErr;
+        }
+      }
+    }
+    try {
+      return await parseFacetedStepBlob(blob, fileName);
+    } catch {
+      return await parsePartitionedStepBlob(blob, fileName, onProgress);
+    }
+  }
+
+  // Smaller STEP (<= 24 MB): try fast monolithic OCCT first, then fault-isolated partitioned OCCT, then faceted/AP242 reader
+  const exactBuffer = await blob.arrayBuffer();
+  try {
+    return await parseStepIgesOrBrepBuffer(exactBuffer, fileName, 'step');
+  } catch (occtErr) {
+    try {
+      return await parseFacetedStepBlob(blob, fileName);
+    } catch {
+      try {
+        return await parsePartitionedStepBlob(blob, fileName, onProgress);
+      } catch {
+        throw occtErr;
+      }
+    }
+  }
+}
+
 async function dispatchUnzippedCadEntries(
   entries: Record<string, Uint8Array>,
   fileName: string,
   archiveSizeBytes: number,
+  onProgress?: StepProgressCallback,
 ): Promise<CadModel> {
-  const keys = Object.keys(entries);
+  const keys = Object.keys(entries).filter(
+    (k) => !k.startsWith('__MACOSX/') && !k.split('/').pop()?.startsWith('._'),
+  );
   const lowerName = fileName.toLowerCase().trim();
 
   // Case 2a: Standard .3dxml package (contains Manifest.xml, .3DRep, or .3dxml XML)
@@ -585,27 +796,42 @@ async function dispatchUnzippedCadEntries(
     return parse3dxmlEntries(entries, fileName, archiveSizeBytes);
   }
 
-  // Case 2b: ZIP containing STEP / IGES / BREP
-  const brepEntryKey = keys.find(
-    (k) => detectBRepKindFromName(k.toLowerCase()) !== null,
-  );
-  if (brepEntryKey) {
-    const brepKind = detectBRepKindFromName(brepEntryKey.toLowerCase())!;
-    const innerName = brepEntryKey.split('/').pop() || fileName;
-    const entryBytes = entries[brepEntryKey];
-    if (
-      brepKind === 'step' &&
-      entryBytes.byteLength > STREAMING_STEP_THRESHOLD_BYTES
-    ) {
-      const innerBlob = new Blob([toExactArrayBuffer(entryBytes)]);
-      if (await probeStepContainsCurvedBRep(innerBlob)) {
-        return parsePartitionedStepBlob(innerBlob, innerName);
+  // Case 2b: ZIP containing STEP / .stpZ / IGES / BREP (matched by extension OR header content sniffing)
+  let brepEntryKey: string | undefined;
+  let brepKind: BRepCadKind | null = null;
+  for (const k of keys) {
+    const byName = detectBRepKindFromName(k.toLowerCase());
+    if (byName) {
+      brepEntryKey = k;
+      brepKind = byName;
+      break;
+    }
+  }
+  if (!brepEntryKey) {
+    for (const k of keys) {
+      const candidate = entries[k];
+      if (!candidate || candidate.byteLength < 16) continue;
+      const byHead = detectBRepKindFromHead(peekLeadingText(candidate, 1024));
+      if (byHead) {
+        brepEntryKey = k;
+        brepKind = byHead;
+        break;
       }
-      try {
-        return await parseFacetedStepBlob(innerBlob, innerName);
-      } catch {
-        return parsePartitionedStepBlob(innerBlob, innerName);
-      }
+    }
+  }
+
+  if (brepEntryKey && brepKind) {
+    let innerName = brepEntryKey.split('/').pop() || fileName;
+    let entryBytes = entries[brepEntryKey];
+    if (isGzipMagic(entryBytes)) {
+      entryBytes = safeDecompressStream(entryBytes, 'gzip');
+      innerName = stripCompressedCadExtension(innerName);
+    } else if (isZlibMagic(entryBytes, innerName.toLowerCase())) {
+      entryBytes = safeDecompressStream(entryBytes, 'zlib');
+      innerName = stripCompressedCadExtension(innerName);
+    }
+    if (brepKind === 'step') {
+      return parseStepWithResilientFallbacks(entryBytes, innerName, onProgress);
     }
     return parseStepIgesOrBrepBuffer(
       toExactArrayBuffer(entryBytes),
@@ -615,7 +841,9 @@ async function dispatchUnzippedCadEntries(
   }
 
   // Case 2c: ZIP containing GLB / STL / OBJ (+ optional MTL)
-  const glbKey = keys.find((k) => k.toLowerCase().endsWith('.glb'));
+  const glbKey = keys.find(
+    (k) => k.toLowerCase().endsWith('.glb') || isGlbMagic(entries[k]),
+  );
   if (glbKey) {
     return parseGlbOrGltfBuffer(
       toExactArrayBuffer(entries[glbKey]),
@@ -627,7 +855,7 @@ async function dispatchUnzippedCadEntries(
   const stlKey = keys.find((k) => k.toLowerCase().endsWith('.stl'));
   if (stlKey) {
     return parseStlBuffer(
-      toExactArrayBuffer(entries[stlKey]),
+      toExactArrayBuffer(normalizeUtf16CadBytes(entries[stlKey])),
       stlKey.split('/').pop() || fileName,
     );
   }
@@ -636,39 +864,36 @@ async function dispatchUnzippedCadEntries(
   if (objKey) {
     const mtlKey = keys.find((k) => k.toLowerCase().endsWith('.mtl'));
     const mtlText = mtlKey
-      ? new TextDecoder('utf-8', { fatal: false }).decode(entries[mtlKey])
+      ? new TextDecoder('utf-8', { fatal: false }).decode(
+          normalizeUtf16CadBytes(entries[mtlKey]),
+        )
       : undefined;
+    const objBytes = normalizeUtf16CadBytes(entries[objKey]);
     return parseObjBytes(
-      entries[objKey],
+      objBytes,
       objKey.split('/').pop() || fileName,
-      entries[objKey].byteLength,
+      objBytes.byteLength,
       mtlText,
     );
   }
 
-  throw new Error(
-    '壓縮檔內未偵測到支援的 3D 模型（.3dxml / .step / .stp / .iges / .igs / .glb / .stl / .obj）。',
-  );
-}
-
-const CURVED_NURBS_STEP_RE =
-  /ADVANCED_BREP_SHAPE_REPRESENTATION|ADVANCED_FACE|ORIENTED_EDGE|EDGE_CURVE|B_SPLINE_SURFACE|B_SPLINE_CURVE|CYLINDRICAL_SURFACE|CONICAL_SURFACE|SPHERICAL_SURFACE|TOROIDAL_SURFACE|PCURVE|SURFACE_OF_LINEAR_EXTRUSION|SURFACE_OF_REVOLUTION/;
-
-async function probeStepContainsCurvedBRep(file: Blob): Promise<boolean> {
-  const windowSize = 64 * 1024;
-  const ratios = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 0.97];
-  for (const r of ratios) {
-    const off = Math.max(0, Math.min(file.size - windowSize, Math.floor(file.size * r)));
-    const end = Math.min(file.size, off + windowSize);
-    if (end <= off) continue;
-    const sample = utf8NonFatal.decode(
-      new Uint8Array(await file.slice(off, end).arrayBuffer()),
-    );
-    if (CURVED_NURBS_STEP_RE.test(sample)) {
-      return true;
+  // Single-file ZIP fallback: sniff content of largest inner entry
+  if (keys.length >= 1) {
+    const largestKey = [...keys].sort(
+      (a, b) => entries[b].byteLength - entries[a].byteLength,
+    )[0];
+    const innerBytes = entries[largestKey];
+    if (innerBytes && innerBytes.byteLength > 0 && !isZipMagic(innerBytes)) {
+      return loadCadModelFromBuffer(
+        toExactArrayBuffer(innerBytes),
+        largestKey.split('/').pop() || stripCompressedCadExtension(fileName),
+      );
     }
   }
-  return false;
+
+  throw new Error(
+    '壓縮檔內未偵測到支援的 3D 模型（.3dxml / .step / .stp / .stpz / .iges / .igs / .glb / .stl / .obj）。',
+  );
 }
 
 export type LoadCadFileOptions = {
@@ -678,9 +903,10 @@ export type LoadCadFileOptions = {
 /**
  * High-capacity `File` / `Blob` CAD loader (supports up to 5 GB):
  * - Validates the 5 GB limit before reading file bytes into RAM.
+ * - Transparently decompresses `.stpZ` / `.stpxZ` / `.gz` (GZip / Zlib / ZIP) CAD packages.
  * - Uses `Blob.slice()` random-access ZIP32/ZIP64 extraction for large `.3dxml` / `.zip` assemblies,
- *   partitioned CSR + multi-worker OpenCASCADE WASM tessellation for large exact NURBS `.step` / `.stp` assemblies,
- *   streaming mesh extraction for multi-GB faceted `.step` / `.stp`, and chunked decoding for large `.obj` files.
+ *   partitioned CSR + multi-worker OpenCASCADE WASM tessellation for exact NURBS `.step` / `.stp` assemblies,
+ *   native AP242 tessellated & faceted streaming for faceted `.step` / `.stp`, and chunked decoding for large `.obj` files.
  */
 export async function loadCadModelFromFile(
   file: Blob,
@@ -696,46 +922,66 @@ export async function loadCadModelFromFile(
 
   try {
     const headBytes = new Uint8Array(
-      await file.slice(0, Math.min(file.size, 1024)).arrayBuffer(),
+      await file.slice(0, Math.min(file.size, 2048)).arrayBuffer(),
     );
     const lowerName = fileName.toLowerCase().trim();
-    const headText = peekLeadingText(headBytes, 1024);
+
+    // Transparently decompress GZip / Zlib (.stpZ, .stpxZ, .step.gz, .stl.gz, .obj.gz)
+    if (isGzipMagic(headBytes) || isZlibMagic(headBytes, lowerName)) {
+      if (file.size > MAX_SINGLE_ARRAYBUFFER_BYTES) {
+        throw new RangeError(
+          `Compressed stream size ${file.size} exceeds single ArrayBuffer limit`,
+        );
+      }
+      const rawCompressed = new Uint8Array(await file.arrayBuffer());
+      const decompressed = safeDecompressStream(
+        rawCompressed,
+        isGzipMagic(headBytes) ? 'gzip' : 'zlib',
+      );
+      const innerName = stripCompressedCadExtension(fileName);
+      const innerBlob = new Blob([toExactArrayBuffer(decompressed)]);
+      return await loadCadModelFromFile(innerBlob, innerName, options);
+    }
+
+    // ZIP container (.3dxml, .zip, or ZIP-wrapped .stpZ)
+    if (isZipMagic(headBytes)) {
+      if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {
+        const entries = await unzipBlobRandomAccess(file);
+        return await dispatchUnzippedCadEntries(
+          entries,
+          fileName,
+          file.size,
+          options?.onProgress,
+        );
+      }
+      const buffer = await file.arrayBuffer();
+      const entries = safeUnzip(new Uint8Array(buffer));
+      return await dispatchUnzippedCadEntries(
+        entries,
+        fileName,
+        file.size,
+        options?.onProgress,
+      );
+    }
+
+    const headText = peekLeadingText(headBytes, 2048);
     const brepKind =
       detectBRepKindFromHead(headText) ?? detectBRepKindFromName(lowerName);
 
-    // Large STEP (.step / .stp > 64 MB, up to 5 GB):
-    // - Curved B-Rep / NURBS STEP assemblies (e.g. 636 MB CATIA V5 AP242 assemblies) -> partitioned CSR + multi-worker OpenCASCADE WASM tessellation.
-    // - Pure faceted POLY_LOOP STEP exports (e.g. 3.7 GB faceted exports) -> streaming faceted reader first, falling back to partitioned OCCT.
-    if (brepKind === 'step' && file.size > STREAMING_STEP_THRESHOLD_BYTES) {
-      if (await probeStepContainsCurvedBRep(file)) {
-        return await parsePartitionedStepBlob(
-          file,
-          fileName,
-          options?.onProgress,
-        );
-      }
-      try {
-        return await parseFacetedStepBlob(file, fileName);
-      } catch {
-        return await parsePartitionedStepBlob(
-          file,
-          fileName,
-          options?.onProgress,
-        );
-      }
+    if (brepKind === 'step') {
+      return await parseStepWithResilientFallbacks(
+        file,
+        fileName,
+        options?.onProgress,
+      );
     }
 
     if (file.size > STREAMING_BLOB_THRESHOLD_BYTES) {
-      if (isZipMagic(headBytes)) {
-        const entries = await unzipBlobRandomAccess(file);
-        return await dispatchUnzippedCadEntries(entries, fileName, file.size);
-      }
-
       if (
         brepKind === null &&
         !isGlbMagic(headBytes) &&
         !lowerName.endsWith('.stl') &&
-        (lowerName.endsWith('.obj') || /(?:^|\r?\n)v\s+[+-]?\d/.test(headText))
+        (lowerName.endsWith('.obj') || /(?:^|\r?\n)v\s+[+-]?(?:\d|\.\d)/.test(headText))
       ) {
         return await parseObjBlob(file, fileName);
       }
@@ -748,26 +994,6 @@ export async function loadCadModelFromFile(
     }
 
     const buffer = await file.arrayBuffer();
-    if (brepKind === 'step') {
-      try {
-        return await loadCadModelFromBuffer(buffer, fileName);
-      } catch (stepErr) {
-        // Fallback to partitioned OpenCASCADE reader and faceted reader if monolithic OCCT WASM fails
-        try {
-          return await parsePartitionedStepBlob(
-            file,
-            fileName,
-            options?.onProgress,
-          );
-        } catch {
-          try {
-            return await parseFacetedStepBlob(file, fileName);
-          } catch {
-            throw stepErr;
-          }
-        }
-      }
-    }
     return await loadCadModelFromBuffer(buffer, fileName);
   } catch (err) {
     wrapMemoryRangeError(err, fileName);
@@ -778,10 +1004,10 @@ export async function loadCadModelFromFile(
  * Universal client-side CAD & 3D mesh loader with content sniffing.
  * Supports:
  * - `.3dxml` (ZIP package or uncompressed XML, plus `.3dxml` wrapped inside `.zip`)
- * - `.step` / `.stp` (ISO 10303-21 AP203 / AP214 / AP242 via OpenCASCADE WASM)
+ * - `.step` / `.stp` / `.stpZ` (ISO 10303-21 AP203 / AP214 / AP242 B-Rep & Tessellated)
  * - `.iges` / `.igs` & `.brep` (via OpenCASCADE WASM)
  * - `.glb` / `.gltf`
- * - `.stl` (Binary & ASCII)
+ * - `.stl` (Binary & ASCII, including multi-solid & padded/truncated STL)
  * - `.obj` (including `.zip` containing `.obj` + `.mtl`)
  */
 export async function loadCadModelFromBuffer(
@@ -796,27 +1022,46 @@ export async function loadCadModelFromBuffer(
   }
 
   try {
-    const bytes = new Uint8Array(buffer);
+    const rawBytes = new Uint8Array(buffer);
     const lowerName = fileName.toLowerCase().trim();
 
+    // 0. GZip / Zlib compressed CAD files (.stpZ, .stpxZ, .step.gz, .stl.gz, .obj.gz)
+    if (isGzipMagic(rawBytes) || isZlibMagic(rawBytes, lowerName)) {
+      const decompressed = safeDecompressStream(
+        rawBytes,
+        isGzipMagic(rawBytes) ? 'gzip' : 'zlib',
+      );
+      return await loadCadModelFromBuffer(
+        toExactArrayBuffer(decompressed),
+        stripCompressedCadExtension(fileName),
+      );
+    }
+
     // 1. Binary GLB magic ("glTF")
-    if (isGlbMagic(bytes)) {
+    if (isGlbMagic(rawBytes)) {
       return parseGlbOrGltfBuffer(buffer, fileName, 'glb');
     }
 
-    // 2. ZIP container (.3dxml archive or .zip wrapper around .3dxml / .step / .iges / .glb / .stl / .obj)
-    if (isZipMagic(bytes)) {
-      const entries = safeUnzip(bytes);
-      return await dispatchUnzippedCadEntries(entries, fileName, bytes.byteLength);
+    // 2. ZIP container (.3dxml archive, .stpZ zip, or .zip wrapper around .3dxml / .step / .iges / .glb / .stl / .obj)
+    if (isZipMagic(rawBytes)) {
+      const entries = safeUnzip(rawBytes);
+      return await dispatchUnzippedCadEntries(entries, fileName, rawBytes.byteLength);
     }
 
+    // Normalize UTF-16LE / UTF-16BE text files if applicable
+    const bytes = normalizeUtf16CadBytes(rawBytes);
+    const activeBuffer = bytes === rawBytes ? buffer : toExactArrayBuffer(bytes);
+
     // 3. Text / B-Rep / XML / JSON / Binary-STL content sniffing
-    const head = peekLeadingText(bytes, 1024);
+    const head = peekLeadingText(bytes, 2048);
 
     // STEP / IGES / BREP by header signature or file extension
     const brepKind = detectBRepKindFromHead(head) ?? detectBRepKindFromName(lowerName);
+    if (brepKind === 'step') {
+      return await parseStepWithResilientFallbacks(bytes, fileName);
+    }
     if (brepKind) {
-      return await parseStepIgesOrBrepBuffer(buffer, fileName, brepKind);
+      return await parseStepIgesOrBrepBuffer(activeBuffer, fileName, brepKind);
     }
 
     // Uncompressed XML .3dxml or .3DRep
@@ -831,34 +1076,34 @@ export async function loadCadModelFromBuffer(
 
     // JSON .gltf
     if (head.startsWith('{') && head.includes('"asset"')) {
-      return parseGlbOrGltfBuffer(buffer, fileName, 'gltf');
+      return parseGlbOrGltfBuffer(activeBuffer, fileName, 'gltf');
     }
 
     // STL by extension or ASCII "solid " + "facet" or exact binary STL byte formula
     if (lowerName.endsWith('.stl')) {
-      return parseStlBuffer(buffer, fileName);
+      return parseStlBuffer(activeBuffer, fileName);
     }
-    if (head.startsWith('solid') && head.includes('facet')) {
-      return parseStlBuffer(buffer, fileName);
+    if (/^solid\b/i.test(head) && /\bfacet\b/i.test(head)) {
+      return parseStlBuffer(activeBuffer, fileName);
     }
     if (bytes.byteLength >= 84) {
-      const dv = new DataView(buffer);
+      const dv = new DataView(activeBuffer);
       const triCount = dv.getUint32(80, true);
       if (triCount > 0 && 84 + triCount * 50 === bytes.byteLength) {
-        return parseStlBuffer(buffer, fileName);
+        return parseStlBuffer(activeBuffer, fileName);
       }
     }
 
     // Wavefront .obj by extension or `v ` / `f ` lines
     if (
       lowerName.endsWith('.obj') ||
-      /(?:^|\r?\n)v\s+[+-]?\d/.test(head)
+      /(?:^|\r?\n)v\s+[+-]?(?:\d|\.\d)/.test(head)
     ) {
       return parseObjBytes(bytes, fileName, bytes.byteLength);
     }
 
     throw new Error(
-      `無法辨識「${fileName}」的 3D 格式。目前支援 .3dxml（含 .zip 封裝）、.step / .stp、.iges / .igs、.brep、.glb、.gltf、.stl 與 .obj。`,
+      `無法辨識「${fileName}」的 3D 格式。目前支援 .3dxml（含 .zip 封裝）、.step / .stp / .stpz、.iges / .igs、.brep、.glb、.gltf、.stl 與 .obj。`,
     );
   } catch (err) {
     wrapMemoryRangeError(err, fileName);

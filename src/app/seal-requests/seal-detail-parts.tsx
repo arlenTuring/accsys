@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DetailQueueNav } from '@/app/components/detail-queue-nav';
 import { ROLE_LABELS, STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
-import { PrintButton } from '@/app/components/print-button';
+import { PrintButton, PrintDocumentBanner } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
 import type { ActionResult } from '@/lib/workflow/tx';
 import type { SealStep } from '@/lib/seal-requests/queries';
@@ -71,7 +71,14 @@ export async function SealDetailHeader({
         currentFormLabel={title}
       />
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <PrintDocumentBanner
+        title={title}
+        formNumber={detail.caseNumber}
+        statusLabel={STATUS_LABELS[detail.status] ?? detail.status}
+        statusBadgeClass={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}
+      />
+
+      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title">{title}</h1>
           <p className="mt-1 flex items-center gap-3">

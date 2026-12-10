@@ -5,7 +5,12 @@ import type { OrgSnapshot } from '@/lib/approval/flow/types';
 import { parseDefinition } from '../definition';
 import { validateSubmission } from '../validate';
 import { MIGRATION_BATCHES } from '.';
-import { BUDGET_CHANGE_FORM, BUDGET_FORMS, BUDGET_REQUEST_FORM } from './budget';
+import {
+  BUDGET_CHANGE_FORM,
+  BUDGET_FORMS,
+  BUDGET_PLAN_REQUEST_FORM,
+  BUDGET_REQUEST_FORM,
+} from './budget';
 import type { MigratedForm } from './types';
 
 const TODAY = '2026-11-13';
@@ -21,14 +26,135 @@ function parsed(form: MigratedForm) {
 }
 
 describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
-  it('registers budget-request and budget-change in MIGRATION_BATCHES[7]', () => {
+  it('registers budget-request, budget-change, and budget-plan-request in MIGRATION_BATCHES[7]', () => {
     expect(MIGRATION_BATCHES[7].forms).toBe(BUDGET_FORMS);
-    expect(BUDGET_FORMS.map((f) => f.key)).toEqual(['budget-request', 'budget-change']);
-    expect(BUDGET_FORMS.map((f) => f.numberPrefix)).toEqual(['BA', 'BC']);
+    expect(BUDGET_FORMS.map((f) => f.key)).toEqual([
+      'budget-request',
+      'budget-change',
+      'budget-plan-request',
+    ]);
+    expect(BUDGET_FORMS.map((f) => f.numberPrefix)).toEqual(['BA', 'BC', 'BP']);
     for (const f of BUDGET_FORMS) {
       const def = parsed(f);
       expect(def.schema.onBehalf).toBe(true);
     }
+  });
+
+  it('validates 簽核管理「預算申請單」(budget-plan-request) for both department and project accounting subject rows', () => {
+    const PROJ_ID = '44444444-4444-4444-8444-444444444444';
+    const { schema } = parsed(BUDGET_PLAN_REQUEST_FORM);
+
+    const validDept = validateSubmission(
+      schema,
+      {
+        budgetScope: 'department',
+        fiscalYear: '116',
+        targetDepartmentId: DEPT_ID,
+        ownerEmployeeId: EMP_ID,
+        planTitle: '116 年度「AD｜管理部」部門預算申請單',
+        codePattern: 'YEAR_UNIT_ITEM',
+        codeSeparator: 'none',
+        codePrefix: '',
+        items: {
+          rows: [
+            {
+              code: '116ADSE17',
+              itemCode: 'SE17',
+              accountNumber: '69002201',
+              category: '雜項購置',
+              annualBudgetAmount: '60000',
+              description: '辦公零星耗材與小型設備購置',
+            },
+            {
+              code: '116ADSE23',
+              itemCode: 'SE23',
+              accountNumber: '69002301',
+              category: '資訊服務費',
+              annualBudgetAmount: '90000',
+              description: '雲端 SaaS 與伺服器憑證服務',
+            },
+          ],
+          total: null,
+        },
+      },
+      TODAY
+    );
+    expect(validDept.ok).toBe(true);
+    if (validDept.ok) {
+      expect(validDept.value.flowFields.items).toBe('150000.00');
+    }
+
+    const validProject = validateSubmission(
+      schema,
+      {
+        budgetScope: 'project',
+        fiscalYear: '116',
+        targetProjectId: PROJ_ID,
+        ownerEmployeeId: EMP_ID,
+        planTitle: '116 年度「115BD001｜自駕感知系統」專案預算申請單',
+        codePattern: 'YEAR_UNIT_ITEM',
+        codeSeparator: 'hyphen',
+        codePrefix: '',
+        items: {
+          rows: [
+            {
+              code: '116-115BD001-PR01',
+              itemCode: 'PR01',
+              accountNumber: '40000101',
+              category: '專案營收',
+              annualBudgetAmount: '500000',
+              description: '營收專案預計認列收入與驗收里程碑',
+            },
+            {
+              code: '116-115BD001-SE15',
+              itemCode: 'SE15',
+              accountNumber: '69002101',
+              category: '勞務費',
+              annualBudgetAmount: '180000',
+              description: '車規認證檢測與技術顧問服務',
+            },
+          ],
+          total: null,
+        },
+      },
+      TODAY
+    );
+    expect(validProject.ok).toBe(true);
+
+    // Duplicate code within the same submission is rejected
+    const duplicateCode = validateSubmission(
+      schema,
+      {
+        budgetScope: 'project',
+        fiscalYear: '116',
+        targetProjectId: PROJ_ID,
+        ownerEmployeeId: EMP_ID,
+        planTitle: '重複代碼測試',
+        codePattern: 'YEAR_UNIT_ITEM',
+        codeSeparator: 'none',
+        items: {
+          rows: [
+            {
+              code: '116115BD001SE15',
+              itemCode: 'SE15',
+              category: '勞務費',
+              annualBudgetAmount: '50000',
+              description: '第一項',
+            },
+            {
+              code: '116115BD001SE15',
+              itemCode: 'SE15',
+              category: '勞務費(二)',
+              annualBudgetAmount: '30000',
+              description: '第二項重複代碼',
+            },
+          ],
+          total: null,
+        },
+      },
+      TODAY
+    );
+    expect(duplicateCode.ok).toBe(false);
   });
 
   it('validates 預算申請單 submissions and computes total amount from items table', () => {

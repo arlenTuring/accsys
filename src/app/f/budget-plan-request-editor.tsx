@@ -1,0 +1,1630 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CHAIRMAN_THRESHOLD } from '@/lib/approval/chain';
+import {
+  DEPARTMENT_ACCOUNT_CATEGORIES,
+  PROJECT_ACCOUNT_CATEGORIES,
+  STANDARD_ACCOUNT_CATEGORIES,
+  findStandardAccountCategory,
+} from '@/lib/budget-codes/constants';
+import {
+  BUDGET_CODE_PATTERN_OPTIONS,
+  BUDGET_CODE_SEPARATOR_OPTIONS,
+} from '@/lib/custom-forms/migrated/budget';
+import type { PickerOptions } from '@/lib/custom-forms/queries';
+import type { FieldDef } from '@/lib/custom-forms/schema';
+import type { TableValue } from '@/lib/custom-forms/validate';
+import { amountText } from './submission-fields';
+
+type TableField = Extract<FieldDef, { type: 'table' }>;
+type Row = Record<string, unknown>;
+
+export type PlanCodePattern =
+  | 'YEAR_UNIT_ITEM'
+  | 'YEAR_UNIT_ITEM_SEQ'
+  | 'YEAR_UNIT_SEQ'
+  | 'UNIT_YEAR_ITEM';
+
+export type PlanCodeSeparatorKey = 'none' | 'hyphen' | 'underscore';
+
+function separatorCharOf(key: string): '' | '-' | '_' {
+  if (key === 'hyphen' || key === '-') return '-';
+  if (key === 'underscore' || key === '_') return '_';
+  return '';
+}
+
+function parseNum(v: unknown): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    const cleaned = v.replace(/,/g, '').trim();
+    if (!cleaned) return 0;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+export function formatPlanBudgetCode(params: {
+  pattern: PlanCodePattern;
+  separatorKey: string;
+  prefix: string;
+  fiscalYear: string;
+  unitCode: string;
+  itemCode: string;
+  seqIndex: number;
+}): string {
+  const rawFy = params.fiscalYear.trim() || '116';
+  const rocYear =
+    rawFy.length === 4 && Number(rawFy) > 1911
+      ? String(Number(rawFy) - 1911)
+      : rawFy;
+  const unit = params.unitCode.trim().toUpperCase();
+  const item = (params.itemCode.trim() || 'SE17').toUpperCase();
+  const seqStr = String(params.seqIndex + 1).padStart(2, '0');
+  if (!unit) return '';
+
+  const sep = separatorCharOf(params.separatorKey);
+  const pfx = params.prefix.trim().toUpperCase();
+
+  const unitStartsWithSameYear =
+    sep === '' &&
+    params.pattern === 'YEAR_UNIT_ITEM' &&
+    unit.startsWith(rocYear) &&
+    /^\d{3}[A-Z]/i.test(unit);
+
+  let core = '';
+  switch (params.pattern) {
+    case 'YEAR_UNIT_ITEM':
+      core = unitStartsWithSameYear
+        ? [unit, item].join(sep)
+        : [rocYear, unit, item].filter(Boolean).join(sep);
+      break;
+    case 'YEAR_UNIT_ITEM_SEQ':
+      core = [rocYear, unit, item, seqStr].filter(Boolean).join(sep);
+      break;
+    case 'YEAR_UNIT_SEQ':
+      core = [rocYear, unit, seqStr].filter(Boolean).join(sep);
+      break;
+    case 'UNIT_YEAR_ITEM':
+      core = [unit, rocYear, item].filter(Boolean).join(sep);
+      break;
+    default:
+      core = [rocYear, unit, item].filter(Boolean).join(sep);
+      break;
+  }
+
+  return pfx ? `${pfx}${sep}${core}` : core;
+}
+
+function recomputeRowsCodes(
+  rows: Row[],
+  cfg: {
+    pattern: PlanCodePattern;
+    separatorKey: string;
+    prefix: string;
+    fiscalYear: string;
+    unitCode: string;
+  }
+): Row[] {
+  return rows.map((r, idx) => {
+    const itemCode = String(r.itemCode ?? 'SE17').trim() || 'SE17';
+    const std = findStandardAccountCategory(itemCode);
+    const nextCode = cfg.unitCode
+      ? formatPlanBudgetCode({
+          ...cfg,
+          itemCode,
+          seqIndex: idx,
+        })
+      : String(r.code ?? '');
+    return {
+      ...r,
+      itemCode,
+      accountNumber: String(r.accountNumber || std?.accountNumber || ''),
+      code: nextCode,
+    };
+  });
+}
+
+const QUICK_CORE_DEPT_ITEMS = ['SE01', 'SE03', 'SE14', 'SE15', 'SE17', 'SE23'];
+const QUICK_CORE_PROJ_ITEMS = ['PR01', 'SE03', 'SE15', 'SE17', 'SE23'];
+
+export function BudgetPlanRequestEditor({
+  field,
+  values,
+  setFieldValue,
+  errors,
+  options,
+  applicantDepartmentId,
+  applicantEmployeeId,
+}: {
+  field: TableField;
+  values: Record<string, unknown>;
+  setFieldValue: (fieldId: string, nextValue: unknown) => void;
+  errors: Record<string, string>;
+  options: PickerOptions;
+  applicantDepartmentId?: string;
+  applicantEmployeeId?: string;
+}) {
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+
+  const currentWestYear = new Date().getFullYear();
+  const currentRocYearNum = currentWestYear - 1911;
+  const currentRocYear = String(currentRocYearNum);
+  const nextRocYear = String(currentRocYearNum + 1);
+
+  const budgetScope =
+    values.budgetScope === 'project' ? ('project' as const) : ('department' as const);
+  const fiscalYear = String(values.fiscalYear ?? nextRocYear);
+  const targetDepartmentId = String(values.targetDepartmentId ?? '');
+  const targetProjectId = String(values.targetProjectId ?? '');
+  const ownerEmployeeId = String(values.ownerEmployeeId ?? '');
+  const planTitle = String(values.planTitle ?? '');
+  const codePattern = (String(values.codePattern || 'YEAR_UNIT_ITEM') as PlanCodePattern);
+  const codeSeparator = (String(values.codeSeparator || 'none') as PlanCodeSeparatorKey);
+  const codePrefix = String(values.codePrefix ?? '');
+  const reason = String(values.reason ?? '');
+
+  const tableVal = (values[field.id] as TableValue | undefined) ?? {
+    rows: [],
+    total: null,
+  };
+  const rows = useMemo(() => tableVal.rows ?? [], [tableVal.rows]);
+
+  const selectedDept = useMemo(
+    () => options.departments.find((d) => d.id === targetDepartmentId),
+    [options.departments, targetDepartmentId]
+  );
+  const selectedProj = useMemo(
+    () => options.projects.find((p) => p.id === targetProjectId),
+    [options.projects, targetProjectId]
+  );
+
+  const unitCode = useMemo(() => {
+    if (budgetScope === 'project') {
+      if (selectedProj?.code) return selectedProj.code;
+      const m = selectedProj?.label.match(/^([A-Za-z0-9_-]+)/);
+      return m ? m[1]! : 'PROJ01';
+    }
+    if (selectedDept?.code) return selectedDept.code;
+    const m = selectedDept?.label.match(/^([A-Za-z0-9&-]+)[｜|]/);
+    return m ? m[1]! : 'DEPT';
+  }, [budgetScope, selectedDept, selectedProj]);
+
+  const unitDisplayName = useMemo(() => {
+    if (budgetScope === 'project') {
+      return selectedProj?.label ?? '未選擇專案';
+    }
+    return selectedDept?.label ?? '未選擇部門';
+  }, [budgetScope, selectedDept, selectedProj]);
+
+  const buildDefaultPlanTitle = (
+    fy: string,
+    scope: 'department' | 'project',
+    deptLabel?: string,
+    projLabel?: string
+  ) => {
+    const cleanFy = fy.trim() || nextRocYear;
+    if (scope === 'project') {
+      return `${cleanFy} 年度「${projLabel || '指定專案'}」專案預算申請單`;
+    }
+    return `${cleanFy} 年度「${deptLabel || '指定部門'}」部門預算申請單`;
+  };
+
+  // 初始化預設部門／專案、預算負責人、申請名稱與第一筆標準會計科目列
+  const initializedRef = useRef(false);
+  useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
+    let effDeptId = targetDepartmentId;
+    if (budgetScope === 'department' && !effDeptId) {
+      const myDept =
+        options.departments.find((d) => d.id === applicantDepartmentId) ??
+        options.departments[0];
+      if (myDept) {
+        effDeptId = myDept.id;
+        setFieldValue('targetDepartmentId', myDept.id);
+        if (!ownerEmployeeId) {
+          const mgrId = myDept.managerEmployeeId || applicantEmployeeId || '';
+          if (mgrId) setFieldValue('ownerEmployeeId', mgrId);
+        }
+        if (!planTitle.trim()) {
+          setFieldValue(
+            'planTitle',
+            buildDefaultPlanTitle(fiscalYear, 'department', myDept.label, undefined)
+          );
+        }
+      }
+    } else if (budgetScope === 'project' && !targetProjectId && options.projects[0]) {
+      const firstProj = options.projects[0];
+      setFieldValue('targetProjectId', firstProj.id);
+      if (!ownerEmployeeId && applicantEmployeeId) {
+        setFieldValue('ownerEmployeeId', applicantEmployeeId);
+      }
+      if (!planTitle.trim()) {
+        setFieldValue(
+          'planTitle',
+          buildDefaultPlanTitle(fiscalYear, 'project', undefined, firstProj.label)
+        );
+      }
+    }
+
+    const initDept = options.departments.find((d) => d.id === effDeptId);
+    const initProj = options.projects.find((p) => p.id === targetProjectId) ?? options.projects[0];
+    const initUnitCode =
+      budgetScope === 'project'
+        ? initProj?.code || 'PROJ01'
+        : initDept?.code || 'AD';
+
+    // 若初始列為空列（尚無 code 或 category），自動帶入第一筆標準會計科目（雜項購置 SE17）
+    if (
+      rows.length === 0 ||
+      (rows.length === 1 &&
+        !String(rows[0]?.code ?? '').trim() &&
+        !String(rows[0]?.category ?? '').trim())
+    ) {
+      const defaultCat =
+        findStandardAccountCategory('SE17') ?? STANDARD_ACCOUNT_CATEGORIES[1]!;
+      const firstCode = formatPlanBudgetCode({
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode: initUnitCode,
+        itemCode: defaultCat.itemCode,
+        seqIndex: 0,
+      });
+      setFieldValue(field.id, {
+        rows: [
+          {
+            code: firstCode,
+            itemCode: defaultCat.itemCode,
+            accountNumber: defaultCat.accountNumber,
+            category: defaultCat.categoryName,
+            annualBudgetAmount: '',
+            description: defaultCat.description,
+          },
+        ],
+        total: null,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 系統自動檢查 1：預算年度合法性（今年或未來年度皆可，拒絕過去年度）
+  const fiscalYearCheck = useMemo(() => {
+    const trimmed = fiscalYear.trim();
+    if (!trimmed || !/^\d+$/.test(trimmed)) {
+      return {
+        valid: false,
+        isCurrentYear: false,
+        message: `請輸入有效的民國年度數字（今年為 ${currentRocYear} 年度）`,
+      };
+    }
+    const rawNum = Number(trimmed);
+    const num = rawNum > 1911 ? rawNum - 1911 : rawNum;
+    if (num < currentRocYearNum) {
+      return {
+        valid: false,
+        isCurrentYear: false,
+        message: `系統檢查拒絕：不可申請過去已結束之年度（${num} 年度已過）；僅開放今年度（${currentRocYear}）或未來年度（${nextRocYear}…）。`,
+      };
+    }
+    if (num === currentRocYearNum) {
+      return {
+        valid: true,
+        isCurrentYear: true,
+        message: `系統自動檢查通過：此為「今年度」（民國 ${num} 年度・西元 ${num + 1911} 年），允許申請`,
+      };
+    }
+    return {
+      valid: true,
+      isCurrentYear: false,
+      message: `系統自動檢查通過：此為「未來年度」（民國 ${num} 年度・西元 ${num + 1911} 年），允許申請`,
+    };
+  }, [fiscalYear, currentRocYear, currentRocYearNum, nextRocYear]);
+
+  // 依目前部門將該部門主管與同部門成員排在最前面，方便快速指定負責人
+  const prioritizedEmployees = useMemo(() => {
+    if (budgetScope !== 'department' || !selectedDept) {
+      return { deptMembers: [], others: options.employees };
+    }
+    const deptNamePart = selectedDept.label.split(/[｜|]/)[1]?.trim() ?? '';
+    const mgrId = selectedDept.managerEmployeeId ?? '';
+    const inDept: typeof options.employees = [];
+    const outDept: typeof options.employees = [];
+    for (const emp of options.employees) {
+      if (
+        emp.id === mgrId ||
+        (deptNamePart && emp.label.includes(`（${deptNamePart}）`))
+      ) {
+        inDept.push(emp);
+      } else {
+        outDept.push(emp);
+      }
+    }
+    inDept.sort((a, b) => (a.id === mgrId ? -1 : b.id === mgrId ? 1 : 0));
+    return { deptMembers: inDept, others: outDept, mgrId };
+  }, [budgetScope, selectedDept, options.employees]);
+
+  // 既有系統預算編號索引（用於友善提示是否已存在於預算主檔）
+  const existingSystemCodes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const bc of options.budgetCodes) {
+      const m = bc.label.match(/[｜|]([A-Za-z0-9_-]+)[）)]$/);
+      if (m?.[1]) {
+        map.set(m[1].toUpperCase(), bc.label);
+      }
+    }
+    return map;
+  }, [options.budgetCodes]);
+
+  // 系統自動檢查 2：表內會計科目與展開後預算代碼重複定義檢查
+  const duplicateCheck = useMemo(() => {
+    const rowErrors: Record<number, string[]> = {};
+    const existingCodeNotices: Record<number, string> = {};
+    const seenCode = new Map<string, number>();
+    const seenItemCode = new Map<string, number>();
+    const seenCategory = new Map<string, number>();
+
+    rows.forEach((row, idx) => {
+      const errs: string[] = [];
+      const rowNum = idx + 1;
+
+      const normCode = String(row.code ?? '').trim().toUpperCase();
+      if (normCode) {
+        const prev = seenCode.get(normCode);
+        if (prev !== undefined) {
+          errs.push(`預算代碼「${String(row.code)}」與第 #${prev} 項次重複定義`);
+        } else {
+          seenCode.set(normCode, rowNum);
+        }
+        const sysMatch = existingSystemCodes.get(normCode);
+        if (sysMatch) {
+          existingCodeNotices[idx] = `主檔既有編號（核准後將更新額度）`;
+        }
+      }
+
+      const normItem = String(row.itemCode ?? '').trim().toUpperCase();
+      if (normItem && codePattern !== 'YEAR_UNIT_ITEM_SEQ' && codePattern !== 'YEAR_UNIT_SEQ') {
+        const prev = seenItemCode.get(normItem);
+        if (prev !== undefined) {
+          errs.push(`標準科目代碼「${normItem}」與第 #${prev} 項次重複（若同科目需拆多筆，請將上方代碼結構改為含「項次序號」）`);
+        } else {
+          seenItemCode.set(normItem, rowNum);
+        }
+      }
+
+      const normCat = String(row.category ?? '').trim().toLowerCase();
+      if (normCat) {
+        const prev = seenCategory.get(normCat);
+        if (prev !== undefined) {
+          errs.push(`科目名目「${String(row.category).trim()}」與第 #${prev} 項次重複定義`);
+        } else {
+          seenCategory.set(normCat, rowNum);
+        }
+      }
+
+      if (errs.length > 0) {
+        rowErrors[idx] = errs;
+      }
+    });
+
+    const dupCount = Object.keys(rowErrors).length;
+    const firstMsg = Object.values(rowErrors).flat()[0] ?? null;
+    return {
+      hasDuplicate: dupCount > 0,
+      dupCount,
+      rowErrors,
+      existingCodeNotices,
+      summaryMessage:
+        dupCount > 0
+          ? `系統檢查發現重複定義（共 ${dupCount} 個項次）：${firstMsg}。請調整科目或移除重複項次後再送出。`
+          : null,
+    };
+  }, [rows, codePattern, existingSystemCodes]);
+
+  const exampleCode = useMemo(() => {
+    const sampleItem = budgetScope === 'project' ? 'PR01' : 'SE17';
+    return (
+      formatPlanBudgetCode({
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear: fiscalYear || nextRocYear,
+        unitCode: unitCode || (budgetScope === 'project' ? '115BD001' : 'AD'),
+        itemCode: sampleItem,
+        seqIndex: 0,
+      }) || '116ADSE17'
+    );
+  }, [codePattern, codeSeparator, codePrefix, fiscalYear, nextRocYear, unitCode, budgetScope]);
+
+  const availableAccountCategories = useMemo(
+    () =>
+      budgetScope === 'project'
+        ? PROJECT_ACCOUNT_CATEGORIES
+        : DEPARTMENT_ACCOUNT_CATEGORIES,
+    [budgetScope]
+  );
+
+  const totalAmount = useMemo(
+    () => rows.reduce((sum, r) => sum + parseNum(r.annualBudgetAmount), 0),
+    [rows]
+  );
+
+  const updateTableRows = (nextRows: Row[]) => {
+    const sum = nextRows.reduce((acc, r) => acc + parseNum(r.annualBudgetAmount), 0);
+    setFieldValue(field.id, {
+      rows: nextRows,
+      total: sum > 0 ? String(sum) : null,
+    });
+  };
+
+  const applyFormatAndRecompute = (overrides: {
+    pattern?: PlanCodePattern;
+    separatorKey?: string;
+    prefix?: string;
+    fiscalYear?: string;
+    unitCode?: string;
+    baseRows?: Row[];
+  }) => {
+    const nextCfg = {
+      pattern: overrides.pattern ?? codePattern,
+      separatorKey: overrides.separatorKey ?? codeSeparator,
+      prefix: overrides.prefix ?? codePrefix,
+      fiscalYear: overrides.fiscalYear ?? fiscalYear,
+      unitCode: overrides.unitCode ?? unitCode,
+    };
+    const targetRows = overrides.baseRows ?? rows;
+    if (targetRows.length > 0) {
+      updateTableRows(recomputeRowsCodes(targetRows, nextCfg));
+    }
+  };
+
+  const handleScopeSwitch = (nextScope: 'department' | 'project') => {
+    if (nextScope === budgetScope) return;
+    setFieldValue('budgetScope', nextScope);
+
+    if (nextScope === 'department') {
+      const dept =
+        selectedDept ??
+        options.departments.find((d) => d.id === applicantDepartmentId) ??
+        options.departments[0];
+      if (dept) {
+        setFieldValue('targetDepartmentId', dept.id);
+        if (dept.managerEmployeeId) {
+          setFieldValue('ownerEmployeeId', dept.managerEmployeeId);
+        }
+        setFieldValue(
+          'planTitle',
+          buildDefaultPlanTitle(fiscalYear, 'department', dept.label, undefined)
+        );
+      }
+      setFieldValue('targetProjectId', null);
+      // 若原列表中有專案專屬 PR01，於切換部門預算時自動轉為第一個未使用的部門科目
+      const cleanedRows = rows.map((r) => {
+        if (String(r.itemCode) === 'PR01') {
+          const fallback = findStandardAccountCategory('SE01')!;
+          return {
+            ...r,
+            itemCode: fallback.itemCode,
+            accountNumber: fallback.accountNumber,
+            category: fallback.categoryName,
+            description: fallback.description,
+          };
+        }
+        return r;
+      });
+      applyFormatAndRecompute({
+        unitCode: dept?.code ?? 'AD',
+        baseRows: cleanedRows,
+      });
+    } else {
+      const proj = selectedProj ?? options.projects[0];
+      if (proj) {
+        setFieldValue('targetProjectId', proj.id);
+        setFieldValue(
+          'planTitle',
+          buildDefaultPlanTitle(fiscalYear, 'project', undefined, proj.label)
+        );
+      }
+      if (!ownerEmployeeId && applicantEmployeeId) {
+        setFieldValue('ownerEmployeeId', applicantEmployeeId);
+      }
+      setFieldValue('targetDepartmentId', null);
+      applyFormatAndRecompute({
+        unitCode: proj?.code ?? 'PROJ01',
+      });
+    }
+  };
+
+  const handleFiscalYearChange = (rawFy: string) => {
+    const cleanFy = rawFy.replace(/[^\d]/g, '');
+    setFieldValue('fiscalYear', cleanFy);
+    if (cleanFy) {
+      if (planTitle.trim()) {
+        setFieldValue(
+          'planTitle',
+          planTitle.replace(/^\d+\s*年度/, `${cleanFy} 年度`)
+        );
+      } else {
+        setFieldValue(
+          'planTitle',
+          buildDefaultPlanTitle(
+            cleanFy,
+            budgetScope,
+            selectedDept?.label,
+            selectedProj?.label
+          )
+        );
+      }
+      applyFormatAndRecompute({ fiscalYear: cleanFy });
+    }
+  };
+
+  const handleDepartmentChange = (deptId: string) => {
+    setFieldValue('targetDepartmentId', deptId);
+    const dept = options.departments.find((d) => d.id === deptId);
+    if (dept) {
+      if (dept.managerEmployeeId) {
+        setFieldValue('ownerEmployeeId', dept.managerEmployeeId);
+      }
+      setFieldValue(
+        'planTitle',
+        buildDefaultPlanTitle(fiscalYear, 'department', dept.label, undefined)
+      );
+      applyFormatAndRecompute({ unitCode: dept.code || 'DEPT' });
+    }
+  };
+
+  const handleProjectChange = (projId: string) => {
+    setFieldValue('targetProjectId', projId);
+    const proj = options.projects.find((p) => p.id === projId);
+    if (proj) {
+      setFieldValue(
+        'planTitle',
+        buildDefaultPlanTitle(fiscalYear, 'project', undefined, proj.label)
+      );
+      applyFormatAndRecompute({ unitCode: proj.code || 'PROJ01' });
+    }
+  };
+
+  const addSubjectRow = () => {
+    if (rows.length >= field.maxRows) return;
+    const usedItemCodes = new Set(
+      rows.map((r) => String(r.itemCode ?? '').toUpperCase())
+    );
+    const unusedStd =
+      availableAccountCategories.find(
+        (c) => !usedItemCodes.has(c.itemCode.toUpperCase())
+      ) ?? availableAccountCategories[0]!;
+
+    const nextRows = recomputeRowsCodes(
+      [
+        ...rows,
+        {
+          code: '',
+          itemCode: unusedStd.itemCode,
+          accountNumber: unusedStd.accountNumber,
+          category: unusedStd.categoryName,
+          annualBudgetAmount: '',
+          description: unusedStd.description,
+        },
+      ],
+      {
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode,
+      }
+    );
+    updateTableRows(nextRows);
+  };
+
+  const loadPresetSubjects = (preset: 'core' | 'full') => {
+    const targetCodes =
+      preset === 'core'
+        ? budgetScope === 'project'
+          ? QUICK_CORE_PROJ_ITEMS
+          : QUICK_CORE_DEPT_ITEMS
+        : availableAccountCategories.map((c) => c.itemCode);
+
+    const existingByItem = new Map(
+      rows.map((r) => [String(r.itemCode ?? '').toUpperCase(), r])
+    );
+
+    const merged: Row[] = [...rows].filter((r) =>
+      Boolean(String(r.category ?? '').trim() || parseNum(r.annualBudgetAmount) > 0)
+    );
+    for (const ic of targetCodes) {
+      if (merged.length >= field.maxRows) break;
+      if (existingByItem.has(ic.toUpperCase())) continue;
+      const std = findStandardAccountCategory(ic);
+      if (!std) continue;
+      merged.push({
+        code: '',
+        itemCode: std.itemCode,
+        accountNumber: std.accountNumber,
+        category: std.categoryName,
+        annualBudgetAmount: '',
+        description: std.description,
+      });
+    }
+
+    updateTableRows(
+      recomputeRowsCodes(merged, {
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode,
+      })
+    );
+  };
+
+  const removeSubjectRow = (idx: number) => {
+    if (rows.length <= 1) return;
+    const filtered = rows.filter((_, i) => i !== idx);
+    updateTableRows(
+      recomputeRowsCodes(filtered, {
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode,
+      })
+    );
+  };
+
+  const moveRow = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= rows.length) return;
+    const next = [...rows];
+    const [moved] = next.splice(index, 1);
+    if (!moved) return;
+    next.splice(targetIdx, 0, moved);
+    updateTableRows(
+      recomputeRowsCodes(next, {
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode,
+      })
+    );
+  };
+
+  const handleRowDrop = (targetIdx: number) => {
+    if (draggedIdx === null || draggedIdx === targetIdx) {
+      setDraggedIdx(null);
+      setDragOverIdx(null);
+      return;
+    }
+    const next = [...rows];
+    const [moved] = next.splice(draggedIdx, 1);
+    if (moved) {
+      next.splice(targetIdx, 0, moved);
+      updateTableRows(
+        recomputeRowsCodes(next, {
+          pattern: codePattern,
+          separatorKey: codeSeparator,
+          prefix: codePrefix,
+          fiscalYear,
+          unitCode,
+        })
+      );
+    }
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+  };
+
+  const handleRowItemCodeChange = (rowIndex: number, nextItemCode: string) => {
+    const std = findStandardAccountCategory(nextItemCode);
+    const nextRows = rows.map((r, i) => {
+      if (i !== rowIndex) return r;
+      const newCode = formatPlanBudgetCode({
+        pattern: codePattern,
+        separatorKey: codeSeparator,
+        prefix: codePrefix,
+        fiscalYear,
+        unitCode,
+        itemCode: nextItemCode,
+        seqIndex: i,
+      });
+      return {
+        ...r,
+        itemCode: nextItemCode,
+        accountNumber: std?.accountNumber ?? String(r.accountNumber ?? ''),
+        category: std?.categoryName ?? String(r.category ?? ''),
+        description: std?.description ?? String(r.description ?? ''),
+        code: newCode || String(r.code ?? ''),
+      };
+    });
+    updateTableRows(nextRows);
+  };
+
+  const updateRowCell = (rowIndex: number, colId: string, rawVal: string) => {
+    const val =
+      colId === 'annualBudgetAmount'
+        ? rawVal.replace(/[^\d.]/g, '')
+        : rawVal;
+    const nextRows = rows.map((r, i) =>
+      i === rowIndex ? { ...r, [colId]: val } : r
+    );
+    updateTableRows(nextRows);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* ==================== 第一步區塊：選擇預算申請對象（部門／專案）與基本資料 ==================== */}
+      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-td-blue-dark">
+              1. 選擇此份預算申請針對什麼單位製作
+            </h3>
+            <p className="mt-0.5 text-xs text-td-muted">
+              目前開放全體同仁可依業務需求建立「部門預算」或「專案預算」申請單，簽核完成後系統將自動建立或更新對應預算代碼。
+            </p>
+          </div>
+          <span className="badge-pending">開放部門與專案雙軌申請</span>
+        </div>
+
+        {/* 部門預算 vs 專案預算 雙軌切換卡片（對齊財務預算規劃單設計） */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => handleScopeSwitch('department')}
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+              budgetScope === 'department'
+                ? 'border-td-blue bg-td-blue-light/70 ring-2 ring-td-blue/20'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-sm font-bold text-td-blue-dark">
+                指定部門預算
+              </span>
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  budgetScope === 'department'
+                    ? 'bg-td-blue text-white'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                部門預算
+              </span>
+            </div>
+            <span className="mt-1.5 text-xs text-td-muted">
+              針對指定部門（如 AD 管理部、RD 研發部）申請年度或新增部門費用預算，預設由該部門主管擔任預算負責人。
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleScopeSwitch('project')}
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+              budgetScope === 'project'
+                ? 'border-td-blue bg-td-blue-light/70 ring-2 ring-td-blue/20'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-sm font-bold text-td-blue-dark">
+                指定專案預算
+              </span>
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  budgetScope === 'project'
+                    ? 'bg-td-blue text-white'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                專案預算
+              </span>
+            </div>
+            <span className="mt-1.5 text-xs text-td-muted">
+              針對研發產品專案或客戶營收專案申請專案專屬預算（含專案營收 PR01 及各項研發／差旅／勞務會計科目），並指定專案預算負責人。
+            </span>
+          </button>
+        </div>
+
+        {/* 年度、部門／專案選擇器、預算負責人、申請單名稱 */}
+        <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-3">
+          {/* 預算年度 + 快速切換 */}
+          <div>
+            <label
+              htmlFor="bp-fiscal-year"
+              className="block text-xs font-semibold text-td-blue-dark"
+            >
+              預算年度（今年或未來年度皆可） <span className="text-red-600">*</span>
+            </label>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <input
+                id="bp-fiscal-year"
+                type="text"
+                inputMode="numeric"
+                value={fiscalYear}
+                onChange={(e) => handleFiscalYearChange(e.target.value)}
+                placeholder={`如 ${currentRocYear}、${nextRocYear}`}
+                className={`w-full rounded-lg border px-3 py-2 text-base font-bold font-mono md:text-sm ${
+                  fiscalYearCheck.valid && !errors.fiscalYear
+                    ? 'border-slate-300 bg-white text-td-blue-dark'
+                    : 'border-red-500 bg-red-50 text-red-900'
+                }`}
+              />
+              {[
+                { yr: currentRocYear, tag: '今年' },
+                { yr: nextRocYear, tag: '明年' },
+                { yr: String(currentRocYearNum + 2), tag: '後年' },
+              ].map((q) => (
+                <button
+                  key={q.yr}
+                  type="button"
+                  onClick={() => handleFiscalYearChange(q.yr)}
+                  className={`shrink-0 rounded-md border px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition ${
+                    fiscalYear.trim() === q.yr
+                      ? 'border-td-blue bg-td-blue text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {q.yr}({q.tag})
+                </button>
+              ))}
+            </div>
+            <p
+              className={`mt-1 text-[11px] font-semibold ${
+                fiscalYearCheck.valid ? 'text-emerald-700' : 'text-red-600'
+              }`}
+            >
+              {errors.fiscalYear || fiscalYearCheck.message}
+            </p>
+          </div>
+
+          {/* 歸屬部門 或 歸屬專案 */}
+          {budgetScope === 'department' ? (
+            <div>
+              <label
+                htmlFor="bp-target-dept"
+                className="block text-xs font-semibold text-td-blue-dark"
+              >
+                選擇歸屬部門 <span className="text-red-600">*</span>
+              </label>
+              <select
+                id="bp-target-dept"
+                value={targetDepartmentId}
+                onChange={(e) => handleDepartmentChange(e.target.value)}
+                className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
+                  errors.targetDepartmentId ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                }`}
+              >
+                <option value="">請選擇部門</option>
+                {options.departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              {errors.targetDepartmentId && (
+                <p className="mt-1 text-xs text-red-600">{errors.targetDepartmentId}</p>
+              )}
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="bp-target-proj"
+                className="block text-xs font-semibold text-td-blue-dark"
+              >
+                選擇歸屬專案 <span className="text-red-600">*</span>
+              </label>
+              <select
+                id="bp-target-proj"
+                value={targetProjectId}
+                onChange={(e) => handleProjectChange(e.target.value)}
+                className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
+                  errors.targetProjectId ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                }`}
+              >
+                <option value="">請選擇專案</option>
+                {options.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                    {p.kind === 'revenue'
+                      ? '（營收專案）'
+                      : p.kind === 'product'
+                        ? '（產品專案）'
+                        : ''}
+                  </option>
+                ))}
+              </select>
+              {errors.targetProjectId && (
+                <p className="mt-1 text-xs text-red-600">{errors.targetProjectId}</p>
+              )}
+            </div>
+          )}
+
+          {/* 預算負責人 */}
+          <div>
+            <label
+              htmlFor="bp-owner-emp"
+              className="block text-xs font-semibold text-td-blue-dark"
+            >
+              預算負責人（納入簽核流程） <span className="text-red-600">*</span>
+            </label>
+            <select
+              id="bp-owner-emp"
+              value={ownerEmployeeId}
+              onChange={(e) => setFieldValue('ownerEmployeeId', e.target.value)}
+              className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
+                errors.ownerEmployeeId ? 'border-red-500 bg-red-50' : 'border-slate-300'
+              }`}
+            >
+              <option value="">請選擇預算負責人</option>
+              {budgetScope === 'department' &&
+              prioritizedEmployees.deptMembers.length > 0 ? (
+                <>
+                  <optgroup label={`${selectedDept?.label ?? '所選部門'} 成員`}>
+                    {prioritizedEmployees.deptMembers.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.id === prioritizedEmployees.mgrId
+                          ? `★ ${emp.label} — 部門主管【預設】`
+                          : emp.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {prioritizedEmployees.others.length > 0 && (
+                    <optgroup label="其他部門人員">
+                      {prioritizedEmployees.others.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </>
+              ) : (
+                options.employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.label}
+                  </option>
+                ))
+              )}
+            </select>
+            {errors.ownerEmployeeId && (
+              <p className="mt-1 text-xs text-red-600">{errors.ownerEmployeeId}</p>
+            )}
+          </div>
+
+          {/* 預算申請名稱 */}
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="bp-plan-title"
+              className="block text-xs font-semibold text-td-blue-dark"
+            >
+              預算申請名稱 <span className="text-red-600">*</span>
+            </label>
+            <input
+              id="bp-plan-title"
+              type="text"
+              value={planTitle}
+              onChange={(e) => setFieldValue('planTitle', e.target.value)}
+              placeholder={`例如：${fiscalYear || nextRocYear} 年度「${unitDisplayName}」預算申請單`}
+              className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
+                errors.planTitle ? 'border-red-500 bg-red-50' : 'border-slate-300'
+              }`}
+            />
+            {errors.planTitle && (
+              <p className="mt-1 text-xs text-red-600">{errors.planTitle}</p>
+            )}
+          </div>
+
+          {/* 申請事由與規劃說明 */}
+          <div className="sm:col-span-1">
+            <label
+              htmlFor="bp-reason"
+              className="block text-xs font-semibold text-td-blue-dark"
+            >
+              申請事由與規劃說明（選填）
+            </label>
+            <input
+              id="bp-reason"
+              type="text"
+              value={reason}
+              onChange={(e) => setFieldValue('reason', e.target.value)}
+              placeholder="補充本次部門／專案預算規劃背景或說明"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-td-blue-dark md:text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ==================== 第二步區塊：定義預算代碼組成格式（與財務預算規劃單同構） ==================== */}
+      <div className="rounded-xl border border-blue-200 bg-td-blue-light/40 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-td-blue-dark">
+              2. 定義預算代碼組成格式（唯一值自動產生規則）
+            </h3>
+            <p className="mt-0.5 text-xs text-td-muted">
+              與財會人員「預算規劃單」採用相同編碼引擎；切換格式後下方所有會計科目項次將自動重算唯一預算代碼。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-td-muted">即時生成範例：</span>
+            <span className="rounded-md border border-blue-300 bg-white px-3 py-1 font-mono text-sm font-bold text-td-blue-dark">
+              {exampleCode}
+            </span>
+            <span className="badge-approved">保證唯一值不重複</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
+          <div>
+            <label
+              htmlFor="bp-code-pattern"
+              className="block font-semibold text-td-blue-dark"
+            >
+              代碼組成結構
+            </label>
+            <select
+              id="bp-code-pattern"
+              value={codePattern}
+              onChange={(e) => {
+                const nextPattern = e.target.value as PlanCodePattern;
+                setFieldValue('codePattern', nextPattern);
+                applyFormatAndRecompute({ pattern: nextPattern });
+              }}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
+            >
+              {BUDGET_CODE_PATTERN_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="bp-code-sep"
+              className="block font-semibold text-td-blue-dark"
+            >
+              區段分隔符號
+            </label>
+            <select
+              id="bp-code-sep"
+              value={codeSeparator}
+              onChange={(e) => {
+                const nextSep = e.target.value as PlanCodeSeparatorKey;
+                setFieldValue('codeSeparator', nextSep);
+                applyFormatAndRecompute({ separatorKey: nextSep });
+              }}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
+            >
+              {BUDGET_CODE_SEPARATOR_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="bp-code-prefix"
+              className="block font-semibold text-td-blue-dark"
+            >
+              自訂代碼前綴（選填）
+            </label>
+            <input
+              id="bp-code-prefix"
+              type="text"
+              value={codePrefix}
+              onChange={(e) => {
+                const nextPfx = e.target.value.replace(/\s+/g, '').toUpperCase();
+                setFieldValue('codePrefix', nextPfx);
+                applyFormatAndRecompute({ prefix: nextPfx });
+              }}
+              placeholder="留空或輸入如 BG"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-base text-td-blue-dark md:text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ==================== 第三步區塊：會計科目的組合新增與預算編列明細 ==================== */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-[#F8FAFC] px-4 py-3">
+          <div>
+            <h3 className="text-sm font-bold text-td-blue-dark">
+              3. 會計科目組合新增與預算額度編列
+            </h3>
+            <p className="mt-0.5 text-xs text-td-muted">
+              可按住左側「<strong className="font-mono">⠿</strong>」上下拖拉排序，或點選「新增會計科目項次」自由組合標準 8 碼會計科目並填寫申請年度預算金額。
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadPresetSubjects('core')}
+              className="btn-secondary !min-h-8 !px-3 !py-1.5 text-xs"
+            >
+              載入常用會計科目
+            </button>
+            <button
+              type="button"
+              onClick={() => loadPresetSubjects('full')}
+              className="btn-ghost !min-h-8 border border-slate-200 bg-white !px-3 !py-1.5 text-xs"
+            >
+              載入全部標準科目（{availableAccountCategories.length} 項）
+            </button>
+            {rows.length < field.maxRows && (
+              <button
+                type="button"
+                onClick={addSubjectRow}
+                className="btn-primary !min-h-8 !px-3.5 !py-1.5 text-xs"
+              >
+                + 新增會計科目項次
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 系統即時重複定義檢核橫幅 */}
+        {duplicateCheck.hasDuplicate ? (
+          <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800">
+            {duplicateCheck.summaryMessage}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+            <span>
+              系統自動檢查通過：目前共 {rows.length} 個會計科目項次，所有展開後預算代碼與科目定義皆唯一且無重複衝突。
+            </span>
+            <span className="font-mono text-sm text-td-blue-dark tabular-nums">
+              申請預算總額：NT$ {amountText(totalAmount)}
+            </span>
+          </div>
+        )}
+
+        {/* 桌機版高密度會計科目組合編列表格 (md 以上顯示) */}
+        <div className="hidden overflow-x-auto rounded-xl border border-slate-200 shadow-2xs md:block">
+          <table className="w-full min-w-[880px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-[#0F2D5C] text-left font-semibold text-white">
+                <th className="w-20 border-r border-slate-600 px-2.5 py-2.5 text-center whitespace-nowrap">
+                  拖拉／序號
+                </th>
+                <th className="w-44 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
+                  展開後唯一預算代碼 *
+                </th>
+                <th className="w-56 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
+                  標準會計科目快選／代碼 *
+                </th>
+                <th className="w-48 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
+                  預算項次名目（科目名稱）*
+                </th>
+                <th className="w-40 border-r border-slate-600 bg-blue-950 px-3 py-2.5 text-right whitespace-nowrap">
+                  申請年度預算金額 (NT$) *
+                </th>
+                <th className="min-w-[200px] border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
+                  科目定義與用途說明 *
+                </th>
+                <th className="w-14 px-2 py-2.5 text-center whitespace-nowrap">
+                  刪除
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 bg-white">
+              {rows.map((row, idx) => {
+                const isDragged = draggedIdx === idx;
+                const isDragOver = dragOverIdx === idx && draggedIdx !== idx;
+                const rowDupErrors = duplicateCheck.rowErrors[idx] ?? [];
+                const hasRowDup = rowDupErrors.length > 0;
+                const existingNotice = duplicateCheck.existingCodeNotices[idx];
+
+                const codeErr = errors[`${field.id}.${idx}.code`];
+                const catErr = errors[`${field.id}.${idx}.category`];
+                const amtErr = errors[`${field.id}.${idx}.annualBudgetAmount`];
+                const descErr = errors[`${field.id}.${idx}.description`];
+
+                return (
+                  <tr
+                    key={`bp-row-${idx}`}
+                    draggable
+                    onDragStart={() => setDraggedIdx(idx)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dragOverIdx !== idx) setDragOverIdx(idx);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleRowDrop(idx);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedIdx(null);
+                      setDragOverIdx(null);
+                    }}
+                    className={`transition ${
+                      hasRowDup
+                        ? 'bg-red-50/80 hover:bg-red-50'
+                        : isDragged
+                          ? 'bg-blue-50 opacity-45'
+                          : isDragOver
+                            ? 'border-t-2 border-t-td-blue bg-blue-50/40'
+                            : idx % 2 === 0
+                              ? 'bg-white hover:bg-slate-50/80'
+                              : 'bg-slate-50/40 hover:bg-slate-50/80'
+                    }`}
+                  >
+                    {/* 1. 拖拉與上下排序 */}
+                    <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-500">
+                      <div className="flex items-center justify-center gap-1">
+                        <span
+                          className="cursor-grab select-none text-sm text-slate-400 hover:text-td-blue active:cursor-grabbing"
+                          title="按住滑鼠上下拖拉調整會計科目順序"
+                        >
+                          ⠿
+                        </span>
+                        <span className="font-bold text-slate-700">
+                          #{idx + 1}
+                        </span>
+                        <div className="ml-0.5 flex flex-col">
+                          <button
+                            type="button"
+                            onClick={() => moveRow(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label={`第 ${idx + 1} 列上移`}
+                            className="leading-none text-[9px] text-slate-400 hover:text-td-blue disabled:opacity-25"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveRow(idx, 1)}
+                            disabled={idx === rows.length - 1}
+                            aria-label={`第 ${idx + 1} 列下移`}
+                            className="leading-none text-[9px] text-slate-400 hover:text-td-blue disabled:opacity-25"
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* 2. 展開後唯一預算代碼 */}
+                    <td
+                      className={`border-r border-slate-200 p-2 align-middle ${
+                        hasRowDup || codeErr ? 'bg-red-50/90' : 'bg-blue-50/20'
+                      }`}
+                    >
+                      <input
+                        type="text"
+                        value={String(row.code ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(idx, 'code', e.target.value.trim().toUpperCase())
+                        }
+                        aria-label={`第 ${idx + 1} 列 預算代碼`}
+                        className={`w-full rounded border px-2.5 py-1.5 font-mono text-xs font-bold ${
+                          hasRowDup || codeErr
+                            ? 'border-red-400 bg-white text-red-700'
+                            : 'border-blue-200 bg-white text-td-blue-dark'
+                        }`}
+                      />
+                      {existingNotice && !hasRowDup && (
+                        <p className="mt-1 text-[10px] font-medium text-amber-700">
+                          {existingNotice}
+                        </p>
+                      )}
+                      {(hasRowDup || codeErr) && (
+                        <p className="mt-1 text-[11px] font-semibold text-red-600">
+                          {codeErr || rowDupErrors.join('；')}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* 3. 標準會計科目快選 */}
+                    <td className="border-r border-slate-200 p-2 align-middle">
+                      <select
+                        value={String(row.itemCode ?? 'SE17')}
+                        onChange={(e) =>
+                          handleRowItemCodeChange(idx, e.target.value)
+                        }
+                        aria-label={`第 ${idx + 1} 列 標準會計科目`}
+                        className={`w-full rounded border bg-white px-2 py-1.5 font-mono text-xs font-semibold ${
+                          hasRowDup
+                            ? 'border-red-400 text-red-700'
+                            : 'border-slate-300 text-td-blue'
+                        }`}
+                      >
+                        {availableAccountCategories.map((c) => (
+                          <option key={c.itemCode} value={c.itemCode}>
+                            {c.itemCode}｜{c.accountNumber} {c.categoryName}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+
+                    {/* 4. 預算項次名目（科目名稱） */}
+                    <td className="border-r border-slate-200 p-2 align-middle">
+                      <input
+                        type="text"
+                        value={String(row.category ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(idx, 'category', e.target.value)
+                        }
+                        aria-label={`第 ${idx + 1} 列 科目名稱`}
+                        className={`w-full rounded border bg-white px-2.5 py-1.5 text-xs font-semibold ${
+                          catErr || hasRowDup
+                            ? 'border-red-400 text-red-900'
+                            : 'border-slate-300 text-td-blue-dark'
+                        }`}
+                      />
+                      {catErr && (
+                        <p className="mt-1 text-[11px] text-red-600">{catErr}</p>
+                      )}
+                    </td>
+
+                    {/* 5. 申請年度預算金額 */}
+                    <td className="border-r border-slate-200 bg-blue-50/30 p-2 align-middle">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={String(row.annualBudgetAmount ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(idx, 'annualBudgetAmount', e.target.value)
+                        }
+                        placeholder="請輸入金額"
+                        aria-label={`第 ${idx + 1} 列 申請年度預算金額`}
+                        className={`w-full rounded border bg-white px-2.5 py-1.5 text-right font-mono text-xs font-bold tabular-nums ${
+                          amtErr
+                            ? 'border-red-500 bg-red-50 text-red-900'
+                            : 'border-blue-300 text-td-blue-dark'
+                        }`}
+                      />
+                      {amtErr && (
+                        <p className="mt-1 text-right text-[11px] text-red-600">
+                          {amtErr}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* 6. 科目定義與用途說明 */}
+                    <td className="border-r border-slate-200 p-2 align-middle">
+                      <input
+                        type="text"
+                        value={String(row.description ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(idx, 'description', e.target.value)
+                        }
+                        placeholder="請填寫該會計科目預算用途或細項說明"
+                        aria-label={`第 ${idx + 1} 列 科目定義與用途說明`}
+                        className={`w-full rounded border bg-white px-2.5 py-1.5 text-xs ${
+                          descErr
+                            ? 'border-red-500 bg-red-50'
+                            : 'border-slate-300 text-slate-700'
+                        }`}
+                      />
+                      {descErr && (
+                        <p className="mt-1 text-[11px] text-red-600">{descErr}</p>
+                      )}
+                    </td>
+
+                    {/* 7. 刪除 */}
+                    <td className="px-2 py-2 text-center align-middle">
+                      <button
+                        type="button"
+                        onClick={() => removeSubjectRow(idx)}
+                        disabled={rows.length <= 1}
+                        aria-label={`刪除第 ${idx + 1} 列會計科目`}
+                        className="rounded px-2 py-1 text-xs font-bold text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-td-blue-dark">
+                <td colSpan={4} className="border-r border-slate-300 px-3 py-2.5 text-right">
+                  合計（共 {rows.length} 個會計科目項次）
+                </td>
+                <td className="border-r border-slate-300 bg-blue-100/70 px-3 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark whitespace-nowrap">
+                  NT$ {amountText(totalAmount)}
+                </td>
+                <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-td-muted">
+                  {totalAmount > CHAIRMAN_THRESHOLD
+                    ? `合計超過 NT$ ${amountText(CHAIRMAN_THRESHOLD)}，依公司核決權限將自動加簽董事長`
+                    : '簽核完成後系統自動寫入預算主檔'}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        {/* 手機版卡片清單 (< md 零水平捲動呈現) */}
+        <div className="space-y-3 md:hidden">
+          {rows.map((row, idx) => {
+            const rowDupErrors = duplicateCheck.rowErrors[idx] ?? [];
+            const hasRowDup = rowDupErrors.length > 0;
+            const codeErr = errors[`${field.id}.${idx}.code`];
+            const catErr = errors[`${field.id}.${idx}.category`];
+            const amtErr = errors[`${field.id}.${idx}.annualBudgetAmount`];
+            const descErr = errors[`${field.id}.${idx}.description`];
+
+            return (
+              <div
+                key={`bp-mobile-${idx}`}
+                className={`rounded-xl border p-3.5 space-y-3 ${
+                  hasRowDup
+                    ? 'border-red-300 bg-red-50/60'
+                    : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-xs font-bold text-td-blue">
+                      #{idx + 1}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-td-blue-dark">
+                      {String(row.code || '—')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveRow(idx, -1)}
+                      disabled={idx === 0}
+                      className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-30"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveRow(idx, 1)}
+                      disabled={idx === rows.length - 1}
+                      className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-30"
+                    >
+                      ▼
+                    </button>
+                    {rows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeSubjectRow(idx)}
+                        className="rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-600"
+                      >
+                        刪除
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-td-muted">
+                      標準會計科目快選 *
+                    </label>
+                    <select
+                      value={String(row.itemCode ?? 'SE17')}
+                      onChange={(e) =>
+                        handleRowItemCodeChange(idx, e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark"
+                    >
+                      {availableAccountCategories.map((c) => (
+                        <option key={c.itemCode} value={c.itemCode}>
+                          {c.itemCode}｜{c.accountNumber} {c.categoryName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-td-muted">
+                        展開後唯一預算代碼 *
+                      </label>
+                      <input
+                        type="text"
+                        value={String(row.code ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(
+                            idx,
+                            'code',
+                            e.target.value.trim().toUpperCase()
+                          )
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-base font-bold text-td-blue-dark"
+                      />
+                      {(hasRowDup || codeErr) && (
+                        <p className="mt-1 text-xs text-red-600">
+                          {codeErr || rowDupErrors.join('；')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-td-muted">
+                        預算項次名目（科目名稱）*
+                      </label>
+                      <input
+                        type="text"
+                        value={String(row.category ?? '')}
+                        onChange={(e) =>
+                          updateRowCell(idx, 'category', e.target.value)
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-td-blue-dark"
+                      />
+                      {catErr && (
+                        <p className="mt-1 text-xs text-red-600">{catErr}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-td-muted">
+                      申請年度預算金額 (NT$) *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={String(row.annualBudgetAmount ?? '')}
+                      onChange={(e) =>
+                        updateRowCell(idx, 'annualBudgetAmount', e.target.value)
+                      }
+                      placeholder="請輸入金額"
+                      className="mt-1 w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-right font-mono text-base font-bold tabular-nums text-td-blue-dark"
+                    />
+                    {amtErr && (
+                      <p className="mt-1 text-xs text-red-600">{amtErr}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-td-muted">
+                      科目定義與用途說明 *
+                    </label>
+                    <input
+                      type="text"
+                      value={String(row.description ?? '')}
+                      onChange={(e) =>
+                        updateRowCell(idx, 'description', e.target.value)
+                      }
+                      placeholder="請填寫預算用途說明"
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-800"
+                    />
+                    {descErr && (
+                      <p className="mt-1 text-xs text-red-600">{descErr}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 底部快捷新增科目列 */}
+        {rows.length < field.maxRows && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-blue-300 bg-td-blue-light/40 px-4 py-3">
+            <span className="text-xs text-td-muted">
+              目前共編列 <strong className="text-td-blue-dark">{rows.length}</strong> 個會計科目項次 ·
+              合計 <strong className="font-mono text-td-blue-dark tabular-nums">NT$ {amountText(totalAmount)}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={addSubjectRow}
+              className="btn-secondary !min-h-8 !border-td-blue !text-td-blue hover:!bg-td-blue hover:!text-white !px-3.5 !py-1.5 text-xs"
+            >
+              + 在底下新增一個會計科目項次
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

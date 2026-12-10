@@ -66,74 +66,437 @@ class GrowableInt32 {
   }
 }
 
+const PREDEFINED_STEP_COLOURS: Record<string, [number, number, number]> = {
+  black: [0.12, 0.14, 0.17],
+  white: [0.96, 0.97, 0.98],
+  red: [0.85, 0.2, 0.2],
+  green: [0.18, 0.68, 0.34],
+  blue: [0.18, 0.44, 0.86],
+  yellow: [0.92, 0.78, 0.16],
+  magenta: [0.82, 0.24, 0.76],
+  cyan: [0.16, 0.74, 0.84],
+};
+
+const ISO_8859_PAGE_DECODERS: Record<string, string> = {
+  A: 'iso-8859-1',
+  B: 'iso-8859-2',
+  C: 'iso-8859-3',
+  D: 'iso-8859-4',
+  E: 'iso-8859-5',
+  F: 'iso-8859-6',
+  G: 'iso-8859-7',
+  H: 'iso-8859-8',
+  I: 'iso-8859-9',
+};
+
+const cachedPageDecoders = new Map<string, TextDecoder>();
+function decode8BitShiftByte(byteVal: number, pageLetter: string): string {
+  const encName = ISO_8859_PAGE_DECODERS[pageLetter] || 'iso-8859-1';
+  if (encName === 'iso-8859-1') {
+    return String.fromCharCode(byteVal & 0xff);
+  }
+  try {
+    let dec = cachedPageDecoders.get(encName);
+    if (!dec) {
+      dec = new TextDecoder(encName, { fatal: false });
+      cachedPageDecoders.set(encName, dec);
+    }
+    return dec.decode(new Uint8Array([byteVal & 0xff]));
+  } catch {
+    return String.fromCharCode(byteVal & 0xff);
+  }
+}
+
+const utf8StrictStep = new TextDecoder('utf-8', { fatal: true });
+const utf8LooseStep = new TextDecoder('utf-8', { fatal: false });
+let stepGb18030Decoder: TextDecoder | null = null;
+let stepBig5Decoder: TextDecoder | null = null;
+let stepWin1252Decoder: TextDecoder | null = null;
+
+function countReplacementCharsInStep(s: string): number {
+  let c = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 0xfffd) c++;
+  }
+  return c;
+}
+
 /**
- * Decodes an ISO 10303-21 (STEP Part 21) string body (without outer single quotes),
- * handling `''` -> `'`, `\\` -> `\`, `\X\HH` (ISO-8859-1), `\X2\HHHH...\X0\` (UTF-16BE),
- * and `\X4\HHHHHHHH...\X0\` (UTF-32BE).
+ * Decodes raw byte slices of STEP metadata statements across ASCII, Edition-3 UTF-8,
+ * legacy Asian CAD codepages (GB18030/GBK, Big5), and European Windows-1252 / ISO-8859-1
+ * so non-ASCII part/assembly names never suffer Mojibake (`Le002`, `Le021`, `Le054`, `Le059`, `P002`).
  */
+export function decodeStepRawBytes(bytes: Uint8Array): string {
+  let hasHighBit = false;
+  for (let i = 0; i < bytes.byteLength; i++) {
+    if (bytes[i] >= 0x80) {
+      hasHighBit = true;
+      break;
+    }
+  }
+  if (!hasHighBit) {
+    return utf8LooseStep.decode(bytes);
+  }
+
+  try {
+    return utf8StrictStep.decode(bytes);
+  } catch {
+    // Non-UTF-8 8-bit sequence -> check CJK (GB18030/Big5) vs Western Windows-1252
+  }
+
+  // Heuristic: CJK multibyte sequences have consecutive high-bit or lead+trail pairs; single isolated high bytes (e.g. ä, é, ü, ø) are Western Windows-1252/Latin-1
+  let multiBytePairs = 0;
+  let isolatedHigh = 0;
+  for (let i = 0; i < bytes.byteLength; i++) {
+    if (bytes[i] >= 0x81 && bytes[i] <= 0xfe) {
+      const next = i + 1 < bytes.byteLength ? bytes[i + 1] : 0;
+      if (next >= 0x40 && next <= 0xfe && next !== 0x7f) {
+        multiBytePairs++;
+        i++;
+      } else {
+        isolatedHigh++;
+      }
+    }
+  }
+
+  if (multiBytePairs > 0 && isolatedHigh === 0) {
+    try {
+      if (!stepGb18030Decoder) {
+        stepGb18030Decoder = new TextDecoder('gb18030', { fatal: false });
+      }
+      const gbk = stepGb18030Decoder.decode(bytes);
+      const gbkRepl = countReplacementCharsInStep(gbk);
+      if (gbkRepl === 0) return gbk;
+      if (!stepBig5Decoder) {
+        stepBig5Decoder = new TextDecoder('big5', { fatal: false });
+      }
+      const big5 = stepBig5Decoder.decode(bytes);
+      if (countReplacementCharsInStep(big5) < gbkRepl) return big5;
+      return gbk;
+    } catch {
+      // fall through to Windows-1252
+    }
+  }
+
+  try {
+    if (!stepWin1252Decoder) {
+      stepWin1252Decoder = new TextDecoder('windows-1252', { fatal: false });
+    }
+    return stepWin1252Decoder.decode(bytes);
+  } catch {
+    return utf8LooseStep.decode(bytes);
+  }
+}
+
+function findCaseInsensitiveTag(
+  haystack: string,
+  tagUpper: string,
+  fromIndex: number,
+): number {
+  const limit = haystack.length - tagUpper.length;
+  for (let i = fromIndex; i <= limit; i++) {
+    if (haystack.charCodeAt(i) !== 92 /* \ */) continue;
+    let ok = true;
+    for (let j = 1; j < tagUpper.length; j++) {
+      let c = haystack.charCodeAt(i + j);
+      if (c >= 97 && c <= 122) c -= 32;
+      if (c !== tagUpper.charCodeAt(j)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+/**
+ * Decodes an ISO 10303-21 (STEP Part 21 Edition 1/2/3) string body (without outer single quotes),
+ * handling:
+ * - `''` -> `'`, `\\` -> `\`
+ * - `\X\HH` (ISO-8859-1), `\X2\HHHH...\X0\` (UCS-2 / UTF-16BE incl. surrogate pairs & unclosed/nested runs),
+ *   `\X4\HHHHHHHH...\X0\` (UCS-4 / UTF-32BE) — case-insensitive
+ * - `\P{A..I}\` code-page shift + `\S\<char>` 8-bit high-bit shift (`Le008`, `Le009`)
+ * - `\Q\<decimal>\` Edition-3 numeric character reference (`Le030`, `Le040`–`Le042`)
+ * - `\N\` / `\T\` directives & illegal control-character stripping (`P003`, `Le017`)
+ */
+/**
+ * Normalizes legacy Fortran double-precision float exponents (`1.0D0`, `2.54D+01`, `-3.5d-4`)
+ * to ISO 10303-21 `'E'` notation in-place on a raw STEP `Uint8Array` (zero allocation, zero byte-offset shift)
+ * so OpenCASCADE's C++ `StepFile_Read` lexer accepts them without `ERR StepFile : Incorrect Syntax`.
+ */
+export function normalizeStepFortranExponentsInPlace(bytes: Uint8Array): Uint8Array {
+  const n = bytes.length;
+  let i = 0;
+  let inString = false;
+
+  const isIdentByte = (b: number): boolean =>
+    (b >= 0x41 && b <= 0x5a) || // A-Z
+    (b >= 0x61 && b <= 0x7a) || // a-z
+    (b >= 0x30 && b <= 0x39) || // 0-9
+    b === 0x5f || // _
+    b === 0x23;   // #
+
+  while (i < n) {
+    const b = bytes[i];
+    if (inString) {
+      if (b === 0x27) {
+        if (i + 1 < n && bytes[i + 1] === 0x27) {
+          i += 2;
+          continue;
+        }
+        inString = false;
+      }
+      i++;
+      continue;
+    }
+
+    if (b === 0x27) {
+      inString = true;
+      i++;
+      continue;
+    }
+
+    // Block comment /* ... */
+    if (b === 0x2f && i + 1 < n && bytes[i + 1] === 0x2a) {
+      i += 2;
+      while (i + 1 < n && !(bytes[i] === 0x2a && bytes[i + 1] === 0x2f)) {
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+
+    // Check start of numeric literal (not preceded by identifier char)
+    const prev = i > 0 ? bytes[i - 1] : 0x20;
+    if (
+      !isIdentByte(prev) &&
+      ((b >= 0x30 && b <= 0x39) ||
+        (b === 0x2e && i + 1 < n && bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39))
+    ) {
+      let j = i;
+      while (j < n && bytes[j] >= 0x30 && bytes[j] <= 0x39) j++;
+      if (j < n && bytes[j] === 0x2e) {
+        j++;
+        while (j < n && bytes[j] >= 0x30 && bytes[j] <= 0x39) j++;
+      }
+      if (j < n && (bytes[j] === 0x44 || bytes[j] === 0x64)) {
+        const next = j + 1 < n ? bytes[j + 1] : 0;
+        if (
+          next === 0x2b ||
+          next === 0x2d ||
+          (next >= 0x30 && next <= 0x39)
+        ) {
+          bytes[j] = 0x45; // 'E'
+          i = j + 1;
+          continue;
+        }
+      }
+      i = j;
+      continue;
+    }
+
+    i++;
+  }
+  return bytes;
+}
+
+export function decodeStepString(quotedOrRaw: string): string {
+  const trimmed = quotedOrRaw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return decodeStepStringBody(trimmed.slice(1, -1));
+  }
+  return decodeStepStringBody(quotedOrRaw);
+}
+
 export function decodeStepStringBody(raw: string): string {
   if (!raw) return '';
-  if (!raw.includes("'") && !raw.includes('\\')) {
-    return raw;
+  let hasSpecial = false;
+  for (let k = 0; k < raw.length; k++) {
+    const cc = raw.charCodeAt(k);
+    if (cc === 39 || cc === 92 || cc < 32) {
+      hasSpecial = true;
+      break;
+    }
   }
+  if (!hasSpecial) return raw;
 
   let out = '';
   let i = 0;
   const n = raw.length;
+  let activePage = 'A';
 
   while (i < n) {
     const ch = raw[i];
+    const code0 = raw.charCodeAt(i);
+
+    if (code0 < 32) {
+      if (code0 === 9 || code0 === 10 || code0 === 13) {
+        out += ' ';
+      }
+      i++;
+      continue;
+    }
+
     if (ch === "'" && i + 1 < n && raw[i + 1] === "'") {
       out += "'";
       i += 2;
       continue;
     }
+
     if (ch === '\\') {
       if (i + 1 < n && raw[i + 1] === '\\') {
         out += '\\';
         i += 2;
         continue;
       }
+
+      const nextUpper =
+        i + 1 < n ? raw[i + 1].toUpperCase() : '';
+
       // \X2\<hex4...>\X0\ (UCS-2 / UTF-16BE)
-      if (raw.startsWith('\\X2\\', i)) {
-        const endSeq = raw.indexOf('\\X0\\', i + 4);
-        const hexPart =
-          endSeq !== -1 ? raw.slice(i + 4, endSeq) : raw.slice(i + 4);
-        const cleanHex = hexPart.replace(/\s+/g, '');
-        for (let h = 0; h + 4 <= cleanHex.length; h += 4) {
-          const code = Number.parseInt(cleanHex.slice(h, h + 4), 16);
-          if (!Number.isNaN(code)) {
-            out += String.fromCharCode(code);
+      if (
+        nextUpper === 'X' &&
+        i + 3 < n &&
+        raw[i + 2] === '2' &&
+        raw[i + 3] === '\\'
+      ) {
+        const endX0 = findCaseInsensitiveTag(raw, '\\X0\\', i + 4);
+        const nestedX2 = findCaseInsensitiveTag(raw, '\\X2\\', i + 4);
+        const useNestedStop =
+          nestedX2 !== -1 && (endX0 === -1 || nestedX2 < endX0);
+        const endPos = useNestedStop
+          ? nestedX2
+          : endX0 !== -1
+            ? endX0
+            : n;
+        const hexPart = raw.slice(i + 4, endPos).replace(/\s+/g, '');
+        const units: number[] = [];
+        for (let h = 0; h + 4 <= hexPart.length; h += 4) {
+          const u = Number.parseInt(hexPart.slice(h, h + 4), 16);
+          if (!Number.isNaN(u)) units.push(u);
+        }
+        for (let uIdx = 0; uIdx < units.length; uIdx++) {
+          const u = units[uIdx];
+          if (
+            u >= 0xd800 &&
+            u <= 0xdbff &&
+            uIdx + 1 < units.length &&
+            units[uIdx + 1] >= 0xdc00 &&
+            units[uIdx + 1] <= 0xdfff
+          ) {
+            const cp =
+              0x10000 + ((u - 0xd800) << 10) + (units[uIdx + 1] - 0xdc00);
+            out += String.fromCodePoint(cp);
+            uIdx++;
+          } else if (u >= 32) {
+            out += String.fromCharCode(u);
           }
         }
-        i = endSeq !== -1 ? endSeq + 4 : n;
+        i = useNestedStop ? nestedX2 : endX0 !== -1 ? endX0 + 4 : n;
         continue;
       }
+
       // \X4\<hex8...>\X0\ (UCS-4 / UTF-32BE)
-      if (raw.startsWith('\\X4\\', i)) {
-        const endSeq = raw.indexOf('\\X0\\', i + 4);
-        const hexPart =
-          endSeq !== -1 ? raw.slice(i + 4, endSeq) : raw.slice(i + 4);
-        const cleanHex = hexPart.replace(/\s+/g, '');
-        for (let h = 0; h + 8 <= cleanHex.length; h += 8) {
-          const cp = Number.parseInt(cleanHex.slice(h, h + 8), 16);
-          if (!Number.isNaN(cp) && cp <= 0x10ffff) {
+      if (
+        nextUpper === 'X' &&
+        i + 3 < n &&
+        raw[i + 2] === '4' &&
+        raw[i + 3] === '\\'
+      ) {
+        const endX0 = findCaseInsensitiveTag(raw, '\\X0\\', i + 4);
+        const hexPart = (
+          endX0 !== -1 ? raw.slice(i + 4, endX0) : raw.slice(i + 4)
+        ).replace(/\s+/g, '');
+        for (let h = 0; h + 8 <= hexPart.length; h += 8) {
+          const cp = Number.parseInt(hexPart.slice(h, h + 8), 16);
+          if (
+            !Number.isNaN(cp) &&
+            cp >= 32 &&
+            cp <= 0x10ffff &&
+            !(cp >= 0xd800 && cp <= 0xdfff)
+          ) {
             out += String.fromCodePoint(cp);
           }
         }
-        i = endSeq !== -1 ? endSeq + 4 : n;
+        i = endX0 !== -1 ? endX0 + 4 : n;
         continue;
       }
-      // \X\<hex2> (8-bit Latin-1)
-      if (raw.startsWith('\\X\\', i) && i + 5 <= n) {
-        const code = Number.parseInt(raw.slice(i + 3, i + 5), 16);
-        if (!Number.isNaN(code)) {
-          out += String.fromCharCode(code);
+
+      // \X\<hex2> (8-bit ISO-8859)
+      if (nextUpper === 'X' && i + 2 < n && raw[i + 2] === '\\' && i + 5 <= n) {
+        const byteVal = Number.parseInt(raw.slice(i + 3, i + 5), 16);
+        if (!Number.isNaN(byteVal)) {
+          if (byteVal >= 32) {
+            out += decode8BitShiftByte(byteVal, activePage);
+          }
           i += 5;
           continue;
         }
       }
+
+      // \P{A..I}\ ISO-8859 codepage selector
+      if (nextUpper === 'P' && i + 3 < n && raw[i + 3] === '\\') {
+        const pageChar = raw[i + 2].toUpperCase();
+        if (pageChar >= 'A' && pageChar <= 'I') {
+          activePage = pageChar;
+        }
+        i += 4;
+        continue;
+      }
+
+      // \S\<char> 8-bit shift directive (adds 0x80 in active ISO-8859 page, e.g. \S\d -> 'ä')
+      if (nextUpper === 'S' && i + 3 < n && raw[i + 2] === '\\') {
+        let targetIdx = i + 3;
+        if (
+          raw[targetIdx] === "'" &&
+          targetIdx + 1 < n &&
+          raw[targetIdx + 1] === "'"
+        ) {
+          out += decode8BitShiftByte(0x27 + 0x80, activePage);
+          i = targetIdx + 2;
+        } else {
+          out += decode8BitShiftByte(
+            (raw.charCodeAt(targetIdx) & 0x7f) + 0x80,
+            activePage,
+          );
+          i = targetIdx + 1;
+        }
+        continue;
+      }
+
+      // \Q\<decimal>\ Edition-3 decimal Unicode code point
+      if (nextUpper === 'Q' && i + 2 < n && raw[i + 2] === '\\') {
+        const closeSlash = raw.indexOf('\\', i + 3);
+        if (closeSlash !== -1) {
+          const decStr = raw.slice(i + 3, closeSlash).trim();
+          if (/^\d+$/.test(decStr)) {
+            const cp = Number.parseInt(decStr, 10);
+            if (
+              cp >= 32 &&
+              cp <= 0x10ffff &&
+              !(cp >= 0xd800 && cp <= 0xdfff)
+            ) {
+              out += String.fromCodePoint(cp);
+            }
+          }
+          i = closeSlash + 1;
+          continue;
+        }
+      }
+
+      // \N\ (newline) or \T\ (tab)
+      if (
+        (nextUpper === 'N' || nextUpper === 'T') &&
+        i + 2 < n &&
+        raw[i + 2] === '\\'
+      ) {
+        out += ' ';
+        i += 3;
+        continue;
+      }
     }
+
     out += ch;
     i++;
   }
@@ -172,7 +535,7 @@ function extractStepQuotedString(
   afterQuote: number,
 ): string {
   if (afterQuote - quoteStart <= 2) return '';
-  const body = asciiDecoder.decode(bytes.subarray(quoteStart + 1, afterQuote - 1));
+  const body = decodeStepRawBytes(bytes.subarray(quoteStart + 1, afterQuote - 1));
   return decodeStepStringBody(body);
 }
 
@@ -292,7 +655,13 @@ function parseNextFloatFromBytes(
 
   let value = sign * (intPart + fracPart / fracDiv);
 
-  if (p < end && (bytes[p] === 0x45 || bytes[p] === 0x65)) {
+  if (
+    p < end &&
+    (bytes[p] === 0x45 ||
+      bytes[p] === 0x65 ||
+      bytes[p] === 0x44 ||
+      bytes[p] === 0x64)
+  ) {
     p++;
     let expSign = 1;
     if (p < end && bytes[p] === 0x2d) {
@@ -326,10 +695,168 @@ function matchAsciiKeyword(
   const len = kw.length;
   if (offset + len > end) return false;
   for (let i = 0; i < len; i++) {
-    if (bytes[offset + i] !== kw.charCodeAt(i)) return false;
+    let b = bytes[offset + i];
+    if (b >= 0x61 && b <= 0x7a) b -= 0x20;
+    if (b !== kw.charCodeAt(i)) return false;
   }
   const nextByte = offset + len < end ? bytes[offset + len] : 0x28;
-  return nextByte === 0x28 || nextByte <= 0x20;
+  return nextByte === 0x28 || nextByte <= 0x20 || nextByte === 0x2f;
+}
+
+type ByteSpan = { start: number; end: number };
+
+/**
+ * Splits top-level comma-separated arguments inside `ENTITY_NAME(arg0, arg1, ...)`
+ * into byte spans `[start, end)` without allocating intermediate strings.
+ */
+function splitStepTopLevelArgSpans(
+  bytes: Uint8Array,
+  stmtStart: number,
+  stmtEnd: number,
+): ByteSpan[] {
+  let openParen = -1;
+  for (let i = stmtStart; i < stmtEnd; i++) {
+    if (bytes[i] === 0x28) {
+      openParen = i;
+      break;
+    }
+  }
+  if (openParen === -1) return [];
+
+  let closeParen = stmtEnd;
+  for (let i = stmtEnd - 1; i > openParen; i--) {
+    if (bytes[i] === 0x29) {
+      closeParen = i;
+      break;
+    }
+  }
+
+  const spans: ByteSpan[] = [];
+  let depth = 0;
+  let segStart = openParen + 1;
+  let p = openParen + 1;
+  while (p < closeParen) {
+    const b = bytes[p];
+    if (b === 0x27) {
+      const next = skipStepQuotedBytes(bytes, p, closeParen);
+      if (next === -1) break;
+      p = next;
+      continue;
+    }
+    if (b === 0x2f && p + 1 < closeParen && bytes[p + 1] === 0x2a) {
+      p += 2;
+      while (p + 1 < closeParen && !(bytes[p] === 0x2a && bytes[p + 1] === 0x2f)) {
+        p++;
+      }
+      p += 2;
+      continue;
+    }
+    if (b === 0x28) {
+      depth++;
+    } else if (b === 0x29) {
+      if (depth > 0) depth--;
+    } else if (b === 0x2c && depth === 0) {
+      spans.push({ start: segStart, end: p });
+      segStart = p + 1;
+    }
+    p++;
+  }
+  if (segStart <= closeParen) {
+    spans.push({ start: segStart, end: closeParen });
+  }
+  return spans;
+}
+
+function parsePositiveIntsInSpan(
+  bytes: Uint8Array,
+  span: ByteSpan,
+): Int32Array {
+  const out = new GrowableInt32(64);
+  let p = span.start;
+  while (p < span.end) {
+    const b = bytes[p];
+    if (b >= 0x30 && b <= 0x39) {
+      let val = 0;
+      while (p < span.end) {
+        const d = bytes[p] - 0x30;
+        if (d < 0 || d > 9) break;
+        val = val * 10 + d;
+        p++;
+      }
+      out.push(val);
+      continue;
+    }
+    p++;
+  }
+  return out.toExact();
+}
+
+function parseNestedIntTuplesToTriangles(
+  bytes: Uint8Array,
+  span: ByteSpan,
+  mode: 'triangles' | 'strips' | 'fans',
+  target: GrowableInt32,
+): void {
+  let p = span.start;
+  // Find outer '(' of `((...), (...))`
+  while (p < span.end && bytes[p] <= 0x20) p++;
+  if (p >= span.end || bytes[p] !== 0x28) return;
+  p++; // inside outer '('
+
+  const tupleBuf: number[] = [];
+  while (p < span.end) {
+    const b = bytes[p];
+    if (b === 0x28) {
+      // Start of inner tuple `(i1, i2, i3, ...)`
+      tupleBuf.length = 0;
+      p++;
+      while (p < span.end && bytes[p] !== 0x29) {
+        const c = bytes[p];
+        if (c >= 0x30 && c <= 0x39) {
+          let val = 0;
+          while (p < span.end) {
+            const d = bytes[p] - 0x30;
+            if (d < 0 || d > 9) break;
+            val = val * 10 + d;
+            p++;
+          }
+          tupleBuf.push(val);
+          continue;
+        }
+        p++;
+      }
+      if (p < span.end && bytes[p] === 0x29) p++;
+
+      if (tupleBuf.length >= 3) {
+        if (mode === 'triangles') {
+          target.push(tupleBuf[0]);
+          target.push(tupleBuf[1]);
+          target.push(tupleBuf[2]);
+        } else if (mode === 'strips') {
+          for (let m = 0; m + 2 < tupleBuf.length; m++) {
+            if ((m & 1) === 0) {
+              target.push(tupleBuf[m]);
+              target.push(tupleBuf[m + 1]);
+              target.push(tupleBuf[m + 2]);
+            } else {
+              target.push(tupleBuf[m + 1]);
+              target.push(tupleBuf[m]);
+              target.push(tupleBuf[m + 2]);
+            }
+          }
+        } else {
+          const center = tupleBuf[0];
+          for (let m = 1; m + 1 < tupleBuf.length; m++) {
+            target.push(center);
+            target.push(tupleBuf[m]);
+            target.push(tupleBuf[m + 1]);
+          }
+        }
+      }
+      continue;
+    }
+    p++;
+  }
 }
 
 function scanAllEntityRefsInRange(
@@ -501,6 +1028,17 @@ export async function parseFacetedStepBlob(
   const styleChainTarget = new Map<number, number>();
   const styledItems: { styleId: number; targetId: number }[] = [];
 
+  // AP242 Tessellated Geometry (ISO 10303-42) tables
+  const coordLists = new Map<number, { baseGv: number; count: number }>();
+  const tessFaces: {
+    faceId: number;
+    name: string;
+    coordListId: number;
+    pnindex: Int32Array;
+    tris: Int32Array;
+  }[] = [];
+  let maxSeenEntityId = estMaxId;
+
   let unitScaleToMm = 1;
   let hasCurvedNurbsSurface = false;
 
@@ -594,7 +1132,16 @@ export async function parseFacetedStepBlob(
       }
 
       // Mode B: Standard STEP statement scanning (`#id = ...;`)
-      while (p < bufLen && buf[p] <= 0x20) p++;
+      while (
+        p < bufLen &&
+        (buf[p] <= 0x20 ||
+          buf[p] === 0x3b /* stray ';' from ';;' */ ||
+          buf[p] === 0xef ||
+          buf[p] === 0xbb ||
+          buf[p] === 0xbf)
+      ) {
+        p++;
+      }
       if (p >= bufLen) break;
 
       // Skip block comments `/* ... */` between statements
@@ -640,6 +1187,9 @@ export async function parseFacetedStepBlob(
         idDigits++;
         p++;
       }
+      if (entityId > maxSeenEntityId) {
+        maxSeenEntityId = entityId;
+      }
       while (p < bufLen && buf[p] <= 0x20) p++;
       if (p >= bufLen || idDigits === 0 || buf[p] !== 0x3d) {
         if (!isFinalChunk && bufLen - stmtStart < 4096) {
@@ -657,11 +1207,15 @@ export async function parseFacetedStepBlob(
         break;
       }
 
-      // Check for OPEN_SHELL or CLOSED_SHELL BEFORE searching for `;`, because its face list can span 80+ MiB!
-      const firstChar = buf[p];
+      // Check for OPEN_SHELL, CLOSED_SHELL, or TESSELLATED_SHELL BEFORE searching for `;`, because its face list can span 80+ MiB!
+      const rawFirst = buf[p];
+      const firstChar =
+        rawFirst >= 0x61 && rawFirst <= 0x7a ? rawFirst - 0x20 : rawFirst;
       if (
         (firstChar === 0x4f && matchAsciiKeyword(buf, p, bufLen, 'OPEN_SHELL')) ||
-        (firstChar === 0x43 && matchAsciiKeyword(buf, p, bufLen, 'CLOSED_SHELL'))
+        (firstChar === 0x43 && matchAsciiKeyword(buf, p, bufLen, 'CLOSED_SHELL')) ||
+        (firstChar === 0x54 &&
+          matchAsciiKeyword(buf, p, bufLen, 'TESSELLATED_SHELL'))
       ) {
         // Ensure the shell's `'name', (` header prefix is fully inside this chunk
         if (!isFinalChunk && bufLen - stmtStart < 2048) {
@@ -710,7 +1264,7 @@ export async function parseFacetedStepBlob(
 
       // Fast first-byte dispatch across the 70M+ statements
       if (firstChar === 0x43) {
-        // 'C': CARTESIAN_POINT | COLOUR_RGB | CONVERSION_BASED_UNIT
+        // 'C': CARTESIAN_POINT | COLOUR_RGB | CONVERSION_BASED_UNIT | COORDINATES_LIST | COMPLEX_TRIANGULATED_*
         if (matchAsciiKeyword(buf, p, semi, 'CARTESIAN_POINT')) {
           let cp = p + 15;
           while (cp < semi && buf[cp] !== 0x28) cp++;
@@ -731,6 +1285,104 @@ export async function parseFacetedStepBlob(
               posZ.push(z);
               ensureEntityCapacity(entityId);
               entityRef[entityId] = vIdx + 1; // 1-based vertex index
+            }
+          }
+        } else if (matchAsciiKeyword(buf, p, semi, 'COORDINATES_LIST')) {
+          const argSpans = splitStepTopLevelArgSpans(buf, p + 16, semi);
+          if (argSpans.length >= 3) {
+            const ptsSpan = argSpans[2];
+            let cp = ptsSpan.start;
+            while (cp < ptsSpan.end && buf[cp] <= 0x20) cp++;
+            if (cp < ptsSpan.end && buf[cp] === 0x28) {
+              cp++; // inside outer '('
+              let baseGv = 0;
+              let ptCount = 0;
+              while (cp < ptsSpan.end) {
+                if (buf[cp] === 0x28) {
+                  let closeTuple = cp + 1;
+                  while (closeTuple < ptsSpan.end && buf[closeTuple] !== 0x29) {
+                    closeTuple++;
+                  }
+                  const x = parseNextFloatFromBytes(buf, cp + 1, closeTuple, numPos);
+                  const y = parseNextFloatFromBytes(
+                    buf,
+                    numPos.pos,
+                    closeTuple,
+                    numPos,
+                  );
+                  const z = parseNextFloatFromBytes(
+                    buf,
+                    numPos.pos,
+                    closeTuple,
+                    numPos,
+                  );
+                  const vIdx = posX.push(Number.isFinite(x) ? x : 0);
+                  posY.push(Number.isFinite(y) ? y : 0);
+                  posZ.push(Number.isFinite(z) ? z : 0);
+                  if (ptCount === 0) baseGv = vIdx + 1;
+                  ptCount++;
+                  cp = closeTuple + 1;
+                  continue;
+                }
+                cp++;
+              }
+              if (ptCount > 0) {
+                coordLists.set(entityId, { baseGv, count: ptCount });
+              }
+            }
+          }
+        } else if (
+          matchAsciiKeyword(buf, p, semi, 'COMPLEX_TRIANGULATED_FACE') ||
+          matchAsciiKeyword(buf, p, semi, 'COMPLEX_TRIANGULATED_SURFACE_SET')
+        ) {
+          const isFace = matchAsciiKeyword(
+            buf,
+            p,
+            semi,
+            'COMPLEX_TRIANGULATED_FACE',
+          );
+          const kwLen = isFace ? 25 : 32;
+          const [name] = extractFirstTwoQuotedStrings(buf, p + kwLen, semi);
+          const argSpans = splitStepTopLevelArgSpans(buf, p + kwLen, semi);
+          // Supports both 8-arg COMPLEX_TRIANGULATED_FACE / 7-arg COMPLEX_TRIANGULATED_SURFACE_SET
+          // and 6-arg variants where optional geometric_link / pnindex is omitted:
+          // strips is always second-to-last, fans is always last.
+          if (argSpans.length >= 6) {
+            const stripsPos = argSpans.length - 2;
+            const fansPos = argSpans.length - 1;
+            const pnIdxPos = argSpans.length >= 7 ? argSpans.length - 3 : -1;
+            const coordRefs = scanAllEntityRefsInRange(
+              buf,
+              argSpans[1].start,
+              argSpans[1].end,
+            );
+            if (coordRefs.length > 0) {
+              const pnindex =
+                pnIdxPos >= 4
+                  ? parsePositiveIntsInSpan(buf, argSpans[pnIdxPos])
+                  : new Int32Array(0);
+              const trisBuf = new GrowableInt32(256);
+              parseNestedIntTuplesToTriangles(
+                buf,
+                argSpans[stripsPos],
+                'strips',
+                trisBuf,
+              );
+              parseNestedIntTuplesToTriangles(
+                buf,
+                argSpans[fansPos],
+                'fans',
+                trisBuf,
+              );
+              if (trisBuf.length >= 3) {
+                tessFaces.push({
+                  faceId: entityId,
+                  name,
+                  coordListId: coordRefs[0],
+                  pnindex,
+                  tris: trisBuf.toExact(),
+                });
+              }
             }
           }
         } else if (matchAsciiKeyword(buf, p, semi, 'COLOUR_RGB')) {
@@ -754,10 +1406,23 @@ export async function parseFacetedStepBlob(
           }
         } else if (matchAsciiKeyword(buf, p, semi, 'CONVERSION_BASED_UNIT')) {
           const text = asciiDecoder.decode(buf.subarray(p, semi)).toUpperCase();
-          if (text.includes('INCH')) {
+          if (text.includes('INCH') || text.includes("'IN'")) {
             unitScaleToMm = 25.4;
-          } else if (text.includes('FOOT') || text.includes('FEET')) {
+          } else if (text.includes('FOOT') || text.includes('FEET') || text.includes("'FT'")) {
             unitScaleToMm = 304.8;
+          } else if (text.includes('YARD')) {
+            unitScaleToMm = 914.4;
+          } else if (text.includes('MILE')) {
+            unitScaleToMm = 1_609_344;
+          } else if (text.includes('CENTIMET')) {
+            unitScaleToMm = 10;
+          } else if (text.includes('MICRON') || text.includes('MICROMET')) {
+            unitScaleToMm = 0.001;
+          } else if (
+            text.includes('METRE') ||
+            text.includes('METER')
+          ) {
+            if (!text.includes('MILLI')) unitScaleToMm = 1000;
           }
         } else if (
           matchAsciiKeyword(buf, p, semi, 'CYLINDRICAL_SURFACE') ||
@@ -1050,9 +1715,87 @@ export async function parseFacetedStepBlob(
             });
           }
         }
+      } else if (firstChar === 0x54) {
+        // 'T': TRIANGULATED_FACE | TRIANGULATED_SURFACE_SET | TESSELLATED_SOLID | TESSELLATED_SHAPE_REPRESENTATION | TOROIDAL_SURFACE
+        if (
+          matchAsciiKeyword(buf, p, semi, 'TRIANGULATED_FACE') ||
+          matchAsciiKeyword(buf, p, semi, 'TRIANGULATED_SURFACE_SET')
+        ) {
+          const isFace = matchAsciiKeyword(buf, p, semi, 'TRIANGULATED_FACE');
+          const kwLen = isFace ? 17 : 24;
+          const [name] = extractFirstTwoQuotedStrings(buf, p + kwLen, semi);
+          const argSpans = splitStepTopLevelArgSpans(buf, p + kwLen, semi);
+          // Supports both 7-arg TRIANGULATED_FACE and 6-arg TRIANGULATED_SURFACE_SET / compact TRIANGULATED_FACE:
+          // triangles is always the last argument, pnindex is second-to-last (if flat integer list).
+          if (argSpans.length >= 5) {
+            const trisPos = argSpans.length - 1;
+            const pnIdxPos = argSpans.length >= 6 ? argSpans.length - 2 : -1;
+            const coordRefs = scanAllEntityRefsInRange(
+              buf,
+              argSpans[1].start,
+              argSpans[1].end,
+            );
+            if (coordRefs.length > 0) {
+              const pnindex =
+                pnIdxPos >= 4
+                  ? parsePositiveIntsInSpan(buf, argSpans[pnIdxPos])
+                  : new Int32Array(0);
+              const trisBuf = new GrowableInt32(256);
+              parseNestedIntTuplesToTriangles(
+                buf,
+                argSpans[trisPos],
+                'triangles',
+                trisBuf,
+              );
+              if (trisBuf.length >= 3) {
+                tessFaces.push({
+                  faceId: entityId,
+                  name,
+                  coordListId: coordRefs[0],
+                  pnindex,
+                  tris: trisBuf.toExact(),
+                });
+              }
+            }
+          }
+        } else if (matchAsciiKeyword(buf, p, semi, 'TESSELLATED_SOLID')) {
+          const [name] = extractFirstTwoQuotedStrings(buf, p + 17, semi);
+          const argSpans = splitStepTopLevelArgSpans(buf, p + 17, semi);
+          const refs =
+            argSpans.length >= 2
+              ? scanAllEntityRefsInRange(buf, argSpans[1].start, argSpans[1].end)
+              : scanAllEntityRefsInRange(buf, p + 17, semi);
+          if (refs.length > 0) {
+            solidToShells.set(entityId, { name, shellIds: refs });
+          }
+        } else if (
+          matchAsciiKeyword(buf, p, semi, 'TESSELLATED_SHAPE_REPRESENTATION')
+        ) {
+          const [name] = extractFirstTwoQuotedStrings(buf, p + 32, semi);
+          const refs = scanAllEntityRefsInRange(buf, p + 32, semi);
+          if (refs.length > 0) {
+            shapeRepToItems.set(entityId, {
+              name,
+              itemIds: refs.slice(0, -1),
+            });
+          }
+        } else if (matchAsciiKeyword(buf, p, semi, 'TOROIDAL_SURFACE')) {
+          hasCurvedNurbsSurface = true;
+        }
+      } else if (firstChar === 0x44) {
+        // 'D': DRAUGHTING_PRE_DEFINED_COLOUR
+        if (matchAsciiKeyword(buf, p, semi, 'DRAUGHTING_PRE_DEFINED_COLOUR')) {
+          const [cName] = extractFirstTwoQuotedStrings(buf, p + 29, semi);
+          const rgb = PREDEFINED_STEP_COLOURS[cName.trim().toLowerCase()];
+          if (rgb) {
+            colourRgbMap.set(entityId, rgb);
+          }
+        }
       } else if (firstChar === 0x28) {
         // '(' Complex entity instance: check SI_UNIT(.MILLI.,.METRE.) etc.
-        const cpx = asciiDecoder.decode(buf.subarray(p, Math.min(semi, p + 512)));
+        const cpx = asciiDecoder
+          .decode(buf.subarray(p, Math.min(semi, p + 512)))
+          .toUpperCase();
         if (cpx.includes('SI_UNIT') && cpx.includes('.METRE.')) {
           if (cpx.includes('.MILLI.')) {
             unitScaleToMm = 1;
@@ -1081,6 +1824,69 @@ export async function parseFacetedStepBlob(
   for (const def of deferredFaceBounds) {
     if (def.boundId < entityRef.length && def.faceId < entityRef.length) {
       entityRef[def.faceId] = entityRef[def.boundId];
+    }
+  }
+
+  // Resolve AP242 tessellated faces (TRIANGULATED_FACE / TRIANGULATED_SURFACE_SET / COMPLEX_TRIANGULATED_*)
+  if (tessFaces.length > 0) {
+    const facesAlreadyInShells = new Set<number>();
+    for (const sh of shells) {
+      for (let i = 0; i < sh.faceIds.length; i++) {
+        facesAlreadyInShells.add(sh.faceIds[i]);
+      }
+    }
+
+    let nextVirtualLoopId = Math.max(maxSeenEntityId + 1, entityRef.length);
+
+    for (const tf of tessFaces) {
+      const cl = coordLists.get(tf.coordListId);
+      if (!cl || cl.count <= 0) continue;
+      const pnLen = tf.pnindex.length;
+      const mapLocalToGv = (rawIdx: number): number => {
+        const pt1 =
+          pnLen > 0
+            ? rawIdx >= 1 && rawIdx <= pnLen
+              ? tf.pnindex[rawIdx - 1]
+              : 0
+            : rawIdx;
+        if (pt1 < 1 || pt1 > cl.count) return 0;
+        return cl.baseGv + (pt1 - 1);
+      };
+
+      let firstTri1 = 0;
+      const extras: number[] = [];
+      for (let t = 0; t + 2 < tf.tris.length; t += 3) {
+        const gv0 = mapLocalToGv(tf.tris[t]);
+        const gv1 = mapLocalToGv(tf.tris[t + 1]);
+        const gv2 = mapLocalToGv(tf.tris[t + 2]);
+        if (gv0 <= 0 || gv1 <= 0 || gv2 <= 0) continue;
+        // Store negated global 1-based vertex index (-gv) so emitTriangle/visitTrianglePoints resolves in O(1)
+        const pushedIdx = triP0.push(-gv0) + 1;
+        triP1.push(-gv1);
+        triP2.push(-gv2);
+        if (firstTri1 === 0) {
+          firstTri1 = pushedIdx;
+        } else {
+          extras.push(pushedIdx);
+        }
+      }
+
+      if (firstTri1 > 0) {
+        const vLoopId = nextVirtualLoopId++;
+        ensureEntityCapacity(Math.max(tf.faceId, vLoopId));
+        entityRef[tf.faceId] = vLoopId;
+        entityRef[vLoopId] = firstTri1;
+        if (extras.length > 0) {
+          extraLoopTris.set(vLoopId, extras);
+        }
+        if (!facesAlreadyInShells.has(tf.faceId)) {
+          shells.push({
+            shellId: tf.faceId,
+            name: tf.name,
+            faceIds: Int32Array.of(tf.faceId),
+          });
+        }
+      }
     }
   }
 
@@ -1204,20 +2010,21 @@ export async function parseFacetedStepBlob(
     let shellTriCount = 0;
     let localVertCount = 0;
 
-    const visitTrianglePoints = (p0Ent: number, p1Ent: number, p2Ent: number) => {
-      if (
-        p0Ent <= 0 ||
-        p1Ent <= 0 ||
-        p2Ent <= 0 ||
-        p0Ent >= entityRef.length ||
-        p1Ent >= entityRef.length ||
-        p2Ent >= entityRef.length
-      ) {
-        return;
+    const resolvePointGv = (pEnt: number): number => {
+      if (pEnt < 0) {
+        const gv = -pEnt;
+        return gv <= totalGlobalVerts ? gv : 0;
       }
-      const v0 = entityRef[p0Ent];
-      const v1 = entityRef[p1Ent];
-      const v2 = entityRef[p2Ent];
+      if (pEnt > 0 && pEnt < entityRef.length) {
+        return entityRef[pEnt];
+      }
+      return 0;
+    };
+
+    const visitTrianglePoints = (p0Ent: number, p1Ent: number, p2Ent: number) => {
+      const v0 = resolvePointGv(p0Ent);
+      const v1 = resolvePointGv(p1Ent);
+      const v2 = resolvePointGv(p2Ent);
       if (v0 <= 0 || v1 <= 0 || v2 <= 0) return;
 
       if (vertStamp[v0] !== currentStamp) {
@@ -1288,19 +2095,9 @@ export async function parseFacetedStepBlob(
       p2Ent: number,
       reverseWinding: boolean,
     ) => {
-      if (
-        p0Ent <= 0 ||
-        p1Ent <= 0 ||
-        p2Ent <= 0 ||
-        p0Ent >= entityRef.length ||
-        p1Ent >= entityRef.length ||
-        p2Ent >= entityRef.length
-      ) {
-        return;
-      }
-      const gv0 = entityRef[p0Ent];
-      const gv1 = entityRef[p1Ent];
-      const gv2 = entityRef[p2Ent];
+      const gv0 = resolvePointGv(p0Ent);
+      const gv1 = resolvePointGv(p1Ent);
+      const gv2 = resolvePointGv(p2Ent);
       if (gv0 <= 0 || gv1 <= 0 || gv2 <= 0) return;
 
       const mapVert = (gv: number): number => {

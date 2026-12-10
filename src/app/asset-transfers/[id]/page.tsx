@@ -5,7 +5,7 @@ import { ApprovalTimeline } from '@/app/components/approval-timeline';
 import { AttachmentsPanel } from '@/app/components/attachments-panel';
 import { DetailQueueNav } from '@/app/components/detail-queue-nav';
 import { ROLE_LABELS, STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
-import { PrintButton } from '@/app/components/print-button';
+import { PrintButton, PrintDocumentBanner } from '@/app/components/print-button';
 import { WithdrawButton } from '@/app/requests/[id]/withdraw-button';
 import { getDetailQueueNavigation } from '@/lib/applications/my-applications';
 import { approveAssetTransferStep, returnAssetTransferStep, withdrawAssetTransfer } from '@/lib/asset-transfers/actions';
@@ -75,7 +75,14 @@ export default async function AssetTransferDetailPage({
         secondaryBackLabel="返回我的資產管理"
       />
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <PrintDocumentBanner
+        title="資產異動申請單"
+        formNumber={detail.caseNumber}
+        statusLabel={STATUS_LABELS[detail.status] ?? detail.status}
+        statusBadgeClass={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}
+      />
+
+      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title">資產異動申請單</h1>
           <p className="mt-1 flex items-center gap-3">
@@ -84,7 +91,7 @@ export default async function AssetTransferDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
-          <PrintButton label="列印資產異動申請單 / PDF" />
+          <PrintButton label="列印資產異動申請單 / PDF" formType="asset_transfer" formId={detail.id} />
           {canSelfEdit && (
             <Link href={`${base}/edit`} className="btn-secondary">
               編輯

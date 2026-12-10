@@ -54,6 +54,7 @@ import {
   type TxHooks,
 } from '@/lib/workflow/tx';
 import { applyAssetLinesIfApproved, prepareAssetLines, writeAssetLines } from './asset-register';
+import { applyBudgetSubmissionIfApproved } from './budget-register';
 import { parseDefinition } from './definition';
 import { withApplicantConfirmation } from './on-behalf';
 import { allFields, BUDGET_SCOPE_LABELS, sourceFieldOf, type FormSchema } from './schema';
@@ -402,6 +403,7 @@ export async function createSubmission(actor: Actor, key: string, input: CreateI
         await writeAssetLines(tx, row.id, assetLines);
         await applyAssetLinesIfApproved(tx, row.id, actor.id);
       }
+      await applyBudgetSubmissionIfApproved(tx, row.id, actor.id);
       if (!first) {
         const { enqueueSealFulfillmentOnApprovedInTx } = await import('@/lib/seal-fulfillment/service');
         const sealTaskId = await enqueueSealFulfillmentOnApprovedInTx(tx, outbox, {
@@ -466,6 +468,7 @@ export function approveSubmissionStep(actor: Actor, id: string, expectedVersion:
       assertVersion(form, expectedVersion);
       await decideCurrentStep(tx, outbox, { formType: FORM, form, actorId: actor.id, decision: 'approve' });
       await applyAssetLinesIfApproved(tx, form.id, actor.id);
+      await applyBudgetSubmissionIfApproved(tx, form.id, actor.id);
       await notifyFiler(tx, outbox, form);
       return { ok: true as const };
     },
@@ -554,6 +557,7 @@ export function reviseSubmission(actor: Actor, id: string, mode: 'update' | 'res
         message: `${def.name} ${form.caseNumber} 已${mode === 'update' ? '修改' : '重新送出'}，待您簽核`,
       });
       await applyAssetLinesIfApproved(tx, id, actor.id);
+      await applyBudgetSubmissionIfApproved(tx, id, actor.id);
       return { ok: true as const };
     },
     hooks

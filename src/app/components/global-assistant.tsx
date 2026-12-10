@@ -336,10 +336,10 @@ export function GlobalAssistant({ enabled }: Props) {
       <button
         type="button"
         title={t.assistantWidget.hoverTooltip}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-lg border text-[11px] font-semibold transition ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-xl border text-[11px] font-bold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
           open
             ? 'border-td-blue bg-td-blue text-white shadow-xs'
-            : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
+            : 'border-slate-200/90 bg-white text-td-blue-dark hover:border-td-blue/60 hover:text-td-blue'
         }`}
         aria-label={t.assistantWidget.title}
         aria-expanded={open}
@@ -363,7 +363,7 @@ export function GlobalAssistant({ enabled }: Props) {
           aria-labelledby={titleId}
           onMouseEnter={() => clearHoverClose()}
           onMouseLeave={() => scheduleHoverClose()}
-          className="fixed bottom-16 left-[78px] z-50 w-[min(100vw-5.5rem,22rem)] rounded-xl border border-td-border bg-white text-td-blue-dark shadow-drawer"
+          className="fixed bottom-16 left-4 right-4 z-50 rounded-xl border border-td-border bg-white text-td-blue-dark shadow-drawer md:bottom-14 md:left-[76px] md:right-auto md:w-[22rem] md:before:absolute md:before:inset-y-0 md:before:-left-6 md:before:w-6 md:before:content-['']"
         >
           <div className="flex items-center justify-between border-b border-td-border px-3.5 py-2.5">
             <h2 id={titleId} className="text-sm font-bold text-td-blue-dark">
@@ -438,7 +438,7 @@ export function GlobalAssistant({ enabled }: Props) {
             </div>
           </div>
 
-          <div className="max-h-80 space-y-2.5 overflow-y-auto p-3 text-sm">
+          <div className="max-h-80 space-y-2.5 overflow-y-auto overscroll-contain p-3 text-sm">
             {muted && <p className="text-xs text-td-muted">{t.assistantWidget.mutedNotice}</p>}
             {events.length === 0 && replies.length === 0 && (
               <p className="text-xs text-td-muted">{t.assistantWidget.emptyNotice}</p>
@@ -552,7 +552,7 @@ export function GlobalAssistant({ enabled }: Props) {
           <div className="space-y-2 border-t border-td-border p-3">
             <div className="flex gap-2">
               <input
-                className="min-w-0 flex-1 rounded-lg border border-td-border px-2.5 py-1.5 text-sm focus:border-td-blue focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-td-border px-2.5 py-1.5 text-base focus:border-td-blue focus:outline-none md:text-sm"
                 value={input}
                 onCompositionStart={() => {
                   isComposingRef.current = true;

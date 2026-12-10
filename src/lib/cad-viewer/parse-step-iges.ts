@@ -13,6 +13,7 @@ import {
   IDENTITY_MAT4,
   mergeBounds,
 } from './matrix';
+import { normalizeStepFortranExponentsInPlace } from './parse-step-faceted';
 import type {
   CadMeshPrototype,
   CadModel,
@@ -192,6 +193,9 @@ function buildPrototypeFromOcctMesh(
 
   if (!hasDistinctFaceColors) {
     positions = Float32Array.from(srcPos);
+    for (let i = 0; i < positions.length; i++) {
+      if (!Number.isFinite(positions[i])) positions[i] = 0;
+    }
     indices = Uint32Array.from(srcIdx.slice(0, triCount * 3));
     normals = hasValidNormals
       ? Float32Array.from(srcNorm!)
@@ -237,7 +241,14 @@ function buildPrototypeFromOcctMesh(
         if (nv === undefined) {
           nv = outPos.length / 3;
           splitMap.set(key, nv);
-          outPos.push(srcPos[sv * 3], srcPos[sv * 3 + 1], srcPos[sv * 3 + 2]);
+          const px = srcPos[sv * 3];
+          const py = srcPos[sv * 3 + 1];
+          const pz = srcPos[sv * 3 + 2];
+          outPos.push(
+            Number.isFinite(px) ? px : 0,
+            Number.isFinite(py) ? py : 0,
+            Number.isFinite(pz) ? pz : 0,
+          );
           if (hasValidNormals) {
             outNorm.push(
               srcNorm![sv * 3],
@@ -277,6 +288,98 @@ function buildPrototypeFromOcctMesh(
 }
 
 /**
+ * Pre-sanitizes STEP / IGES / BREP raw byte buffers before feeding them to OpenCASCADE C++ WASM:
+ * 1. Transcodes UTF-16LE / UTF-16BE text exports (e.g. Windows PowerShell `Out-File` / Notepad) to UTF-8.
+ * 2. Strips UTF-8 BOM (`0xEF 0xBB 0xBF`) and any proprietary PDM/HTTP wrapper lines preceding `ISO-10303-21;`.
+ * 3. Appends `END-ISO-10303-21;` when a STEP stream was truncated at EOF after `ENDSEC;`.
+ */
+export function sanitizeBRepBytes(
+  rawBytes: Uint8Array,
+  kind: BRepCadKind,
+): Uint8Array {
+  let bytes = rawBytes;
+
+  // Detect UTF-16LE (BOM FF FE, or ASCII interleaved with 0x00 at odd indices)
+  if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) ||
+      (bytes[0] >= 0x20 &&
+        bytes[0] <= 0x7e &&
+        bytes[1] === 0x00 &&
+        bytes[2] >= 0x20 &&
+        bytes[2] <= 0x7e &&
+        bytes[3] === 0x00))
+  ) {
+    const start = bytes[0] === 0xff && bytes[1] === 0xfe ? 2 : 0;
+    const text = new TextDecoder('utf-16le', { fatal: false }).decode(
+      bytes.subarray(start),
+    );
+    bytes = new TextEncoder().encode(text);
+  } else if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0xfe && bytes[1] === 0xff) ||
+      (bytes[0] === 0x00 &&
+        bytes[1] >= 0x20 &&
+        bytes[1] <= 0x7e &&
+        bytes[2] === 0x00 &&
+        bytes[3] >= 0x20 &&
+        bytes[3] <= 0x7e))
+  ) {
+    const start = bytes[0] === 0xfe && bytes[1] === 0xff ? 2 : 0;
+    const text = new TextDecoder('utf-16be', { fatal: false }).decode(
+      bytes.subarray(start),
+    );
+    bytes = new TextEncoder().encode(text);
+  }
+
+  // Strip UTF-8 BOM
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf
+  ) {
+    bytes = bytes.subarray(3);
+  }
+
+  if (kind === 'step') {
+    // Strip leading PDM/email wrapper preamble before `ISO-10303-21;` (scan first 4 KB)
+    const headScanLen = Math.min(bytes.length, 4096);
+    const headStr = new TextDecoder('latin1').decode(
+      bytes.subarray(0, headScanLen),
+    );
+    const isoMatch = /ISO-10303-21\s*;/i.exec(headStr);
+    if (isoMatch && isoMatch.index > 0) {
+      bytes = bytes.subarray(isoMatch.index);
+    }
+
+    // Repair missing trailing `END-ISO-10303-21;` on truncated STEP exports
+    const tailScanLen = Math.min(bytes.length, 512);
+    const tailStr = new TextDecoder('latin1').decode(
+      bytes.subarray(bytes.length - tailScanLen),
+    );
+    if (!/END-ISO-10303-21\s*;/i.test(tailStr) && /ENDSEC\s*;/i.test(tailStr)) {
+      const suffix = new TextEncoder().encode('\nEND-ISO-10303-21;\n');
+      const merged = new Uint8Array(bytes.length + suffix.length);
+      merged.set(bytes, 0);
+      merged.set(suffix, bytes.length);
+      bytes = merged;
+    } else if (bytes === rawBytes) {
+      // Clone only if any Fortran 'D' float exponent is present before mutating in-place
+      for (let i = 0; i < bytes.length; i++) {
+        if (bytes[i] === 0x44 || bytes[i] === 0x64) {
+          bytes = bytes.slice();
+          break;
+        }
+      }
+    }
+    normalizeStepFortranExponentsInPlace(bytes);
+  }
+
+  return bytes;
+}
+
+/**
  * Parses STEP (`.step` / `.stp` — AP203 / AP214 / AP242), IGES (`.iges` / `.igs`),
  * or OpenCASCADE B-Rep (`.brep` / `.brp`) geometry locally via OpenCASCADE WebAssembly.
  */
@@ -286,16 +389,22 @@ export async function parseStepIgesOrBrepBuffer(
   kind: BRepCadKind,
 ): Promise<CadModel> {
   const t0 = performance.now();
-  const bytes = new Uint8Array(buffer);
+  const bytes = sanitizeBRepBytes(new Uint8Array(buffer), kind);
   const occt = await getOcctInstance();
 
   let result: OcctImportResult;
-  if (kind === 'step') {
-    result = occt.ReadStepFile(bytes, { linearUnit: 'millimeter' });
-  } else if (kind === 'iges') {
-    result = occt.ReadIgesFile(bytes, { linearUnit: 'millimeter' });
-  } else {
-    result = occt.ReadBrepFile(bytes, null);
+  try {
+    if (kind === 'step') {
+      result = occt.ReadStepFile(bytes, { linearUnit: 'millimeter' });
+    } else if (kind === 'iges') {
+      result = occt.ReadIgesFile(bytes, { linearUnit: 'millimeter' });
+    } else {
+      result = occt.ReadBrepFile(bytes, null);
+    }
+  } catch (wasmErr) {
+    // Reset cached Emscripten WASM module if C++ aborted or hit out-of-bounds memory
+    resetOcctInstance();
+    throw wasmErr;
   }
 
   if (!result || !result.success) {
@@ -401,7 +510,9 @@ export async function parseStepIgesOrBrepBuffer(
       const leaf = createPartLeaf(mIdx, fallbackSolidName, nextPath);
       if (leaf) {
         childNodes.push(leaf);
-        descendantOccIds.push(...leaf.occurrenceIds);
+        for (let oi = 0; oi < leaf.occurrenceIds.length; oi++) {
+          descendantOccIds.push(leaf.occurrenceIds[oi]);
+        }
       }
     }
 
@@ -409,7 +520,9 @@ export async function parseStepIgesOrBrepBuffer(
       const converted = convertOcctNode(rawChild, nextPath, false);
       if (converted && converted.occurrenceIds.length > 0) {
         childNodes.push(converted);
-        descendantOccIds.push(...converted.occurrenceIds);
+        for (let oi = 0; oi < converted.occurrenceIds.length; oi++) {
+          descendantOccIds.push(converted.occurrenceIds[oi]);
+        }
       }
     }
 

@@ -49,7 +49,7 @@ import {
 } from './cad-viewport';
 
 const ACCEPTED_EXTENSIONS =
-  '.3dxml,.3drep,.step,.stp,.p21,.iges,.igs,.brep,.brp,.zip,.glb,.gltf,.stl,.obj';
+  '.3dxml,.3drep,.step,.stp,.stpz,.stpxz,.p21,.iges,.igs,.brep,.brp,.zip,.gz,.glb,.gltf,.stl,.obj';
 
 const STANDARD_VIEWS: { id: StandardViewId; label: string }[] = [
   { id: 'iso', label: '等角' },
@@ -1009,6 +1009,9 @@ export function CadViewerApp({
       const isOcct =
         lower.endsWith('.step') ||
         lower.endsWith('.stp') ||
+        lower.endsWith('.stpz') ||
+        lower.endsWith('.stpxz') ||
+        lower.endsWith('.p21') ||
         lower.endsWith('.iges') ||
         lower.endsWith('.igs') ||
         lower.endsWith('.brep');

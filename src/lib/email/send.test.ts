@@ -140,4 +140,103 @@ describe('Gmail Service Account safety guard & template rendering', () => {
     expect(decoded).toContain('To: test-recipient@turing-drive.com');
     expect(decoded).toContain('multipart/alternative');
   });
+
+  it('sendEmail Gmail template pipeline renders real quick-approval HTML buttons without double-escaping or leaking {{...}} placeholders', async () => {
+    vi.stubEnv('SMTP_HOST', '');
+    vi.stubEnv('GMAIL_DELEGATED_USER', 'no-reply@turing-drive.com');
+
+    const gmailSendSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 'sent',
+      finalRecipient: 'approver@turing-drive.com',
+      delegatedUser: 'no-reply@turing-drive.com',
+      gmailMessageId: 'msg-123',
+    });
+
+    const { DEFAULT_EMAIL_TEMPLATES } = await import('./templates');
+    vi.doMock('./config', () => ({
+      getEmailSystemConfig: vi.fn().mockResolvedValue({
+        enabled: true,
+        provider: 'google_service_account',
+        delegatedUser: 'no-reply@turing-drive.com',
+        displayFromEmail: 'no-reply@turing-drive.com',
+        displayFromName: 'ACCSYS',
+        testModeOnly: false,
+        allowedTestRecipients: [],
+        nonAllowedRecipientAction: 'block',
+        serviceAccountJson: '{"client_email":"sa@test","private_key":"k"}',
+        templates: DEFAULT_EMAIL_TEMPLATES,
+        recentLogs: [],
+        settingsVersion: 1,
+        updatedAt: new Date().toISOString(),
+      }),
+    }));
+    vi.doMock('./gmail-sender', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('./gmail-sender')>();
+      return {
+        ...actual,
+        sendViaGmailServiceAccount: gmailSendSpy,
+      };
+    });
+
+    const { sendEmail } = await import('./send');
+
+    // Case A: Approval email with documentDetailsHtml & approvalActionsHtml
+    await sendEmail({
+      to: 'approver@turing-drive.com',
+      subject: '待簽核',
+      text: '出差報告暨旅費報支單 20261209TR0001 待您簽核',
+      templateId: 'approval_requested',
+      templateVars: {
+        recipientName: '呂孟耿',
+        applicantName: '李盈萱',
+        departmentName: '管理部 (AD)',
+        formLabel: '出差報告暨旅費報支單',
+        caseNumber: '20261209TR0001',
+        stepLabel: '預算負責人',
+        message: '出差報告暨旅費報支單 20261209TR0001 待您簽核',
+        documentDetailsHtml:
+          '<div style="margin-top: 18px;"><table><tr><td>單據總金額</td><td>NT$ 2,378</td></tr></table></div>',
+        approvalActionsHtml:
+          '<div><a href="http://localhost:3001/email-approval?token=abc.def&amp;intent=approve">準許簽核</a><a href="http://localhost:3001/email-approval?token=abc.def&amp;intent=return">簽核退回</a></div>',
+      },
+    });
+
+    expect(gmailSendSpy).toHaveBeenCalledTimes(1);
+    const sentApproval = gmailSendSpy.mock.calls[0]![0] as { html?: string; text: string };
+    expect(sentApproval.html).toBeDefined();
+    expect(sentApproval.html).not.toContain('&lt;div style=');
+    expect(sentApproval.html).not.toContain('&lt;table');
+    expect(sentApproval.html).not.toContain('&lt;a href=');
+    expect(sentApproval.html).toContain('<table><tr><td>單據總金額</td><td>NT$ 2,378</td></tr></table>');
+    expect(sentApproval.html).toContain(
+      '<a href="http://localhost:3001/email-approval?token=abc.def&amp;intent=approve">準許簽核</a>'
+    );
+    expect(sentApproval.html).toContain(
+      '<a href="http://localhost:3001/email-approval?token=abc.def&amp;intent=return">簽核退回</a>'
+    );
+
+    // Case B: Notification email that omits optional rich HTML slots must NOT leak raw {{...}} placeholders
+    await sendEmail({
+      to: 'custodian@turing-drive.com',
+      subject: '盤點單派發',
+      text: '請完成名下資產清點',
+      templateId: 'asset_inventory_dispatched',
+      templateVars: {
+        recipientName: '王小明',
+        applicantName: '林總務',
+        formLabel: '財產清點單',
+        caseNumber: 'INV-20261209-001',
+        message: '請完成名下資產清點',
+      },
+    });
+
+    expect(gmailSendSpy).toHaveBeenCalledTimes(2);
+    const sentInventory = gmailSendSpy.mock.calls[1]![0] as { html?: string; text: string };
+    expect(sentInventory.html).not.toContain('{{documentDetailsHtml}}');
+    expect(sentInventory.html).not.toContain('{{approvalActionsHtml}}');
+    expect(sentInventory.html).not.toContain('{{departmentName}}');
+    expect(sentInventory.text).not.toContain('{{documentDetailsText}}');
+    expect(sentInventory.text).not.toContain('{{approvalActionsText}}');
+  });
 });

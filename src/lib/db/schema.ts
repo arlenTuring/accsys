@@ -698,7 +698,10 @@ export const travelExpenseCostItems = pgTable(
     fk('travel_expense_cost_items_travel_expense_id_fkey', t.travelExpenseId, travelExpenses.id).onDelete(
       'cascade'
     ),
-    check('travel_expense_cost_items_category_check', sql`category in ('交通費', '住宿費', '膳雜費', '其他')`),
+    check(
+      'travel_expense_cost_items_category_check',
+      sql`category in ('機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他')`
+    ),
     check(
       'travel_expense_cost_items_currency_check',
       sql`currency in ('TWD', 'USD', 'JPY', 'EUR', 'CNY', 'HKD', 'KRW', 'SGD', 'GBP')`
@@ -2366,6 +2369,37 @@ export const assetInventoryLines = pgTable(
     fk('asset_inventory_lines_batch_fkey', t.batchId, assetInventoryBatches.id).onDelete('cascade'),
     fk('asset_inventory_lines_asset_fkey', t.assetId, assets.id).onDelete('set null'),
     index('asset_inventory_lines_asset_id_idx').on(t.assetId),
+  ]
+);
+
+export const assetInventoryLinePhotos = pgTable(
+  'asset_inventory_line_photos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    batchId: uuid('batch_id').notNull(),
+    lineId: uuid('line_id').notNull(),
+    uploadedByEmployeeId: uuid('uploaded_by_employee_id').notNull(),
+    storagePath: text('storage_path').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    scanStatus: text('scan_status').notNull().default('pending'),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('asset_inventory_line_photos_path_uidx').on(t.storagePath),
+    check('asset_inventory_line_photos_size_check', sql`file_size_bytes > 0 AND file_size_bytes <= 52428800`),
+    check(
+      'asset_inventory_line_photos_scan_check',
+      sql`scan_status in ('pending', 'clean', 'infected', 'scan_failed', 'unscanned')`
+    ),
+    fk('asset_inventory_line_photos_batch_fkey', t.batchId, assetInventoryBatches.id).onDelete('cascade'),
+    fk('asset_inventory_line_photos_line_fkey', t.lineId, assetInventoryLines.id).onDelete('cascade'),
+    fk('asset_inventory_line_photos_uploader_fkey', t.uploadedByEmployeeId, employees.id),
+    index('asset_inventory_line_photos_batch_idx').on(t.batchId, t.createdAt),
+    index('asset_inventory_line_photos_line_idx').on(t.lineId, t.createdAt),
   ]
 );
 

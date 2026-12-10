@@ -11,7 +11,11 @@ import {
   multiplyMat4,
   transformBounds,
 } from './matrix';
-import { decodeStepStringBody } from './parse-step-faceted';
+import {
+  decodeStepRawBytes,
+  decodeStepStringBody,
+  normalizeStepFortranExponentsInPlace,
+} from './parse-step-faceted';
 import { getOcctInstance, resetOcctInstance } from './parse-step-iges';
 import type {
   CadBoundingBox,
@@ -31,15 +35,20 @@ const DEFAULT_CAD_RGB: [number, number, number] = [0.76, 0.8, 0.85];
 const LEAF_SHAPE_REP_TYPES = new Set([
   'ADVANCED_BREP_SHAPE_REPRESENTATION',
   'MANIFOLD_SURFACE_SHAPE_REPRESENTATION',
+  'NON_MANIFOLD_SURFACE_SHAPE_REPRESENTATION',
   'GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION',
   'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION',
+  'EDGE_BASED_WIREFRAME_SHAPE_REPRESENTATION',
   'FACETED_BREP_SHAPE_REPRESENTATION',
   'TESSELLATED_SHAPE_REPRESENTATION',
+  'CSG_SHAPE_REPRESENTATION',
+  'COMPOUND_SHAPE_REPRESENTATION',
 ]);
 
 const BREP_ITEM_TYPES = new Set([
   'MANIFOLD_SOLID_BREP',
   'BREP_WITH_VOIDS',
+  'FACETED_BREP_WITH_VOIDS',
   'SHELL_BASED_SURFACE_MODEL',
   'FACE_BASED_SURFACE_MODEL',
   'FACETED_BREP',
@@ -48,7 +57,9 @@ const BREP_ITEM_TYPES = new Set([
   'TESSELLATED_SOLID',
   'TESSELLATED_SHELL',
   'TRIANGULATED_FACE',
+  'TRIANGULATED_SURFACE_SET',
   'COMPLEX_TRIANGULATED_FACE',
+  'COMPLEX_TRIANGULATED_SURFACE_SET',
 ]);
 
 export type StepProgressCallback = (label: string) => void;
@@ -274,22 +285,204 @@ function parseStepQuotedString(arg: string | undefined): string {
     .trim();
 }
 
+/**
+ * Locates the opening `(` of a STEP entity after its keyword (skipping optional spaces,
+ * newlines, and comments, e.g. SolidWorks `ENTITY_NAME ( arg0, arg1 ) ;`) and parses its
+ * top-level comma-separated arguments.
+ */
+function decodeEntityArgsFromBuf(
+  buf: Uint8Array,
+  afterKwPos: number,
+  stmtEndExclusive: number,
+): string[] {
+  let p = afterKwPos;
+  while (p < stmtEndExclusive) {
+    const b = buf[p];
+    if (b <= 32) {
+      p++;
+      continue;
+    }
+    if (b === 47 /* / */ && p + 1 < stmtEndExclusive && buf[p + 1] === 42 /* * */) {
+      p += 2;
+      while (p + 1 < stmtEndExclusive && !(buf[p] === 42 && buf[p + 1] === 47)) {
+        p++;
+      }
+      p += 2;
+      continue;
+    }
+    break;
+  }
+  if (p >= stmtEndExclusive || buf[p] !== 40 /* ( */) {
+    return [];
+  }
+  return parseEntityTopArgs(
+    decodeStepRawBytes(buf.subarray(p + 1, stmtEndExclusive - 1)),
+  );
+}
+
+function parseStepFloat(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return Number.NaN;
+  const normalized =
+    trimmed.includes('D') || trimmed.includes('d')
+      ? trimmed.replace(/[dD]([+-]?\d+)/, 'E$1')
+      : trimmed;
+  return Number.parseFloat(normalized);
+}
+
+function isIdentCharCode(c: number): boolean {
+  return (
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    (c >= 48 && c <= 57) ||
+    c === 95 /* _ */
+  );
+}
+
+/**
+ * Finds a member entity inside a STEP complex instance `( MEMBER_A (...) MEMBER_B (...) )`
+ * at exact identifier boundaries (tolerating arbitrary whitespace before `(` as emitted by
+ * SolidWorks `SwSTEP 2.0`) and returns its parsed top-level arguments.
+ */
+function findComplexMemberArgs(
+  stmtText: string,
+  memberName: string,
+): string[] | null {
+  const n = stmtText.length;
+  const mLen = memberName.length;
+  let inQuote = false;
+  let inComment = false;
+
+  for (let i = 0; i <= n - mLen; i++) {
+    const c = stmtText.charCodeAt(i);
+    if (inComment) {
+      if (c === 42 /* * */ && i + 1 < n && stmtText.charCodeAt(i + 1) === 47 /* / */) {
+        inComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inQuote) {
+      if (c === 39 /* ' */) {
+        if (i + 1 < n && stmtText.charCodeAt(i + 1) === 39) i++;
+        else inQuote = false;
+      }
+      continue;
+    }
+    if (c === 47 /* / */ && i + 1 < n && stmtText.charCodeAt(i + 1) === 42 /* * */) {
+      inComment = true;
+      i++;
+      continue;
+    }
+    if (c === 39 /* ' */) {
+      inQuote = true;
+      continue;
+    }
+
+    if (c !== memberName.charCodeAt(0)) continue;
+    if (i > 0 && isIdentCharCode(stmtText.charCodeAt(i - 1))) continue;
+    const afterName = i + mLen;
+    if (afterName < n && isIdentCharCode(stmtText.charCodeAt(afterName))) continue;
+    if (!stmtText.startsWith(memberName, i)) continue;
+
+    let p = afterName;
+    while (p < n) {
+      const pc = stmtText.charCodeAt(p);
+      if (pc <= 32) {
+        p++;
+        continue;
+      }
+      if (pc === 47 && p + 1 < n && stmtText.charCodeAt(p + 1) === 42) {
+        p += 2;
+        while (
+          p + 1 < n &&
+          !(stmtText.charCodeAt(p) === 42 && stmtText.charCodeAt(p + 1) === 47)
+        ) {
+          p++;
+        }
+        p += 2;
+        continue;
+      }
+      break;
+    }
+    if (p < n && stmtText.charCodeAt(p) === 40 /* ( */) {
+      return parseEntityTopArgs(stmtText.slice(p + 1));
+    }
+  }
+  return null;
+}
+
 function parseTripleNumbers(stmtText: string): [number, number, number] | null {
-  const firstParen = stmtText.indexOf('(');
-  if (firstParen === -1) return null;
-  const innerParen = stmtText.indexOf('(', firstParen + 1);
-  if (innerParen === -1) return null;
-  const closeParen = stmtText.indexOf(')', innerParen + 1);
-  if (closeParen === -1) return null;
+  const n = stmtText.length;
+  let inQuote = false;
+  let inComment = false;
+  let firstParen = -1;
+  let innerParen = -1;
+  let closeParen = -1;
+
+  for (let i = 0; i < n; i++) {
+    const c = stmtText.charCodeAt(i);
+    if (inComment) {
+      if (c === 42 && i + 1 < n && stmtText.charCodeAt(i + 1) === 47) {
+        inComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inQuote) {
+      if (c === 39) {
+        if (i + 1 < n && stmtText.charCodeAt(i + 1) === 39) i++;
+        else inQuote = false;
+      }
+      continue;
+    }
+    if (c === 47 && i + 1 < n && stmtText.charCodeAt(i + 1) === 42) {
+      inComment = true;
+      i++;
+      continue;
+    }
+    if (c === 39) {
+      inQuote = true;
+      continue;
+    }
+    if (c === 40 /* ( */) {
+      if (firstParen === -1) {
+        firstParen = i;
+      } else if (innerParen === -1) {
+        innerParen = i;
+      }
+    } else if (c === 41 /* ) */ && innerParen !== -1) {
+      closeParen = i;
+      break;
+    }
+  }
+
+  if (innerParen === -1 || closeParen === -1) return null;
   const parts = stmtText.slice(innerParen + 1, closeParen).split(',');
   if (parts.length < 3) return null;
-  const x = Number.parseFloat(parts[0]);
-  const y = Number.parseFloat(parts[1]);
-  const z = Number.parseFloat(parts[2]);
+  const x = parseStepFloat(parts[0]);
+  const y = parseStepFloat(parts[1]);
+  const z = parseStepFloat(parts[2]);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
     return null;
   }
   return [x, y, z];
+}
+
+function buildSanitizedMiniStepHeader(rawHeaderSection: string): string {
+  const schemaMatch = rawHeaderSection.match(
+    /FILE_SCHEMA\s*\(\s*\(\s*'([A-Za-z0-9_]+(?:\s*\{[^']*\})?)'/i,
+  );
+  const schemaName = schemaMatch?.[1]?.trim() || 'AUTOMOTIVE_DESIGN';
+  return (
+    'ISO-10303-21;\n' +
+    'HEADER;\n' +
+    "FILE_DESCRIPTION(('ACCSYS STEP Slice'),'2;1');\n" +
+    "FILE_NAME('slice.stp','2026-01-01',(''),(''),'ACCSYS','','');\n" +
+    `FILE_SCHEMA(('${schemaName}'));\n` +
+    'ENDSEC;\n' +
+    'DATA;\n'
+  );
 }
 
 function normalizeVec3(
@@ -359,6 +552,90 @@ function invertAffineMat4(m: Mat4Tuple): Mat4Tuple {
   ];
 }
 
+function parseSiLengthScaleToMm(uUpper: string): number | null {
+  if (!uUpper.includes('.METRE.')) return null;
+  if (uUpper.includes('.MILLI.')) return 1;
+  if (uUpper.includes('.CENTI.')) return 10;
+  if (uUpper.includes('.DECI.')) return 100;
+  if (uUpper.includes('.MICRO.')) return 0.001;
+  if (uUpper.includes('.NANO.')) return 1e-6;
+  if (uUpper.includes('.KILO.')) return 1_000_000;
+  return 1000;
+}
+
+function resolveUnitEntityScaleToMm(
+  unitId: number,
+  graph: StepCsrGraph,
+  unitStmtById: Map<number, string>,
+  depth = 0,
+): number | null {
+  if (depth > 4 || unitId <= 0 || unitId > graph.maxId) return null;
+  const raw = unitStmtById.get(unitId);
+  if (!raw) return null;
+  const uUpper = raw.toUpperCase();
+
+  // Reject non-length units (e.g. PLANE_ANGLE_UNIT / SOLID_ANGLE_UNIT) unless LENGTH is explicitly involved
+  if (
+    (uUpper.includes('PLANE_ANGLE_UNIT') ||
+      uUpper.includes('SOLID_ANGLE_UNIT')) &&
+    !uUpper.includes('LENGTH')
+  ) {
+    return null;
+  }
+
+  // 1) LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4), #base_unit)
+  if (uUpper.includes('LENGTH_MEASURE')) {
+    const numMatch = uUpper.match(
+      /LENGTH_MEASURE\s*\(\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[ED][+-]?\d+)?)\s*\)/,
+    );
+    const factor = numMatch ? parseStepFloat(numMatch[1]) : Number.NaN;
+    let baseScale = 1;
+    const rs = graph.refStart[unitId];
+    const rc = graph.refCount[unitId];
+    for (let j = 0; j < rc; j++) {
+      const sub = resolveUnitEntityScaleToMm(
+        graph.refTargets[rs + j],
+        graph,
+        unitStmtById,
+        depth + 1,
+      );
+      if (sub !== null && sub > 0) {
+        baseScale = sub;
+        break;
+      }
+    }
+    if (Number.isFinite(factor) && factor > 0) {
+      return factor * baseScale;
+    }
+  }
+
+  // 2) CONVERSION_BASED_UNIT('INCH', #measure_with_unit)
+  if (uUpper.includes('CONVERSION_BASED_UNIT')) {
+    const rs = graph.refStart[unitId];
+    const rc = graph.refCount[unitId];
+    for (let j = 0; j < rc; j++) {
+      const sub = resolveUnitEntityScaleToMm(
+        graph.refTargets[rs + j],
+        graph,
+        unitStmtById,
+        depth + 1,
+      );
+      if (sub !== null && sub > 0) return sub;
+    }
+    if (/INCH|'IN'/.test(uUpper)) return 25.4;
+    if (/FOOT|FEET|'FT'/.test(uUpper)) return 304.8;
+    if (/YARD/.test(uUpper)) return 914.4;
+    if (/MILE/.test(uUpper)) return 1_609_344;
+    if (/MICRON|MICROMET/.test(uUpper)) return 0.001;
+    if (/CENTIMET/.test(uUpper)) return 10;
+    if (/MILLIMET/.test(uUpper)) return 1;
+    if (/METRE|METER/.test(uUpper)) return 1000;
+  }
+
+  // 3) SI_UNIT(.MILLI., .METRE.)
+  return parseSiLengthScaleToMm(uUpper);
+}
+
 function detectContextScaleToMm(
   contextId: number,
   graph: StepCsrGraph,
@@ -369,19 +646,10 @@ function detectContextScaleToMm(
   const count = graph.refCount[contextId];
   for (let i = 0; i < count; i++) {
     const refId = graph.refTargets[start + i];
-    const uText = unitStmtById.get(refId);
-    if (!uText) continue;
-    if (!uText.includes('LENGTH_UNIT')) continue;
-    if (uText.includes('CONVERSION_BASED_UNIT')) {
-      if (/INCH/i.test(uText)) return 25.4;
-      if (/FOOT|FEET/i.test(uText)) return 304.8;
+    const scale = resolveUnitEntityScaleToMm(refId, graph, unitStmtById, 0);
+    if (scale !== null && scale > 0) {
+      return scale;
     }
-    if (uText.includes('.MILLI.')) return 1;
-    if (uText.includes('.CENTI.')) return 10;
-    if (uText.includes('.DECI.')) return 100;
-    if (uText.includes('.MICRO.')) return 0.001;
-    if (uText.includes('.KILO.')) return 1_000_000;
-    if (uText.includes('.METRE.')) return 1000;
   }
   return 1;
 }
@@ -844,14 +1112,15 @@ export async function parsePartitionedStepBlob(
 
   const graph = new StepCsrGraph(
     Math.min(33_554_432, Math.max(65_536, Math.ceil(totalBytes / 60))),
-    Math.min(67_108_864, Math.max(131_072, Math.ceil(totalBytes / 45))),
+    Math.min(100_663_296, Math.max(131_072, Math.ceil(totalBytes / 24))),
   );
 
   // Assembly, placement, unit & styling tables captured during Pass 1 streaming scan
   const products = new Map<number, ProductRec>();
   const pdfToProduct = new Map<number, number>();
   const pdToPdf = new Map<number, number>();
-  const pdsToDef = new Map<number, number>(); // #pds -> #pd OR #nauo
+  const pdsToDef = new Map<number, number>(); // #pds / #property_def -> #pd OR #nauo
+  const shapeAspectToShape = new Map<number, number>(); // #shape_aspect -> #pds
   const sdrList: Array<{ pdsId: number; repId: number }> = [];
   const nauos: NauoRec[] = [];
   const nauoById = new Map<number, NauoRec>();
@@ -868,6 +1137,7 @@ export async function parsePartitionedStepBlob(
   const unitStmtById = new Map<number, string>();
   const neededPointIds = new Set<number>();
   const neededDirIds = new Set<number>();
+  let firstGlobalContextId = 0;
 
   let headerText = '';
   let inDataSection = false;
@@ -932,23 +1202,29 @@ export async function parsePartitionedStepBlob(
 
       // Complete STEP statement [stmtStart .. i] inclusive of ';'
       let s = stmtStart;
-      while (s <= i && buf[s] <= 32) s++;
+      while (
+        s <= i &&
+        (buf[s] <= 32 ||
+          buf[s] === 0xef ||
+          buf[s] === 0xbb ||
+          buf[s] === 0xbf)
+      ) {
+        s++;
+      }
       const e = i + 1;
       stmtStart = e;
-      if (s >= e) continue;
+      if (s >= e || buf[s] === 59 /* empty statement ';;' */) continue;
 
       if (!inDataSection) {
-        const token = latin1Decoder.decode(buf.subarray(s, Math.min(e, s + 64))).trim();
-        if (/^DATA\s*;$/i.test(token)) {
+        const token = latin1Decoder
+          .decode(buf.subarray(s, Math.min(e, s + 256)))
+          .trim();
+        if (/^DATA(?:\s*\([\s\S]*\))?\s*;$/i.test(token)) {
           if (!headerText) {
             const rawHeader = latin1Decoder.decode(
               buf.subarray(0, Math.min(len, e)),
             );
-            const dataPos = rawHeader.toUpperCase().lastIndexOf('DATA');
-            headerText =
-              dataPos > 0
-                ? `${rawHeader.slice(0, dataPos).trim()}\nDATA;\n`
-                : 'ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((\'ACCSYS STEP Slice\'),\'2;1\');\nFILE_NAME(\'slice.stp\',\'2026-01-01\',(\'\'),(\'\'),\'\',\'\',\'\');\nFILE_SCHEMA((\'AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF\'));\nENDSEC;\nDATA;\n';
+            headerText = buildSanitizedMiniStepHeader(rawHeader);
           }
           inDataSection = true;
         }
@@ -1060,7 +1336,9 @@ export async function parsePartitionedStepBlob(
       // Tight byte-level (firstChar, kwLen) prefilter: skips 99.5% of bulk geometry entities
       // (4.6M CARTESIAN_POINT, 800k ORIENTED_EDGE, 450k EDGE_CURVE, 350k B_SPLINE_*, 140k ADVANCED_FACE, 250k LINE)
       // without invoking TextDecoder.decode!
-      const firstChar = buf[kwStart];
+      const rawFirst = buf[kwStart];
+      const firstChar =
+        rawFirst >= 97 && rawFirst <= 122 ? rawFirst - 32 : rawFirst;
       const kwLen = kwEnd - kwStart;
       if (!isComplex && kwLen < 7) continue;
 
@@ -1069,20 +1347,38 @@ export async function parsePartitionedStepBlob(
         switch (firstChar) {
           case 80 /* P */:
             mayMatchMetadata =
-              kwLen === 7 || kwLen === 18 || kwLen === 24 || kwLen === 28 || kwLen === 50;
+              kwLen === 7 ||
+              kwLen === 18 ||
+              kwLen === 19 ||
+              kwLen === 24 ||
+              kwLen === 28 ||
+              kwLen === 50;
             break;
           case 83 /* S */:
             mayMatchMetadata =
-              kwLen === 11 || kwLen === 20 || kwLen === 25 || kwLen === 31 || kwLen === 33;
+              kwLen === 7 ||
+              kwLen === 11 ||
+              kwLen === 12 ||
+              kwLen === 20 ||
+              kwLen === 25 ||
+              kwLen === 31 ||
+              kwLen === 33;
             break;
           case 78 /* N */:
-            mayMatchMetadata = kwLen === 30;
+            mayMatchMetadata = kwLen === 30 || kwLen === 41;
             break;
           case 67 /* C */:
-            mayMatchMetadata = kwLen === 25 || kwLen === 36 || kwLen === 38;
+            mayMatchMetadata =
+              kwLen === 21 ||
+              kwLen === 24 ||
+              kwLen === 25 ||
+              kwLen === 29 ||
+              kwLen === 32 ||
+              kwLen === 36 ||
+              kwLen === 38;
             break;
           case 82 /* R */:
-            mayMatchMetadata = kwLen === 18 || kwLen === 27;
+            mayMatchMetadata = kwLen === 18 || kwLen === 27 || kwLen === 47;
             break;
           case 73 /* I */:
             mayMatchMetadata = kwLen === 27;
@@ -1095,25 +1391,36 @@ export async function parsePartitionedStepBlob(
             break;
           case 71 /* G */:
             mayMatchMetadata =
-              kwLen === 13 || kwLen === 19 || kwLen === 50 || kwLen === 52;
+              kwLen === 13 ||
+              kwLen === 19 ||
+              kwLen === 32 ||
+              kwLen === 50 ||
+              kwLen === 52;
+            break;
+          case 69 /* E */:
+            mayMatchMetadata = kwLen === 41;
             break;
           case 70 /* F */:
             mayMatchMetadata =
-              (kwLen === 12 && buf[kwStart + 4] === 84 /* T in FACETED_BREP */) ||
+              (kwLen === 12 &&
+                (buf[kwStart + 4] & ~32) === 84 /* T in FACETED_BREP */) ||
+              kwLen === 23 ||
               kwLen === 24 ||
               kwLen === 33;
             break;
           case 84 /* T */:
-            mayMatchMetadata = kwLen === 17 || kwLen === 32;
+            mayMatchMetadata = kwLen === 17 || kwLen === 24 || kwLen === 32;
             break;
           case 79 /* O */:
             mayMatchMetadata = kwLen === 23;
             break;
           case 66 /* B */:
-            mayMatchMetadata = kwLen === 15 && buf[kwStart + 1] === 82 /* R in BREP_WITH_VOIDS */;
+            mayMatchMetadata =
+              kwLen === 15 &&
+              (buf[kwStart + 1] & ~32) === 82 /* R in BREP_WITH_VOIDS */;
             break;
           case 76 /* L */:
-            mayMatchMetadata = kwLen === 11;
+            mayMatchMetadata = kwLen === 11 || kwLen === 24;
             break;
           default:
             mayMatchMetadata = false;
@@ -1121,29 +1428,31 @@ export async function parsePartitionedStepBlob(
       }
 
       if (mayMatchMetadata) {
-        const kw = latin1Decoder.decode(buf.subarray(kwStart, kwEnd));
+        const kw = latin1Decoder.decode(buf.subarray(kwStart, kwEnd)).toUpperCase();
         if (isComplex) {
-          const stmtText = latin1Decoder.decode(buf.subarray(p, e - 1));
-          if (stmtText.includes('REPRESENTATION_RELATIONSHIP')) {
-            const rrIdx = stmtText.indexOf('REPRESENTATION_RELATIONSHIP(');
-            if (rrIdx !== -1) {
-              const rrArgs = parseEntityTopArgs(
-                stmtText.slice(rrIdx + 'REPRESENTATION_RELATIONSHIP('.length),
-              );
+          const stmtText = decodeStepRawBytes(buf.subarray(p, e - 1));
+          const stmtUpper = stmtText.toUpperCase();
+          if (
+            firstGlobalContextId === 0 &&
+            stmtUpper.includes('GEOMETRIC_REPRESENTATION_CONTEXT')
+          ) {
+            firstGlobalContextId = id;
+          }
+          if (stmtUpper.includes('REPRESENTATION_RELATIONSHIP')) {
+            const rrArgs = findComplexMemberArgs(
+              stmtUpper,
+              'REPRESENTATION_RELATIONSHIP',
+            );
+            if (rrArgs) {
               const rep1 = parseStepRefArg(rrArgs[2]);
               const rep2 = parseStepRefArg(rrArgs[3]);
               let transformId = 0;
               let hasTransform = false;
-              const trIdx = stmtText.indexOf(
-                'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(',
+              const trArgs = findComplexMemberArgs(
+                stmtUpper,
+                'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION',
               );
-              if (trIdx !== -1) {
-                const trArgs = parseEntityTopArgs(
-                  stmtText.slice(
-                    trIdx +
-                      'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION('.length,
-                  ),
-                );
+              if (trArgs) {
                 transformId = parseStepRefArg(trArgs[0]);
                 hasTransform = transformId > 0;
               }
@@ -1151,17 +1460,56 @@ export async function parsePartitionedStepBlob(
                 rrs.set(id, { id, rep1, rep2, transformId, hasTransform });
               }
             }
-          } else if (stmtText.includes('LENGTH_UNIT')) {
-            unitStmtById.set(id, stmtText);
-          } else if (stmtText.includes('SHAPE_REPRESENTATION')) {
-            const srIdx = stmtText.indexOf('SHAPE_REPRESENTATION(');
-            if (srIdx !== -1) {
-              const srArgs = parseEntityTopArgs(
-                stmtText.slice(srIdx + 'SHAPE_REPRESENTATION('.length),
-              );
+          }
+          if (
+            stmtUpper.includes('LENGTH_UNIT') ||
+            stmtUpper.includes('CONVERSION_BASED_UNIT') ||
+            stmtUpper.includes('SI_UNIT')
+          ) {
+            unitStmtById.set(id, stmtUpper);
+          }
+          if (
+            stmtUpper.includes('MANIFOLD_SOLID_BREP') ||
+            stmtUpper.includes('BREP_WITH_VOIDS') ||
+            stmtUpper.includes('SHELL_BASED_SURFACE_MODEL') ||
+            stmtUpper.includes('FACETED_BREP')
+          ) {
+            candidateBrepItems.add(id);
+          }
+          if (
+            stmtUpper.includes('SHAPE_REPRESENTATION') &&
+            !stmtUpper.includes('REPRESENTATION_RELATIONSHIP')
+          ) {
+            let matchedType = 'SHAPE_REPRESENTATION';
+            let srArgs = findComplexMemberArgs(stmtText, 'SHAPE_REPRESENTATION') ??
+              findComplexMemberArgs(stmtUpper, 'SHAPE_REPRESENTATION');
+            if (!srArgs) {
+              for (const leafType of LEAF_SHAPE_REP_TYPES) {
+                if (stmtUpper.includes(leafType)) {
+                  srArgs =
+                    findComplexMemberArgs(stmtText, leafType) ??
+                    findComplexMemberArgs(stmtUpper, leafType);
+                  if (srArgs) {
+                    matchedType = leafType;
+                    break;
+                  }
+                }
+              }
+            } else {
+              for (const leafType of LEAF_SHAPE_REP_TYPES) {
+                if (
+                  stmtUpper.includes(leafType) &&
+                  findComplexMemberArgs(stmtUpper, leafType)
+                ) {
+                  matchedType = leafType;
+                  break;
+                }
+              }
+            }
+            if (srArgs) {
               reps.set(id, {
                 id,
-                entityType: 'SHAPE_REPRESENTATION',
+                entityType: matchedType,
                 name: parseStepQuotedString(srArgs[0]),
                 items: parseStepRefList(srArgs[1]),
                 contextId: parseStepRefArg(srArgs[2]),
@@ -1172,9 +1520,7 @@ export async function parsePartitionedStepBlob(
         }
 
         if (kw === 'PRODUCT') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           products.set(id, {
             idStr: parseStepQuotedString(args[0]),
             name: parseStepQuotedString(args[1]),
@@ -1183,34 +1529,31 @@ export async function parsePartitionedStepBlob(
           kw === 'PRODUCT_DEFINITION_FORMATION' ||
           kw === 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE'
         ) {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const prodId = parseStepRefArg(args[2]);
           if (prodId > 0) pdfToProduct.set(id, prodId);
         } else if (kw === 'PRODUCT_DEFINITION') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const pdfId = parseStepRefArg(args[2]);
           if (pdfId > 0) pdToPdf.set(id, pdfId);
-        } else if (kw === 'PRODUCT_DEFINITION_SHAPE') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+        } else if (
+          kw === 'PRODUCT_DEFINITION_SHAPE' ||
+          kw === 'PROPERTY_DEFINITION'
+        ) {
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const defId = parseStepRefArg(args[2]);
           if (defId > 0) pdsToDef.set(id, defId);
+        } else if (kw === 'SHAPE_ASPECT') {
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
+          const ofShapeId = parseStepRefArg(args[2]);
+          if (ofShapeId > 0) shapeAspectToShape.set(id, ofShapeId);
         } else if (kw === 'SHAPE_DEFINITION_REPRESENTATION') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const pdsId = parseStepRefArg(args[0]);
           const repId = parseStepRefArg(args[1]);
           if (pdsId > 0 && repId > 0) sdrList.push({ pdsId, repId });
         } else if (kw === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const relatingPd = parseStepRefArg(args[3]);
           const relatedPd = parseStepRefArg(args[4]);
           if (relatingPd > 0 && relatedPd > 0) {
@@ -1226,9 +1569,7 @@ export async function parsePartitionedStepBlob(
             nauoById.set(id, rec);
           }
         } else if (kw === 'CONTEXT_DEPENDENT_SHAPE_REPRESENTATION') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const rrId = parseStepRefArg(args[0]);
           const pdsId = parseStepRefArg(args[1]);
           if (rrId > 0 && pdsId > 0) cdsrList.push({ rrId, pdsId });
@@ -1236,9 +1577,7 @@ export async function parsePartitionedStepBlob(
           kw === 'SHAPE_REPRESENTATION_RELATIONSHIP' ||
           kw === 'REPRESENTATION_RELATIONSHIP'
         ) {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const rep1 = parseStepRefArg(args[2]);
           const rep2 = parseStepRefArg(args[3]);
           if (rep1 > 0 && rep2 > 0) {
@@ -1250,59 +1589,65 @@ export async function parsePartitionedStepBlob(
               hasTransform: false,
             });
           }
+        } else if (kw === 'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION') {
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
+          const rep1 = parseStepRefArg(args[2]);
+          const rep2 = parseStepRefArg(args[3]);
+          const transformId = parseStepRefArg(args[4]);
+          if (rep1 > 0 && rep2 > 0) {
+            rrs.set(id, {
+              id,
+              rep1,
+              rep2,
+              transformId,
+              hasTransform: transformId > 0,
+            });
+          }
         } else if (kw === 'ITEM_DEFINED_TRANSFORMATION') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const axis1 = parseStepRefArg(args[2]);
           const axis2 = parseStepRefArg(args[3]);
           if (axis1 > 0 && axis2 > 0) idts.set(id, { axis1, axis2 });
         } else if (kw === 'AXIS2_PLACEMENT_3D') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const pointId = parseStepRefArg(args[1]);
           const zDirId = parseStepRefArg(args[2]);
           const xDirId = parseStepRefArg(args[3]);
           axis3ds.set(id, { pointId, zDirId, xDirId });
         } else if (kw === 'CARTESIAN_TRANSFORMATION_OPERATOR_3D') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const xDirId = parseStepRefArg(args[2]);
           const yDirId = parseStepRefArg(args[3]);
           const originId = parseStepRefArg(args[4]);
-          const scaleParsed = args[5] ? Number.parseFloat(args[5]) : 1;
+          const scaleParsed = args[5] ? parseStepFloat(args[5]) : 1;
           const zDirId = parseStepRefArg(args[6]);
           cto3ds.set(id, {
             xDirId,
             yDirId,
             originId,
-            scale: Number.isFinite(scaleParsed) && scaleParsed > 0 ? scaleParsed : 1,
+            // Preserve negative scale factors (e.g. -1.0 for mirrored left/right CAD components)
+            scale:
+              Number.isFinite(scaleParsed) && Math.abs(scaleParsed) > 1e-12
+                ? scaleParsed
+                : 1,
             zDirId,
           });
         } else if (kw === 'REPRESENTATION_MAP') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const originId = parseStepRefArg(args[0]);
           const mappedRepId = parseStepRefArg(args[1]);
           if (originId > 0 && mappedRepId > 0) {
             repMaps.set(id, { originId, mappedRepId });
           }
         } else if (kw === 'MAPPED_ITEM') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const repMapId = parseStepRefArg(args[1]);
           const targetId = parseStepRefArg(args[2]);
           if (repMapId > 0 && targetId > 0) {
             mappedItems.set(id, { repMapId, targetId });
           }
         } else if (kw === 'SHAPE_REPRESENTATION' || LEAF_SHAPE_REP_TYPES.has(kw)) {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           reps.set(id, {
             id,
             entityType: kw,
@@ -1313,9 +1658,7 @@ export async function parsePartitionedStepBlob(
         } else if (BREP_ITEM_TYPES.has(kw)) {
           candidateBrepItems.add(id);
         } else if (kw === 'STYLED_ITEM') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const styleRefs = parseStepRefList(args[1]);
           const targetId = parseStepRefArg(args[2]);
           if (
@@ -1326,17 +1669,24 @@ export async function parsePartitionedStepBlob(
             styledTargetAssignments.set(targetId, styleRefs);
           }
         } else if (kw === 'OVER_RIDING_STYLED_ITEM') {
-          const args = parseEntityTopArgs(
-            latin1Decoder.decode(buf.subarray(kwEnd + 1, e - 1)),
-          );
+          const args = decodeEntityArgsFromBuf(buf, kwEnd, e);
           const styleRefs = parseStepRefList(args[1]);
           const targetId = parseStepRefArg(args[2]);
           if (targetId > 0 && styleRefs.length > 0) {
             // Override takes precedence over base STYLED_ITEM without pulling `over_ridden_style` parent representation into sub-slices
             styledTargetAssignments.set(targetId, styleRefs);
           }
-        } else if (kw === 'LENGTH_UNIT') {
+        } else if (
+          kw === 'LENGTH_UNIT' ||
+          kw === 'SI_UNIT' ||
+          kw === 'CONVERSION_BASED_UNIT' ||
+          kw === 'LENGTH_MEASURE_WITH_UNIT'
+        ) {
           unitStmtById.set(id, latin1Decoder.decode(buf.subarray(p, e - 1)));
+        } else if (kw === 'GEOMETRIC_REPRESENTATION_CONTEXT') {
+          if (firstGlobalContextId === 0) {
+            firstGlobalContextId = id;
+          }
         }
       }
     }
@@ -1355,9 +1705,27 @@ export async function parsePartitionedStepBlob(
     await yieldToUi();
   }
 
-  if (graph.maxId === 0 || reps.size === 0) {
+  if (graph.maxId === 0) {
     throw new Error(
-      `此 STEP 檔案（${fileName}）未包含可解析的 SHAPE_REPRESENTATION 幾何定義。`,
+      `此 STEP 檔案（${fileName}）未包含有效的 ISO 10303-21 DATA 幾何實體區段。`,
+    );
+  }
+
+  // Fallback for flat solid-only STEP dumps without explicit SHAPE_REPRESENTATION wrappers
+  if (reps.size === 0 && candidateBrepItems.size > 0) {
+    const virtualRepId = graph.maxId + 1;
+    reps.set(virtualRepId, {
+      id: virtualRepId,
+      entityType: 'ADVANCED_BREP_SHAPE_REPRESENTATION',
+      name: fileName.replace(/\.[^.]+$/, '') || 'Part',
+      items: [...candidateBrepItems],
+      contextId: firstGlobalContextId,
+    });
+  }
+
+  if (reps.size === 0) {
+    throw new Error(
+      `此 STEP 檔案（${fileName}）未包含可解析的 SHAPE_REPRESENTATION 或 B-Rep 幾何實體定義。`,
     );
   }
 
@@ -1569,11 +1937,36 @@ export async function parsePartitionedStepBlob(
     addNeutralLink(rr.rep2, rr.rep1);
   }
 
+  // Multi-hop definition target resolver: handles hybrid AP203 `SHAPE_ASPECT -> PRODUCT_DEFINITION_SHAPE / PROPERTY_DEFINITION -> PRODUCT_DEFINITION / NAUO`
+  // as well as exporters that pass `#product_definition_shape` directly into `NEXT_ASSEMBLY_USAGE_OCCURRENCE` (`zellyn §12.6`).
+  const resolveDefTarget = (rawId: number): number => {
+    let cur = rawId;
+    for (let hop = 0; hop < 4; hop++) {
+      const nextShape = shapeAspectToShape.get(cur);
+      if (nextShape !== undefined && nextShape > 0 && nextShape !== cur) {
+        cur = nextShape;
+        continue;
+      }
+      const nextDef = pdsToDef.get(cur);
+      if (nextDef !== undefined && nextDef > 0 && nextDef !== cur) {
+        cur = nextDef;
+        continue;
+      }
+      break;
+    }
+    return cur;
+  };
+
+  for (const nauo of nauos) {
+    nauo.relatingPd = resolveDefTarget(nauo.relatingPd);
+    nauo.relatedPd = resolveDefTarget(nauo.relatedPd);
+  }
+
   // Map ProductDefinition -> associated Representations
   const pdToReps = new Map<number, Set<number>>();
   const repToPds = new Map<number, Set<number>>();
   for (const { pdsId, repId } of sdrList) {
-    const defId = pdsToDef.get(pdsId);
+    const defId = resolveDefTarget(pdsId);
     if (!defId || nauoById.has(defId)) continue; // Skip NAUO PDS entries
     let set = pdToReps.get(defId);
     if (!set) {
@@ -1674,7 +2067,7 @@ export async function parsePartitionedStepBlob(
   // Resolve NAUO assembly edges + transformation matrices from CDSR -> RRWT -> IDT
   const nauoTransform = new Map<number, Mat4Tuple>();
   for (const { rrId, pdsId } of cdsrList) {
-    const defId = pdsToDef.get(pdsId);
+    const defId = resolveDefTarget(pdsId);
     if (!defId) continue;
     const nauo = nauoById.get(defId);
     const rr = rrs.get(rrId);
@@ -1766,6 +2159,16 @@ export async function parsePartitionedStepBlob(
   };
   for (const rPd of rootPds) {
     markActivePds(rPd);
+  }
+  // Ensure disconnected cyclic sub-assemblies are never orphaned
+  if (visitedActivePds.size < allPds.size) {
+    const sortedAll = [...allPds].sort((a, b) => a - b);
+    for (const candidatePd of sortedAll) {
+      if (!visitedActivePds.has(candidatePd)) {
+        rootPds.push(candidatePd);
+        markActivePds(candidatePd);
+      }
+    }
   }
   if (activeLeafRepIds.size === 0) {
     for (const repId of geometricLeafRepIds) {
@@ -1864,9 +2267,15 @@ export async function parsePartitionedStepBlob(
 
   for (const repId of activeLeafRepIds) {
     const rep = reps.get(repId);
-    if (!rep || rep.contextId <= 0) continue;
+    if (!rep) continue;
+    const effContextId =
+      rep.contextId > 0 ? rep.contextId : firstGlobalContextId;
+    const baseSeeds =
+      repId <= graph.maxId
+        ? [repId, ...(effContextId > 0 ? [effContextId] : [])]
+        : [...rep.items, ...(effContextId > 0 ? [effContextId] : [])];
 
-    const fullClosure = computeClosure([repId]);
+    const fullClosure = computeClosure(baseSeeds);
     const geomItems = rep.items.filter((it) => !axis3ds.has(it));
     const axisItems = rep.items.filter((it) => axis3ds.has(it));
 
@@ -1881,7 +2290,7 @@ export async function parsePartitionedStepBlob(
         repId,
         entityType: rep.entityType,
         items: rep.items,
-        contextId: rep.contextId,
+        contextId: effContextId,
         closureIds: fullClosure.ids,
         estimatedBytes: fullClosure.totalStmtBytes,
       });
@@ -1896,21 +2305,27 @@ export async function parsePartitionedStepBlob(
       const flushSubChunk = (itemsForChunk: number[]) => {
         const jobKey = `${repId}_${partIndex++}`;
         subKeys.push(jobKey);
-        const seeds = [...axisItems, ...itemsForChunk, rep.contextId];
+        const seeds = [
+          ...axisItems,
+          ...itemsForChunk,
+          ...(effContextId > 0 ? [effContextId] : []),
+        ];
         const subClosure = computeClosure(seeds);
         allJobs.push({
           jobKey,
           repId,
           entityType: rep.entityType,
           items: [...axisItems, ...itemsForChunk],
-          contextId: rep.contextId,
+          contextId: effContextId,
           closureIds: subClosure.ids,
           estimatedBytes: subClosure.totalStmtBytes,
         });
       };
 
       for (const gItem of geomItems) {
-        const itemClosure = computeClosure([gItem, rep.contextId]);
+        const itemClosure = computeClosure(
+          effContextId > 0 ? [gItem, effContextId] : [gItem],
+        );
         if (
           currentChunkItems.length > 0 &&
           currentChunkBytes + itemClosure.totalStmtBytes > MAX_SINGLE_JOB_BYTES
@@ -1929,22 +2344,38 @@ export async function parsePartitionedStepBlob(
     }
   }
 
-  // Group jobs into ~14 MiB mini-STEP batches sorted by file offset for sequential disk/Blob locality
-  allJobs.sort((a, b) => {
+  // Group jobs into ~20 MiB mini-STEP batches sorted by file offset for sequential disk/Blob locality,
+  // isolating oversized (> 16 MiB) single-solid NURBS jobs so LPT parallel worker scheduling can run them concurrently.
+  const OVERSIZED_SINGLE_SOLID_BYTES = 16 * 1024 * 1024;
+  const normalJobs: TessellationJob[] = [];
+  const monsterBatches: TessellationJob[][] = [];
+
+  for (const job of allJobs) {
+    if (job.estimatedBytes > OVERSIZED_SINGLE_SOLID_BYTES) {
+      monsterBatches.push([job]);
+    } else {
+      normalJobs.push(job);
+    }
+  }
+
+  normalJobs.sort((a, b) => {
     const offA = a.closureIds.length > 0 ? graph.stmtOff[a.closureIds[0]] : 0;
     const offB = b.closureIds.length > 0 ? graph.stmtOff[b.closureIds[0]] : 0;
     return offA - offB;
   });
 
-  const batches: TessellationJob[][] = [];
+  // Sort monster single-solid batches largest-first (LPT) so 6 Web Workers process them simultaneously at the start
+  monsterBatches.sort((a, b) => b[0].estimatedBytes - a[0].estimatedBytes);
+
+  const normalBatches: TessellationJob[][] = [];
   let pendingBatch: TessellationJob[] = [];
   let pendingBytes = 0;
-  for (const job of allJobs) {
+  for (const job of normalJobs) {
     if (
       pendingBatch.length > 0 &&
       pendingBytes + job.estimatedBytes > TARGET_BATCH_BYTES
     ) {
-      batches.push(pendingBatch);
+      normalBatches.push(pendingBatch);
       pendingBatch = [];
       pendingBytes = 0;
     }
@@ -1952,7 +2383,30 @@ export async function parsePartitionedStepBlob(
     pendingBytes += job.estimatedBytes;
   }
   if (pendingBatch.length > 0) {
-    batches.push(pendingBatch);
+    normalBatches.push(pendingBatch);
+  }
+
+  // Place the lightest normal batch at `batches[0]` so the single-worker availability probe finishes in <100ms,
+  // immediately unleashing all Web Workers onto `monsterBatches` + remaining `normalBatches` in parallel.
+  const batches: TessellationJob[][] = [];
+  if (normalBatches.length > 0) {
+    let lightestIdx = 0;
+    let lightestBytes = Infinity;
+    for (let i = 0; i < normalBatches.length; i++) {
+      let bSum = 0;
+      for (const j of normalBatches[i]) bSum += j.estimatedBytes;
+      if (bSum < lightestBytes) {
+        lightestBytes = bSum;
+        lightestIdx = i;
+      }
+    }
+    batches.push(normalBatches[lightestIdx]);
+    batches.push(...monsterBatches);
+    for (let i = 0; i < normalBatches.length; i++) {
+      if (i !== lightestIdx) batches.push(normalBatches[i]);
+    }
+  } else {
+    batches.push(...monsterBatches);
   }
 
   // ============================================================================
@@ -1961,34 +2415,55 @@ export async function parsePartitionedStepBlob(
   const buildBatchMiniStep = async (
     batchJobs: TessellationJob[],
   ): Promise<Uint8Array> => {
-    const unionSet = new Set<number>();
-    const originalRepIdsInBatch = new Set<number>();
-    for (const j of batchJobs) {
-      originalRepIdsInBatch.add(j.repId);
+    currentStamp++;
+    if (currentStamp >= 0xffffffff) {
+      visitStamp.fill(0);
+      currentStamp = 1;
     }
+    const unionStamp = currentStamp;
+
+    // Mark original top-level shape_representation IDs as already visited so we exclude them
+    // (we emit synthetic named `__REP_<jobKey>__` bindings in the footer instead).
+    for (const j of batchJobs) {
+      if (j.repId > 0 && j.repId <= graph.maxId) {
+        visitStamp[j.repId] = unionStamp;
+      }
+    }
+
+    const unionArr: number[] = [];
     for (const j of batchJobs) {
       for (let i = 0; i < j.closureIds.length; i++) {
         const cid = j.closureIds[i];
-        // Exclude original top-level shape_representation statement because we emit synthetic named `__REP_<jobKey>__` bindings
-        if (!originalRepIdsInBatch.has(cid)) {
-          unionSet.add(cid);
+        if (visitStamp[cid] !== unionStamp) {
+          visitStamp[cid] = unionStamp;
+          unionArr.push(cid);
         }
       }
     }
 
     // Also ensure any representation-level style assignments on job.repId have their PSA closures present
+    const extraPsaSeeds: number[] = [];
     for (const j of batchJobs) {
       const repPsa = styledTargetAssignments.get(j.repId);
       if (repPsa) {
-        const psaClosure = computeClosure(repPsa);
-        for (let i = 0; i < psaClosure.ids.length; i++) {
-          unionSet.add(psaClosure.ids[i]);
+        for (const pid of repPsa) extraPsaSeeds.push(pid);
+      }
+    }
+    if (extraPsaSeeds.length > 0) {
+      const psaClosure = computeClosure(extraPsaSeeds);
+      // Note: computeClosure increments currentStamp, so check inclusion via a lightweight Set only for tiny ~20 PSA nodes
+      const existing = new Set<number>(unionArr);
+      for (let i = 0; i < psaClosure.ids.length; i++) {
+        const pid = psaClosure.ids[i];
+        if (!existing.has(pid)) {
+          existing.add(pid);
+          unionArr.push(pid);
         }
       }
     }
 
-    const sortedUnion = new Uint32Array(unionSet);
-    sortedUnion.sort(); // Native C++ radix/timsort (100x faster than JS callback comparator)
+    const sortedUnion = new Uint32Array(unionArr);
+    sortedUnion.sort(); // Native C++ radix/timsort
     let monotonic = true;
     for (let i = 1; i < sortedUnion.length; i++) {
       if (graph.stmtOff[sortedUnion[i]] < graph.stmtOff[sortedUnion[i - 1]]) {
@@ -2003,6 +2478,8 @@ export async function parsePartitionedStepBlob(
       orderedUnion = new Uint32Array(asArr);
     }
 
+    const MAX_SUBSHAPE_STYLES_PER_BATCH = orderedUnion.length <= 20_000 ? 400 : 0;
+
     let synId = graph.maxId + 100;
     const footerLines: string[] = [];
     const appCtxId = synId++;
@@ -2014,6 +2491,30 @@ export async function parsePartitionedStepBlob(
       `#${pdCtxId}=PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtxId},'design');`,
     );
 
+    let fallbackGeomCtxId = 0;
+    if (batchJobs.some((j) => j.contextId <= 0)) {
+      const lenUnitId = synId++;
+      const angUnitId = synId++;
+      const solidAngUnitId = synId++;
+      const uncId = synId++;
+      fallbackGeomCtxId = synId++;
+      footerLines.push(
+        `#${lenUnitId}=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));`,
+      );
+      footerLines.push(
+        `#${angUnitId}=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));`,
+      );
+      footerLines.push(
+        `#${solidAngUnitId}=(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT());`,
+      );
+      footerLines.push(
+        `#${uncId}=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-5),#${lenUnitId},'distance_accuracy_value','');`,
+      );
+      footerLines.push(
+        `#${fallbackGeomCtxId}=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uncId}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenUnitId},#${angUnitId},#${solidAngUnitId}))REPRESENTATION_CONTEXT('3D','3D Context'));`,
+      );
+    }
+
     const syntheticStyledIds: number[] = [];
     for (const job of batchJobs) {
       const prodId = synId++;
@@ -2024,24 +2525,50 @@ export async function parsePartitionedStepBlob(
       const sdrId = synId++;
       const tag = `__REP_${job.jobKey}__`;
       const itemsExpr = job.items.map((x) => `#${x}`).join(',');
+      const jobCtxId = job.contextId > 0 ? job.contextId : fallbackGeomCtxId;
 
       footerLines.push(`#${prodId}=PRODUCT('${tag}','${tag}','',(#${prodCtxId}));`);
       footerLines.push(`#${pdfId}=PRODUCT_DEFINITION_FORMATION('','',#${prodId});`);
       footerLines.push(`#${pdId}=PRODUCT_DEFINITION('design','',#${pdfId},#${pdCtxId});`);
       footerLines.push(`#${pdsId}=PRODUCT_DEFINITION_SHAPE('','',#${pdId});`);
       footerLines.push(
-        `#${repSynId}=${job.entityType}('${tag}',(${itemsExpr}),#${job.contextId});`,
+        `#${repSynId}=${job.entityType}('${tag}',(${itemsExpr}),#${jobCtxId});`,
       );
       footerLines.push(`#${sdrId}=SHAPE_DEFINITION_REPRESENTATION(#${pdsId},#${repSynId});`);
 
-      const repStyleRefs = styledTargetAssignments.get(job.repId);
-      if (repStyleRefs && repStyleRefs.length > 0) {
+      let fallbackStyleRefs = styledTargetAssignments.get(job.repId);
+      // When face-level STYLED_ITEMs are suppressed on large (>20k-entity) batches and neither rep nor solid
+      // carries a direct STYLED_ITEM, promote the dominant face PRESENTATION_STYLE_ASSIGNMENT in O(1) to the solid.
+      if (
+        (!fallbackStyleRefs || fallbackStyleRefs.length === 0) &&
+        MAX_SUBSHAPE_STYLES_PER_BATCH === 0
+      ) {
+        let bestPsa = 0;
+        let bestCount = 0;
+        const counts = new Map<number, number>();
+        for (let ci = 0; ci < job.closureIds.length; ci++) {
+          const refs = styledTargetAssignments.get(job.closureIds[ci]);
+          if (!refs || refs.length === 0) continue;
+          const p0 = refs[0];
+          const next = (counts.get(p0) ?? 0) + 1;
+          counts.set(p0, next);
+          if (next > bestCount) {
+            bestCount = next;
+            bestPsa = p0;
+          }
+        }
+        if (bestPsa > 0) {
+          fallbackStyleRefs = [bestPsa];
+        }
+      }
+
+      if (fallbackStyleRefs && fallbackStyleRefs.length > 0) {
         for (const itId of job.items) {
           if (!axis3ds.has(itId) && !styledTargetAssignments.has(itId)) {
             const stSynId = synId++;
             syntheticStyledIds.push(stSynId);
             footerLines.push(
-              `#${stSynId}=STYLED_ITEM('',(${repStyleRefs.map((r) => `#${r}`).join(',')}),#${itId});`,
+              `#${stSynId}=STYLED_ITEM('',(${fallbackStyleRefs.map((r) => `#${r}`).join(',')}),#${itId});`,
             );
           }
         }
@@ -2050,9 +2577,8 @@ export async function parsePartitionedStepBlob(
 
     // Always attach solid/shell/representation-level STYLED_ITEMs (O(1) in OpenCASCADE XCAFDoc_ColorTool).
     // Only emit sub-shape (ADVANCED_FACE) STYLED_ITEMs on compact batches (<= 20,000 entities) to avoid
-    // OpenCASCADE's quadratic O(F^2) `XCAFDoc_ShapeTool::AddSubShape` scan on 100k-face CATIA assemblies.
+    // OpenCASCADE's quadratic O(F^2) `XCAFDoc_ShapeTool::AddSubShape` scan on 100k-face CATIA/SolidWorks assemblies.
     let subShapeStyleCount = 0;
-    const MAX_SUBSHAPE_STYLES_PER_BATCH = orderedUnion.length <= 20_000 ? 400 : 0;
     for (const cid of orderedUnion) {
       const styleRefs = styledTargetAssignments.get(cid);
       if (!styleRefs || styleRefs.length === 0) continue;
@@ -2070,23 +2596,26 @@ export async function parsePartitionedStepBlob(
 
     if (syntheticStyledIds.length > 0 && batchJobs.length > 0) {
       const mdgprId = synId++;
+      const mdgprCtxId =
+        batchJobs[0].contextId > 0 ? batchJobs[0].contextId : fallbackGeomCtxId;
       footerLines.push(
         `#${mdgprId}=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${syntheticStyledIds
           .map((s) => `#${s}`)
-          .join(',')}),#${batchJobs[0].contextId});`,
+          .join(',')}),#${mdgprCtxId});`,
       );
     }
 
     footerLines.push('ENDSEC;');
     footerLines.push('END-ISO-10303-21;\n');
 
-    return readStatementsSubsetBytes(
+    const miniBytes = await readStatementsSubsetBytes(
       file,
       graph,
       orderedUnion,
       headerBytes,
       footerLines.join('\n'),
     );
+    return normalizeStepFortranExponentsInPlace(miniBytes);
   };
 
   // Estimate physical assembly span in mm from placement origins so large vehicle/machinery assemblies
@@ -2115,20 +2644,38 @@ export async function parsePartitionedStepBlob(
       ? Math.hypot(maxPtX - minPtX, maxPtY - minPtY, maxPtZ - minPtZ)
       : 0;
 
-  const defaultParams: OcctTriangulationParams =
-    activeLeafRepIds.size > 400 && assemblySpanMm > 500
+  const isHeavyAssembly =
+    activeLeafRepIds.size > 400 ||
+    allJobs.length > 40 ||
+    totalBytes > 120 * 1024 * 1024;
+  const isUltraLargeStep = totalBytes > 512 * 1024 * 1024;
+  const isMultiGbStep = totalBytes > 1536 * 1024 * 1024;
+
+  const defaultParams: OcctTriangulationParams = isMultiGbStep
+    ? {
+        // On multi-GB (1.5 GB – 5 GB) full-vehicle NURBS assemblies, per-part bounding-box-relative deflection
+        // prevents 4-meter chassis/body panels with thousands of 1mm micro-fillets from stalling BRepMesh_IncrementalMesh,
+        // while still keeping small 30mm parts accurate (~0.9mm).
+        linearUnit: 'millimeter',
+        linearDeflectionType: 'bounding_box_ratio',
+        linearDeflection: 0.03,
+        angularDeflection: 0.95,
+      }
+    : isHeavyAssembly && assemblySpanMm > 500
       ? {
           linearUnit: 'millimeter',
           linearDeflectionType: 'absolute_value',
-          linearDeflection: Math.max(0.8, Math.min(3.0, assemblySpanMm * 0.00018)),
-          angularDeflection: 0.65,
+          linearDeflection: isUltraLargeStep
+            ? Math.max(1.8, Math.min(4.5, assemblySpanMm * 0.00035))
+            : Math.max(0.8, Math.min(3.0, assemblySpanMm * 0.00018)),
+          angularDeflection: isUltraLargeStep ? 0.78 : 0.65,
         }
-      : activeLeafRepIds.size > 400
+      : isHeavyAssembly
         ? {
             linearUnit: 'millimeter',
             linearDeflectionType: 'bounding_box_ratio',
-            linearDeflection: 0.008,
-            angularDeflection: 0.65,
+            linearDeflection: isUltraLargeStep ? 0.014 : 0.008,
+            angularDeflection: isUltraLargeStep ? 0.78 : 0.65,
           }
         : {
             linearUnit: 'millimeter',
@@ -2137,11 +2684,11 @@ export async function parsePartitionedStepBlob(
   const coarseRetryParams: OcctTriangulationParams = {
     linearUnit: 'millimeter',
     linearDeflectionType: 'bounding_box_ratio',
-    linearDeflection: 0.02,
-    angularDeflection: 0.85,
+    linearDeflection: isMultiGbStep ? 0.04 : 0.025,
+    angularDeflection: isMultiGbStep ? 1.0 : 0.88,
   };
 
-  const skipEdges = activeLeafRepIds.size > 400;
+  const skipEdges = isHeavyAssembly;
   const meshesByJobKey = new Map<string, PackedWorkerMesh[]>();
   const canUseBrowserWorkers =
     typeof window !== 'undefined' && typeof Worker !== 'undefined';
@@ -2172,13 +2719,17 @@ export async function parsePartitionedStepBlob(
     ) => Promise<Map<string, PackedWorkerMesh[]>>,
     useCoarse = false,
   ): Promise<void> => {
+    const isOversizedSingleSolid =
+      batchJobs.length === 1 &&
+      batchJobs[0].estimatedBytes > OVERSIZED_SINGLE_SOLID_BYTES;
+    const effectiveCoarse = useCoarse || isOversizedSingleSolid;
     const bytes = await buildBatchMiniStep(batchJobs);
     const keys = batchJobs.map((j) => j.jobKey);
     try {
       const result = await runner(
         bytes,
         keys,
-        useCoarse ? coarseRetryParams : defaultParams,
+        effectiveCoarse ? coarseRetryParams : defaultParams,
       );
       for (const [k, v] of result.entries()) {
         meshesByJobKey.set(k, v);
@@ -2200,7 +2751,7 @@ export async function parsePartitionedStepBlob(
         );
         return;
       }
-      if (!useCoarse) {
+      if (!effectiveCoarse) {
         try {
           const singleRes = await runner(bytes, keys, coarseRetryParams);
           for (const [k, v] of singleRes.entries()) {
@@ -2224,10 +2775,15 @@ export async function parsePartitionedStepBlob(
       // Probe first batch on slot 0 to confirm `/occt-step-worker.js` is reachable (e.g. falls back gracefully in unit test mocks)
       const firstBatch = batches[0];
       const firstBytes = await buildBatchMiniStep(firstBatch);
+      const firstParams =
+        firstBatch.length === 1 &&
+        firstBatch[0].estimatedBytes > OVERSIZED_SINGLE_SOLID_BYTES
+          ? coarseRetryParams
+          : defaultParams;
       const firstMap = await slots[0].runBatch(
         firstBytes,
         firstBatch.map((j) => j.jobKey),
-        defaultParams,
+        firstParams,
         skipEdges,
       );
       for (const [k, v] of firstMap.entries()) {
@@ -2290,7 +2846,11 @@ export async function parsePartitionedStepBlob(
     const collectedMeshes: PackedWorkerMesh[] = [];
     for (const sk of subKeys) {
       const mList = meshesByJobKey.get(sk);
-      if (mList) collectedMeshes.push(...mList);
+      if (mList) {
+        for (let mi = 0; mi < mList.length; mi++) {
+          collectedMeshes.push(mList[mi]);
+        }
+      }
     }
     if (collectedMeshes.length === 0) continue;
     const rep = reps.get(repId);
@@ -2416,7 +2976,9 @@ export async function parsePartitionedStepBlob(
       );
       if (childNode) {
         childNodes.push(childNode);
-        descendantOccIds.push(...childNode.occurrenceIds);
+        for (let oi = 0; oi < childNode.occurrenceIds.length; oi++) {
+          descendantOccIds.push(childNode.occurrenceIds[oi]);
+        }
       }
     }
 
@@ -2497,16 +3059,30 @@ export async function parsePartitionedStepBlob(
     }
   }
 
-  const hasNonMmContext = [...contextScaleCache.values()].some(
+  const nonMmScale = [...contextScaleCache.values()].find(
     (s) => Math.abs(s - 1) > 1e-3,
   );
+  const resolvedUnitLabel =
+    nonMmScale === undefined
+      ? 'mm'
+      : Math.abs(nonMmScale - 25.4) < 1e-2
+        ? 'in (→mm)'
+        : Math.abs(nonMmScale - 304.8) < 1e-1
+          ? 'ft (→mm)'
+          : Math.abs(nonMmScale - 10) < 1e-2
+            ? 'cm (→mm)'
+            : Math.abs(nonMmScale - 1000) < 1e-1
+              ? 'm (→mm)'
+              : Math.abs(nonMmScale - 0.001) < 1e-5
+                ? 'µm (→mm)'
+                : `×${nonMmScale} (→mm)`;
 
   return {
     fileName,
     fileSizeBytes: totalBytes,
     format: 'step',
     defaultUpAxis: 'Z',
-    unitLabel: hasNonMmContext ? 'm (→mm)' : 'mm',
+    unitLabel: resolvedUnitLabel,
     rootNode,
     prototypes,
     occurrences,

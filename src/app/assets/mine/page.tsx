@@ -30,12 +30,13 @@ export default async function MyAssetsManagementPage({
     ]);
 
   const rowCustodianIds = new Set(rows.map((r) => r.custodianEmployeeId));
-  // 僅顯示尚未完成保管人盤點確認的清點單（全部項目完成後即封存至「財產清單紀錄」）
+  // 顯示所有進行中（未結案、未作廢）的清點單：即便保管人已完成初輪確認，於清點人正式結案鎖定前仍可隨時展開補充「不在原地佐證照片」或即時修正「不存在」狀態
   const openSummaries = handoverForms.filter(
     (f) =>
       f.status === 'open' &&
-      (f.custodianConfirmedLines < f.totalLines || f.id === requestedHandoverId) &&
+      !f.voided &&
       (f.custodianEmployeeId === employee.id ||
+        f.id === requestedHandoverId ||
         (wantScope === 'department' && rowCustodianIds.has(f.custodianEmployeeId)))
   );
   const openDetailsRaw = await Promise.all(
@@ -56,6 +57,9 @@ export default async function MyAssetsManagementPage({
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/asset-transfers" className="btn-secondary text-xs">
             財產清單紀錄
+          </Link>
+          <Link href="/asset-transfers/new" className="btn-primary text-xs">
+            + 資產異動申請單
           </Link>
         </div>
       </section>

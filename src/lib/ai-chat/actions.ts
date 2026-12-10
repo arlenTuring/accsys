@@ -748,7 +748,11 @@ export async function getSubmissionPanelAction(submissionId: string): Promise<
           label: '清點人複核封存',
           name: invDetail.inspectorName,
           state: isLocked ? 'approved' : custodianDone ? 'current' : 'waiting',
-          actedAt: invDetail.lockedAt ? invDetail.lockedAt.toISOString() : null,
+          actedAt: invDetail.lockedAt
+            ? typeof invDetail.lockedAt === 'string'
+              ? invDetail.lockedAt
+              : invDetail.lockedAt.toISOString()
+            : null,
           comment: `已確認 ${inspectorConfirmed}/${totalLines} 筆`,
         },
       ],

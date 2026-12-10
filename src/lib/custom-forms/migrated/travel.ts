@@ -99,7 +99,7 @@ export const TRAVEL_EXPENSE_FORM: MigratedForm = {
             id: 'costItems',
             type: 'table',
             label: '出差旅費結算',
-            help: '交通費請填起訖站（自行開車請填里程）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額。',
+            help: '依費用類別分塊填寫與統計（機票費、交通費、車資、日支費、住宿費、雜費）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額並計算各類小計與總額。',
             required: true,
             width: 4,
             semantic: 'amount',

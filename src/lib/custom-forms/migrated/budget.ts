@@ -9,11 +9,35 @@ import type { MigratedForm } from './types';
 
 export const BUDGET_REQUEST_KEY = 'budget-request';
 export const BUDGET_CHANGE_KEY = 'budget-change';
+export const BUDGET_PLAN_REQUEST_KEY = 'budget-plan-request';
 
 export const BUDGET_SCOPES_OPTIONS = [
   { value: 'department', label: '部門預算表（2027 年度部門預算表）' },
   { value: 'project', label: '專案預算表（2027 年度營收.產品專案預算表）' },
 ] as const;
+
+export const BUDGET_PLAN_SCOPE_OPTIONS = [
+  { value: 'department', label: '部門預算（指定單一部門）' },
+  { value: 'project', label: '專案預算（指定研發／營收專案）' },
+] as const;
+
+export const BUDGET_CODE_PATTERN_OPTIONS = [
+  { value: 'YEAR_UNIT_ITEM', label: '年度 + 單位代碼 + 會計科目代碼（如 116ADSE17）' },
+  { value: 'YEAR_UNIT_ITEM_SEQ', label: '年度 + 單位代碼 + 會計科目代碼 + 項次序號（如 116ADSE1701）' },
+  { value: 'YEAR_UNIT_SEQ', label: '年度 + 單位代碼 + 項次序號（如 116AD01）' },
+  { value: 'UNIT_YEAR_ITEM', label: '單位代碼 + 年度 + 會計科目代碼（如 AD116SE17）' },
+] as const;
+
+export const BUDGET_CODE_SEPARATOR_OPTIONS = [
+  { value: 'none', label: '無分隔符（如 116ADSE17）' },
+  { value: 'hyphen', label: '連字號 -（如 116-AD-SE17）' },
+  { value: 'underscore', label: '底線 _（如 116_AD_SE17）' },
+] as const;
+
+export const BUDGET_STANDARD_ITEM_CODE_OPTIONS = STANDARD_ACCOUNT_CATEGORIES.map((c) => ({
+  value: c.itemCode,
+  label: `${c.itemCode}｜${c.accountNumber} ${c.categoryName}`,
+}));
 
 export const BUDGET_CHANGE_TYPES = [
   { value: 'increase', label: '追加預算（調增）' },
@@ -331,4 +355,180 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
   flow: standardFlow({ amountField: 'changeAmount', budgetField: 'budgetCodeId' }),
 };
 
-export const BUDGET_FORMS: MigratedForm[] = [BUDGET_REQUEST_FORM, BUDGET_CHANGE_FORM];
+export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
+  key: BUDGET_PLAN_REQUEST_KEY,
+  name: '預算申請單',
+  description: '開放申請部門預算或專案預算；採財務預算規劃同款會計科目組合新增架構，簽核完成後自動建立或更新預算主檔。',
+  categoryKey: 'budget',
+  numberPrefix: 'BP',
+  sortOrder: 1,
+  legacyFormType: 'budget_plan_request',
+  schema: {
+    version: 1,
+    onBehalf: true,
+    sections: [
+      {
+        id: 'basic',
+        title: '預算範圍、年度與代碼組成格式',
+        description: '請選擇本次申請為部門預算或專案預算、設定預算年度、預算負責人與預算代碼組成規則。',
+        fields: [
+          {
+            id: 'budgetScope',
+            type: 'radio',
+            label: '預算歸屬類型',
+            required: true,
+            width: 2,
+            showInHeader: true,
+            options: [...BUDGET_PLAN_SCOPE_OPTIONS],
+            default: 'department',
+          },
+          {
+            id: 'fiscalYear',
+            type: 'text',
+            label: '預算年度',
+            help: '請輸入民國年度（例如 116 代表 2027 年度，僅限今年度或未來年度）',
+            required: true,
+            width: 2,
+            maxLength: 20,
+            format: 'plain',
+            default: '116',
+            showInHeader: true,
+          },
+          {
+            id: 'targetDepartmentId',
+            type: 'department',
+            label: '歸屬部門',
+            required: false,
+            requiredWhen: { field: 'budgetScope', op: 'eq', value: 'department' },
+            visibleWhen: { field: 'budgetScope', op: 'eq', value: 'department' },
+            width: 2,
+            showInHeader: true,
+          },
+          {
+            id: 'targetProjectId',
+            type: 'project',
+            label: '歸屬專案',
+            required: false,
+            requiredWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            visibleWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            width: 2,
+            showInHeader: true,
+            semantic: 'project',
+          },
+          {
+            id: 'ownerEmployeeId',
+            type: 'employee',
+            label: '預算負責人',
+            help: '負責管控該筆預算之部門主管或專案負責人，將自動納入簽核流程。',
+            required: true,
+            width: 2,
+            showInHeader: true,
+          },
+          {
+            id: 'planTitle',
+            type: 'text',
+            label: '預算申請名稱',
+            help: '例如：116 年度「AD｜管理部」部門預算申請單',
+            required: true,
+            width: 4,
+            maxLength: 200,
+            showInHeader: true,
+          },
+          {
+            id: 'codePattern',
+            type: 'select',
+            label: '代碼組成結構',
+            required: true,
+            width: 2,
+            options: [...BUDGET_CODE_PATTERN_OPTIONS],
+            default: 'YEAR_UNIT_ITEM',
+          },
+          {
+            id: 'codeSeparator',
+            type: 'select',
+            label: '區段分隔符號',
+            required: true,
+            width: 1,
+            options: [...BUDGET_CODE_SEPARATOR_OPTIONS],
+            default: 'none',
+          },
+          {
+            id: 'codePrefix',
+            type: 'text',
+            label: '自訂代碼前綴',
+            required: false,
+            width: 1,
+            maxLength: 16,
+            format: 'plain',
+          },
+          {
+            id: 'reason',
+            type: 'textarea',
+            label: '申請事由與規劃說明',
+            help: '選填，補充本次新增部門／專案預算之背景或整體規劃說明',
+            required: false,
+            width: 4,
+            maxLength: 2000,
+            rows: 2,
+          },
+        ],
+      },
+      {
+        id: 'itemsSection',
+        title: '會計科目組合與預算編列明細',
+        description: '依標準 8 碼會計科目動態新增或排序預算項次，系統自動展開唯一預算代碼並檢核重複定義。',
+        fields: [
+          {
+            id: 'items',
+            type: 'table',
+            label: '會計科目預算明細',
+            required: true,
+            width: 4,
+            semantic: 'amount',
+            minRows: 1,
+            maxRows: 50,
+            totalColumn: 'annualBudgetAmount',
+            columns: [
+              { id: 'code', label: '展開後唯一預算代碼', type: 'text', required: true, unique: true, maxLength: 50 },
+              {
+                id: 'itemCode',
+                label: '標準科目代碼',
+                type: 'select',
+                required: true,
+                options: [...BUDGET_STANDARD_ITEM_CODE_OPTIONS],
+                default: 'SE17',
+              },
+              { id: 'accountNumber', label: '會計科目編號', type: 'text', required: false, maxLength: 20 },
+              { id: 'category', label: '預算項次名目（科目名稱）', type: 'text', required: true, maxLength: 100 },
+              { id: 'annualBudgetAmount', label: '申請年度預算金額', type: 'money', required: true, min: 1 },
+              { id: 'description', label: '科目定義與用途說明', type: 'text', required: true, maxLength: 500 },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'files',
+        title: '附件',
+        description: '',
+        fields: [
+          {
+            id: 'attachments',
+            type: 'attachments',
+            label: '預算計畫書或相關佐證附件',
+            help: '如有預算試算表、報價單或專案計畫書請一併檢附',
+            required: false,
+            width: 4,
+            maxFiles: 10,
+          },
+        ],
+      },
+    ],
+  },
+  flow: BUDGET_REQUEST_FLOW,
+};
+
+export const BUDGET_FORMS: MigratedForm[] = [
+  BUDGET_REQUEST_FORM,
+  BUDGET_CHANGE_FORM,
+  BUDGET_PLAN_REQUEST_FORM,
+];

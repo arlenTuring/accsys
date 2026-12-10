@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { isDisplayOnly, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import type { TableValue } from '@/lib/custom-forms/validate';
+import { centsToNumber } from '@/lib/money';
+import { CURRENCY_LABELS, TRAVEL_COST_CATEGORIES } from '@/lib/travel-expenses/constants';
+import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
 import { FinanceCell } from './finance-cell';
 
 const SPAN: Record<1 | 2 | 3 | 4, string> = {
@@ -93,24 +96,24 @@ export function fieldText(field: FieldDef, v: unknown, labels: Record<string, st
 
 function columnCellClass(col: TableColumn): string {
   if (col.type === 'money' || col.type === 'number') {
-    return 'min-w-[5.25rem] whitespace-nowrap text-right tabular-nums';
+    return 'min-w-[5.25rem] print:min-w-0 whitespace-nowrap print:whitespace-normal text-right font-mono tabular-nums';
   }
   if (col.type === 'date') {
-    return 'min-w-[6.5rem] whitespace-nowrap';
+    return 'min-w-[6.5rem] print:min-w-0 whitespace-nowrap print:whitespace-normal';
   }
   if (col.type === 'select') {
-    return 'min-w-[8.5rem] max-w-[14rem] break-words';
+    return 'min-w-[8.5rem] max-w-[14rem] print:min-w-0 print:max-w-none break-words';
   }
   if (col.type === 'employee' || col.type === 'asset' || col.type === 'budget_code') {
-    return 'min-w-[9rem] max-w-[16rem] break-words';
+    return 'min-w-[9rem] max-w-[16rem] print:min-w-0 print:max-w-none break-words';
   }
   if (
     (col.maxLength !== undefined && col.maxLength <= 60) ||
     /^(code|itemCode|accountNumber|rowOrigin|unit|currency|taxType)$/i.test(col.id)
   ) {
-    return 'min-w-[5.5rem] whitespace-nowrap';
+    return 'min-w-[5.5rem] print:min-w-0 whitespace-nowrap print:whitespace-normal';
   }
-  return 'min-w-[16rem] max-w-[26rem] whitespace-pre-wrap break-words';
+  return 'min-w-[16rem] max-w-[26rem] print:min-w-0 print:max-w-none whitespace-pre-wrap break-words';
 }
 
 function orderDisplayColumns(columns: TableColumn[]): TableColumn[] {
@@ -132,6 +135,249 @@ function orderDisplayColumns(columns: TableColumn[]): TableColumn[] {
   const frontSet = new Set(front.map((c) => c.id));
   const rest = columns.filter((c) => !frontSet.has(c.id));
   return [...front, ...rest];
+}
+
+function isTravelCostTableField(field: Extract<FieldDef, { type: 'table' }>): boolean {
+  if (field.id !== 'costItems') return false;
+  const colIds = new Set(field.columns.map((c) => c.id));
+  return colIds.has('expenseDate') && colIds.has('category') && colIds.has('twdAmount');
+}
+
+function TravelCostGroupedView({
+  field,
+  value,
+  data,
+}: {
+  field: Extract<FieldDef, { type: 'table' }>;
+  value: TableValue | undefined;
+  data: Record<string, unknown>;
+}) {
+  const rows = value?.rows ?? [];
+  if (rows.length === 0) return <p className="text-sm text-td-muted">—</p>;
+
+  const catCol = field.columns.find((c) => c.id === 'category' && c.type === 'select');
+  const configuredCats = (catCol?.options ?? []).map((o) => o.value.trim()).filter(Boolean);
+  const grouped = groupTravelCostRows(rows, {
+    primaryCategories: configuredCats.length > 0 ? configuredCats : TRAVEL_COST_CATEGORIES,
+  });
+
+  const totalNum =
+    value?.total !== null && value?.total !== undefined && value?.total !== ''
+      ? Number(value.total)
+      : grouped.grandTotalNumber;
+  const advanceNum = Number(data.advanceAmount ?? 0) || 0;
+  const netBalance = totalNum - advanceNum;
+
+  return (
+    <div className="space-y-4">
+      {/* 圖 1 風格：各類別費用統計總表 */}
+      <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3 print:p-2">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-xs font-semibold text-td-blue-dark">各類別費用統計總表</span>
+          <span className="text-xs text-td-muted">共 {rows.length} 筆報支明細</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] print:min-w-0 border-collapse bg-white text-sm">
+            <thead>
+              <tr className="bg-[#EEF4FF] text-xs font-semibold text-td-blue-dark">
+                {grouped.groups.map((g) => (
+                  <th
+                    key={g.category}
+                    className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap"
+                  >
+                    {g.category}
+                  </th>
+                ))}
+                <th className="border border-[#CBD5E1] bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap">
+                  報支總額 (NT$)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {grouped.groups.map((g) => (
+                  <td
+                    key={g.category}
+                    className={`border border-[#CBD5E1] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
+                      g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                    }`}
+                  >
+                    {amountText(g.subtotalNumber)}
+                  </td>
+                ))}
+                <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                  NT$ {amountText(totalNum)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 各費用類別切開之獨立明細表與各類小計 */}
+      <div className="space-y-3">
+        {grouped.activeGroups.map((group) => {
+          const showRoute =
+            group.meta.hasRoute ||
+            group.entries.some(
+              (e) =>
+                Boolean(String(e.row.fromStation ?? '').trim()) ||
+                Boolean(String(e.row.toStation ?? '').trim())
+            );
+          const showMileage =
+            group.meta.hasMileage ||
+            group.entries.some((e) => {
+              const m = String(e.row.mileage ?? '').trim();
+              return m !== '' && Number(m) > 0;
+            });
+
+          return (
+            <div
+              key={group.category}
+              className="rounded-lg border border-td-border bg-white overflow-hidden break-inside-avoid"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-td-blue-dark">{group.category}</span>
+                  <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-[11px] font-semibold text-td-blue tabular-nums">
+                    {group.entries.length} 筆
+                  </span>
+                </div>
+                <div className="text-xs">
+                  <span className="text-td-muted">{group.category}小計：</span>
+                  <span className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
+                    NT$ {amountText(group.subtotalNumber)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] print:min-w-0 border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 text-xs text-td-muted">
+                      <th className="w-9 border-b border-r border-td-border px-2 py-1.5 text-center font-semibold">#</th>
+                      <th className="w-28 border-b border-r border-td-border px-2.5 py-1.5 text-left font-semibold">日期</th>
+                      {showRoute && (
+                        <>
+                          <th className="w-24 border-b border-r border-td-border px-2.5 py-1.5 text-left font-semibold">起站</th>
+                          <th className="w-24 border-b border-r border-td-border px-2.5 py-1.5 text-left font-semibold">迄站</th>
+                        </>
+                      )}
+                      {showMileage && (
+                        <th className="w-20 border-b border-r border-td-border px-2.5 py-1.5 text-right font-semibold">里程</th>
+                      )}
+                      <th className="border-b border-r border-td-border px-2.5 py-1.5 text-left font-semibold">備註說明</th>
+                      <th className="w-20 border-b border-r border-td-border px-2.5 py-1.5 text-center font-semibold">幣別</th>
+                      <th className="w-24 border-b border-r border-td-border px-2.5 py-1.5 text-right font-semibold">原幣金額</th>
+                      <th className="w-16 border-b border-r border-td-border px-2.5 py-1.5 text-right font-semibold">匯率</th>
+                      <th className="w-28 border-b border-td-border px-2.5 py-1.5 text-right font-semibold">新臺幣金額</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.entries.map((entry, idx) => {
+                      const r = entry.row;
+                      const curCode = String(r.currency ?? 'TWD') || 'TWD';
+                      const curLabel = CURRENCY_LABELS[curCode] ?? curCode;
+                      const rowTwd =
+                        entry.twdCents !== null
+                          ? centsToNumber(entry.twdCents)
+                          : Number(r.twdAmount ?? 0);
+
+                      return (
+                        <tr key={idx} className="align-middle">
+                          <td className="border-t border-r border-td-border px-2 py-1.5 text-center font-mono text-xs text-td-muted tabular-nums">
+                            {idx + 1}
+                          </td>
+                          <td className="border-t border-r border-td-border px-2.5 py-1.5 whitespace-nowrap">
+                            {day(r.expenseDate)}
+                          </td>
+                          {showRoute && (
+                            <>
+                              <td className="border-t border-r border-td-border px-2.5 py-1.5">
+                                {String(r.fromStation ?? '').trim() || '—'}
+                              </td>
+                              <td className="border-t border-r border-td-border px-2.5 py-1.5">
+                                {String(r.toStation ?? '').trim() || '—'}
+                              </td>
+                            </>
+                          )}
+                          {showMileage && (
+                            <td className="border-t border-r border-td-border px-2.5 py-1.5 text-right font-mono tabular-nums">
+                              {String(r.mileage ?? '').trim() && Number(r.mileage) > 0
+                                ? `${Number(r.mileage)} km`
+                                : '—'}
+                            </td>
+                          )}
+                          <td className="border-t border-r border-td-border px-2.5 py-1.5 whitespace-pre-wrap break-words">
+                            {String(r.summary ?? '').trim() || '—'}
+                          </td>
+                          <td className="border-t border-r border-td-border px-2.5 py-1.5 text-center whitespace-nowrap">
+                            {curLabel}
+                          </td>
+                          <td className="border-t border-r border-td-border px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                            {amountText(r.amount)}
+                          </td>
+                          <td className="border-t border-r border-td-border px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                            {curCode === 'TWD' ? '—' : Number(r.exchangeRate ?? 1)}
+                          </td>
+                          <td className="border-t border-td-border px-2.5 py-1.5 text-right font-mono font-medium tabular-nums text-td-blue-dark whitespace-nowrap">
+                            {amountText(rowTwd)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-50 font-semibold">
+                      <td
+                        colSpan={5 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
+                        className="border-t border-r border-td-border px-3 py-1.5 text-right text-xs text-td-muted"
+                      >
+                        {group.category}小計
+                      </td>
+                      <td className="border-t border-td-border px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                        NT$ {amountText(group.subtotalNumber)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 底部最終總額與預支沖抵彙總 */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-4 py-2.5 break-inside-avoid">
+        <span className="text-xs font-medium text-td-muted">
+          共 {grouped.activeGroups.length} 個費用類別、{rows.length} 筆明細
+        </span>
+        <div className="flex flex-wrap items-baseline gap-4">
+          {advanceNum > 0 && (
+            <span className="text-xs text-td-muted">
+              已預支 <strong className="font-mono tabular-nums text-td-blue-dark">NT$ {amountText(advanceNum)}</strong>
+              {' · '}
+              {netBalance >= 0 ? (
+                <strong className="text-td-blue">
+                  扣除預支後應補發 <span className="font-mono tabular-nums">NT$ {amountText(netBalance)}</span>
+                </strong>
+              ) : (
+                <strong className="text-amber-700">
+                  扣除預支後應退還 <span className="font-mono tabular-nums">NT$ {amountText(Math.abs(netBalance))}</span>
+                </strong>
+              )}
+            </span>
+          )}
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm font-semibold text-td-blue-dark">差旅報支總額</span>
+            <span className="font-mono text-base font-bold tabular-nums text-td-blue-dark">
+              NT$ {amountText(totalNum)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function TableView({
@@ -223,20 +469,49 @@ export function SubmissionFields({
         if (fields.length === 0) return null;
         return (
           <section key={section.id} className="card">
-            {section.title && <h2 className="mb-4 font-semibold text-td-blue-dark print:mb-1.5 print:text-xs">{section.title}</h2>}
-            <dl className="grid gap-x-8 gap-y-4 md:grid-cols-4 print:grid-cols-4 print:gap-x-4 print:gap-y-1.5">
+            {section.title && (
+              <div className="mb-3.5 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+                <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
+                  {section.title}
+                </h2>
+              </div>
+            )}
+            <dl className="grid gap-3 md:grid-cols-4 print:grid-cols-4 print:gap-1.5">
               {fields.map((f) => (
-                <div key={f.id} className={SPAN[f.type === 'table' ? 4 : f.width]}>
+                <div
+                  key={f.id}
+                  className={`${SPAN[f.type === 'table' ? 4 : f.width]} ${
+                    f.type === 'table'
+                      ? 'pt-1'
+                      : 'rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2'
+                  }`}
+                >
                   <dt className="text-xs font-semibold text-td-muted">{f.label}</dt>
-                  <dd className={`mt-1 text-sm text-td-blue-dark ${f.type === 'table' ? '' : 'whitespace-pre-wrap'}`}>
+                  <dd
+                    className={`mt-1 text-sm text-td-blue-dark ${
+                      f.type === 'table'
+                        ? ''
+                        : f.type === 'money' || f.type === 'number'
+                          ? 'font-mono font-semibold tabular-nums'
+                          : 'whitespace-pre-wrap break-words'
+                    }`}
+                  >
                     {f.type === 'table' ? (
-                      <TableView
-                        field={f}
-                        value={data[f.id] as TableValue | undefined}
-                        currency={currencyOf(f, data)}
-                        labels={labels}
-                        financeEdit={financeEdit}
-                      />
+                      isTravelCostTableField(f) ? (
+                        <TravelCostGroupedView
+                          field={f}
+                          value={data[f.id] as TableValue | undefined}
+                          data={data}
+                        />
+                      ) : (
+                        <TableView
+                          field={f}
+                          value={data[f.id] as TableValue | undefined}
+                          currency={currencyOf(f, data)}
+                          labels={labels}
+                          financeEdit={financeEdit}
+                        />
+                      )
                     ) : (
                       fieldText(f, data[f.id], labels, data)
                     )}

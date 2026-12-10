@@ -66,7 +66,14 @@ describe('parseTravelExpenseInput', () => {
     const result = parseTravelExpenseInput(
       base({
         advanceAmount: '3000',
-        costItems: [cost(), cost({ category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' })],
+        costItems: [
+          cost(),
+          cost({ category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }),
+          cost({ category: '機票費', amount: '12500', summary: '台北桃園 - 東京成田來回機票' }),
+          cost({ category: '車資', amount: '450', mileage: '15.2', summary: '計程車車資' }),
+          cost({ category: '日支費', amount: '1725', summary: '出差日支費' }),
+          cost({ category: '雜費', amount: '300', summary: '公務漫遊網卡' }),
+        ],
       })
     );
     expect(result.ok).toBe(true);
@@ -74,7 +81,7 @@ describe('parseTravelExpenseInput', () => {
     expect(result.value.advanceAmount).toBe(300_000);
     expect(result.value.costItems[0].exchangeRate).toBe('1');
     expect(result.value.costItems[1].twdAmount).toBe(321_500);
-    expect(result.value.total).toBe(149_000 + 321_500);
+    expect(result.value.total).toBe(149_000 + 321_500 + 1_250_000 + 45_000 + 172_500 + 30_000);
   });
 
   it('forces the TWD rate to 1 whatever the client sent', () => {

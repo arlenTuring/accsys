@@ -201,6 +201,7 @@ export function CommandPalette({
       if (cat.id === 'procurement' && !featureFlags.procurement_module) continue;
       if (cat.id === 'expense' && !featureFlags.expense_claim_module) continue;
       if (cat.id === 'seal' && !featureFlags.seal_request_module) continue;
+      if (cat.id === 'budget' && !featureFlags.budget_management_platform) continue;
       if (cat.id === 'asset' && !featureFlags.asset_management_module) continue;
 
       for (const form of cat.forms) {

@@ -39,7 +39,13 @@ import {
 } from './migrated/procurement';
 import { EXPENSE_CLAIM_FORMS, UNIFIED_EXPENSE_CLAIM_FORM, UNIFIED_EXPENSE_CLAIM_KEY } from './migrated/expense-claims';
 import { ASSET_TRANSFER_FORM } from './migrated/asset-transfer';
-import { BUDGET_CHANGE_KEY, BUDGET_FORMS, BUDGET_REQUEST_FORM, BUDGET_REQUEST_KEY } from './migrated/budget';
+import {
+  BUDGET_CHANGE_KEY,
+  BUDGET_FORMS,
+  BUDGET_PLAN_REQUEST_KEY,
+  BUDGET_REQUEST_FORM,
+  BUDGET_REQUEST_KEY,
+} from './migrated/budget';
 import { TRAVEL_EXPENSE_FORM } from './migrated/travel';
 import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from './definition';
@@ -291,51 +297,74 @@ export async function ensureUnifiedExpenseClaimPublished(actorId: string): Promi
   }
 }
 
+let inFlightEnsureBudgetForms: Promise<void> | null = null;
+
 export async function ensureBudgetFormsPublished(actorId: string): Promise<void> {
-  const db = getDb();
-  for (const form of BUDGET_FORMS) {
-    const [existing] = await db
-      .select({
-        id: formDefinitions.id,
-        status: formDefinitions.status,
-        publishedVersionId: formDefinitions.publishedVersionId,
-        schema: formDefinitionVersions.schema,
-        flow: formDefinitionVersions.flow,
+  if (inFlightEnsureBudgetForms) {
+    return inFlightEnsureBudgetForms;
+  }
+  const task = (async () => {
+    const db = getDb();
+    await db
+      .insert(formCategories)
+      .values({
+        key: 'budget',
+        title: '預算管理',
+        description: '開放申請部門預算或專案預算；依標準會計科目組合新增預算代碼，簽核完成後自動建立或更新預算主檔。',
+        sortOrder: 35,
+        active: true,
       })
-      .from(formDefinitions)
-      .leftJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formDefinitions.publishedVersionId))
-      .where(eq(formDefinitions.key, form.key));
+      .onConflictDoNothing({ target: formCategories.key })
+      .catch(() => null);
 
-    if (!existing || existing.status !== 'published') {
-      await runInTransaction(`custom_form.ensure_${form.key}`, async (tx) => {
-        const r = await publishDefinition(tx, { ...form, actorId });
-        return { ok: true as const, ...r };
-      }).catch(() => null);
-      continue;
-    }
+    for (const form of BUDGET_FORMS) {
+      const [existing] = await db
+        .select({
+          id: formDefinitions.id,
+          status: formDefinitions.status,
+          publishedVersionId: formDefinitions.publishedVersionId,
+          schema: formDefinitionVersions.schema,
+          flow: formDefinitionVersions.flow,
+        })
+        .from(formDefinitions)
+        .leftJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formDefinitions.publishedVersionId))
+        .where(eq(formDefinitions.key, form.key));
 
-    if (form.key === BUDGET_REQUEST_KEY && existing.publishedVersionId) {
-      const check = parseDefinition(existing.schema, form.flow);
-      const itemsField = check.ok ? allFields(check.schema).find((f) => f.id === 'items' && f.type === 'table') : undefined;
-      const hasRowOriginCol =
-        itemsField?.type === 'table' &&
-        itemsField.columns.some((c) => c.id === 'm1') &&
-        itemsField.columns.some((c) => c.id === 'rowOrigin');
-      const hasDeprecatedReasonField =
-        check.ok && allFields(check.schema).some((f) => f.id === 'reason');
-      if (!hasRowOriginCol || hasDeprecatedReasonField) {
-        const upgraded = parseDefinition(BUDGET_REQUEST_FORM.schema, BUDGET_REQUEST_FORM.flow);
-        if (upgraded.ok) {
-          await publishUpgradedSchemaVersion({
-            definitionId: existing.id,
-            actorId,
-            schema: upgraded.schema,
-            flow: existing.flow ?? upgraded.flow,
-          });
+      if (!existing || existing.status !== 'published') {
+        await runInTransaction(`custom_form.ensure_${form.key}`, async (tx) => {
+          const r = await publishDefinition(tx, { ...form, actorId });
+          return { ok: true as const, ...r };
+        }).catch(() => null);
+        continue;
+      }
+
+      if (form.key === BUDGET_REQUEST_KEY && existing.publishedVersionId) {
+        const check = parseDefinition(existing.schema, form.flow);
+        const itemsField = check.ok ? allFields(check.schema).find((f) => f.id === 'items' && f.type === 'table') : undefined;
+        const hasRowOriginCol =
+          itemsField?.type === 'table' &&
+          itemsField.columns.some((c) => c.id === 'm1') &&
+          itemsField.columns.some((c) => c.id === 'rowOrigin');
+        const hasDeprecatedReasonField =
+          check.ok && allFields(check.schema).some((f) => f.id === 'reason');
+        if (!hasRowOriginCol || hasDeprecatedReasonField) {
+          const upgraded = parseDefinition(BUDGET_REQUEST_FORM.schema, BUDGET_REQUEST_FORM.flow);
+          if (upgraded.ok) {
+            await publishUpgradedSchemaVersion({
+              definitionId: existing.id,
+              actorId,
+              schema: upgraded.schema,
+              flow: existing.flow ?? upgraded.flow,
+            });
+          }
         }
       }
     }
-  }
+  })();
+  inFlightEnsureBudgetForms = task.finally(() => {
+    inFlightEnsureBudgetForms = null;
+  });
+  return inFlightEnsureBudgetForms;
 }
 
 /**
@@ -401,6 +430,49 @@ export async function ensureAssetTransferPublished(actorId: string): Promise<voi
   }
 }
 
+export async function ensureTravelExpensePublished(actorId: string): Promise<void> {
+  const db = getDb();
+  const [existing] = await db
+    .select({
+      id: formDefinitions.id,
+      publishedVersionId: formDefinitions.publishedVersionId,
+      schema: formDefinitionVersions.schema,
+      flow: formDefinitionVersions.flow,
+    })
+    .from(formDefinitions)
+    .leftJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formDefinitions.publishedVersionId))
+    .where(eq(formDefinitions.key, TRAVEL_EXPENSE_FORM.key));
+  if (!existing || !existing.publishedVersionId || !existing.schema) return;
+  const check = parseDefinition(existing.schema, existing.flow ?? TRAVEL_EXPENSE_FORM.flow);
+  if (!check.ok) return;
+  const costsField = allFields(check.schema).find((f) => f.id === 'costItems' && f.type === 'table');
+  const catCol =
+    costsField?.type === 'table'
+      ? costsField.columns.find((c) => c.id === 'category' && c.type === 'select')
+      : undefined;
+  if (!catCol) return;
+  const existingValues = (catCol.options ?? []).map((o) => o.value);
+  const missingPrimary = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費'].some(
+    (reqCat) => !existingValues.includes(reqCat)
+  );
+  if (!missingPrimary) return;
+  const customExtras = existingValues.filter(
+    (v) => !['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他'].includes(v)
+  );
+  const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
+  catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
+  if (costsField && costsField.type === 'table') {
+    costsField.help =
+      '依費用類別分塊填寫與統計（機票費、交通費、車資、日支費、住宿費、雜費）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額並計算各類小計與總額。';
+  }
+  await publishUpgradedSchemaVersion({
+    definitionId: existing.id,
+    actorId,
+    schema: check.schema,
+    flow: existing.flow ?? TRAVEL_EXPENSE_FORM.flow,
+  });
+}
+
 /** Published forms the current employee may file, in menu order. */
 export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   await ensureObsoleteFormsPurged();
@@ -408,10 +480,11 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   if (!employee) return [];
   const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
   const { resolveFeatureFlagForFormKey } = await import('@/lib/feature-flags/definitions');
-  const [, , , featureFlags, hasBudgetDispatch] = await Promise.all([
+  const [, , , , featureFlags, hasBudgetDispatch] = await Promise.all([
     ensureUnifiedExpenseClaimPublished(employee.id),
     ensureBudgetFormsPublished(employee.id),
     ensureAssetTransferPublished(employee.id),
+    ensureTravelExpensePublished(employee.id),
     getSystemFeatureFlags(),
     hasBudgetDispatchTask(employee.id),
   ]);
@@ -600,7 +673,7 @@ export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceCon
           .where(eq(departments.active, true))
           .orderBy(asc(departments.sortOrder), asc(departments.name))
       : [],
-    types.has('budget_code') ? budgetCodeLabels() : [],
+    types.has('budget_code') || (types.has('department') && types.has('project')) ? budgetCodeLabels() : [],
     types.has('project')
       ? db
           .select({ id: projects.id, code: projects.code, name: projects.name, kind: projects.kind })
@@ -652,7 +725,7 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
   if (key === UNIFIED_EXPENSE_CLAIM_KEY) {
     await ensureUnifiedExpenseClaimPublished(employee.id);
   }
-  if (key === BUDGET_REQUEST_KEY || key === BUDGET_CHANGE_KEY) {
+  if (key === BUDGET_REQUEST_KEY || key === BUDGET_CHANGE_KEY || key === BUDGET_PLAN_REQUEST_KEY) {
     await ensureBudgetFormsPublished(employee.id);
   }
   if (key === ASSET_TRANSFER_FORM.key) {
@@ -761,8 +834,37 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
     if (check.ok) {
       const costsField = allFields(check.schema).find((f) => f.id === 'costItems' && f.type === 'table');
       const summaryCol = costsField?.type === 'table' ? costsField.columns.find((c) => c.id === 'summary') : undefined;
+      const catCol = costsField?.type === 'table' ? costsField.columns.find((c) => c.id === 'category' && c.type === 'select') : undefined;
+      let needsTravelUpgrade = false;
       if (summaryCol && summaryCol.label === '摘要') {
         summaryCol.label = '備註說明(起-迄點、油資補助公里數等)';
+        needsTravelUpgrade = true;
+      }
+      if (catCol) {
+        const existingValues = (catCol.options ?? []).map((o) => o.value);
+        const isLegacyFourOnly =
+          existingValues.length === 4 &&
+          existingValues.includes('交通費') &&
+          existingValues.includes('住宿費') &&
+          existingValues.includes('膳雜費') &&
+          existingValues.includes('其他');
+        const missingPrimary = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費'].some(
+          (reqCat) => !existingValues.includes(reqCat)
+        );
+        if (isLegacyFourOnly || missingPrimary) {
+          const customExtras = existingValues.filter(
+            (v) => !['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他'].includes(v)
+          );
+          const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
+          catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
+          if (costsField && costsField.type === 'table') {
+            costsField.help =
+              '依費用類別分塊填寫與統計（機票費、交通費、車資、日支費、住宿費、雜費）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額並計算各類小計與總額。';
+          }
+          needsTravelUpgrade = true;
+        }
+      }
+      if (needsTravelUpgrade) {
         rawSchema = check.schema;
         if (row.publishedVersionId) {
           await publishUpgradedSchemaVersion({

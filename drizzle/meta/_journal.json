@@ -372,6 +372,20 @@
       "when": 1796745600000,
       "tag": "0052_sprint2_medium_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796816800000,
+      "tag": "0053_travel_expense_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796820400000,
+      "tag": "0054_asset_inventory_evidence_photos",
+      "breakpoints": true
     }
   ]
 }

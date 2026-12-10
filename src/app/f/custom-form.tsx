@@ -37,9 +37,11 @@ import {
 } from '@/lib/custom-forms/validate';
 import { BASE_CURRENCY } from '@/lib/exchange-rates';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
+import { BudgetPlanRequestEditor } from './budget-plan-request-editor';
 import { BudgetRequestItemsEditor } from './budget-request-items-editor';
 import { NoticeText } from './notice-text';
 import { amountText } from './submission-fields';
+import { TravelCostGroupedEditor } from './travel-cost-grouped-editor';
 
 export type CustomFormMode =
   | { kind: 'create' }
@@ -1364,13 +1366,21 @@ export function CustomForm({
         </section>
       )}
       {schema.sections
-        .filter((section) => !(formKey === 'budget-request' && section.id === 'basic'))
+        .filter(
+          (section) =>
+            !(
+              (formKey === 'budget-request' || formKey === 'budget-plan-request') &&
+              section.id === 'basic'
+            )
+        )
         .map((section) => {
-          const isBudgetItemsSection = formKey === 'budget-request' && section.id === 'itemsSection';
+          const isBudgetItemsSection =
+            (formKey === 'budget-request' || formKey === 'budget-plan-request') &&
+            section.id === 'itemsSection';
           return (
         <section
           key={section.id}
-          className={isBudgetItemsSection ? '' : 'border-t border-dashed border-td-border'}
+          className={isBudgetItemsSection ? 'border-t border-dashed border-td-border' : 'border-t border-dashed border-td-border'}
         >
           {!isBudgetItemsSection && (section.title || section.description) && (
             <div className="px-5 pt-4">
@@ -1384,7 +1394,7 @@ export function CustomForm({
               )}
             </div>
           )}
-          <div className={`grid gap-x-6 gap-y-5 px-5 ${isBudgetItemsSection ? 'py-3' : 'py-5'} md:grid-cols-4`}>
+          <div className={`grid gap-x-6 gap-y-5 px-5 ${isBudgetItemsSection ? 'py-4' : 'py-5'} md:grid-cols-4`}>
             {section.fields
               .filter((f) => visible.has(f.id) && !(formKey === 'budget-request' && f.id === 'reason'))
               .map((f) => {
@@ -1395,7 +1405,10 @@ export function CustomForm({
                     f.id === 'targetDepartmentId' ||
                     f.id === 'targetProjectId' ||
                     f.id === 'ownerEmployeeId');
-                const hideBudgetTableLabel = formKey === 'budget-request' && f.type === 'table' && f.id === 'items';
+                const hideBudgetTableLabel =
+                  (formKey === 'budget-request' || formKey === 'budget-plan-request') &&
+                  f.type === 'table' &&
+                  f.id === 'items';
 
                 let lockedBudgetDisplay = '';
                 if (isLockedBudgetHeaderField) {
@@ -1477,6 +1490,18 @@ export function CustomForm({
                               maxFiles={f.maxFiles ?? undefined}
                             />
                           </div>
+                        ) : formKey === 'budget-plan-request' && f.type === 'table' && f.id === 'items' ? (
+                          <BudgetPlanRequestEditor
+                            field={f}
+                            values={values}
+                            setFieldValue={(fieldId, nextVal) => set(fieldId)(nextVal)}
+                            errors={errors}
+                            options={options}
+                            applicantDepartmentId={
+                              filingScope?.applicants.find((a) => a.id === applicantId)?.departmentId
+                            }
+                            applicantEmployeeId={applicantId}
+                          />
                         ) : formKey === 'budget-request' && f.type === 'table' && f.id === 'items' ? (
                           <BudgetRequestItemsEditor
                             field={f}
@@ -1488,6 +1513,16 @@ export function CustomForm({
                             budgetScope={String(values.budgetScope ?? 'department')}
                             targetDepartmentId={String(values.targetDepartmentId ?? '')}
                             targetProjectId={String(values.targetProjectId ?? '')}
+                          />
+                        ) : formKey === 'travel-expense' && f.type === 'table' && f.id === 'costItems' ? (
+                          <TravelCostGroupedEditor
+                            field={f}
+                            value={(values[f.id] as TableValue) ?? { rows: [], total: null }}
+                            onChange={(v) => set(f.id)(v)}
+                            errors={errors}
+                            advanceAmount={String(values.advanceAmount ?? '0')}
+                            tripStartDate={String(values.tripStartDate ?? '')}
+                            tripEndDate={String(values.tripEndDate ?? '')}
                           />
                         ) : (
                           <FieldInput
