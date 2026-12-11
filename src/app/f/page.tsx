@@ -11,7 +11,7 @@ export default async function MyDesignerFormsPage() {
       <section>
         <p className="section-title">我的申請</p>
         <h1 className="page-title">其他申請單</h1>
-        <p className="page-subtitle">由表單設計器建立的表單，送出後都在這裡。</p>
+        <p className="page-subtitle">自訂表單送出紀錄。</p>
       </section>
       <SubmissionList items={items} showName />
     </main>

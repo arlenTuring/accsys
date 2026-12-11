@@ -182,11 +182,10 @@ export function SourceEditor({
       if (org.levels.length === 0) {
         return (
           <div className="space-y-2 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <p className="font-semibold">系統還沒有建立組織層級，這一關無法決定要簽到哪裡。</p>
-            <p>「組織層級」是依部門的層級（例如 組 → 處 → 總經理）從申請人部門逐級往上簽。請先建立層級並設定各部門屬於哪一層，再回來選擇要簽到哪一層。</p>
-            <p>如果只需要申請人部門的主管簽核，把上方「簽核人來源」改成「部門主管」即可，不需要組織層級。</p>
+            <p className="font-semibold">尚未建立組織層級。</p>
+            <p>請先設定部門層級；若僅需直屬主管簽核，請改選「部門主管」。</p>
             <a href="/admin/org/levels" target="_blank" rel="noopener" className="inline-block font-semibold text-td-blue hover:underline">
-              前往建立組織層級（新分頁）→
+              前往建立組織層級 →
             </a>
           </div>
         );

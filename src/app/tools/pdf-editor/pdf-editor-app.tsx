@@ -1402,7 +1402,7 @@ export function PdfEditorApp({
           </p>
           <h1 className="page-title">PDF 編輯器</h1>
           <p className="page-subtitle">
-            瀏覽器無法像 Word 一樣直接改 PDF 內文；此處以「疊加註解」方式加入手寫簽名塗鴉、文字、圖片、框線與螢光筆，再匯出新檔。
+            疊加簽名、文字、圖片、框線與螢光筆並匯出。
           </p>
         </div>
         <Link href="/tools" className="btn-ghost text-sm">

@@ -57,10 +57,10 @@ export function SealEditionsPanel({
           </div>
           <p className="text-xs text-td-muted">
             {summary.status === 'stamped'
-              ? '以下完整保留每一次用印產出的獨立版次（v1、v2…）、蓋章人員、精確時間與收件對象，申請人與用印管理員雙邊即時同步。'
-              : `單據已完成所有主管與董事長簽核，目前由公司用印管理員${
+              ? '歷次用印版次與寄送紀錄'
+              : `待用印管理員${
                   summary.assignedOfficerName ? `（${summary.assignedOfficerName}）` : ''
-                }檢查 AI 預蓋位置並執行蓋章寄送。`}
+                }蓋章寄送`}
           </p>
         </div>
 
@@ -78,7 +78,7 @@ export function SealEditionsPanel({
 
       {summary.editions.length === 0 ? (
         <div className="rounded-lg border border-dashed border-td-border bg-[#F8FAFC] px-4 py-5 text-sm text-td-muted">
-          尚未產出已用印版次。待用印管理員確認印鑑位置並送出後，正式蓋章 PDF 將自動顯示於此並通知申請人。
+          尚無用印版次，待用印完成後顯示。
         </div>
       ) : (
         <ol className="space-y-3" aria-label="已用印版次清單">

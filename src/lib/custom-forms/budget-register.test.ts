@@ -161,6 +161,82 @@ describe('applyBudgetSubmissionIfApproved', () => {
     ]);
   });
 
+  it('auto-creates a brand-new project record and syncs its budget_codes when an approved project budget-plan-request specifies newProjectCode', async () => {
+    const { tx, insertedRows } = makeMockTx({
+      id: SUB_ID,
+      formNumber: 'BP-202612-0009',
+      status: 'approved',
+      departmentId: DEPT_ID,
+      applicantEmployeeId: EMP_ID,
+      defKey: 'budget-plan-request',
+      data: {
+        budgetScope: 'project',
+        fiscalYear: '116',
+        newProjectCode: '116rd009',
+        newProjectName: '次世代自駕園區示範計畫',
+        newProjectKind: 'revenue',
+        ownerEmployeeId: EMP_ID,
+        items: {
+          rows: [
+            {
+              code: '116RD009PR01',
+              itemCode: 'PR01',
+              category: '專案營收',
+              annualBudgetAmount: '1200000',
+            },
+            {
+              code: '116RD009SE15',
+              itemCode: 'SE15',
+              category: '勞務費',
+              annualBudgetAmount: '350000',
+            },
+          ],
+        },
+      },
+    });
+
+    await applyBudgetSubmissionIfApproved(tx, SUB_ID, ACTOR_ID);
+
+    expect(insertedRows).toEqual([
+      {
+        code: '116RD009',
+        name: '次世代自駕園區示範計畫',
+        kind: 'revenue',
+        restricted: false,
+      },
+      {
+        code: '116RD009PR01',
+        departmentId: null,
+        projectId: 'bc-1',
+        category: '專案營收',
+        ownerEmployeeId: EMP_ID,
+        fiscalYear: '116',
+        annualBudgetAmount: '1200000.00',
+        active: true,
+      },
+      {
+        code: '116RD009SE15',
+        departmentId: null,
+        projectId: 'bc-1',
+        category: '勞務費',
+        ownerEmployeeId: EMP_ID,
+        fiscalYear: '116',
+        annualBudgetAmount: '350000.00',
+        active: true,
+      },
+    ]);
+    expect(mockRecordAudit).toHaveBeenCalledTimes(3);
+    expect(mockRecordAudit.mock.calls[0]?.[1]).toMatchObject({
+      action: 'project.created_from_budget_approval',
+      entityType: 'project',
+      details: {
+        code: '116RD009',
+        name: '次世代自駕園區示範計畫',
+        kind: 'revenue',
+      },
+    });
+  });
+
   it('does nothing when submission is not yet approved or is a non-budget form', async () => {
     const pending = makeMockTx({
       id: SUB_ID,

@@ -19,7 +19,7 @@ export default async function AcceptancesPage() {
         <div>
           <p className="section-title">採購流程</p>
           <h1 className="page-title">我的驗收單</h1>
-          <p className="page-subtitle">收到貨品或服務後，針對已核准的採購單辦理驗收。</p>
+          <p className="page-subtitle">針對核准採購單辦理驗收。</p>
         </div>
         <Link href={replacement ? `/f/${replacement}/new` : '/acceptances/new'} className="btn-primary">
           + 新增驗收單

@@ -35,7 +35,7 @@ function AssetRegisterLines({ lines, appliedAt }: { lines: SubmissionAssetLine[]
     <section className="card">
       <h2 className="font-semibold text-td-blue-dark">財產清冊異動</h2>
       <p className="mb-3 mt-1 text-xs text-td-muted">
-        {appliedAt ? `已於 ${formatTaipeiDateTime(appliedAt, 'minute')} 寫入財產清冊。` : '送出時的財產清冊資料；全部簽核完成後才會寫入財產清冊。'}
+        {appliedAt ? `已於 ${formatTaipeiDateTime(appliedAt, 'minute')} 寫入清冊。` : '簽核完成後寫入財產清冊。'}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[48rem] border-collapse text-sm">
@@ -118,11 +118,11 @@ function ProcurementCaseChainPanel({
     <section className="card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-semibold text-td-blue-dark">採購流程進度與 1 對多關聯單據追蹤（案號：{caseNumber}）</h2>
+          <h2 className="font-semibold text-td-blue-dark">採購流程追蹤（{caseNumber}）</h2>
           <p className="mt-0.5 text-xs text-td-muted">
             {hasPrepaidPo
-              ? '目前案件包含「預付款」採購單，適用預付流程順序：1.請購單 → 2.採購單(預付款) → 4.費用申請單(先請款) → 3.驗收單(入庫、貼財編)'
-              : '適用一般採購流程順序：1.請購單 → 2.採購單 → 3.驗收單(入庫、貼財編) → 4.費用申請單'}
+              ? '預付流程：1.請購 → 2.採購(預付) → 4.請款 → 3.驗收'
+              : '一般流程：1.請購 → 2.採購 → 3.驗收 → 4.請款'}
           </p>
         </div>
         <span
@@ -130,7 +130,7 @@ function ProcurementCaseChainPanel({
             hasPrepaidPo ? 'bg-amber-100 text-amber-900' : 'bg-blue-50 text-td-blue'
           }`}
         >
-          {hasPrepaidPo ? '預付款出貨流程（先請款後驗收）' : '一般非預付流程（先驗收後請款）'}
+          {hasPrepaidPo ? '預付（先請款後驗收）' : '一般（先驗收後請款）'}
         </span>
       </div>
 

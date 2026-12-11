@@ -134,13 +134,8 @@ export function TwoTierBudgetSelect({
   }
 
   return (
-    <div className={compact ? 'grid grid-cols-1 gap-1' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
-      <div>
-        {!compact && (
-          <span className="mb-1 block text-xs font-medium text-td-muted">
-            第一層：部門／專案單位
-          </span>
-        )}
+    <div className={compact ? 'grid grid-cols-1 gap-1.5' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
+      <div className="min-w-0">
         <select
           value={activeGroup}
           onChange={(e) => {
@@ -154,9 +149,10 @@ export function TwoTierBudgetSelect({
             }
           }}
           aria-label={ariaLabel ? `${ariaLabel}（第一層：部門或專案）` : '預算第一層：部門或專案'}
-          className={selectCls}
+          title={activeGroup ? `部門／專案單位：${activeGroup}` : '請選擇部門／專案單位'}
+          className={`${selectCls} truncate`}
         >
-          <option value="">請選擇部門／專案</option>
+          <option value="">請選擇部門／專案單位</option>
           {groups.map((g) => (
             <option key={g.name} value={g.name}>
               {g.name}（{g.items.length} 項科目）
@@ -165,19 +161,15 @@ export function TwoTierBudgetSelect({
         </select>
       </div>
 
-      <div>
-        {!compact && (
-          <span className="mb-1 block text-xs font-medium text-td-muted">
-            第二層：預算科目／編號（負責人）
-          </span>
-        )}
+      <div className="min-w-0">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={selectCls}
+          className={`${selectCls} truncate`}
           aria-labelledby={ariaLabelledBy}
           aria-label={ariaLabel}
           aria-invalid={ariaInvalid}
+          title={selectedItem ? selectedItem.itemLabel : '請選擇預算科目／編號（負責人）'}
         >
           <option value="">請選擇預算科目／編號</option>
           {tier2Items.map((o) => (

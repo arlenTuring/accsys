@@ -43,7 +43,7 @@ export default async function NewRequestPage() {
         <p className="section-title">採購流程</p>
         <h1 className="page-title">新增請購單</h1>
         <p className="page-subtitle">
-          申請人：{employee.name}｜提醒：一張請購單的所有預算編號必須屬於同一位預算負責人。
+          申請人：{employee.name}｜同單需同一預算負責人。
         </p>
       </section>
       <PurchaseRequestForm budgetCodes={budgetCodes} />

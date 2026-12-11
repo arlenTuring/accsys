@@ -15,7 +15,7 @@ export default async function AssetImportPage() {
         <p className="section-title">資產管理</p>
         <h1 className="page-title">財產清冊匯入</h1>
         <p className="page-subtitle">
-          使用公司工作表「1150630財產保管清冊」。先驗證與差異預覽，確認後才寫入；空白欄位預設不清除既有值；盤點欄寫入新批次。
+          預覽差異並確認後寫入清冊。
         </p>
         <p className="mt-2 text-sm">
           <Link className="underline" href="/assets">

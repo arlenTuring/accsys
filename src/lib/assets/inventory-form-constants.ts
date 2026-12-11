@@ -27,9 +27,9 @@ export const CUSTODIAN_MODIFY_EXISTENCE_FACTS: readonly ExistenceFact[] = [
 ] as const;
 
 export const CUSTODIAN_MODIFY_FACT_LABELS: Record<ExistenceFact, string> = {
-  exists: '物品存在・實盤正常（不在原地／位置異動／補充照片佐證）',
-  exists_damaged: '物品存在（損壞／待修／不堪用）',
-  missing: '未尋獲此物品（盤虧／遺失）',
+  exists: '物品存在（正常／位置異動）',
+  exists_damaged: '物品存在（損壞／待修）',
+  missing: '未尋獲（盤虧／遺失）',
 };
 
 export const LOCATION_ACTION_LABELS: Record<LocationAction, string> = {

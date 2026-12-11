@@ -44,10 +44,10 @@ export function BudgetCodeImportForm() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h2 className="text-base font-semibold text-td-blue-dark">
-            預算 Excel 匯入與標準範本下載
+            預算 Excel 匯入與範本下載
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            支援上傳單張清單範本，或直接上傳填妥之「年度部門預算表」、「年度營收.產品專案預算表」、「年度預算差異分析表」多工作表 Excel 檔。
+            支援上傳清單範本或部門／專案／差異分析 Excel 檔。
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs">

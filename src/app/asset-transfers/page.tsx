@@ -23,7 +23,7 @@ export default async function AssetTransfersPage() {
           <p className="section-title">資產管理</p>
           <h1 className="page-title">財產清單紀錄</h1>
           <p className="page-subtitle">
-            包含財產盤點的單子、別人轉移給您的單子，以及您轉移出去的單子；區分為「執行中／審核中」與「歷史封存紀錄」。
+            盤點單與資產移轉紀錄。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

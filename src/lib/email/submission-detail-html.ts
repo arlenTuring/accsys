@@ -266,29 +266,31 @@ export async function loadEmailApprovalDocumentSummary(
                 ],
               });
 
-              for (const group of grouped.activeGroups) {
+              for (const section of grouped.activeSections) {
                 tables.push({
-                  title: `【${group.category}】報支明細（${group.entries.length} 筆）`,
+                  title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
                   headers: [
+                    { label: '項目', align: 'left' },
                     { label: '日期', align: 'left' },
                     { label: '備註說明', align: 'left' },
                     { label: '原幣金額', align: 'right' },
                     { label: '折合新臺幣', align: 'right' },
                   ],
-                  rows: group.entries.map((entry) => {
+                  rows: section.entries.map((entry) => {
                     const r = entry.row;
                     const cur = String(r.currency ?? 'TWD') || 'TWD';
                     const twd =
                       entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
                     return [
+                      entry.category,
                       formatDay(r.expenseDate),
                       String(r.summary ?? '—'),
                       `${cur} ${formatAmount(r.amount)}`,
                       `NT$ ${formatAmount(twd)}`,
                     ];
                   }),
-                  totalLabel: `${group.category}小計`,
-                  totalValue: `NT$ ${formatAmount(group.subtotalNumber)}`,
+                  totalLabel: `${section.label}小計`,
+                  totalValue: `NT$ ${formatAmount(section.subtotalNumber)}`,
                 });
               }
               continue;
@@ -695,28 +697,30 @@ export async function loadEmailApprovalDocumentSummary(
             ],
           ],
         });
-        for (const group of grouped.activeGroups) {
+        for (const section of grouped.activeSections) {
           tables.push({
-            title: `【${group.category}】報支明細（${group.entries.length} 筆）`,
+            title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
             headers: [
+              { label: '項目', align: 'left' },
               { label: '日期', align: 'left' },
               { label: '備註說明', align: 'left' },
               { label: '原幣金額', align: 'right' },
               { label: '折合台幣', align: 'right' },
             ],
-            rows: group.entries.map((entry) => {
+            rows: section.entries.map((entry) => {
               const r = entry.row;
               const twd =
                 entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
               return [
+                entry.category,
                 formatDay(r.expenseDate),
                 String(r.summary ?? '—'),
                 `${String(r.currency)} ${formatAmount(r.amount)}`,
                 `NT$ ${formatAmount(twd)}`,
               ];
             }),
-            totalLabel: `${group.category}小計`,
-            totalValue: `NT$ ${formatAmount(group.subtotalNumber)}`,
+            totalLabel: `${section.label}小計`,
+            totalValue: `NT$ ${formatAmount(section.subtotalNumber)}`,
           });
         }
       }

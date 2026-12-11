@@ -51,7 +51,7 @@ export default async function MyAssetsManagementPage({
           <p className="section-title">資產管理</p>
           <h1 className="page-title">我的資產管理</h1>
           <p className="page-subtitle">
-            檢視您名下的資產清單與物品存放位置；如需移轉保管人或辦理異動，點擊「轉移」即可將資產資料自動帶入《資產異動申請單》。
+            名下資產清單與異動申請。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

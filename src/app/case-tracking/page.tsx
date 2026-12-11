@@ -190,7 +190,7 @@ export default async function CaseTrackingPage({
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-base font-semibold text-td-blue-dark">全公司簽核單據追蹤</h1>
           <span className="hidden text-xs text-td-muted sm:inline">
-            跨部門採購、報支、用印與資產單據稽核總表（唯讀查閱）
+            全公司單據唯讀查閱
           </span>
         </div>
       </header>
@@ -331,7 +331,7 @@ export default async function CaseTrackingPage({
         ) : null}
         {truncated && !dateRangeError ? (
           <p className="text-xs text-td-muted">
-            符合條件共 {allVisibleItems.length} 筆，目前僅顯示前 {PAGE_SIZE} 筆；請縮小日期或部門篩選以查看其餘單據。
+            共 {allVisibleItems.length} 筆，僅顯示前 {PAGE_SIZE} 筆。
           </p>
         ) : null}
         {visibleItems.length === 0 ? (

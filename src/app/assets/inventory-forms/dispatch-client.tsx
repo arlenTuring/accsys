@@ -81,7 +81,7 @@ export function InventoryFormsDispatchClient({
   const [scheduledAt, setScheduledAt] = useState<string>(defaultScheduledTimeString);
   const [meetingLocation, setMeetingLocation] = useState<string>('原保管座位／設備現場點交');
   const [instructions, setInstructions] = useState<string>(
-    '請於「我的資產管理」檢視此張財產盤點單，並針對名下每項財產點選「確認」或「修改」。'
+    '請於「我的資產管理」確認或修改各項財產。'
   );
   const [filterTab, setFilterTab] = useState<'all' | 'open' | 'locked' | 'mine'>('all');
   const [pending, startTransition] = useTransition();
@@ -198,7 +198,7 @@ export function InventoryFormsDispatchClient({
               </div>
               {dispatchOpen && (
                 <p className="mt-1 text-xs text-slate-600">
-                  財產清點人（目前身分：<strong>{currentEmployeeName}</strong>）選擇保管人並發送盤點單後，保管人會在「<strong>我的資產管理</strong>」直接收到這張盤點單，並於清單點選「<strong>確認</strong>」或「<strong>修改</strong>」。
+                  清點人：<strong>{currentEmployeeName}</strong> · 發送後保管人於「我的資產管理」確認或修改。
                 </p>
               )}
             </div>
@@ -429,7 +429,7 @@ export function InventoryFormsDispatchClient({
 
         {visibleForms.length === 0 ? (
           <div className="card py-10 text-center text-sm text-td-muted">
-            目前尚無符合條件的財產清點單。您可由上方選擇保管人與指定時間立即發送！
+            尚無財產清點單。
           </div>
         ) : (
           <div className="grid gap-3">
@@ -565,7 +565,7 @@ export function InventoryFormsDispatchClient({
                   {isReassignOpen && !isLocked && (
                     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-xs">
                       <label htmlFor={`reassign-${f.id}`} className="font-semibold text-slate-800">
-                        改派新保管人（原保管人離職或職務調整時使用）：
+                        改派新保管人：
                       </label>
                       <select
                         id={`reassign-${f.id}`}

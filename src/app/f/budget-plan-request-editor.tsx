@@ -11,6 +11,7 @@ import {
 import {
   BUDGET_CODE_PATTERN_OPTIONS,
   BUDGET_CODE_SEPARATOR_OPTIONS,
+  checkNewProjectCodeAvailability,
 } from '@/lib/custom-forms/migrated/budget';
 import type { PickerOptions } from '@/lib/custom-forms/queries';
 import type { FieldDef } from '@/lib/custom-forms/schema';
@@ -158,7 +159,10 @@ export function BudgetPlanRequestEditor({
     values.budgetScope === 'project' ? ('project' as const) : ('department' as const);
   const fiscalYear = String(values.fiscalYear ?? nextRocYear);
   const targetDepartmentId = String(values.targetDepartmentId ?? '');
-  const targetProjectId = String(values.targetProjectId ?? '');
+  const newProjectCode = String(values.newProjectCode ?? '');
+  const newProjectName = String(values.newProjectName ?? '');
+  const newProjectKind =
+    values.newProjectKind === 'revenue' ? ('revenue' as const) : ('product' as const);
   const ownerEmployeeId = String(values.ownerEmployeeId ?? '');
   const planTitle = String(values.planTitle ?? '');
   const codePattern = (String(values.codePattern || 'YEAR_UNIT_ITEM') as PlanCodePattern);
@@ -176,28 +180,34 @@ export function BudgetPlanRequestEditor({
     () => options.departments.find((d) => d.id === targetDepartmentId),
     [options.departments, targetDepartmentId]
   );
-  const selectedProj = useMemo(
-    () => options.projects.find((p) => p.id === targetProjectId),
-    [options.projects, targetProjectId]
+
+  const projectCodeCheck = useMemo(
+    () => checkNewProjectCodeAvailability(newProjectCode, options.reservedProjectCodes ?? []),
+    [newProjectCode, options.reservedProjectCodes]
   );
+
+  const projectDisplayLabel = useMemo(() => {
+    const code = newProjectCode.trim().toUpperCase();
+    const name = newProjectName.trim();
+    if (code && name) return `${code}｜${name}`;
+    return code || name || '';
+  }, [newProjectCode, newProjectName]);
 
   const unitCode = useMemo(() => {
     if (budgetScope === 'project') {
-      if (selectedProj?.code) return selectedProj.code;
-      const m = selectedProj?.label.match(/^([A-Za-z0-9_-]+)/);
-      return m ? m[1]! : 'PROJ01';
+      return newProjectCode.trim().toUpperCase() || `${fiscalYear.trim() || nextRocYear}PROJ01`;
     }
     if (selectedDept?.code) return selectedDept.code;
     const m = selectedDept?.label.match(/^([A-Za-z0-9&-]+)[｜|]/);
     return m ? m[1]! : 'DEPT';
-  }, [budgetScope, selectedDept, selectedProj]);
+  }, [budgetScope, fiscalYear, newProjectCode, nextRocYear, selectedDept]);
 
   const unitDisplayName = useMemo(() => {
     if (budgetScope === 'project') {
-      return selectedProj?.label ?? '未選擇專案';
+      return projectDisplayLabel || '新專案';
     }
     return selectedDept?.label ?? '未選擇部門';
-  }, [budgetScope, selectedDept, selectedProj]);
+  }, [budgetScope, projectDisplayLabel, selectedDept]);
 
   const buildDefaultPlanTitle = (
     fy: string,
@@ -207,7 +217,7 @@ export function BudgetPlanRequestEditor({
   ) => {
     const cleanFy = fy.trim() || nextRocYear;
     if (scope === 'project') {
-      return `${cleanFy} 年度「${projLabel || '指定專案'}」專案預算申請單`;
+      return `${cleanFy} 年度「${projLabel || '新專案'}」專案預算申請單`;
     }
     return `${cleanFy} 年度「${deptLabel || '指定部門'}」部門預算申請單`;
   };
@@ -237,25 +247,25 @@ export function BudgetPlanRequestEditor({
           );
         }
       }
-    } else if (budgetScope === 'project' && !targetProjectId && options.projects[0]) {
-      const firstProj = options.projects[0];
-      setFieldValue('targetProjectId', firstProj.id);
+    } else if (budgetScope === 'project') {
+      if (!values.newProjectKind) {
+        setFieldValue('newProjectKind', 'product');
+      }
       if (!ownerEmployeeId && applicantEmployeeId) {
         setFieldValue('ownerEmployeeId', applicantEmployeeId);
       }
       if (!planTitle.trim()) {
         setFieldValue(
           'planTitle',
-          buildDefaultPlanTitle(fiscalYear, 'project', undefined, firstProj.label)
+          buildDefaultPlanTitle(fiscalYear, 'project', undefined, projectDisplayLabel || undefined)
         );
       }
     }
 
     const initDept = options.departments.find((d) => d.id === effDeptId);
-    const initProj = options.projects.find((p) => p.id === targetProjectId) ?? options.projects[0];
     const initUnitCode =
       budgetScope === 'project'
-        ? initProj?.code || 'PROJ01'
+        ? newProjectCode.trim().toUpperCase() || `${fiscalYear.trim() || nextRocYear}PROJ01`
         : initDept?.code || 'AD';
 
     // 若初始列為空列（尚無 code 或 category），自動帶入第一筆標準會計科目（雜項購置 SE17）
@@ -300,7 +310,7 @@ export function BudgetPlanRequestEditor({
       return {
         valid: false,
         isCurrentYear: false,
-        message: `請輸入有效的民國年度數字（今年為 ${currentRocYear} 年度）`,
+        message: `請輸入有效民國年度（今年 ${currentRocYear}）`,
       };
     }
     const rawNum = Number(trimmed);
@@ -309,22 +319,15 @@ export function BudgetPlanRequestEditor({
       return {
         valid: false,
         isCurrentYear: false,
-        message: `系統檢查拒絕：不可申請過去已結束之年度（${num} 年度已過）；僅開放今年度（${currentRocYear}）或未來年度（${nextRocYear}…）。`,
-      };
-    }
-    if (num === currentRocYearNum) {
-      return {
-        valid: true,
-        isCurrentYear: true,
-        message: `系統自動檢查通過：此為「今年度」（民國 ${num} 年度・西元 ${num + 1911} 年），允許申請`,
+        message: `不可申請已過年度（僅開放 ${currentRocYear} 年起）`,
       };
     }
     return {
       valid: true,
-      isCurrentYear: false,
-      message: `系統自動檢查通過：此為「未來年度」（民國 ${num} 年度・西元 ${num + 1911} 年），允許申請`,
+      isCurrentYear: num === currentRocYearNum,
+      message: `民國 ${num} 年度（西元 ${num + 1911} 年）`,
     };
-  }, [fiscalYear, currentRocYear, currentRocYearNum, nextRocYear]);
+  }, [fiscalYear, currentRocYear, currentRocYearNum]);
 
   // 依目前部門將該部門主管與同部門成員排在最前面，方便快速指定負責人
   const prioritizedEmployees = useMemo(() => {
@@ -502,7 +505,6 @@ export function BudgetPlanRequestEditor({
           buildDefaultPlanTitle(fiscalYear, 'department', dept.label, undefined)
         );
       }
-      setFieldValue('targetProjectId', null);
       // 若原列表中有專案專屬 PR01，於切換部門預算時自動轉為第一個未使用的部門科目
       const cleanedRows = rows.map((r) => {
         if (String(r.itemCode) === 'PR01') {
@@ -522,20 +524,26 @@ export function BudgetPlanRequestEditor({
         baseRows: cleanedRows,
       });
     } else {
-      const proj = selectedProj ?? options.projects[0];
-      if (proj) {
-        setFieldValue('targetProjectId', proj.id);
-        setFieldValue(
-          'planTitle',
-          buildDefaultPlanTitle(fiscalYear, 'project', undefined, proj.label)
-        );
+      if (!values.newProjectKind) {
+        setFieldValue('newProjectKind', 'product');
       }
-      if (!ownerEmployeeId && applicantEmployeeId) {
+      if (applicantEmployeeId) {
         setFieldValue('ownerEmployeeId', applicantEmployeeId);
       }
       setFieldValue('targetDepartmentId', null);
+      setFieldValue(
+        'planTitle',
+        buildDefaultPlanTitle(
+          fiscalYear,
+          'project',
+          undefined,
+          projectDisplayLabel || undefined
+        )
+      );
       applyFormatAndRecompute({
-        unitCode: proj?.code ?? 'PROJ01',
+        unitCode:
+          newProjectCode.trim().toUpperCase() ||
+          `${fiscalYear.trim() || nextRocYear}PROJ01`,
       });
     }
   };
@@ -556,7 +564,7 @@ export function BudgetPlanRequestEditor({
             cleanFy,
             budgetScope,
             selectedDept?.label,
-            selectedProj?.label
+            projectDisplayLabel || undefined
           )
         );
       }
@@ -579,16 +587,33 @@ export function BudgetPlanRequestEditor({
     }
   };
 
-  const handleProjectChange = (projId: string) => {
-    setFieldValue('targetProjectId', projId);
-    const proj = options.projects.find((p) => p.id === projId);
-    if (proj) {
+  const syncProjectPlanTitleIfAuto = (nextCode: string, nextName: string) => {
+    const c = nextCode.trim().toUpperCase();
+    const n = nextName.trim();
+    const label = c && n ? `${c}｜${n}` : c || n || '新專案';
+    const isAutoTitle =
+      !planTitle.trim() ||
+      /^\d+\s*年度「.*」(?:專案|部門)預算申請單$/.test(planTitle.trim());
+    if (isAutoTitle) {
       setFieldValue(
         'planTitle',
-        buildDefaultPlanTitle(fiscalYear, 'project', undefined, proj.label)
+        buildDefaultPlanTitle(fiscalYear, 'project', undefined, label)
       );
-      applyFormatAndRecompute({ unitCode: proj.code || 'PROJ01' });
     }
+  };
+
+  const handleNewProjectCodeChange = (rawCode: string) => {
+    const cleaned = rawCode.replace(/\s+/g, '').toUpperCase();
+    setFieldValue('newProjectCode', cleaned);
+    syncProjectPlanTitleIfAuto(cleaned, newProjectName);
+    applyFormatAndRecompute({
+      unitCode: cleaned || `${fiscalYear.trim() || nextRocYear}PROJ01`,
+    });
+  };
+
+  const handleNewProjectNameChange = (rawName: string) => {
+    setFieldValue('newProjectName', rawName);
+    syncProjectPlanTitleIfAuto(newProjectCode, rawName);
   };
 
   const addSubjectRow = () => {
@@ -762,15 +787,10 @@ export function BudgetPlanRequestEditor({
       {/* ==================== 第一步區塊：選擇預算申請對象（部門／專案）與基本資料 ==================== */}
       <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-td-blue-dark">
-              1. 選擇此份預算申請針對什麼單位製作
-            </h3>
-            <p className="mt-0.5 text-xs text-td-muted">
-              目前開放全體同仁可依業務需求建立「部門預算」或「專案預算」申請單，簽核完成後系統將自動建立或更新對應預算代碼。
-            </p>
-          </div>
-          <span className="badge-pending">開放部門與專案雙軌申請</span>
+          <h3 className="text-sm font-bold text-td-blue-dark">
+            1. 預算申請對象
+          </h3>
+          <span className="badge-pending">部門／專案雙軌</span>
         </div>
 
         {/* 部門預算 vs 專案預算 雙軌切換卡片（對齊財務預算規劃單設計） */}
@@ -799,7 +819,7 @@ export function BudgetPlanRequestEditor({
               </span>
             </div>
             <span className="mt-1.5 text-xs text-td-muted">
-              針對指定部門（如 AD 管理部、RD 研發部）申請年度或新增部門費用預算，預設由該部門主管擔任預算負責人。
+              部門年度或新增費用預算。
             </span>
           </button>
 
@@ -814,7 +834,7 @@ export function BudgetPlanRequestEditor({
           >
             <div className="flex w-full items-center justify-between gap-2">
               <span className="text-sm font-bold text-td-blue-dark">
-                指定專案預算
+                建立新專案預算
               </span>
               <span
                 className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
@@ -827,20 +847,24 @@ export function BudgetPlanRequestEditor({
               </span>
             </div>
             <span className="mt-1.5 text-xs text-td-muted">
-              針對研發產品專案或客戶營收專案申請專案專屬預算（含專案營收 PR01 及各項研發／差旅／勞務會計科目），並指定專案預算負責人。
+              建立新專案代號並編列專屬預算（核准後自動建檔）。
             </span>
           </button>
         </div>
 
-        {/* 年度、部門／專案選擇器、預算負責人、申請單名稱 */}
-        <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-3">
+        {/* 年度、部門／新專案代號建立、預算負責人、申請單名稱 */}
+        <div
+          className={`grid grid-cols-1 gap-4 pt-1 ${
+            budgetScope === 'project' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+          }`}
+        >
           {/* 預算年度 + 快速切換 */}
           <div>
             <label
               htmlFor="bp-fiscal-year"
               className="block text-xs font-semibold text-td-blue-dark"
             >
-              預算年度（今年或未來年度皆可） <span className="text-red-600">*</span>
+              預算年度 <span className="text-red-600">*</span>
             </label>
             <div className="mt-1.5 flex items-center gap-1.5">
               <input
@@ -884,7 +908,7 @@ export function BudgetPlanRequestEditor({
             </p>
           </div>
 
-          {/* 歸屬部門 或 歸屬專案 */}
+          {/* 部門選擇 或 建立全新專案代號＋專案名稱 */}
           {budgetScope === 'department' ? (
             <div>
               <label
@@ -913,37 +937,103 @@ export function BudgetPlanRequestEditor({
               )}
             </div>
           ) : (
-            <div>
-              <label
-                htmlFor="bp-target-proj"
-                className="block text-xs font-semibold text-td-blue-dark"
-              >
-                選擇歸屬專案 <span className="text-red-600">*</span>
-              </label>
-              <select
-                id="bp-target-proj"
-                value={targetProjectId}
-                onChange={(e) => handleProjectChange(e.target.value)}
-                className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
-                  errors.targetProjectId ? 'border-red-500 bg-red-50' : 'border-slate-300'
-                }`}
-              >
-                <option value="">請選擇專案</option>
-                {options.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                    {p.kind === 'revenue'
-                      ? '（營收專案）'
-                      : p.kind === 'product'
-                        ? '（產品專案）'
-                        : ''}
-                  </option>
-                ))}
-              </select>
-              {errors.targetProjectId && (
-                <p className="mt-1 text-xs text-red-600">{errors.targetProjectId}</p>
-              )}
-            </div>
+            <>
+              <div>
+                <label
+                  htmlFor="bp-new-proj-code"
+                  className="block text-xs font-semibold text-td-blue-dark"
+                >
+                  建立專案代號 <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id="bp-new-proj-code"
+                  type="text"
+                  value={newProjectCode}
+                  maxLength={32}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => handleNewProjectCodeChange(e.target.value)}
+                  placeholder={`如 ${fiscalYear.trim() || nextRocYear}RD001、RV2701`}
+                  aria-invalid={
+                    Boolean(errors.newProjectCode) ||
+                    (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid)
+                  }
+                  className={`mt-1.5 w-full rounded-lg border px-3 py-2 font-mono text-base font-bold uppercase md:text-sm ${
+                    errors.newProjectCode ||
+                    (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid)
+                      ? 'border-red-500 bg-red-50 text-red-900 focus-visible:ring-red-500/40'
+                      : projectCodeCheck.valid
+                        ? 'border-emerald-500 bg-white text-td-blue-dark'
+                        : 'border-slate-300 bg-white text-td-blue-dark'
+                  }`}
+                />
+                {errors.newProjectCode ||
+                (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid) ? (
+                  <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">
+                    {projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid
+                      ? projectCodeCheck.message
+                      : errors.newProjectCode}
+                  </p>
+                ) : projectCodeCheck.valid ? (
+                  <p role="status" className="mt-1 text-[11px] font-semibold text-emerald-700">
+                    {projectCodeCheck.message}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-td-muted">
+                    不可與過往或現有專案代號重複
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <label
+                    htmlFor="bp-new-proj-name"
+                    className="block text-xs font-semibold text-td-blue-dark"
+                  >
+                    新專案名稱 <span className="text-red-600">*</span>
+                  </label>
+                  <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[10px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setFieldValue('newProjectKind', 'product')}
+                      className={`rounded px-1.5 py-0.5 transition ${
+                        newProjectKind === 'product'
+                          ? 'bg-td-blue text-white'
+                          : 'text-slate-600 hover:text-td-blue-dark'
+                      }`}
+                    >
+                      產品研發
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFieldValue('newProjectKind', 'revenue')}
+                      className={`rounded px-1.5 py-0.5 transition ${
+                        newProjectKind === 'revenue'
+                          ? 'bg-td-blue text-white'
+                          : 'text-slate-600 hover:text-td-blue-dark'
+                      }`}
+                    >
+                      客戶營收
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="bp-new-proj-name"
+                  type="text"
+                  value={newProjectName}
+                  maxLength={120}
+                  onChange={(e) => handleNewProjectNameChange(e.target.value)}
+                  placeholder="輸入新專案名稱"
+                  className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
+                    errors.newProjectName ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                  }`}
+                />
+                {errors.newProjectName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.newProjectName}</p>
+                )}
+              </div>
+            </>
           )}
 
           {/* 預算負責人 */}
@@ -999,7 +1089,7 @@ export function BudgetPlanRequestEditor({
           </div>
 
           {/* 預算申請名稱 */}
-          <div className="sm:col-span-2">
+          <div className={budgetScope === 'project' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2'}>
             <label
               htmlFor="bp-plan-title"
               className="block text-xs font-semibold text-td-blue-dark"
@@ -1022,19 +1112,19 @@ export function BudgetPlanRequestEditor({
           </div>
 
           {/* 申請事由與規劃說明 */}
-          <div className="sm:col-span-1">
+          <div className={budgetScope === 'project' ? 'sm:col-span-2 lg:col-span-1' : 'sm:col-span-1'}>
             <label
               htmlFor="bp-reason"
               className="block text-xs font-semibold text-td-blue-dark"
             >
-              申請事由與規劃說明（選填）
+              申請事由（選填）
             </label>
             <input
               id="bp-reason"
               type="text"
               value={reason}
               onChange={(e) => setFieldValue('reason', e.target.value)}
-              placeholder="補充本次部門／專案預算規劃背景或說明"
+              placeholder="選填說明"
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-td-blue-dark md:text-sm"
             />
           </div>
@@ -1044,20 +1134,15 @@ export function BudgetPlanRequestEditor({
       {/* ==================== 第二步區塊：定義預算代碼組成格式（與財務預算規劃單同構） ==================== */}
       <div className="rounded-xl border border-blue-200 bg-td-blue-light/40 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-td-blue-dark">
-              2. 定義預算代碼組成格式（唯一值自動產生規則）
-            </h3>
-            <p className="mt-0.5 text-xs text-td-muted">
-              與財會人員「預算規劃單」採用相同編碼引擎；切換格式後下方所有會計科目項次將自動重算唯一預算代碼。
-            </p>
-          </div>
+          <h3 className="text-sm font-bold text-td-blue-dark">
+            2. 預算代碼格式
+          </h3>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-td-muted">即時生成範例：</span>
+            <span className="text-td-muted">範例：</span>
             <span className="rounded-md border border-blue-300 bg-white px-3 py-1 font-mono text-sm font-bold text-td-blue-dark">
               {exampleCode}
             </span>
-            <span className="badge-approved">保證唯一值不重複</span>
+            <span className="badge-approved">唯一值</span>
           </div>
         </div>
 
@@ -1140,10 +1225,10 @@ export function BudgetPlanRequestEditor({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-[#F8FAFC] px-4 py-3">
           <div>
             <h3 className="text-sm font-bold text-td-blue-dark">
-              3. 會計科目組合新增與預算額度編列
+              3. 會計科目與預算編列
             </h3>
             <p className="mt-0.5 text-xs text-td-muted">
-              可按住左側「<strong className="font-mono">⠿</strong>」上下拖拉排序，或點選「新增會計科目項次」自由組合標準 8 碼會計科目並填寫申請年度預算金額。
+              可拖拉「<strong className="font-mono">⠿</strong>」排序。
             </p>
           </div>
 
@@ -1439,8 +1524,8 @@ export function BudgetPlanRequestEditor({
                 </td>
                 <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-td-muted">
                   {totalAmount > CHAIRMAN_THRESHOLD
-                    ? `合計超過 NT$ ${amountText(CHAIRMAN_THRESHOLD)}，依公司核決權限將自動加簽董事長`
-                    : '簽核完成後系統自動寫入預算主檔'}
+                    ? `逾 NT$ ${amountText(CHAIRMAN_THRESHOLD)} 加簽董事長`
+                    : '核准後自動建檔'}
                 </td>
               </tr>
             </tfoot>

@@ -33,10 +33,9 @@ export type FeatureFlagMap = Record<FeatureFlagKey, boolean>;
 export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
   {
     key: 'project_assistant',
-    title: '專案助手（GWS 歷年專案知識庫與共編助手）',
+    title: '專案助手（GWS 專案知識庫與共編）',
     category: 'AI 與智慧輔助',
-    description:
-      '左側主導覽列「專案助手」，提供歷年 GWS 專案資料夾檢索、文件預覽與 AI 協作共編功能。關閉或未獲授權時將從導覽列隱藏，並嚴格攔截所有直接網址與 API 存取。',
+    description: '歷年 GWS 專案檢索、預覽與 AI 協作共編。',
     affectedRoutes: [
       '/tools/project-assistant',
       '/tools/project-assistant/viewer',
@@ -47,37 +46,33 @@ export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
   },
   {
     key: 'ai_chat',
-    title: 'AI 助手（企業內部 AI 對話與問答助手）',
+    title: 'AI 助手',
     category: 'AI 與智慧輔助',
-    description:
-      '左側主導覽列「AI 助手」，提供公司規章查詢、表單填寫指引與一般工作問答對話。',
+    description: '規章查詢、表單填寫與工作問答。',
     affectedRoutes: ['/tools/ai-chat', '/api/ai-chat/*'],
     defaultEnabled: true,
   },
   {
     key: 'global_floating_assistant',
-    title: '全域懸浮小幫手（左下角快速問答視窗）',
+    title: '全域懸浮小幫手',
     category: 'AI 與智慧輔助',
-    description:
-      '畫面左下角導覽列之懸浮 AI 輔助按鈕，讓員工在填寫表單或瀏覽頁面時可隨時開啟小視窗詢問。',
+    description: '左下角快速問答懸浮視窗。',
     affectedRoutes: ['全站左下角懸浮按鈕'],
     defaultEnabled: true,
   },
   {
     key: 'email_inline_approval',
-    title: '郵件內快速簽核（通知信內核准／退回）',
+    title: '郵件內快速簽核',
     category: '郵件與簽核互動',
-    description:
-      '於簽核通知信中嵌入完整單據明細與防誤觸「核准／退回」按鈕，讓簽核人免登入主系統即可完成簽核。',
+    description: '通知信內直接核准或退回單據。',
     affectedRoutes: ['/email-approval'],
     defaultEnabled: true,
   },
   {
     key: 'procurement_module',
-    title: '採購流程模組（請購單／採購單／驗收單／採購付款）',
+    title: '採購流程模組',
     category: '表單申請與簽核模組',
-    description:
-      '簽核管理中的四階段採購流程（請購 → 採購 → 驗收 → 付款）表單申請與紀錄頁。',
+    description: '請購、採購、驗收與付款流程。',
     affectedRoutes: [
       '/requests/*',
       '/purchase-orders/*',
@@ -88,55 +83,49 @@ export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
   },
   {
     key: 'expense_claim_module',
-    title: '費用報支與出差旅費模組（各類費用申請／出差報支）',
+    title: '費用報支與出差旅費模組',
     category: '表單申請與簽核模組',
-    description:
-      '部門預算費用、小額費用、產品專案費用、營收專案費用、免走採購付款及出差旅費報支申請。',
+    description: '費用申請與出差旅費報支。',
     affectedRoutes: ['/expense-claims/*', '/travel-expenses/*'],
     defaultEnabled: true,
   },
   {
     key: 'seal_request_module',
-    title: '用印申請模組（合約／一般文件／發票用印）',
+    title: '用印申請模組',
     category: '表單申請與簽核模組',
-    description:
-      '合約協議書、報價單、公文、工商登記與客戶發票之公司印鑑用印申請流程。',
+    description: '合約、一般文件與發票用印申請。',
     affectedRoutes: ['/seal-requests/*'],
     defaultEnabled: true,
   },
   {
     key: 'budget_management_platform',
-    title: '預算管理平台（主檔管理／建立預算／預算管理／預算分析）',
+    title: '預算管理平台',
     category: '財會與資產管理模組',
-    description:
-      '財會管理下的主檔管理、年度預算規劃派發、各部門／專案預算填報追蹤與預算執行分析。',
+    description: '主檔管理、預算規劃派發與執行分析。',
     affectedRoutes: ['/budget-codes/*', '/my-tasks/budget'],
     defaultEnabled: true,
   },
   {
     key: 'asset_management_module',
-    title: '資產管理與財產盤點模組（全公司財產清冊／財產盤點／資產異動）',
+    title: '資產管理與財產盤點模組',
     category: '財會與資產管理模組',
-    description:
-      '全公司固定資產清冊、員工名下保管資產查詢、資產異動申請單與年度財產盤點作業。',
+    description: '財產清冊、名下資產、異動與盤點。',
     affectedRoutes: ['/assets/*', '/asset-transfers/*'],
     defaultEnabled: true,
   },
   {
     key: 'company_info_hub',
-    title: '公司資訊專區（公司公告／公司規章／內部問卷）',
+    title: '公司資訊專區',
     category: '公司資訊與工具箱',
-    description:
-      '左上角公司品牌圖示入口之全公司公告瀏覽、規章辦法查閱與員工內部問卷填寫。',
+    description: '公司公告、規章與內部問卷。',
     affectedRoutes: ['/announcements', '/regulations', '/surveys'],
     defaultEnabled: true,
   },
   {
     key: 'tools_workspace',
-    title: '工具區、PDF 編輯器與 3D 模型檢視器（實用工具箱）',
+    title: '工具區、PDF 編輯器與 3D 檢視器',
     category: '公司資訊與工具箱',
-    description:
-      '左側主導覽列「工具區」，包含工具總覽、操作教學、線上 PDF 合併／拆分／簽名編輯器與本機零上傳 3DXML／CAD 模型檢視器。',
+    description: '操作教學、PDF 編輯器與本機 3D 模型檢視器。',
     affectedRoutes: ['/tools', '/tools/guide', '/tools/pdf-editor', '/tools/3d-viewer'],
     defaultEnabled: true,
   },

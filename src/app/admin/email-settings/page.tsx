@@ -21,13 +21,9 @@ export default async function AdminEmailSettingsPage() {
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="section-title">系統管理</p>
-          <h1 className="page-title">信箱與通知模板設定（Google Service Account + Gmail API）</h1>
+          <h1 className="page-title">信箱與通知模板設定</h1>
           <p className="page-subtitle">
-            採用 Google 官方推薦之 Service Account（服務帳戶）+ Domain-Wide Delegation（網域層級委派）偽裝指定寄件信箱發信，權限嚴格限縮於{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">
-              https://www.googleapis.com/auth/gmail.send
-            </code>
-            。
+            Google Service Account 委派發信設定（<code>gmail.send</code>）。
           </p>
         </div>
       </section>

@@ -95,7 +95,7 @@ export function PublishPanel({
               <div>
                 <p className="text-sm font-semibold text-td-blue-dark">發佈前檢查</p>
                 {problems.length === 0 ? (
-                  <p className="mt-1 text-sm text-emerald-700">✓ 欄位與流程設定完整。發佈時伺服器會再檢查一次（含流程指定的員工、部門、職務、群組是否仍在職或啟用）。</p>
+                  <p className="mt-1 text-sm text-emerald-700">✓ 欄位與流程設定完整。</p>
                 ) : (
                   <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-red-700">
                     {problems.slice(0, 12).map((p) => (
@@ -224,7 +224,7 @@ export function PublishPanel({
             )}
           </div>
           <p className="text-xs text-td-muted">
-            {status === 'published' && used > 0 ? `已有 ${used} 張單據；要刪除請先暫停（已送出的單據會保留）。` : '複製會建立一份內容相同的草稿（代號與編號字首自動加上編號）。'}
+            {status === 'published' && used > 0 ? `已有 ${used} 張單據，刪除需先暫停。` : '複製將建立新草稿。'}
           </p>
         </section>
       </div>

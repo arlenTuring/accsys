@@ -103,6 +103,50 @@ export function snapHitPointToTriangleVertex(
 }
 
 /**
+ * Vivid, high-contrast color palette for snapped measurement points (P1, P2, P3...).
+ * Consecutive points always receive distinct colors.
+ */
+export const MEASURE_POINT_PALETTE = [
+  '#EF4444', // P1 Coral Red
+  '#F59E0B', // P2 Amber
+  '#10B981', // P3 Emerald
+  '#06B6D4', // P4 Cyan
+  '#3B82F6', // P5 Royal Blue
+  '#8B5CF6', // P6 Violet
+  '#EC4899', // P7 Magenta Pink
+  '#84CC16', // P8 Lime
+  '#F97316', // P9 Bright Orange
+  '#14B8A6', // P10 Teal
+] as const;
+
+/**
+ * Vivid, high-contrast color palette for point-to-point line segments (S1, S2, S3...).
+ * Offset from `MEASURE_POINT_PALETTE` and ordered so consecutive segments always differ.
+ */
+export const MEASURE_SEGMENT_PALETTE = [
+  '#2563EB', // #1 Engineering Blue
+  '#DC2626', // #2 Crimson
+  '#059669', // #3 Forest Emerald
+  '#D97706', // #4 Warm Amber
+  '#7C3AED', // #5 Deep Purple
+  '#0891B2', // #6 Ocean Cyan
+  '#DB2777', // #7 Rose
+  '#65A30D', // #8 Olive Lime
+  '#EA580C', // #9 Burnt Orange
+  '#4F46E5', // #10 Indigo
+] as const;
+
+export function getMeasurePointColor(zeroBasedIndex: number): string {
+  const safe = Math.abs(Math.trunc(zeroBasedIndex)) % MEASURE_POINT_PALETTE.length;
+  return MEASURE_POINT_PALETTE[safe]!;
+}
+
+export function getMeasureSegmentColor(zeroBasedIndex: number): string {
+  const safe = Math.abs(Math.trunc(zeroBasedIndex)) % MEASURE_SEGMENT_PALETTE.length;
+  return MEASURE_SEGMENT_PALETTE[safe]!;
+}
+
+/**
  * Builds an engineering point-to-point `CadMeasurement` in millimetres.
  */
 export function createCadMeasurement(
@@ -112,6 +156,13 @@ export function createCadMeasurement(
   p2: [number, number, number],
   part1Name: string,
   part2Name: string,
+  meta?: {
+    color?: string;
+    p1Label?: string;
+    p2Label?: string;
+    p1Color?: string;
+    p2Color?: string;
+  },
 ): CadMeasurement {
   const dx = Math.abs(p2[0] - p1[0]);
   const dy = Math.abs(p2[1] - p1[1]);
@@ -127,6 +178,11 @@ export function createCadMeasurement(
     part2Name,
     distanceMm,
     deltaMm: [dx, dy, dz],
+    ...(meta?.color ? { color: meta.color } : {}),
+    ...(meta?.p1Label ? { p1Label: meta.p1Label } : {}),
+    ...(meta?.p2Label ? { p2Label: meta.p2Label } : {}),
+    ...(meta?.p1Color ? { p1Color: meta.p1Color } : {}),
+    ...(meta?.p2Color ? { p2Color: meta.p2Color } : {}),
   };
 }
 

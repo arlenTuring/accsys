@@ -50,7 +50,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
     <div className="flex h-full flex-col">
       <div className="space-y-2 border-b border-td-border p-3">
         <h3 className="text-sm font-semibold text-td-blue-dark">草稿庫</h3>
-        <p className="text-xs text-td-muted">草稿是獨立業務資源；關閉頁籤不會刪除草稿。</p>
+        <p className="text-xs text-td-muted">關閉頁籤不會刪除草稿。</p>
         <input
           className="w-full rounded-lg border border-td-border px-3 py-2 text-sm"
           placeholder="搜尋名稱或表單類型"

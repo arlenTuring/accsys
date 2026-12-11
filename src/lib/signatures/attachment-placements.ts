@@ -63,7 +63,7 @@ export type AttachmentSealSummary = {
 function sanitizePlacements(raw: unknown): SealPlacementBox[] {
   if (!Array.isArray(raw)) return [];
   const out: SealPlacementBox[] = [];
-  for (const item of raw.slice(0, 60)) {
+  for (const item of raw.slice(0, 80)) {
     if (!item || typeof item !== 'object') continue;
     const o = item as Record<string, unknown>;
     const id = typeof o.id === 'string' && o.id ? o.id.slice(0, 64) : crypto.randomUUID();
@@ -75,10 +75,19 @@ function sanitizePlacements(raw: unknown): SealPlacementBox[] {
         ? o.sealType
         : 'other'
     ) as CompanySealTypeCode;
+    let clipSlice: SealPlacementBox['clipSlice'] | undefined;
+    if (o.clipSlice && typeof o.clipSlice === 'object') {
+      const c = o.clipSlice as Record<string, unknown>;
+      const sc = Math.floor(Number(c.sliceCount) || 0);
+      const si = Math.floor(Number(c.sliceIndex) || 0);
+      if (sc >= 2 && sc <= 24 && si >= 0 && si < sc) {
+        clipSlice = { sliceIndex: si, sliceCount: sc };
+      }
+    }
     const pageIndex = Math.max(0, Math.min(200, Math.floor(Number(o.pageIndex) || 0)));
-    const xRatio = Math.max(0, Math.min(0.98, Number(o.xRatio) || 0));
-    const yRatio = Math.max(0, Math.min(0.98, Number(o.yRatio) || 0));
-    const widthMm = Math.max(5, Math.min(120, Number(o.widthMm) || 30));
+    const xRatio = Math.max(0, Math.min(0.998, Number(o.xRatio) || 0));
+    const yRatio = Math.max(0, Math.min(0.995, Number(o.yRatio) || 0));
+    const widthMm = Math.max(clipSlice ? 1.5 : 5, Math.min(120, Number(o.widthMm) || 30));
     const heightMm = Math.max(5, Math.min(120, Number(o.heightMm) || 30));
     out.push({
       id,
@@ -90,6 +99,7 @@ function sanitizePlacements(raw: unknown): SealPlacementBox[] {
       yRatio,
       widthMm,
       heightMm,
+      ...(clipSlice ? { clipSlice } : {}),
     });
   }
   return out;

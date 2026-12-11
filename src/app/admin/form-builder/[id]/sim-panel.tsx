@@ -87,7 +87,7 @@ export function SimPanel({
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-xs text-td-muted">用目前畫面上的設定（不必先儲存）與實際組織資料試算，不會建立任何資料。</p>
+      <p className="text-xs text-td-muted">以目前設定即時試算，不寫入資料。</p>
       <ApplicantPicker options={options} applicantId={applicantId} setApplicantId={setApplicantId} date={date} setDate={setDate} />
       {inputs.length > 0 && (
         <fieldset className="space-y-2 rounded border border-dashed border-td-border p-2">

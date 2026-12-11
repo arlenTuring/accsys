@@ -629,7 +629,7 @@ export function HandoverFormClient({
 
               {/* 零輪詢 SSE 即時同步連線狀態燈號 */}
               <span
-                title="採用伺服器事件推播（SSE），被盤點人上傳照片或修正狀態時將即時局部更新至本畫面，不重新整理頁面、不影響您輸入中的內容"
+                title="即時同步"
                 className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   connState === 'live'
                     ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
@@ -1073,7 +1073,7 @@ export function HandoverFormClient({
 
                         {updatedAfterInspector && (
                           <span className="rounded border border-amber-400 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                            保管人於複核後有新更新／新佐證（請清點人確認）
+                            複核後有新更新，請重確認
                           </span>
                         )}
                       </div>
@@ -1163,9 +1163,7 @@ export function HandoverFormClient({
                                 : 'border border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
                             }`}
                           >
-                            {line.evidencePhotos.length > 0
-                              ? `修改／照片 (${line.evidencePhotos.length})`
-                              : '修改／不在原地佐證'}
+                            修改
                           </button>
                         </>
                       )}
@@ -1211,16 +1209,16 @@ export function HandoverFormClient({
                   )}
                 </div>
 
-                {/* 保管人按下「修改／不在原地佐證」後展開：① 確認存在事實（含不在原地實盤存在／修正不存在） ＋ ② 實際所在位置、說明與佐證照片上傳 */}
+                {/* 保管人按下「修改」後展開 */}
                 {!isLocked &&
                   activeRole === 'custodian' &&
                   detail.canActAsCustodian &&
                   isCustodianEditing && (
                     <div className="grid gap-4 border-t border-slate-100 pt-3 lg:grid-cols-12">
-                      {/* ① 確認此物品之存在事實（完整支援不在原地存在、損壞、未尋獲，以及將未尋獲即時修正回存在） */}
+                      {/* ① 物品狀態 */}
                       <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-5">
                         <div className="text-xs font-bold text-slate-900">
-                          ① 確認此物品之存在事實
+                          ① 物品狀態
                         </div>
                         <div className="space-y-1.5">
                           {CUSTODIAN_MODIFY_EXISTENCE_FACTS.map((fact) => (
@@ -1265,14 +1263,14 @@ export function HandoverFormClient({
                         </label>
                       </div>
 
-                      {/* ② 實際所在位置、點交說明與現場佐證照片上傳 */}
+                      {/* ② 位置、說明與照片 */}
                       <div className="flex flex-col justify-between space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-7">
                         <div className="space-y-3">
                           <div className="text-xs font-bold text-slate-900">
-                            ② 實際所在位置、點交說明與照片佐證
+                            ② 位置、說明與照片
                           </div>
                           <label className="block text-[11px] font-semibold text-slate-700">
-                            目前實際所在位置（若東西不在原登記位置，請填寫實際擺放處）
+                            實際存放位置
                             <input
                               type="text"
                               value={d.confirmedLocation}
@@ -1285,8 +1283,8 @@ export function HandoverFormClient({
                               className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
                             />
                           </label>
-                          <label className="block text-[11px] font-semibold text-emerald-950">
-                            保管人（{detail.custodianName}）補充說明：
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            補充說明
                             <input
                               type="text"
                               value={d.custodianNote}
@@ -1295,7 +1293,7 @@ export function HandoverFormClient({
                                   custodianNote: e.target.value,
                                 })
                               }
-                              placeholder="例如：借放 3F 實驗室測試中、出差隨身攜帶、已尋獲並拍照佐證…"
+                              placeholder="選填，如：借放實驗室、出差攜帶…"
                               className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
                             />
                           </label>
@@ -1339,7 +1337,7 @@ export function HandoverFormClient({
                             }
                             className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
                           >
-                            儲存修改並同步至盤點人
+                            儲存
                           </button>
                         </div>
                       </div>
@@ -1362,7 +1360,7 @@ export function HandoverFormClient({
                           </div>
                         )}
                         <label className="block text-xs font-bold text-rose-950">
-                          清點人（{detail.inspectorName}）異常說明（保管人不會看到此說明）：
+                          清點人異常說明（僅清點人可見）：
                           <input
                             type="text"
                             value={d.inspectorNote}
@@ -1371,7 +1369,7 @@ export function HandoverFormClient({
                                 inspectorNote: e.target.value,
                               })
                             }
-                            placeholder="請輸入清點異常說明文字（例如：現場未見實物、標籤脫落、位置與申報不符…）"
+                            placeholder="請輸入異常說明"
                             className="field mt-1.5 w-full bg-white py-1.5 text-base md:text-xs"
                           />
                         </label>
@@ -1413,24 +1411,20 @@ export function HandoverFormClient({
         <section className="card flex flex-wrap items-center justify-between gap-4 border-2 border-slate-300 bg-slate-50">
           <div className="space-y-1 text-xs">
             <div className="font-bold text-slate-900">
-              清點單結案條件：雙方每一條都確認後，這張單才可以結束
+              雙方全部確認後即可結案
             </div>
             {detail.allLinesConfirmedByBoth ? (
               <p className="font-semibold text-emerald-700">
-                本單全部 {detail.totalLines} 條財產皆已由「保管人（
-                {detail.custodianName}）」與「清點人（{detail.inspectorName}
-                ）」雙方處理完畢，現在可以正式結束本單！
+                全部 {detail.totalLines} 條皆已雙向確認，可立即結案。
               </p>
             ) : (
               <p className="text-amber-800">
-                目前尚有 <strong>{unconfirmedLines.length}</strong>{' '}
-                條財產未完成雙方確認（
+                尚有 <strong>{unconfirmedLines.length}</strong> 條待確認（
                 {unconfirmedLines
                   .slice(0, 5)
                   .map((l) => l.assetTag)
                   .join('、')}
-                {unconfirmedLines.length > 5 ? '…' : ''}
-                ），請雙方於上方逐條確認完成後再按結束。
+                {unconfirmedLines.length > 5 ? '…' : ''}）。
               </p>
             )}
           </div>
@@ -1445,8 +1439,8 @@ export function HandoverFormClient({
             }`}
           >
             {detail.allLinesConfirmedByBoth
-              ? '正式結束此張財產清點單（結案並同步清冊）'
-              : '需雙方每一條都確認後才可結束'}
+              ? '正式結案'
+              : '待雙方全部確認'}
           </button>
         </section>
       )}

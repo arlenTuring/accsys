@@ -1160,10 +1160,10 @@ export function ProjectAssistantClient({
             {renderTreeNodes(selectedProject.files, 0, []) ?? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center">
                 <p className="text-sm font-semibold text-slate-600">
-                  目前檢視身份無此專案下之授權檔案，或已被權限過濾隱藏
+                  無授權檔案
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  您可以點擊上方「顯示所有項目」檢視權限鎖定說明，或切換不同部門視角測試。
+                  可點「顯示所有項目」檢視權限說明。
                 </p>
               </div>
             )}

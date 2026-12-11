@@ -18,12 +18,12 @@ export const FORM_CATEGORIES: FormCategory[] = [
   {
     id: 'procurement',
     title: '採購流程',
-    description: '請購 → 採購 → 驗收 → 付款，同一個案號串起整個採購。',
+    description: '請購 → 採購 → 驗收 → 付款',
     forms: [
-      { title: FORM_LABELS.purchase_request, description: '需要購買物品或服務時，先提出請購。', href: '/requests/new', legacyType: 'purchase_request' },
-      { title: FORM_LABELS.purchase_order, description: '請購核准後，選擇供應商建立採購單。', href: '/purchase-orders/new', legacyType: 'purchase_order' },
-      { title: FORM_LABELS.acceptance, description: '收到貨品或服務後辦理驗收。', href: '/acceptances/new', legacyType: 'acceptance' },
-      { title: '費用申請單(採購付款)', description: '驗收完成或預付款時，向供應商申請付款。', href: '/expense-requests/new', legacyType: 'expense_request' },
+      { title: FORM_LABELS.purchase_request, description: '申請購買物品或服務', href: '/requests/new', legacyType: 'purchase_request' },
+      { title: FORM_LABELS.purchase_order, description: '依核准請購建立採購', href: '/purchase-orders/new', legacyType: 'purchase_order' },
+      { title: FORM_LABELS.acceptance, description: '收貨或服務驗收', href: '/acceptances/new', legacyType: 'acceptance' },
+      { title: '費用申請單(採購付款)', description: '驗收或預付款請款', href: '/expense-requests/new', legacyType: 'expense_request' },
     ],
     records: [
       { label: '我的請購單', href: '/requests' },
@@ -35,14 +35,14 @@ export const FORM_CATEGORIES: FormCategory[] = [
   {
     id: 'expense',
     title: '費用報支',
-    description: '不需走採購的費用，依預算來源選擇對應版本；出差旅費另有專用表單。',
+    description: '一般費用與差旅報支',
     forms: [
-      { title: FORM_LABELS.department_expense, description: '以部門預算報支一般費用。', href: '/expense-claims/department/new', legacyType: 'department_expense' },
-      { title: FORM_LABELS.minor_expense, description: '部門預算的小額支出，每筆 NT$10,000 以下。', href: '/expense-claims/minor/new', legacyType: 'minor_expense' },
-      { title: FORM_LABELS.project_expense, description: '以產品專案預算報支。', href: '/expense-claims/project/new', legacyType: 'project_expense' },
-      { title: FORM_LABELS.revenue_expense, description: '以營收（客戶）專案預算報支。', href: '/expense-claims/revenue/new', legacyType: 'revenue_expense' },
-      { title: '費用申請單(免走採購)', description: '總金額低於 NT$10,000、免走請購／採購流程的付款申請。', href: '/expense-requests/new?mode=standalone', legacyType: 'standalone_expense_request' },
-      { title: FORM_LABELS.travel_expense, description: '出差後填寫行程報告並報支旅費。', href: '/travel-expenses/new', legacyType: 'travel_expense' },
+      { title: FORM_LABELS.department_expense, description: '部門預算報支', href: '/expense-claims/department/new', legacyType: 'department_expense' },
+      { title: FORM_LABELS.minor_expense, description: '單筆 NT$10,000 以下', href: '/expense-claims/minor/new', legacyType: 'minor_expense' },
+      { title: FORM_LABELS.project_expense, description: '產品專案預算報支', href: '/expense-claims/project/new', legacyType: 'project_expense' },
+      { title: FORM_LABELS.revenue_expense, description: '客戶專案預算報支', href: '/expense-claims/revenue/new', legacyType: 'revenue_expense' },
+      { title: '費用申請單(免走採購)', description: 'NT$10,000 以下免採購請款', href: '/expense-requests/new?mode=standalone', legacyType: 'standalone_expense_request' },
+      { title: FORM_LABELS.travel_expense, description: '出差報告與旅費報支', href: '/travel-expenses/new', legacyType: 'travel_expense' },
     ],
     records: [
       { label: '我的費用申請', href: '/expense-claims' },
@@ -52,27 +52,27 @@ export const FORM_CATEGORIES: FormCategory[] = [
   {
     id: 'seal',
     title: '用印申請',
-    description: '文件需要蓋公司印章時申請，核准後印出申請單連同文件交付用印。',
+    description: '公司印鑑用印申請',
     forms: [
-      { title: FORM_LABELS.contract_seal_request, description: '合約、協議書、NDA、LOI、MOU。', href: '/seal-requests/contracts/new', legacyType: 'contract_seal_request' },
+      { title: FORM_LABELS.contract_seal_request, description: '合約、NDA、MOU', href: '/seal-requests/contracts/new', legacyType: 'contract_seal_request' },
       {
         title: FORM_LABELS.general_seal_request,
-        description: '報價單、公文、工商登記、銀行往來、報關等文件。',
+        description: '報價單、公文、銀行文件',
         href: '/seal-requests/general/new',
         legacyType: 'general_seal_request',
       },
-      { title: FORM_LABELS.invoice_seal_request, description: '開立給客戶的發票或 Invoice。', href: '/seal-requests/invoices/new', legacyType: 'invoice_seal_request' },
+      { title: FORM_LABELS.invoice_seal_request, description: '客戶發票／Invoice', href: '/seal-requests/invoices/new', legacyType: 'invoice_seal_request' },
     ],
     records: [{ label: '我的用印申請', href: '/seal-requests' }],
   },
   {
     id: 'budget',
     title: '預算管理',
-    description: '開放申請部門預算或專案預算；依標準會計科目組合新增預算代碼，簽核完成後自動建立或更新預算主檔。',
+    description: '部門或專案預算申請',
     forms: [
       {
         title: '預算申請單',
-        description: '開放申請部門預算或專案預算；採財務預算規劃同款會計科目組合新增架構，簽核完成後自動建立或更新預算主檔。',
+        description: '新增或調整部門／專案預算',
         href: '/f/budget-plan-request/new',
         legacyType: 'budget_plan_request',
       },
@@ -82,9 +82,9 @@ export const FORM_CATEGORIES: FormCategory[] = [
   {
     id: 'asset',
     title: '資產管理',
-    description: '保管人異動、借出、合併、出售、報廢；檢視名下保管資產與財產清點單請至「我的待辦 → 我的資產管理」。',
+    description: '保管異動、借出與報廢',
     forms: [
-      { title: FORM_LABELS.asset_transfer, description: '保管人異動、借出、合併、出售、報廢。', href: '/asset-transfers/new', legacyType: 'asset_transfer' },
+      { title: FORM_LABELS.asset_transfer, description: '保管異動、借出、出售或報廢', href: '/asset-transfers/new', legacyType: 'asset_transfer' },
     ],
     records: [
       { label: '我的資產管理', href: '/assets/mine' },

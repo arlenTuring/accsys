@@ -336,10 +336,12 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
       const isProject = rawData.budgetScope === 'project';
       const targetProj = isUuid(rawData.targetProjectId) ? projById.get(rawData.targetProjectId) : undefined;
       const targetDept = isUuid(rawData.targetDepartmentId) ? deptById.get(rawData.targetDepartmentId) : undefined;
+      const newProjCode = textOf(rawData.newProjectCode);
+      const newProjName = textOf(rawData.newProjectName);
       const unitLabel = isProject
         ? targetProj
           ? cleanProjectOrDeptName(targetProj.name) || targetProj.code
-          : '專案預算'
+          : newProjName || newProjCode || '專案預算'
         : targetDept
           ? cleanProjectOrDeptName(targetDept.name) || targetDept.code
           : '部門預算';

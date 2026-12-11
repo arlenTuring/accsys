@@ -288,7 +288,7 @@ export function FieldsEditor({
           )}
           {!selectedField && !selectedSection && (
             <div className="space-y-4 text-sm">
-              <p className="text-td-muted">點選欄位或區段來編輯屬性；名稱、說明、選項等文字也可以直接在表單上點一下修改。</p>
+              <p className="text-td-muted">點選欄位或區段編輯屬性。</p>
               <div className="border-t border-dashed border-td-border pt-3">
                 <p className="text-xs font-semibold text-td-blue-dark">整張表單</p>
                 <label className="mt-2 flex items-start gap-2 text-td-blue-dark">

@@ -483,39 +483,35 @@ export function BudgetCodesManager({
     {
       id: 'projects',
       title: '主檔管理',
-      subtitle: '產品專案與營收專案主檔設定',
+      subtitle: '產品與營收專案設定',
       badge: projects.length,
     },
     {
       id: 'overview',
       title: '建立預算',
-      subtitle:
-        '預算規劃表清單（全公司統一的部門／指定部門／指定專案）・單筆寄送・兩步驟新增預算規劃（1. 定義預算代碼格式 ➔ 2. 預算代碼組合編列）',
+      subtitle: '預算規劃清單、新增與寄送',
       badge: budgetCodes.length,
     },
     {
       id: 'define',
       title: '建立預算',
-      subtitle:
-        '預算規劃表清單（全公司統一的部門／指定部門／指定專案）・單筆寄送・兩步驟新增預算規劃（1. 定義預算代碼格式 ➔ 2. 預算代碼組合編列）',
+      subtitle: '預算規劃清單、新增與寄送',
     },
     {
       id: 'dispatch',
       title: '建立預算',
-      subtitle:
-        '預算規劃表清單（全公司統一的部門／指定部門／指定專案）・單筆寄送・兩步驟新增預算規劃（1. 定義預算代碼格式 ➔ 2. 預算代碼組合編列）',
+      subtitle: '預算規劃清單、新增與寄送',
     },
     {
       id: 'management',
       title: '預算管理',
-      subtitle: '各部門及各專案撰寫回傳之預算表與預算變更表清單查詢（含今年度與歷年 1～12 月編列明細）',
+      subtitle: '部門與專案預算表、變更表查詢',
       badge: formRecords.length,
     },
     {
       id: 'analysis',
       title: '預算分析',
-      subtitle:
-        '各部門與各專案預算執行率・當前預算差異對照・標籤切換檢視全部門／全專案或指定部門／指定專案差異明細＆派發分析報告',
+      subtitle: '預算執行率、差異對照與分析報告',
     },
   ];
 
@@ -611,11 +607,8 @@ export function BudgetCodesManager({
                     </span>
                     <div>
                       <h2 className="text-base font-bold text-slate-900">
-                        建立預算編號組成格式與選擇單位範圍
+                        預算編號格式與單位範圍
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        設定全公司預算編號唯一值自動產生規則與檢視範圍，下方即顯示目前製作出來的預算項次名目。
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -873,14 +866,9 @@ export function BudgetCodesManager({
               <div>
                 <h2 className="text-base font-bold text-slate-900">
                   {overviewMode === 'department_items'
-                    ? `預算項次名目定義・各單位平行展開對照表（${filterYear === 'ALL' ? latestYear : filterYear} 年度）`
-                    : `已建檔預算編號定義清冊（共 ${budgetCodes.length} 筆，目前顯示 ${filteredCodes.length} 筆）`}
+                    ? `預算項次名目・各單位展開表（${filterYear === 'ALL' ? latestYear : filterYear} 年度）`
+                    : `已建檔預算編號清冊（${filteredCodes.length} / ${budgetCodes.length} 筆）`}
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {overviewMode === 'department_items'
-                    ? '呈現定義好的每一個預算項次名目（科目代碼、會計科目編號、科目名稱）如何依上方編號組成格式在各部門或各專案下平行展開成唯一預算編號。'
-                    : '檢視目前已建檔之預算編號、所屬部門／專案與會計科目定義（不顯示金額數據；金額與分析請至「頁籤 4：預算管理」查閱）。'}
-                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold">

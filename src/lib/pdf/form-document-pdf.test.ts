@@ -315,9 +315,8 @@ describe('Enterprise Form Document PDF Renderer', () => {
 
     expect(tableTitles).toEqual([
       '各類別費用統計總表',
-      '【交通費】報支明細（1 筆）',
-      '【車資】報支明細（1 筆）',
-      '【住宿費】報支明細（1 筆）',
+      '【交通費用】報支明細（2 筆）',
+      '【日支、住宿與雜費】報支明細（1 筆）',
     ]);
 
     const pdfBytes = await renderEnterpriseFormPdf({
@@ -341,9 +340,8 @@ describe('Enterprise Form Document PDF Renderer', () => {
     expect(compact).toContain('日支費');
     expect(compact).toContain('住宿費');
     expect(compact).toContain('雜費');
-    expect(compact).toContain('【交通費】報支明細');
-    expect(compact).toContain('【車資】報支明細');
-    expect(compact).toContain('【住宿費】報支明細');
+    expect(compact).toContain('【交通費用】報支明細');
+    expect(compact).toContain('【日支、住宿與雜費】報支明細');
     expect(compact).toContain('NT$5,830');
     expect(compact).toContain('公司應補發');
     expect(compact).toContain('NT$3,830');

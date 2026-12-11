@@ -116,7 +116,7 @@ export function ChatComposer({
   sendTitle,
   pending = false,
   attachmentsBusy = false,
-  placeholder = '輸入訊息，或把檔案拖進來…（按 Enter 傳送，Shift + Enter 換行）',
+  placeholder = '輸入訊息或拖入檔案…',
   sendLabel = '傳送',
   modelLabel = 'Gemini',
   quickPrompts,

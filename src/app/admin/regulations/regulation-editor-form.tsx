@@ -358,7 +358,7 @@ export function RegulationEditorForm(props: {
             規章條文全文 <span className="text-rose-500">*</span>
           </label>
           <p className="mt-0.5 text-xs text-td-muted">
-            儲存發布後，AI 助手將即時索引此條文內容，同仁詢問相關規定時可直接引用條文回答。
+            發布後即時同步至 AI 知識庫。
           </p>
           <textarea
             rows={18}
@@ -399,7 +399,7 @@ export function RegulationEditorForm(props: {
             <div>
               <h2 className="text-sm font-bold text-td-blue-dark">附加檔案（PDF／表單範本）</h2>
               <p className="text-xs text-td-muted">
-                除了連結 Google Drive 雲端檔案外，您也可直接上傳 PDF、Word、Excel 附表供同仁下載。
+                可上傳 PDF、Word、Excel 附表。
               </p>
             </div>
             <label className="btn-secondary cursor-pointer text-xs">

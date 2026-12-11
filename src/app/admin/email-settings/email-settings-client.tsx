@@ -357,14 +357,14 @@ export function EmailSettingsClient({
             </span>
             <div>
               <h2 className="text-sm font-semibold text-amber-950">
-                測試模式白名單安全防線已啟動（僅限發送至指定測試信箱）
+                測試白名單已啟用
               </h2>
               <p className="mt-0.5 text-xs text-amber-900">
-                目前系統所有簽核、採購、預算派發與財產盤點通知信，<strong>只會實際發送給白名單信箱</strong>（預設鎖定為{' '}
+                通知信僅寄送予白名單{' '}
                 <code className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-amber-950 ring-1 ring-amber-200">
                   {config.allowedTestRecipients.join(', ')}
                 </code>
-                ）。任何寄往其他同仁的信件皆會在伺服器端自動攔截並記錄於發信日誌，<strong>絕不會寄給您以外的人</strong>。
+                ，其餘收件人自動攔截並寫入日誌。
               </p>
             </div>
           </div>
@@ -447,7 +447,7 @@ export function EmailSettingsClient({
                   Google Service Account 憑證與寄件信箱設定
                 </h2>
                 <p className="mt-0.5 text-xs text-td-muted">
-                  上傳或貼上 Google Cloud 服務帳戶 JSON 金鑰，並指定委派發信的網域信箱位置。
+                  設定服務帳戶 JSON 金鑰與委派信箱。
                 </p>
               </div>
               <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-td-blue-dark">
@@ -549,9 +549,7 @@ export function EmailSettingsClient({
                   2. 委派發信信箱位置（DELEGATED_USER）
                 </label>
                 <p className="mb-1.5 text-[11px] text-td-muted">
-                  須為 Google Workspace 網域內實際存在的帳號或別名（如{' '}
-                  <code>turing-drive_mis@turing-drive.com</code> 或{' '}
-                  <code>no-reply@turing-drive.com</code>）
+                  Workspace 網域內信箱或別名
                 </p>
                 <input
                   type="email"
@@ -654,13 +652,13 @@ export function EmailSettingsClient({
                   🧪 立即發送測試信
                 </h3>
                 <p className="mt-0.5 text-xs text-td-muted">
-                  選擇任一系統功能模板，立即透過 Google Service Account 發送測試郵件至您的信箱。
+                  選擇模板發送測試信。
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  測試收件人信箱（僅限您的信箱）
+                  測試收件人信箱
                 </label>
                 <input
                   type="email"
@@ -669,8 +667,7 @@ export function EmailSettingsClient({
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-900"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  若輸入非白名單信箱，可測試系統防線是否正確攔截。目前的登入帳號為{' '}
-                  <code>{viewerEmail}</code>
+                  目前登入：<code>{viewerEmail}</code>
                 </p>
               </div>
 
@@ -1019,7 +1016,7 @@ export function EmailSettingsClient({
                 台灣智慧駕駛 (TURING DRIVE) 全系統 12 大真實工作情境與信箱通知實測
               </h3>
               <p className="mt-1 text-xs text-td-muted">
-                全數採用台灣智慧駕駛真實組織與員工帳號（阮振瑋 0017、楊為任 0053、張晏銘 0060、賴昭宇 0046、陳冠文 0032、汪怡伶 0075、許雲茹 0009、沈大維 0002、陳維隆 0001、吳旭東 0065），寄發情境通知信至目前設定之測試白名單信箱。
+                以組織帳號寄發情境通知信至測試白名單信箱。
               </p>
             </div>
             <button
@@ -1157,7 +1154,7 @@ export function EmailSettingsClient({
               最近發信與測試防線攔截紀錄
             </h3>
             <p className="mt-0.5 text-xs text-td-muted">
-              完整記錄每一筆透過 Gmail API 寄出的信件，以及因「測試白名單限制」被安全攔截的非本人信件。
+              Gmail API 發信與白名單攔截紀錄。
             </p>
           </div>
           {config.recentLogs.length === 0 ? (

@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { confirmDialog } from '@/app/components/dialog';
 import { SealEditionsPanel } from '@/app/components/seal-editions-panel';
 import {
   executeStampAndDeliverAction,
-  rerunAiPreplacementAction,
   saveSealWorkbenchDraftAction,
 } from '@/lib/seal-fulfillment/actions';
 import type {
@@ -14,7 +12,10 @@ import type {
   WorkbenchAttachmentItem,
   WorkbenchTaskDetail,
 } from '@/lib/seal-fulfillment/service';
-import type { SealPlacementBox } from '@/lib/signatures/pdf-stamp-engine';
+import {
+  createPerforationSliceBoxes,
+  type SealPlacementBox,
+} from '@/lib/signatures/pdf-stamp-engine';
 
 type RenderedPage = {
   pageIndex: number;
@@ -65,9 +66,6 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     detail.latestEditionNumber,
   );
   const latestEditionNumber = Math.max(optimisticEditionNumber, detail.latestEditionNumber);
-  const [hasSavedManualDraft, setHasSavedManualDraft] = useState(() =>
-    detail.attachments.some((a) => Boolean(a.hasManualAdjustments)),
-  );
 
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const dragRef = useRef<{
@@ -80,6 +78,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     origY: number;
     boxW: number;
     boxH: number;
+    isSlice: boolean;
   } | null>(null);
 
   const activeAtt: WorkbenchAttachmentItem | undefined = detail.attachments[activeAttIndex];
@@ -174,6 +173,34 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     };
   }, [activeAtt, pagesByAtt]);
 
+  // Materialize legacy non-box perforation settings into movable/deletable clipSlice boxes once pages load
+  useEffect(() => {
+    if (!activeAtt || activePages.length === 0) return;
+    setDrafts((prev) => {
+      const cur = prev[activeAtt.id];
+      if (!cur || !cur.enablePerforation || cur.placements.some((b) => Boolean(b.clipSlice))) {
+        return prev;
+      }
+      const perfId =
+        cur.perforationSealId ??
+        detail.sealsCatalog.find((s) => s.sealType === 'perforation')?.id ??
+        detail.sealsCatalog[0]?.id ??
+        null;
+      const perfAsset = perfId ? sealsById.get(perfId) : null;
+      if (!perfAsset) return prev;
+      const generated = createPerforationSliceBoxes(activePages, perfAsset);
+      if (generated.length === 0) return prev;
+      return {
+        ...prev,
+        [activeAtt.id]: {
+          ...cur,
+          perforationSealId: perfAsset.id,
+          placements: [...cur.placements, ...generated],
+        },
+      };
+    });
+  }, [activeAtt, activePages, detail.sealsCatalog, sealsById]);
+
   // Pointer drag tracking
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -185,8 +212,13 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
       if (rect.width <= 0 || rect.height <= 0) return;
       const dx = (e.clientX - d.startClientX) / rect.width;
       const dy = (e.clientY - d.startClientY) / rect.height;
-      const nextX = Math.max(0, Math.min(1 - d.boxW, d.origX + dx));
+      let nextX = Math.max(0, Math.min(1 - d.boxW, d.origX + dx));
       const nextY = Math.max(0, Math.min(1 - d.boxH, d.origY + dy));
+      // Gentle magnetic edge snap for perforation slices while keeping full free movement across the page
+      if (d.isSlice) {
+        if (nextX < 0.012) nextX = 0;
+        else if (nextX > 1 - d.boxW - 0.012) nextX = Math.max(0, 1 - d.boxW);
+      }
       setDrafts((prev) => {
         const cur = prev[d.attId];
         if (!cur) return prev;
@@ -257,84 +289,22 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     setDrafts((prev) => {
       const cur = prev[attId];
       if (!cur) return prev;
+      const removed = cur.placements.find((b) => b.id === boxId);
+      const nextPlacements = cur.placements.filter((b) => b.id !== boxId);
+      const stillHasPerfSlices = nextPlacements.some((b) => Boolean(b.clipSlice));
+      // If user deleted the last perforation slice box via ×, turn off enablePerforation so nothing is auto-stamped
+      const nextEnablePerf = removed?.clipSlice ? stillHasPerfSlices : cur.enablePerforation;
       return {
         ...prev,
         [attId]: {
           ...cur,
-          placements: cur.placements.filter((b) => b.id !== boxId),
+          placements: nextPlacements,
+          enablePerforation: nextEnablePerf,
+          perforationSealId: nextEnablePerf ? cur.perforationSealId : null,
         },
       };
     });
     if (selectedBoxId === boxId) setSelectedBoxId(null);
-  };
-
-  const hasLocalManualChanges = useMemo(() => {
-    if (hasSavedManualDraft) return true;
-    return detail.attachments.some((att) => {
-      const cur = drafts[att.id];
-      if (!cur) return false;
-      if (
-        cur.enablePerforation !== att.enablePerforation ||
-        cur.perforationSealId !== att.perforationSealId
-      ) {
-        return true;
-      }
-      const norm = (boxes: SealPlacementBox[]) =>
-        JSON.stringify(
-          boxes.map((b) => [b.sealId, b.pageIndex, b.xRatio, b.yRatio, b.widthMm, b.heightMm]),
-        );
-      return norm(cur.placements) !== norm(att.aiSuggestedPlacements);
-    });
-  }, [detail.attachments, drafts, hasSavedManualDraft]);
-
-  const resetToAiSuggested = async () => {
-    let confirmed = false;
-    if (hasLocalManualChanges) {
-      const ok = await confirmDialog({
-        title: '重新套用 AI 預蓋位置',
-        message: '將覆蓋目前已手動調整的印章位置，並還原為 AI 辨識之預蓋座標，是否確定？',
-        confirmLabel: '確定覆蓋',
-      });
-      if (!ok) return;
-      confirmed = true;
-    }
-
-    setBusy(true);
-    setBanner(null);
-    let res = await rerunAiPreplacementAction(detail.taskId, {
-      confirmOverwrite: confirmed,
-    });
-    if (!res.ok && 'requiresConfirm' in res && res.requiresConfirm) {
-      setBusy(false);
-      const ok = await confirmDialog({
-        title: '重新套用 AI 預蓋位置',
-        message: '將覆蓋目前已手動調整的印章位置，並還原為 AI 辨識之預蓋座標，是否確定？',
-        confirmLabel: '確定覆蓋',
-      });
-      if (!ok) return;
-      setBusy(true);
-      res = await rerunAiPreplacementAction(detail.taskId, { confirmOverwrite: true });
-    }
-    setBusy(false);
-    if (!res.ok) {
-      setBanner({ tone: 'err', text: res.error });
-      return;
-    }
-    setHasSavedManualDraft(false);
-    setDrafts((prev) => {
-      const next = { ...prev };
-      for (const refreshed of res.attachments) {
-        next[refreshed.attachmentId] = {
-          attachmentId: refreshed.attachmentId,
-          placements: refreshed.placements,
-          enablePerforation: refreshed.enablePerforation,
-          perforationSealId: refreshed.perforationSealId,
-        };
-      }
-      return next;
-    });
-    setBanner({ tone: 'ok', text: '已重新執行 AI 印鑑辨識並還原預蓋位置' });
-    router.refresh();
   };
 
   const onSaveDraftOnly = async () => {
@@ -350,7 +320,6 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
       setBanner({ tone: 'err', text: res.error });
       return;
     }
-    setHasSavedManualDraft(true);
     setBanner({ tone: 'ok', text: '已暫存印章調整位置（尚未產出正式版次與寄送）' });
   };
 
@@ -414,8 +383,6 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
   }, [colleagueQuery, detail.applicant.id, detail.colleagues]);
 
   const nextEdition = latestEditionNumber + 1;
-  const perforationSealAsset =
-    activeDraft?.perforationSealId ? sealsById.get(activeDraft.perforationSealId) : null;
 
   return (
     <div className="space-y-6">
@@ -440,80 +407,71 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
         <div className="grid gap-5 lg:grid-cols-[1fr_23rem]">
           {/* Left: Interactive AI-Preplaced PDF / Image Canvas */}
           <div className="space-y-4 min-w-0">
-            {/* Attachment Switcher + AI Status Bar */}
-            <div className="card space-y-3 p-4">
-              {detail.attachments.length > 1 && (
-                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-td-border pb-3">
-                  {detail.attachments.map((att, idx) => {
-                    const attDraft = drafts[att.id];
-                    const cnt = attDraft?.placements.length ?? 0;
-                    return (
+            {/* Attachment & Page Switcher */}
+            {(detail.attachments.length > 1 || activePages.length > 1) && (
+              <div className="card space-y-3 p-3.5">
+                {detail.attachments.length > 1 && (
+                  <div
+                    className={`flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar ${
+                      activePages.length > 1 ? 'border-b border-td-border pb-3' : ''
+                    }`}
+                  >
+                    {detail.attachments.map((att, idx) => {
+                      const attDraft = drafts[att.id];
+                      const faceCnt = (attDraft?.placements ?? []).filter(
+                        (b) => !b.clipSlice,
+                      ).length;
+                      const perfCnt = (attDraft?.placements ?? []).filter((b) =>
+                        Boolean(b.clipSlice),
+                      ).length;
+                      return (
+                        <button
+                          key={att.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveAttIndex(idx);
+                            setSelectedBoxId(null);
+                          }}
+                          className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            idx === activeAttIndex
+                              ? 'bg-td-blue text-white'
+                              : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                          }`}
+                        >
+                          附件 {idx + 1}：{att.fileName}（{faceCnt} 顆章
+                          {perfCnt > 0 || attDraft?.enablePerforation ? '＋騎縫' : ''}）
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activePages.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-medium text-td-muted">新增印章目標頁：</span>
+                    {activePages.map((p) => (
                       <button
-                        key={att.id}
+                        key={p.pageIndex}
                         type="button"
                         onClick={() => {
-                          setActiveAttIndex(idx);
-                          setSelectedBoxId(null);
+                          setActivePageIndex(p.pageIndex);
+                          pageRefs.current
+                            .get(p.pageIndex)
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         }}
-                        className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                          idx === activeAttIndex
-                            ? 'bg-td-blue text-white'
-                            : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                        className={`rounded px-2 py-0.5 font-mono text-xs transition ${
+                          activePageIndex === p.pageIndex
+                            ? 'bg-td-blue text-white font-semibold'
+                            : 'bg-slate-100 text-td-muted hover:text-td-blue-dark'
                         }`}
                       >
-                        附件 {idx + 1}：{att.fileName}（{cnt} 顆章
-                        {attDraft?.enablePerforation ? '＋騎縫' : ''}）
+                        第 {p.pageIndex + 1} 頁
                       </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-blue-200 bg-td-blue-light/55 px-3.5 py-2.5 text-xs">
-                <div className="space-y-1 min-w-0 flex-1">
-                  <p className="font-semibold text-td-blue-dark">
-                    AI 自動預蓋檢核結果（1:1 實體公釐比例預覽）
-                  </p>
-                  <p className="leading-5 text-slate-700">
-                    {activeAtt?.aiReason ??
-                      '系統已根據申請項目預放印鑑。請直接檢查下方紅章位置；若需調整可直接用滑鼠／觸控拖曳印章，或從右側點選新增其他印鑑。'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void resetToAiSuggested()}
-                  className="btn-secondary shrink-0 !px-2.5 !py-1 text-xs"
-                >
-                  重新套用 AI 預蓋位置
-                </button>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              {activePages.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="font-medium text-td-muted">新增印章目標頁：</span>
-                  {activePages.map((p) => (
-                    <button
-                      key={p.pageIndex}
-                      type="button"
-                      onClick={() => {
-                        setActivePageIndex(p.pageIndex);
-                        pageRefs.current
-                          .get(p.pageIndex)
-                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }}
-                      className={`rounded px-2 py-0.5 font-mono text-xs transition ${
-                        activePageIndex === p.pageIndex
-                          ? 'bg-td-blue text-white font-semibold'
-                          : 'bg-slate-100 text-td-muted hover:text-td-blue-dark'
-                      }`}
-                    >
-                      第 {p.pageIndex + 1} 頁
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
 
             {/* Document Canvas */}
             <div className="rounded-xl border border-td-border bg-slate-200/80 p-3 sm:p-5 space-y-6 max-h-[82dvh] overflow-y-auto">
@@ -526,23 +484,6 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                   const pageBoxes = (activeDraft?.placements ?? []).filter(
                     (b) => b.pageIndex === pg.pageIndex,
                   );
-                  const showRightHalfPerf =
-                    activeDraft?.enablePerforation &&
-                    perforationSealAsset &&
-                    activePages.length >= 2 &&
-                    pg.pageIndex < activePages.length - 1;
-                  const showLeftHalfPerf =
-                    activeDraft?.enablePerforation &&
-                    perforationSealAsset &&
-                    activePages.length >= 2 &&
-                    pg.pageIndex > 0;
-
-                  const perfWRatio = perforationSealAsset
-                    ? (perforationSealAsset.widthMm * 0.5) / Math.max(1, pg.widthMm)
-                    : 0;
-                  const perfHRatio = perforationSealAsset
-                    ? perforationSealAsset.heightMm / Math.max(1, pg.heightMm)
-                    : 0;
 
                   return (
                     <div
@@ -579,53 +520,24 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                           className="block w-full pointer-events-none"
                         />
 
-                        {/* Cross-page perforation live visual preview */}
-                        {showRightHalfPerf && perforationSealAsset && (
-                          <div
-                            title="跨頁騎縫章（右緣左半章預覽）"
-                            style={{
-                              right: 0,
-                              top: `${(0.5 - perfHRatio / 2) * 100}%`,
-                              width: `${perfWRatio * 100}%`,
-                              height: `${perfHRatio * 100}%`,
-                            }}
-                            className="pointer-events-none absolute overflow-hidden border-y border-l border-dashed border-red-400/70"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={perforationSealAsset.imageDataUrl}
-                              alt="騎縫章左半"
-                              className="h-full w-[200%] max-w-none object-fill opacity-85 mix-blend-multiply"
-                            />
-                          </div>
-                        )}
-                        {showLeftHalfPerf && perforationSealAsset && (
-                          <div
-                            title="跨頁騎縫章（左緣右半章預覽）"
-                            style={{
-                              left: 0,
-                              top: `${(0.5 - perfHRatio / 2) * 100}%`,
-                              width: `${perfWRatio * 100}%`,
-                              height: `${perfHRatio * 100}%`,
-                            }}
-                            className="pointer-events-none absolute overflow-hidden border-y border-r border-dashed border-red-400/70"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={perforationSealAsset.imageDataUrl}
-                              alt="騎縫章右半"
-                              style={{ transform: 'translateX(-50%)' }}
-                              className="h-full w-[200%] max-w-none object-fill opacity-85 mix-blend-multiply"
-                            />
-                          </div>
-                        )}
-
-                        {/* Draggable real 1:1 mm company seals */}
+                        {/* Draggable & deletable real 1:1 mm company seals (including sliced cross-page 騎縫章) */}
                         {pageBoxes.map((box) => {
                           const wRatio = Math.min(0.9, box.widthMm / Math.max(1, pg.widthMm));
                           const hRatio = Math.min(0.9, box.heightMm / Math.max(1, pg.heightMm));
                           const asset = sealsById.get(box.sealId);
                           const isSelected = selectedBoxId === box.id;
+                          const slice = box.clipSlice;
+                          const nearRightEdge = box.xRatio + wRatio > 0.92;
+                          const nearLeftEdge = box.xRatio < 0.08;
+                          const nearTopEdge = box.yRatio < 0.035;
+
+                          const sliceLabel = slice
+                            ? slice.sliceCount === 2
+                              ? slice.sliceIndex === 0
+                                ? '騎縫左半'
+                                : '騎縫右半'
+                              : `騎縫 ${slice.sliceIndex + 1}/${slice.sliceCount}`
+                            : null;
 
                           return (
                             <div
@@ -647,6 +559,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                                   origY: box.yRatio,
                                   boxW: wRatio,
                                   boxH: hRatio,
+                                  isSlice: Boolean(slice),
                                 };
                               }}
                               style={{
@@ -658,35 +571,63 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                               className={`group absolute cursor-grab active:cursor-grabbing rounded transition-shadow ${
                                 isSelected
                                   ? 'ring-2 ring-red-600 bg-red-50/15 z-20'
-                                  : 'ring-1 ring-dashed ring-red-500/60 hover:ring-2 hover:ring-red-600 z-10'
+                                  : 'ring-1 ring-dashed ring-red-500/70 hover:ring-2 hover:ring-red-600 z-10'
                               }`}
                             >
                               {asset ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={asset.imageDataUrl}
-                                  alt={box.sealName}
-                                  draggable={false}
-                                  className="h-full w-full object-contain opacity-90 mix-blend-multiply pointer-events-none"
-                                />
+                                slice ? (
+                                  <div className="h-full w-full overflow-hidden pointer-events-none">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={asset.imageDataUrl}
+                                      alt={`${box.sealName}（${sliceLabel}）`}
+                                      draggable={false}
+                                      style={{
+                                        width: `${slice.sliceCount * 100}%`,
+                                        maxWidth: 'none',
+                                        transform: `translateX(-${(slice.sliceIndex / slice.sliceCount) * 100}%)`,
+                                      }}
+                                      className="h-full object-fill opacity-90 mix-blend-multiply"
+                                    />
+                                  </div>
+                                ) : (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={asset.imageDataUrl}
+                                    alt={box.sealName}
+                                    draggable={false}
+                                    className="h-full w-full object-contain opacity-90 mix-blend-multiply pointer-events-none"
+                                  />
+                                )
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center bg-red-50/70 text-[10px] font-bold text-red-700">
                                   {box.sealName}
                                 </div>
                               )}
 
-                              <span className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
-                                {box.sealName}（{box.widthMm}×{box.heightMm}mm · 拖曳調整）
+                              <span
+                                className={`pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100 ${
+                                  nearLeftEdge
+                                    ? 'left-0'
+                                    : nearRightEdge
+                                      ? 'right-0'
+                                      : 'left-1/2 -translate-x-1/2'
+                                }`}
+                              >
+                                {box.sealName}
+                                {sliceLabel ? ` · ${sliceLabel}` : `（${box.widthMm}×${box.heightMm}mm）`} · 拖曳移動
                               </span>
 
                               <button
                                 type="button"
-                                title="移除此印章"
+                                title={sliceLabel ? `移除此頁${sliceLabel}` : '移除此印章'}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (activeAtt) removeBox(activeAtt.id, box.id);
                                 }}
-                                className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow hover:bg-red-700"
+                                className={`absolute flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow hover:bg-red-700 ${
+                                  nearRightEdge ? '-left-2.5' : '-right-2.5'
+                                } ${nearTopEdge ? 'top-0.5' : '-top-2'}`}
                               >
                                 ×
                               </button>
@@ -781,50 +722,133 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
               {/* Cross-page perforation toggle */}
               {activeAtt && activeDraft && (
                 <div className="rounded-lg border border-td-border bg-[#F8FAFC] p-3 space-y-2">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-td-blue-dark cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={activeDraft.enablePerforation}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        const defaultPerf =
-                          detail.sealsCatalog.find((s) => s.sealType === 'perforation')?.id ??
-                          detail.sealsCatalog[0]?.id ??
-                          null;
-                        setDrafts((prev) => ({
-                          ...prev,
-                          [activeAtt.id]: {
-                            ...prev[activeAtt.id]!,
-                            enablePerforation: checked,
-                            perforationSealId: checked
-                              ? (prev[activeAtt.id]!.perforationSealId ?? defaultPerf)
-                              : null,
-                          },
-                        }));
-                      }}
-                    />
-                    <span>啟用多頁跨頁騎縫章（自動對切印鑑於相鄰頁緣）</span>
-                  </label>
-                  {activeDraft.enablePerforation && (
-                    <select
-                      value={activeDraft.perforationSealId ?? ''}
-                      onChange={(e) =>
-                        setDrafts((prev) => ({
-                          ...prev,
-                          [activeAtt.id]: {
-                            ...prev[activeAtt.id]!,
-                            perforationSealId: e.target.value || null,
-                          },
-                        }))
-                      }
-                      className="base-select w-full rounded border border-td-border bg-white px-2.5 py-1.5 text-xs"
-                    >
-                      {detail.sealsCatalog.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}（{s.widthMm}×{s.heightMm}mm）
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-td-blue-dark cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={
+                          activeDraft.enablePerforation ||
+                          activeDraft.placements.some((b) => Boolean(b.clipSlice))
+                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          const defaultPerfId =
+                            activeDraft.perforationSealId ??
+                            detail.sealsCatalog.find((s) => s.sealType === 'perforation')?.id ??
+                            detail.sealsCatalog[0]?.id ??
+                            null;
+                          const perfAsset = defaultPerfId ? sealsById.get(defaultPerfId) : null;
+                          setDrafts((prev) => {
+                            const cur = prev[activeAtt.id]!;
+                            const withoutPerf = cur.placements.filter((b) => !b.clipSlice);
+                            const added =
+                              checked && perfAsset && activePages.length > 0
+                                ? createPerforationSliceBoxes(activePages, perfAsset)
+                                : [];
+                            return {
+                              ...prev,
+                              [activeAtt.id]: {
+                                ...cur,
+                                enablePerforation: checked,
+                                perforationSealId: checked ? defaultPerfId : null,
+                                placements: [...withoutPerf, ...added],
+                              },
+                            };
+                          });
+                        }}
+                      />
+                      <span>跨頁騎縫章（可拖曳移動／點 × 單獨刪除）</span>
+                    </label>
+                  </div>
+                  {(activeDraft.enablePerforation ||
+                    activeDraft.placements.some((b) => Boolean(b.clipSlice))) && (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={
+                          activeDraft.perforationSealId ??
+                          activeDraft.placements.find((b) => Boolean(b.clipSlice))?.sealId ??
+                          ''
+                        }
+                        onChange={(e) => {
+                          const nextSealId = e.target.value || null;
+                          const nextAsset = nextSealId ? sealsById.get(nextSealId) : null;
+                          setDrafts((prev) => {
+                            const cur = prev[activeAtt.id]!;
+                            const nextPlacements = nextAsset
+                              ? cur.placements.map((b) => {
+                                  if (!b.clipSlice) return b;
+                                  const pg = activePages.find((p) => p.pageIndex === b.pageIndex);
+                                  const pgW = Math.max(1, pg?.widthMm ?? 210);
+                                  const oldWRatio = b.widthMm / pgW;
+                                  const newWidthMm = Number(
+                                    (nextAsset.widthMm / b.clipSlice.sliceCount).toFixed(2),
+                                  );
+                                  const newWRatio = Math.min(0.45, newWidthMm / pgW);
+                                  const wasRightFlush = b.xRatio + oldWRatio > 0.96;
+                                  return {
+                                    ...b,
+                                    sealId: nextAsset.id,
+                                    sealName: nextAsset.name,
+                                    sealType: nextAsset.sealType,
+                                    widthMm: newWidthMm,
+                                    heightMm: nextAsset.heightMm,
+                                    xRatio: wasRightFlush
+                                      ? Number(Math.max(0, 1 - newWRatio).toFixed(4))
+                                      : b.xRatio,
+                                  };
+                                })
+                              : cur.placements;
+                            return {
+                              ...prev,
+                              [activeAtt.id]: {
+                                ...cur,
+                                perforationSealId: nextSealId,
+                                placements: nextPlacements,
+                              },
+                            };
+                          });
+                        }}
+                        className="base-select min-w-0 flex-1 rounded border border-td-border bg-white px-2 py-1.5 text-xs"
+                      >
+                        {detail.sealsCatalog.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}（{s.widthMm}×{s.heightMm}mm）
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        title="重新產生各頁邊緣騎縫章"
+                        onClick={() => {
+                          const perfId =
+                            activeDraft.perforationSealId ??
+                            detail.sealsCatalog.find((s) => s.sealType === 'perforation')?.id ??
+                            detail.sealsCatalog[0]?.id ??
+                            null;
+                          const perfAsset = perfId ? sealsById.get(perfId) : null;
+                          if (!perfAsset || activePages.length === 0) return;
+                          setDrafts((prev) => {
+                            const cur = prev[activeAtt.id]!;
+                            const withoutPerf = cur.placements.filter((b) => !b.clipSlice);
+                            return {
+                              ...prev,
+                              [activeAtt.id]: {
+                                ...cur,
+                                enablePerforation: true,
+                                perforationSealId: perfAsset.id,
+                                placements: [
+                                  ...withoutPerf,
+                                  ...createPerforationSliceBoxes(activePages, perfAsset),
+                                ],
+                              },
+                            };
+                          });
+                        }}
+                        className="btn-secondary shrink-0 !px-2 !py-1.5 text-[11px]"
+                      >
+                        重設位置
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -837,7 +861,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                   選擇蓋章完成後寄送對象
                 </h2>
                 <p className="text-xs text-td-muted">
-                  收件人將收到系統用印完成通知、版次紀錄與正式用印 PDF。
+                  寄送正式用印 PDF 與通知。
                 </p>
               </div>
 
@@ -964,7 +988,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
 
               {detail.latestEditionNumber > 0 && (
                 <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-4 text-amber-900">
-                  此單據已有 v1{detail.latestEditionNumber > 1 ? `～v${detail.latestEditionNumber}` : ''} 版次。本次送出將新增「第 {nextEdition} 版 (v{nextEdition})」，舊版次檔案與紀錄會完整保留，申請人會同時看到所有版次。
+                  送出將新增 v{nextEdition}，舊版次保留。
                 </p>
               )}
 

@@ -335,7 +335,7 @@ function RoleEditorDialog({
           <h2 id={titleId} className="text-lg font-bold text-td-blue-dark">
             {creating ? '新增權限角色' : `修改「${mode.role.name}」`}
           </h2>
-          <p className="mt-1 text-xs text-td-muted">勾選此角色需要的系統權限；儲存後可在帳號綁定頁指派給員工。</p>
+          <p className="mt-1 text-xs text-td-muted">勾選系統權限。</p>
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">

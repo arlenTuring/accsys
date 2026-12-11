@@ -99,12 +99,12 @@ function SyncStatus({ data, idMismatch }: { data: DirectoryPageData; idMismatch:
       </dl>
       {data.snapshotCount === 0 && (
         <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          尚無目錄快照。Workspace 授權完成並執行同步後，這裡才會列出新進、異動與離職人員。授權前請在「員工」頁手動維護或匯入 Excel。
+          尚無目錄快照，同步後顯示人員異動。
         </p>
       )}
       {idMismatch && (
         <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          目前沒有任何登入綁定能對應到目錄帳號，目錄帳號 ID 可能與 Google 登入的帳號 ID 不同。在確認之前，請勿依本頁的新進或離職清單操作，並先檢查同步設定。
+          無登入綁定對應目錄帳號，請先檢查同步設定。
         </p>
       )}
       {data.runs.length > 0 && (

@@ -214,42 +214,43 @@ function buildTravelCostPdfBlocks(params: {
     },
   ];
 
-  grouped.activeGroups.forEach((group, groupIdx) => {
-    const isLastGroup = groupIdx === grouped.activeGroups.length - 1;
+  grouped.activeSections.forEach((section, secIdx) => {
+    const isLastSection = secIdx === grouped.activeSections.length - 1;
     const showRouteOrMileage =
-      group.meta.hasRoute ||
-      group.meta.hasMileage ||
-      group.entries.some(
+      section.meta.hasRoute ||
+      section.meta.hasMileage ||
+      section.entries.some(
         (e) =>
           Boolean(String(e.row.fromStation ?? '').trim()) ||
           Boolean(String(e.row.toStation ?? '').trim()) ||
           (String(e.row.mileage ?? '').trim() !== '' && Number(e.row.mileage) > 0)
       );
 
-    const groupFooter: FormPdfTableBlock['footerRows'] = [
+    const sectionFooter: FormPdfTableBlock['footerRows'] = [
       {
-        label: `${group.category}小計（${group.entries.length} 筆）`,
-        value: `NT$ ${formatAmount(group.subtotalNumber)}`,
-        emphasize: !isLastGroup,
+        label: `${section.label}小計（${section.entries.length} 筆）`,
+        value: `NT$ ${formatAmount(section.subtotalNumber)}`,
+        emphasize: !isLastSection,
       },
-      ...(isLastGroup ? summaryFooter : []),
+      ...(isLastSection ? summaryFooter : []),
     ];
 
     blocks.push({
       kind: 'table',
-      title: `【${group.category}】報支明細（${group.entries.length} 筆）`,
+      title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
       columns: [
         { header: '#', align: 'center', weight: 0.42 },
+        { header: '項目', align: 'center', weight: 0.85 },
         { header: '日期', align: 'center', weight: 0.95 },
         ...(showRouteOrMileage
-          ? [{ header: '起訖站／里程', align: 'left' as const, weight: 1.45 }]
+          ? [{ header: '起訖站／里程', align: 'left' as const, weight: 1.4 }]
           : []),
-        { header: '備註說明', align: 'left', weight: showRouteOrMileage ? 2.1 : 3.2 },
+        { header: '備註說明', align: 'left', weight: showRouteOrMileage ? 1.85 : 2.8 },
         { header: '原幣金額', align: 'right', weight: 1.15 },
         { header: '匯率', align: 'right', weight: 0.65 },
         { header: '新臺幣金額', align: 'right', weight: 1.2 },
       ],
-      rows: group.entries.map((entry, idx) => {
+      rows: section.entries.map((entry, idx) => {
         const r = entry.row;
         const fromSt = String(r.fromStation ?? '').trim();
         const toSt = String(r.toStation ?? '').trim();
@@ -264,6 +265,7 @@ function buildTravelCostPdfBlocks(params: {
 
         return [
           String(idx + 1),
+          entry.category,
           formatDay(r.expenseDate),
           ...(showRouteOrMileage ? [`${routeParts || '—'}${mileagePart}`] : []),
           String(r.summary ?? '').trim() || '—',
@@ -272,7 +274,7 @@ function buildTravelCostPdfBlocks(params: {
           formatAmount(rowTwd),
         ];
       }),
-      footerRows: groupFooter,
+      footerRows: sectionFooter,
     });
   });
 

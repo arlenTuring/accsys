@@ -235,8 +235,8 @@ function QuickImportPanel({ onClose }: { onClose: () => void }) {
 
       <p className="text-xs text-td-muted">
         {importMode === 'full23'
-          ? '適用公司標準「財產保管清冊（23 欄）」工作表，先產生差異預覽、確認無誤後寫入。'
-          : '第一列為標題，欄位依序：財產編號｜財產名稱｜數量｜保管人工號｜保管地點｜狀態｜備註。'}
+          ? '標準 23 欄清冊：預覽確認後寫入。'
+          : '欄位：財編｜名稱｜數量｜工號｜地點｜狀態｜備註。'}
       </p>
 
       {error && <p className="text-xs font-medium text-red-700">{error}</p>}
@@ -648,9 +648,6 @@ export function AssetRegisterManager({
               <h2 className="text-sm font-semibold text-td-blue-dark">
                 {editing ? `編輯財產 ${draft.tag}` : '新增財產'}
               </h2>
-              <p className="text-xs text-td-muted">
-                支援《財產保管清冊》完整欄位維護。
-              </p>
             </div>
             <div className="flex items-center gap-2">
               <button

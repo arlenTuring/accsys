@@ -533,6 +533,17 @@ export type WorkbenchTaskDetail = {
   editions: SealEditionView[];
 };
 
+function parseClipSlice(raw: unknown): SealPlacementBox['clipSlice'] | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const c = raw as Record<string, unknown>;
+  const sliceCount = Math.floor(Number(c.sliceCount) || 0);
+  const sliceIndex = Math.floor(Number(c.sliceIndex) || 0);
+  if (sliceCount < 2 || sliceCount > 24 || sliceIndex < 0 || sliceIndex >= sliceCount) {
+    return undefined;
+  }
+  return { sliceIndex, sliceCount };
+}
+
 function sanitizeBoxes(raw: unknown): SealPlacementBox[] {
   if (!Array.isArray(raw)) return [];
   const out: SealPlacementBox[] = [];
@@ -546,16 +557,18 @@ function sanitizeBoxes(raw: unknown): SealPlacementBox[] {
         ? o.sealType
         : 'other'
     ) as CompanySealTypeCode;
+    const clipSlice = parseClipSlice(o.clipSlice);
     out.push({
       id: typeof o.id === 'string' && o.id ? o.id.slice(0, 64) : crypto.randomUUID(),
       sealId,
       sealName: typeof o.sealName === 'string' ? o.sealName.slice(0, 60) : '公司印章',
       sealType,
       pageIndex: Math.max(0, Math.min(200, Math.floor(Number(o.pageIndex) || 0))),
-      xRatio: Math.max(0, Math.min(0.98, Number(o.xRatio) || 0)),
-      yRatio: Math.max(0, Math.min(0.98, Number(o.yRatio) || 0)),
-      widthMm: Math.max(5, Math.min(120, Number(o.widthMm) || 30)),
+      xRatio: Math.max(0, Math.min(0.998, Number(o.xRatio) || 0)),
+      yRatio: Math.max(0, Math.min(0.995, Number(o.yRatio) || 0)),
+      widthMm: Math.max(clipSlice ? 1.5 : 5, Math.min(120, Number(o.widthMm) || 30)),
       heightMm: Math.max(5, Math.min(120, Number(o.heightMm) || 30)),
+      ...(clipSlice ? { clipSlice } : {}),
     });
   }
   return out;
@@ -1257,6 +1270,7 @@ export async function rerunAiPreplacementForTask(
         placements: SealPlacementBox[];
         enablePerforation: boolean;
         perforationSealId: string | null;
+        aiReason: string | null;
       }[];
     }
   | { ok: false; error: string; requiresConfirm?: boolean }
@@ -1291,10 +1305,17 @@ export async function rerunAiPreplacementForTask(
       const cur = sanitizeBoxes(p.placements);
       const ai = sanitizeBoxes(p.aiSuggestedPlacements);
       if (cur.length === 0 && ai.length === 0) return false;
-      return (
-        JSON.stringify(cur.map((b) => [b.sealId, b.pageIndex, b.xRatio, b.yRatio, b.widthMm, b.heightMm])) !==
-        JSON.stringify(ai.map((b) => [b.sealId, b.pageIndex, b.xRatio, b.yRatio, b.widthMm, b.heightMm]))
-      );
+      const boxKey = (b: SealPlacementBox) => [
+        b.sealId,
+        b.pageIndex,
+        b.xRatio,
+        b.yRatio,
+        b.widthMm,
+        b.heightMm,
+        b.clipSlice?.sliceIndex ?? null,
+        b.clipSlice?.sliceCount ?? null,
+      ];
+      return JSON.stringify(cur.map(boxKey)) !== JSON.stringify(ai.map(boxKey));
     });
     if (hasManual) {
       return {
@@ -1322,6 +1343,7 @@ export async function rerunAiPreplacementForTask(
       placements: sanitizeBoxes(p.placements),
       enablePerforation: Boolean(p.enablePerforation),
       perforationSealId: p.perforationSealId ?? null,
+      aiReason: p.aiReason ?? null,
     })),
   };
 }

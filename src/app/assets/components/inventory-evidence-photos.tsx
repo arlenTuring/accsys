@@ -254,7 +254,7 @@ export function InventoryEvidencePhotos({
             <path d="m4.5 14 3.6-3.4a1 1 0 0 1 1.4 0l2.3 2.1 1.7-1.6a1 1 0 0 1 1.4 0l2.6 2.5" />
           </svg>
           <span>
-            位置／實況佐證照片
+            佐證照片
             {photos.length > 0 && (
               <span className="ml-1.5 rounded bg-td-blue-light px-1.5 py-0.5 font-mono text-[11px] font-bold text-td-blue">
                 {photos.length} 張
@@ -298,7 +298,7 @@ export function InventoryEvidencePhotos({
                   : ''
               }`}
             >
-              拍照佐證
+              拍照
             </label>
 
             <label
@@ -324,7 +324,7 @@ export function InventoryEvidencePhotos({
                   ? `上傳中 (${uploadingCount})…`
                   : photos.length > 0
                     ? `新增照片 (${photos.length}/${MAX_INVENTORY_LINE_PHOTOS})`
-                    : '上傳所在位置照片'}
+                    : '上傳照片'}
               </span>
             </label>
           </div>
@@ -345,15 +345,13 @@ export function InventoryEvidencePhotos({
             setDragOver(false);
             void handleFilesSelected(e.dataTransfer.files);
           }}
-          className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2.5 text-xs transition ${
+          className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-xs transition ${
             dragOver
               ? 'border-td-blue bg-td-blue-light text-td-blue-dark'
               : 'border-slate-300 bg-white/90 text-td-muted hover:border-td-blue/60 hover:bg-slate-50/80'
           }`}
         >
-          <span>
-            若物品不在原登記位置，請上傳現場照片佐證目前存放地點（支援拖曳或點擊選取，上傳後立即同步至盤點人清單）
-          </span>
+          <span>拖曳或點擊上傳照片</span>
           <span className="shrink-0 font-mono text-[11px] text-slate-500">
             最多 {MAX_INVENTORY_LINE_PHOTOS} 張
           </span>

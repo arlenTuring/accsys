@@ -7,7 +7,11 @@ import { loadAttachmentPanelExtras } from '@/lib/attachments/analysis-queries';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { approveTravelExpenseStep, returnTravelExpenseStep, withdrawTravelExpense } from '@/lib/travel-expenses/actions';
-import { CURRENCY_LABELS, TRAVEL_COST_CATEGORIES } from '@/lib/travel-expenses/constants';
+import {
+  CURRENCY_LABELS,
+  getTravelCategoryMeta,
+  TRAVEL_COST_CATEGORIES,
+} from '@/lib/travel-expenses/constants';
 import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
 import { getTravelExpenseDetail } from '@/lib/travel-expenses/queries';
 import { ROLE_LABELS, STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
@@ -168,38 +172,59 @@ export default async function TravelExpenseDetailPage({
 
       <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（依費用類別分塊統計）</h2>
+          <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（交通費用／日支、住宿與雜費）</h2>
           <span className="text-xs text-td-muted">共 {detail.costItems.length} 筆報支明細</span>
         </div>
 
-        {/* 圖 1 風格：各類別費用統計總表 */}
+        {/* 各類別費用統計總表（兩大類別群組 + 6 個細項標籤 + 報支總額） */}
         <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3 print:p-2">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] print:min-w-0 border-collapse bg-white text-sm">
               <thead>
-                <tr className="bg-[#EEF4FF] text-xs font-semibold text-td-blue-dark">
-                  {groupedCosts.groups.map((g) => (
-                    <th key={g.category} className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap">
-                      {g.category}
+                <tr className="bg-[#E6EEFF] text-xs font-semibold text-td-blue-dark">
+                  {groupedCosts.sections.map((sec) => (
+                    <th
+                      key={sec.key}
+                      colSpan={Math.max(1, sec.tagGroups.length)}
+                      className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap"
+                    >
+                      <span className="font-bold">{sec.label}</span>
+                      <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                        NT$ {money(sec.subtotalNumber)}
+                      </span>
                     </th>
                   ))}
-                  <th className="border border-[#CBD5E1] bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap">
+                  <th
+                    rowSpan={2}
+                    className="border border-[#CBD5E1] bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                  >
                     報支總額 (NT$)
                   </th>
+                </tr>
+                <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
+                  {groupedCosts.sections.flatMap((sec) =>
+                    sec.tagGroups.map((g) => (
+                      <th key={g.category} className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap">
+                        {g.category}
+                      </th>
+                    ))
+                  )}
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  {groupedCosts.groups.map((g) => (
-                    <td
-                      key={g.category}
-                      className={`border border-[#CBD5E1] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
-                        g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
-                      }`}
-                    >
-                      {money(g.subtotalNumber)}
-                    </td>
-                  ))}
+                  {groupedCosts.sections.flatMap((sec) =>
+                    sec.tagGroups.map((g) => (
+                      <td
+                        key={g.category}
+                        className={`border border-[#CBD5E1] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
+                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                        }`}
+                      >
+                        {money(g.subtotalNumber)}
+                      </td>
+                    ))
+                  )}
                   <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                     NT$ {money(detail.totalAmount)}
                   </td>
@@ -209,41 +234,53 @@ export default async function TravelExpenseDetailPage({
           </div>
         </div>
 
-        {/* 各費用類別切開之獨立明細表與小計 */}
+        {/* 合併為兩大費用類別之明細表與小計 */}
         <div className="space-y-3">
-          {groupedCosts.activeGroups.map((group) => {
+          {groupedCosts.activeSections.map((section) => {
             const showRoute =
-              group.meta.hasRoute ||
-              group.entries.some((e) => Boolean(e.row.fromStation) || Boolean(e.row.toStation));
-            const showMileage =
-              group.meta.hasMileage ||
-              group.entries.some((e) => Boolean(e.row.mileage));
+              section.meta.hasRoute ||
+              section.entries.some((e) => Boolean(e.row.fromStation) || Boolean(e.row.toStation));
+            const showMileage = section.entries.some((e) => Boolean(e.row.mileage));
 
             return (
               <div
-                key={group.category}
+                key={section.key}
                 className="rounded-lg border border-td-border bg-white overflow-hidden break-inside-avoid"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-td-blue-dark">{group.category}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-td-blue-dark">{section.label}</span>
                     <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-[11px] font-semibold text-td-blue tabular-nums">
-                      {group.entries.length} 筆
+                      {section.entries.length} 筆
                     </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {section.tagGroups
+                        .filter((tg) => tg.entries.length > 0)
+                        .map((tg) => (
+                          <span
+                            key={tg.category}
+                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                          >
+                            <span>{tg.category}</span>
+                            <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
+                          </span>
+                        ))}
+                    </div>
                   </div>
                   <div className="text-xs">
-                    <span className="text-td-muted">{group.category}小計：</span>
+                    <span className="text-td-muted">{section.label}小計：</span>
                     <span className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
-                      NT$ {money(group.subtotalNumber)}
+                      NT$ {money(section.subtotalNumber)}
                     </span>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] print:min-w-0 border-collapse">
+                  <table className="w-full min-w-[660px] print:min-w-0 border-collapse">
                     <thead>
                       <tr>
                         <th className={`${th} w-10`}>#</th>
+                        <th className={`${th} w-24 whitespace-nowrap`}>項目</th>
                         <th className={`${th} w-28`}>日期</th>
                         {showRoute && (
                           <>
@@ -260,11 +297,19 @@ export default async function TravelExpenseDetailPage({
                       </tr>
                     </thead>
                     <tbody>
-                      {group.entries.map((entry, idx) => {
+                      {section.entries.map((entry, idx) => {
                         const c = entry.row;
+                        const rowMeta = getTravelCategoryMeta(entry.category);
                         return (
                           <tr key={c.lineNo}>
                             <td className={`${td} text-center font-mono text-xs text-td-muted tabular-nums`}>{idx + 1}</td>
+                            <td className={`${td} text-center whitespace-nowrap`}>
+                              <span
+                                className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${rowMeta.badgeCls}`}
+                              >
+                                {entry.category}
+                              </span>
+                            </td>
                             <td className={`${td} text-center whitespace-nowrap`}>{day(c.expenseDate)}</td>
                             {showRoute && (
                               <>
@@ -291,13 +336,13 @@ export default async function TravelExpenseDetailPage({
                     <tfoot>
                       <tr className="bg-slate-50">
                         <td
-                          colSpan={5 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
+                          colSpan={7 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
                           className={`${td} text-right text-xs font-semibold text-td-muted`}
                         >
-                          {group.category}小計
+                          {section.label}小計（共 {section.entries.length} 筆）
                         </td>
                         <td className={`${td} text-right font-mono font-bold tabular-nums text-td-blue-dark`}>
-                          NT$ {money(group.subtotalNumber)}
+                          NT$ {money(section.subtotalNumber)}
                         </td>
                       </tr>
                     </tfoot>
@@ -311,7 +356,7 @@ export default async function TravelExpenseDetailPage({
         {/* 最終總額與預支沖抵彙總 */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-4 py-3 break-inside-avoid">
           <span className="text-xs font-medium text-td-muted">
-            共 {groupedCosts.activeGroups.length} 個費用類別、{detail.costItems.length} 筆明細
+            共 {groupedCosts.activeSections.length} 大費用類別、{detail.costItems.length} 筆明細
           </span>
           <div className="flex flex-wrap items-baseline gap-4">
             {Number(detail.advanceAmount) > 0 && (

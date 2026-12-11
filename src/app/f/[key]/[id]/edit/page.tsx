@@ -17,7 +17,7 @@ export default async function EditDesignerFormPage({ params }: { params: Promise
       <CustomForm
         formKey={detail.key}
         name={detail.name}
-        description={detail.canResubmit ? '已退回：修改後重新送出，會依目前的組織資料重新產生簽核流程。' : ''}
+        description={detail.canResubmit ? '已退回：修改後重送將重算簽核流程。' : ''}
         schema={detail.schema}
         options={detail.options}
         today={taipeiToday()}

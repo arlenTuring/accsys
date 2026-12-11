@@ -308,8 +308,8 @@ export function DraftPanel({
           </p>
           <p className="mt-1 text-sm text-td-muted">
             {panel?.resubmit
-              ? `會更新原單 ${panel.resubmit.formNumber} 並重新進入簽核，不會產生新單號。`
-              : '送出後會建立正式單據並進入簽核，不能再以草稿修改。'}
+              ? `更新原單 ${panel.resubmit.formNumber} 重新送簽。`
+              : '送出後進入簽核。'}
           </p>
           {confirming.rows.length > 0 && (
             <ul className="mt-2 space-y-0.5 text-sm">

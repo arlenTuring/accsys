@@ -484,7 +484,7 @@ export function DesignCanvas({
             申請人
             <Req />
           </p>
-          <p className="mt-1 text-xs text-td-muted">以經辦身分替其他同仁申請時請改選申請人；申請人需先在系統確認，才會送主管簽核。</p>
+          <p className="mt-1 text-xs text-td-muted">代填時請改選申請人（需本人確認後送主管簽核）。</p>
           <div inert className="pointer-events-none mt-2 md:w-1/2">
             <select className={`${inputCls} !bg-white`} defaultValue="">
               <option value="">（申請人）</option>

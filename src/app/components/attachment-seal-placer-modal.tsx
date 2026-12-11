@@ -10,7 +10,10 @@ import type {
   SealCatalogEntry,
 } from '@/lib/signatures/attachment-placements';
 import { MM_TO_PDF_PT } from '@/lib/signatures/constants';
-import type { SealPlacementBox } from '@/lib/signatures/pdf-stamp-engine';
+import {
+  createPerforationSliceBoxes,
+  type SealPlacementBox,
+} from '@/lib/signatures/pdf-stamp-engine';
 
 type TextAnchor = {
   text: string;
@@ -330,7 +333,6 @@ export function AttachmentSealPlacerModal({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
 
   const [config, setConfig] = useState<AttachmentSealPlacementConfig | null>(null);
   const [pages, setPages] = useState<RenderedPageSheet[]>([]);
@@ -380,8 +382,25 @@ export function AttachmentSealPlacerModal({
         setEnablePerforation(cfg.enablePerforation);
 
         if (cfg.placements.length > 0 || cfg.enablePerforation) {
-          setBoxes(cfg.placements);
-          const firstBoxPage = cfg.placements[0]?.pageIndex ?? 0;
+          let initialBoxes = cfg.placements;
+          if (
+            cfg.enablePerforation &&
+            !initialBoxes.some((b) => Boolean(b.clipSlice)) &&
+            renderedPages.length > 0
+          ) {
+            const perfEntry =
+              cfg.sealsCatalog.find((s) => s.id === defaultPerfSeal) ??
+              cfg.sealsCatalog[0] ??
+              null;
+            if (perfEntry) {
+              initialBoxes = [
+                ...initialBoxes,
+                ...createPerforationSliceBoxes(renderedPages, perfEntry),
+              ];
+            }
+          }
+          setBoxes(initialBoxes);
+          const firstBoxPage = initialBoxes[0]?.pageIndex ?? 0;
           setActivePageIndex(Math.min(Math.max(0, firstBoxPage), renderedPages.length - 1));
         } else if (cfg.canEditPlacements && cfg.sealsCatalog.length > 0) {
           const suggested = smartSuggestBoxes(
@@ -391,7 +410,6 @@ export function AttachmentSealPlacerModal({
           );
           setBoxes(suggested.boxes);
           setActivePageIndex(suggested.targetPageIndex);
-          if (suggested.reason) setHint(suggested.reason);
         }
       } catch (err) {
         if (!cancelled) {
@@ -431,14 +449,6 @@ export function AttachmentSealPlacerModal({
     [activePageIndex, activeSheet, boxes],
   );
 
-  const handleSmartReDetect = () => {
-    if (!config || pages.length === 0) return;
-    const suggested = smartSuggestBoxes(pages, config.sealsCatalog, config.companyKeywords);
-    setBoxes(suggested.boxes);
-    setActivePageIndex(suggested.targetPageIndex);
-    setHint(suggested.reason || '已重新預放印鑑位置');
-  };
-
   const handleBoxPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     box: SealPlacementBox,
@@ -469,12 +479,18 @@ export function AttachmentSealPlacerModal({
     setBoxes((prev) =>
       prev.map((b) => {
         if (b.id !== drag.boxId) return b;
-        const maxX = Math.max(0.02, 1 - b.widthMm / activeSheet.widthMm);
-        const maxY = Math.max(0.02, 1 - b.heightMm / activeSheet.heightMm);
+        const boxW = b.widthMm / activeSheet.widthMm;
+        const maxX = Math.max(0, 1 - boxW);
+        const maxY = Math.max(0, 1 - b.heightMm / activeSheet.heightMm);
+        let nextX = Math.max(0, Math.min(maxX, drag.origXRatio + dxRatio));
+        if (b.clipSlice) {
+          if (nextX < 0.012) nextX = 0;
+          else if (nextX > maxX - 0.012) nextX = maxX;
+        }
         return {
           ...b,
-          xRatio: Math.max(0, Math.min(maxX, drag.origXRatio + dxRatio)),
-          yRatio: Math.max(0, Math.min(maxY, drag.origYRatio + dyRatio)),
+          xRatio: Number(nextX.toFixed(4)),
+          yRatio: Number(Math.max(0, Math.min(maxY, drag.origYRatio + dyRatio)).toFixed(4)),
         };
       }),
     );
@@ -492,7 +508,14 @@ export function AttachmentSealPlacerModal({
   };
 
   const handleRemoveBox = (boxId: string) => {
-    setBoxes((prev) => prev.filter((b) => b.id !== boxId));
+    setBoxes((prev) => {
+      const removed = prev.find((b) => b.id === boxId);
+      const next = prev.filter((b) => b.id !== boxId);
+      if (removed?.clipSlice && !next.some((b) => Boolean(b.clipSlice))) {
+        setEnablePerforation(false);
+      }
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -531,7 +554,7 @@ export function AttachmentSealPlacerModal({
               電子用印位置設定 — {fileName}
             </h2>
             <p className="text-xs text-slate-500">
-              紅框依紙本真實公釐（mm）1:1 比例顯示；簽核未完成前僅顯示預定位置虛線框，核准通過後系統自動壓印正式印鑑。
+              1:1 實體比例預覽；簽核通過後壓印正式印鑑。
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -576,11 +599,6 @@ export function AttachmentSealPlacerModal({
                   {error}
                 </div>
               )}
-              {hint && (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                  {hint}
-                </div>
-              )}
 
               {config && config.sealsCatalog.length === 0 ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
@@ -597,15 +615,6 @@ export function AttachmentSealPlacerModal({
                       <span className="text-xs font-semibold text-slate-700">
                         點選印鑑加入本頁（第 {activePageIndex + 1} 頁）
                       </span>
-                      {config?.canEditPlacements && (
-                        <button
-                          type="button"
-                          onClick={handleSmartReDetect}
-                          className="text-[11px] font-semibold text-td-blue hover:underline"
-                        >
-                          智慧重新預放
-                        </button>
-                      )}
                     </div>
                     <div className="grid grid-cols-1 gap-1.5">
                       {config?.sealsCatalog.map((seal) => (
@@ -632,25 +641,73 @@ export function AttachmentSealPlacerModal({
                     <label className="flex cursor-pointer items-start gap-2 text-xs">
                       <input
                         type="checkbox"
-                        checked={enablePerforation}
+                        checked={enablePerforation || boxes.some((b) => Boolean(b.clipSlice))}
                         disabled={!config?.canEditPlacements}
-                        onChange={(e) => setEnablePerforation(e.target.checked)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEnablePerforation(checked);
+                          const targetEntry =
+                            perfSealEntry ??
+                            config?.sealsCatalog.find((s) => s.sealType === 'perforation') ??
+                            config?.sealsCatalog[0] ??
+                            null;
+                          if (checked && targetEntry) {
+                            setPerforationSealId(targetEntry.id);
+                            setBoxes((prev) => [
+                              ...prev.filter((b) => !b.clipSlice),
+                              ...createPerforationSliceBoxes(pages, targetEntry),
+                            ]);
+                          } else if (!checked) {
+                            setBoxes((prev) => prev.filter((b) => !b.clipSlice));
+                          }
+                        }}
                         className="mt-0.5 rounded border-slate-300 text-red-600"
                       />
                       <span>
                         <span className="block font-semibold text-slate-800">
-                          全自動加蓋跨頁騎縫章
+                          跨頁騎縫章
                         </span>
                         <span className="text-[11px] text-slate-500">
-                          自動依總頁數（共 {pages.length} 頁）將印鑑垂直等分切片，貼齊每頁右側邊緣正中央
+                          可於頁面上直接拖曳移動或點 ✕ 單獨刪除
                         </span>
                       </span>
                     </label>
-                    {enablePerforation && (
+                    {(enablePerforation || boxes.some((b) => Boolean(b.clipSlice))) && (
                       <select
                         value={perforationSealId ?? ''}
                         disabled={!config?.canEditPlacements}
-                        onChange={(e) => setPerforationSealId(e.target.value || null)}
+                        onChange={(e) => {
+                          const nextId = e.target.value || null;
+                          setPerforationSealId(nextId);
+                          const nextEntry =
+                            config?.sealsCatalog.find((s) => s.id === nextId) ?? null;
+                          if (nextEntry) {
+                            setBoxes((prev) =>
+                              prev.map((b) => {
+                                if (!b.clipSlice) return b;
+                                const pg = pages.find((p) => p.pageIndex === b.pageIndex);
+                                const pgW = Math.max(1, pg?.widthMm ?? 210);
+                                const oldWRatio = b.widthMm / pgW;
+                                const newWidthMm = Number(
+                                  (nextEntry.widthMm / b.clipSlice.sliceCount).toFixed(2),
+                                );
+                                const newWRatio = Math.min(0.45, newWidthMm / pgW);
+                                const wasRightFlush = b.xRatio + oldWRatio > 0.96;
+                                return {
+                                  ...b,
+                                  sealId: nextEntry.id,
+                                  sealName: nextEntry.name,
+                                  sealType: nextEntry.sealType,
+                                  widthMm: newWidthMm,
+                                  heightMm: nextEntry.heightMm,
+                                  xRatio: wasRightFlush
+                                    ? Number(Math.max(0, 1 - newWRatio).toFixed(4))
+                                    : b.xRatio,
+                                };
+                              }),
+                            );
+                          }
+                        }}
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                       >
                         {config?.sealsCatalog.map((s) => (
@@ -781,12 +838,22 @@ export function AttachmentSealPlacerModal({
                     className="pointer-events-none block h-full w-full object-contain"
                   />
 
-                  {/* Explicit 1:1 mm seal placement dashed frames on active page */}
+                  {/* Explicit 1:1 mm seal placement dashed frames on active page (including movable/deletable 騎縫章) */}
                   {boxes
                     .filter((b) => b.pageIndex === activePageIndex)
                     .map((box) => {
-                      const widthPct = (box.widthMm / activeSheet.widthMm) * 100;
+                      const wRatio = box.widthMm / activeSheet.widthMm;
+                      const widthPct = wRatio * 100;
                       const heightPct = (box.heightMm / activeSheet.heightMm) * 100;
+                      const nearRightEdge = box.xRatio + wRatio > 0.92;
+                      const nearTopEdge = box.yRatio < 0.035;
+                      const sliceLabel = box.clipSlice
+                        ? box.clipSlice.sliceCount === 2
+                          ? box.clipSlice.sliceIndex === 0
+                            ? '騎縫左半'
+                            : '騎縫右半'
+                          : `騎縫 ${box.clipSlice.sliceIndex + 1}/${box.clipSlice.sliceCount}`
+                        : null;
                       return (
                         <div
                           key={box.id}
@@ -805,9 +872,9 @@ export function AttachmentSealPlacerModal({
                               : 'cursor-default'
                           }`}
                         >
-                          <div className="pointer-events-none flex h-[88%] w-[88%] flex-col items-center justify-center border border-red-600/50 px-1">
+                          <div className="pointer-events-none flex h-[88%] w-[88%] flex-col items-center justify-center border border-red-600/50 px-0.5">
                             <span className="line-clamp-2 text-[10px] font-bold leading-tight text-red-700">
-                              {box.sealName}
+                              {sliceLabel ?? box.sealName}
                             </span>
                             <span className="mt-0.5 font-mono text-[8px] font-semibold text-red-600/90">
                               {box.widthMm}×{box.heightMm}mm
@@ -818,7 +885,9 @@ export function AttachmentSealPlacerModal({
                               type="button"
                               onPointerDown={(e) => e.stopPropagation()}
                               onClick={() => handleRemoveBox(box.id)}
-                              className="absolute -right-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow hover:bg-red-700"
+                              className={`absolute flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow hover:bg-red-700 ${
+                                nearRightEdge ? '-left-2.5' : '-right-2.5'
+                              } ${nearTopEdge ? 'top-0.5' : '-top-2.5'}`}
                               title="移除"
                             >
                               ✕
@@ -827,30 +896,6 @@ export function AttachmentSealPlacerModal({
                         </div>
                       );
                     })}
-
-                  {/* Automatic right-edge cross-page perforation preview */}
-                  {enablePerforation && perfSealEntry && (
-                    <div
-                      style={{
-                        right: 0,
-                        top: `${50 - ((perfSealEntry.heightMm / activeSheet.heightMm) * 100) / 2}%`,
-                        width: `${
-                          ((perfSealEntry.widthMm /
-                            (pages.length === 1 ? 2 : Math.min(pages.length, 12))) /
-                            activeSheet.widthMm) *
-                          100
-                        }%`,
-                        height: `${(perfSealEntry.heightMm / activeSheet.heightMm) * 100}%`,
-                      }}
-                      className="pointer-events-none absolute flex items-center justify-center border-y-2 border-l-2 border-dashed border-red-600 bg-red-500/15"
-                      title="跨頁騎縫章自動貼齊右緣正中央"
-                    >
-                      <span className=" text-[9px] font-bold text-red-700 [writing-mode:vertical-rl]">
-                        騎縫章 {(activePageIndex % (pages.length === 1 ? 2 : Math.min(pages.length, 12))) + 1}/
-                        {pages.length === 1 ? 2 : Math.min(pages.length, 12)}
-                      </span>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

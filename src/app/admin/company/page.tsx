@@ -39,7 +39,7 @@ export default async function CompanyAdminPage() {
         <p className="section-title">系統管理</p>
         <h1 className="page-title">公司資訊與印鑑庫</h1>
         <p className="page-subtitle">
-          設定公司基本主檔、指定審核通過後的「公司用印負責人」，以及維護公司大章、負責人小章、合約章、發票章與騎縫章。
+          公司基本資料、預設用印負責人與公司印鑑庫。
         </p>
       </section>
       <CompanyForm

@@ -64,7 +64,7 @@ export function PreviewPanel({
       </div>
       {hasSource && (
         <p className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
-          關聯單據在預覽中改用範例單據（依來源表單的明細欄位產生，不讀取真實單據），可試看帶入與移除明細。
+          預覽以範例單據模擬帶入明細。
         </p>
       )}
       <div className={device === 'mobile' ? 'mx-auto max-w-[390px]' : ''}>

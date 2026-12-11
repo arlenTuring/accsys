@@ -917,7 +917,7 @@ export function FieldProps({
       {!isSource && (
         <div className="border-t border-dashed border-td-border pt-3">
           <p className="text-xs font-semibold text-td-blue-dark">顯示條件</p>
-          <p className="mb-2 text-xs text-td-muted">只能參考排在這個欄位前面的欄位；隱藏時不必填，也不會存進單據。</p>
+          <p className="mb-2 text-xs text-td-muted">僅限參考前方欄位；隱藏時不存檔。</p>
           <ConditionEditor value={field.visibleWhen} onChange={(c) => set({ visibleWhen: c })} fields={condFields} emptyText="一律顯示。" allowEmpty />
         </div>
       )}

@@ -47,7 +47,7 @@ export default async function EmailApprovalPage({
           </div>
           <div className="p-6 space-y-4 text-sm text-slate-600">
             <p className="leading-relaxed">
-              此功能於目前的系統授權碼或功能開關中為關閉狀態，已攔截直接網址簽核。請登入 ACCSYS 主系統進行簽核。
+              此功能未啟用，請登入系統簽核。
             </p>
           </div>
         </div>
@@ -76,8 +76,8 @@ export default async function EmailApprovalPage({
           <div className="p-6 space-y-4 text-sm text-slate-600">
             <p className="leading-relaxed">
               {verified.reason === 'expired'
-                ? '此封郵件內的快速簽核憑證已超過有效期限（7 天）。請直接關閉此分頁返回信箱。'
-                : '無法驗證此郵件簽核憑證的數位簽章，請直接關閉此分頁返回信箱。'}
+                ? '簽核連結已逾 7 天效期。'
+                : '簽核憑證驗證失敗。'}
             </p>
           </div>
         </div>
@@ -129,7 +129,7 @@ export default async function EmailApprovalPage({
             </div>
             <div className="p-6 space-y-4 text-sm text-slate-600">
               <p className="leading-relaxed">
-                為保護公司單據機敏資訊，未登入狀態不顯示單據申請人、金額與品項明細。請先以本封信件指定簽核人身分登入 ACCSYS 後繼續。
+                請以指定簽核人身分登入後檢視與簽核。
               </p>
               <div className="pt-1">
                 <a
@@ -159,7 +159,7 @@ export default async function EmailApprovalPage({
             </div>
             <div className="p-6 space-y-4 text-sm text-slate-600">
               <p className="leading-relaxed">
-                目前登入帳號為「{access.sessionEmployeeName}（{access.sessionEmployeeCode}）」，與本封信件指定簽核人「{access.approverName}」不符，無權檢視單據內容或代為簽核。
+                目前登入為「{access.sessionEmployeeName}（{access.sessionEmployeeCode}）」，非指定簽核人「{access.approverName}」。
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                 <a

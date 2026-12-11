@@ -95,7 +95,7 @@ export function SettingsPanel({
       <div>
         <h2 className="text-base font-semibold text-td-blue-dark">發佈設定</h2>
         <p className="mt-1 text-xs text-td-muted">
-          這裡的設定按「儲存設定」後立即生效{published ? '（已發佈的表單會馬上更新選單名稱、分類與可填寫的人）' : ''}，不需要重新發佈；欄位與流程的修改則要發佈新版本才生效。
+          儲存後立即生效；欄位與流程修改需發佈新版。
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -150,7 +150,7 @@ export function SettingsPanel({
         >
           <div>
             <p className="text-sm font-semibold text-td-blue-dark">新增入口分類</p>
-            <p className="mt-0.5 text-xs text-td-muted">新分類會出現在選單與「申請表單」頁，分類裡至少要有一張已發佈的表單才會顯示。</p>
+            <p className="mt-0.5 text-xs text-td-muted">含已發佈表單時顯示於選單。</p>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label={`分類名稱（最多 ${CATEGORY_LIMITS.title} 字）`}>
@@ -187,7 +187,7 @@ export function SettingsPanel({
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold text-td-blue-dark">誰可以填寫</legend>
         <p className="text-xs text-td-muted">
-          {restricted ? '只有所屬部門或職務類別符合任一勾選項目的員工看得到並可以填寫。' : '目前沒有勾選，所有員工都可以填寫。'}
+          {restricted ? '僅勾選之部門或職務可填寫。' : '全體員工皆可填寫。'}
         </p>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="max-h-48 overflow-y-auto rounded border border-td-border p-2">

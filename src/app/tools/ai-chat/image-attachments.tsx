@@ -305,7 +305,7 @@ export function ImageAttachmentStrip({
         )}
       </div>
       {attachable.length > 0 && !draftId && (
-        <p className="text-xs text-td-muted">尚未開啟草稿；開啟後按「加入附件」，或在對話指定目標草稿。</p>
+        <p className="text-xs text-td-muted">開啟草稿後點「加入附件」。</p>
       )}
       {detail && (
         <div className="rounded-lg border border-td-border bg-slate-50 px-2 py-1.5 text-sm" role="dialog">
@@ -315,7 +315,7 @@ export function ImageAttachmentStrip({
             <>
               <p className="mt-1 whitespace-pre-wrap">{detail.invoice.summary}</p>
               <p className="mt-0.5 text-xs text-td-muted">
-                AI 辨識結果可能每次略有不同，請以人工核對為準。
+                AI 辨識請人工核對。
               </p>
             </>
           )}

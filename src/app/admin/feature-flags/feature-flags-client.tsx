@@ -211,11 +211,7 @@ export function FeatureFlagsClient({
           <p className="section-title">系統管理</p>
           <h1 className="page-title">功能授權</h1>
           <p className="page-subtitle">
-            輸入系統授權碼以決定系統開放的功能模組與授權可用期限。
-            <span className="font-semibold text-amber-800">
-              未獲授權或已關閉之功能除隱藏導覽列外，亦全面強制攔截直接網址與 API 存取
-            </span>
-            。
+            設定系統授權碼與開放模組（未開放模組強制攔截網址與 API）。
           </p>
         </div>
         <button
@@ -325,11 +321,7 @@ export function FeatureFlagsClient({
               更換系統授權碼
             </h3>
             <p className="text-xs leading-relaxed text-td-muted">
-              貼上由授權簽發工具（
-              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-td-blue-dark">
-                ACCSYS_LICENSE
-              </code>
-              ）產生的授權碼，即可更新開放模組與可用期限。
+              貼上授權碼以更新開放模組與期限。
             </p>
             <input
               type="text"

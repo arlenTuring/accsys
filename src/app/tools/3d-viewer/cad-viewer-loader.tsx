@@ -11,7 +11,7 @@ const CadViewerApp = dynamic(
         <div className="card max-w-md">
           <p className="font-semibold text-td-blue-dark">載入 3D 模型檢視器…</p>
           <p className="mt-2 text-sm text-td-muted">
-            正在初始化本機 WebGL 檢視引擎，所有 CAD 與 3D 檔案皆僅於您的瀏覽器記憶體內解析，本機開啟模式零上傳伺服器。
+            本機瀏覽器解析，檔案不上傳。
           </p>
         </div>
       </main>

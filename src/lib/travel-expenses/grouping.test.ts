@@ -89,6 +89,32 @@ describe('groupTravelCostRows', () => {
       '日支費',
       '住宿費',
     ]);
+
+    // Consolidated into 2 macro-sections while preserving row entry order (originalIndex)
+    expect(grouped.sections.map((s) => [s.key, s.label, s.subtotalNumber, s.itemCount])).toEqual([
+      ['transport', '交通費用', 2980 + 420, 3],
+      ['daily_lodging_misc', '日支、住宿與雜費', 1625 + 2500, 2],
+    ]);
+    expect(grouped.sections[0]!.tagGroups.map((tg) => tg.category)).toEqual([
+      '機票費',
+      '交通費',
+      '車資',
+    ]);
+    expect(grouped.sections[1]!.tagGroups.map((tg) => tg.category)).toEqual([
+      '日支費',
+      '住宿費',
+      '雜費',
+    ]);
+    expect(grouped.sections[0]!.entries.map((e) => [e.originalIndex, e.category])).toEqual([
+      [0, '交通費'],
+      [2, '交通費'],
+      [3, '車資'],
+    ]);
+    expect(grouped.sections[1]!.entries.map((e) => [e.originalIndex, e.category])).toEqual([
+      [1, '住宿費'],
+      [4, '日支費'],
+    ]);
+
     expect(grouped.grandTotalNumber).toBe(2980 + 420 + 1625 + 2500);
   });
 

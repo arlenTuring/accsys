@@ -12,9 +12,12 @@ import { reviseTravelExpense, submitTravelExpense } from '@/lib/travel-expenses/
 import {
   ALL_TRAVEL_COST_CATEGORIES,
   getTravelCategoryMeta,
+  LEGACY_TRAVEL_COST_CATEGORIES,
   MAX_TRAVEL_LINES,
+  resolveTravelSectionKey,
   TRAVEL_COST_CATEGORIES,
   TRAVEL_CURRENCIES,
+  type TravelExpenseSectionKey,
 } from '@/lib/travel-expenses/constants';
 import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
 import {
@@ -87,7 +90,8 @@ export function TravelExpenseForm({
   initial?: TravelExpenseInput;
 }) {
   const router = useRouter();
-  const blockRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const sectionRefs = useRef<Partial<Record<TravelExpenseSectionKey, HTMLDivElement | null>>>({});
+  const legacySet = useMemo(() => new Set<string>(LEGACY_TRAVEL_COST_CATEGORIES), []);
 
   const [budgetCodeId, setBudgetCodeId] = useState(initial?.budgetCodeId ?? budgetOptions[0]?.id ?? '');
   const [advanceAmount, setAdvanceAmount] = useState(initial?.advanceAmount ?? '0');
@@ -134,6 +138,7 @@ export function TravelExpenseForm({
   const addCostForCategory = (category: string) => {
     if (costItems.length >= MAX_TRAVEL_LINES) return;
     const fresh = emptyCost(category, tripStartDate || '');
+    const secKey = resolveTravelSectionKey(category);
     setCostItems((prev) => {
       if (prev.length === 1 && isBlankCostRow(prev[0]) && prev[0].category !== category) {
         return [fresh];
@@ -141,7 +146,7 @@ export function TravelExpenseForm({
       return [...prev, fresh];
     });
     requestAnimationFrame(() => {
-      blockRefs.current[category]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      sectionRefs.current[secKey]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   };
 
@@ -362,9 +367,9 @@ export function TravelExpenseForm({
       <section className="border-t border-dashed border-td-border px-5 py-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（依費用類別分塊統計）</h2>
+            <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（合併為「交通費用」與「日支、住宿與雜費」兩大類別）</h2>
             <p className="mt-0.5 text-xs text-td-muted">
-              依類別分別填寫明細並自動計算各類小計與報支總額；國外出差請選擇實際支付幣別並填入匯率。
+              於各列選擇細項標籤（機票費／交通費／車資、日支費／住宿費／雜費），系統自動統計各標籤與兩大類別小計。
             </p>
           </div>
           <span className="text-xs text-td-muted">
@@ -372,51 +377,84 @@ export function TravelExpenseForm({
           </span>
         </div>
 
-        {/* 圖 1 風格：各類別費用統計總表 */}
+        {/* 各類別費用統計總表（兩大類別群組 + 6 個細項標籤 + 報支總額） */}
         <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3.5">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse bg-white text-sm">
+            <table className="w-full min-w-[660px] border-collapse bg-white text-sm">
               <thead>
-                <tr className="bg-[#EEF4FF] text-xs font-semibold text-td-blue-dark">
-                  {grouped.groups.map((g) => (
-                    <th key={g.category} className="border border-[#CBD5E1] px-3 py-2 text-center whitespace-nowrap">
+                <tr className="bg-[#E6EEFF] text-xs font-semibold text-td-blue-dark">
+                  {grouped.sections.map((sec) => (
+                    <th
+                      key={sec.key}
+                      colSpan={Math.max(1, sec.tagGroups.length)}
+                      className="border border-[#CBD5E1] px-3 py-1.5 text-center whitespace-nowrap"
+                    >
                       <button
                         type="button"
                         onClick={() => {
-                          if (g.entries.length === 0) {
-                            addCostForCategory(g.category);
+                          if (sec.entries.length === 0) {
+                            addCostForCategory(sec.meta.defaultCategory);
                           } else {
-                            blockRefs.current[g.category]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            sectionRefs.current[sec.key]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                           }
                         }}
-                        className="inline-flex items-center gap-1 hover:text-td-blue hover:underline"
+                        className="inline-flex items-center gap-2 hover:text-td-blue"
                       >
-                        <span>{g.category}</span>
-                        {g.itemCount > 0 && (
-                          <span className="rounded-full bg-td-blue/10 px-1.5 text-[10px] font-semibold text-td-blue tabular-nums">
-                            {g.itemCount}
-                          </span>
-                        )}
+                        <span className="font-bold">{sec.label}</span>
+                        <span className="rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                          NT$ {fmtMoney(sec.subtotalNumber)}
+                        </span>
                       </button>
                     </th>
                   ))}
-                  <th className="border border-[#CBD5E1] bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap">
+                  <th
+                    rowSpan={2}
+                    className="border border-[#CBD5E1] bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                  >
                     報支總額 (NT$)
                   </th>
+                </tr>
+                <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
+                  {grouped.sections.flatMap((sec) =>
+                    sec.tagGroups.map((g) => (
+                      <th key={g.category} className="border border-[#CBD5E1] px-3 py-1.5 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (g.entries.length === 0) {
+                              addCostForCategory(g.category);
+                            } else {
+                              sectionRefs.current[sec.key]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 hover:text-td-blue hover:underline"
+                        >
+                          <span>{g.category}</span>
+                          {g.itemCount > 0 && (
+                            <span className="rounded-full bg-td-blue/10 px-1.5 text-[10px] font-semibold text-td-blue tabular-nums">
+                              {g.itemCount}
+                            </span>
+                          )}
+                        </button>
+                      </th>
+                    ))
+                  )}
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  {grouped.groups.map((g) => (
-                    <td
-                      key={g.category}
-                      className={`border border-[#CBD5E1] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
-                        g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
-                      }`}
-                    >
-                      {fmtMoney(g.subtotalNumber)}
-                    </td>
-                  ))}
+                  {grouped.sections.flatMap((sec) =>
+                    sec.tagGroups.map((g) => (
+                      <td
+                        key={g.category}
+                        className={`border border-[#CBD5E1] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                        }`}
+                      >
+                        {fmtMoney(g.subtotalNumber)}
+                      </td>
+                    ))
+                  )}
                   <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3.5 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                     NT$ {fmtMoney(grouped.grandTotalNumber)}
                   </td>
@@ -426,17 +464,18 @@ export function TravelExpenseForm({
           </div>
         </div>
 
-        {/* 各類別獨立區塊 */}
-        <div className="space-y-3">
-          {grouped.groups.map((group) => {
-            const { category, meta, entries, subtotalCents, subtotalNumber } = group;
+        {/* 合併為兩大費用類別填報區塊 */}
+        <div className="space-y-3.5">
+          {grouped.sections.map((section) => {
+            const { key: secKey, label: secLabel, meta: secMeta, tagGroups, entries, subtotalCents, subtotalNumber } = section;
             const hasEntries = entries.length > 0;
+            const quickAddTags = tagGroups.map((g) => g.category).filter((cat) => !legacySet.has(cat));
 
             return (
               <div
-                key={category}
+                key={secKey}
                 ref={(el) => {
-                  blockRefs.current[category] = el;
+                  sectionRefs.current[secKey] = el;
                 }}
                 className={`rounded-lg border transition-colors ${
                   hasEntries
@@ -445,13 +484,13 @@ export function TravelExpenseForm({
                 }`}
               >
                 <div
-                  className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+                  className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
                     hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[220px] flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-td-blue-dark">{category}</span>
+                      <span className="text-sm font-bold text-td-blue-dark">{secLabel}</span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                           hasEntries ? 'bg-td-blue-light text-td-blue' : 'bg-slate-200/70 text-slate-500'
@@ -459,12 +498,27 @@ export function TravelExpenseForm({
                       >
                         {entries.length} 筆
                       </span>
-                      <span className="text-xs text-td-muted">{meta.subtitle}</span>
+                      {hasEntries && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {tagGroups
+                            .filter((tg) => tg.entries.length > 0)
+                            .map((tg) => (
+                              <span
+                                key={tg.category}
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                              >
+                                <span>{tg.category}</span>
+                                <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
+                              </span>
+                            ))}
+                        </div>
+                      )}
                     </div>
+                    <p className="mt-0.5 text-xs text-td-muted">{secMeta.subtitle}</p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <div className="text-right text-xs">
-                      <span className="text-td-muted">{category}小計：</span>
+                  <div className="flex shrink-0 flex-wrap items-center gap-3">
+                    <div className="text-right text-xs whitespace-nowrap">
+                      <span className="text-td-muted">{secLabel}小計：</span>
                       <span
                         className={`font-mono text-sm tabular-nums ${
                           subtotalCents > 0 ? 'font-bold text-td-blue-dark' : 'font-medium text-slate-400'
@@ -473,14 +527,19 @@ export function TravelExpenseForm({
                         NT$ {fmtMoney(subtotalNumber)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => addCostForCategory(category)}
-                      disabled={costItems.length >= MAX_TRAVEL_LINES}
-                      className="btn-secondary !px-2.5 !py-1 !text-xs disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      + 新增{category}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {quickAddTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => addCostForCategory(tag)}
+                          disabled={costItems.length >= MAX_TRAVEL_LINES}
+                          className="btn-secondary !px-2.5 !py-1 !text-xs whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -490,16 +549,19 @@ export function TravelExpenseForm({
                       <thead>
                         <tr>
                           <th className={`${thCls} w-10`}>#</th>
+                          <th className={`${thCls} w-28 whitespace-nowrap`}>
+                            項目標籤<Req />
+                          </th>
                           <th className={`${thCls} w-36`}>
                             日期<Req />
                           </th>
-                          {meta.hasRoute && (
+                          {secMeta.hasRoute && (
                             <>
-                              <th className={`${thCls} w-28`}>起站／起點</th>
-                              <th className={`${thCls} w-28`}>迄站／迄點</th>
+                              <th className={`${thCls} w-24 whitespace-nowrap`}>起站／起點</th>
+                              <th className={`${thCls} w-24 whitespace-nowrap`}>迄站／迄點</th>
                             </>
                           )}
-                          {meta.hasMileage && <th className={`${thCls} w-24`}>里程 (km)</th>}
+                          {secMeta.hasMileage && <th className={`${thCls} w-24 whitespace-nowrap`}>里程 (km)</th>}
                           <th className={thCls}>
                             備註說明<Req />
                           </th>
@@ -510,19 +572,47 @@ export function TravelExpenseForm({
                             金額<Req />
                           </th>
                           <th className={`${thCls} w-24`}>匯率</th>
-                          <th className={`${thCls} w-28`}>新臺幣金額</th>
-                          <th className={`${thCls} w-28`}>類別／刪除</th>
+                          <th className={`${thCls} w-28 whitespace-nowrap`}>新臺幣金額</th>
+                          <th className={`${thCls} w-12`}>刪除</th>
                         </tr>
                       </thead>
                       <tbody>
                         {entries.map((entry, localIdx) => {
                           const c = entry.row;
                           const i = entry.originalIndex;
+                          const rowCat = entry.category;
+                          const rowMeta = getTravelCategoryMeta(rowCat);
                           const isTwd = c.currency === 'TWD';
                           const twd = entry.twdCents;
+                          const allowMileage = rowMeta.hasMileage || Boolean(c.mileage.trim());
                           return (
                             <tr key={i}>
                               <td className={`${tdCls} text-center font-mono text-xs text-td-muted tabular-nums`}>{localIdx + 1}</td>
+                              <td className={tdCls}>
+                                <select
+                                  value={rowCat}
+                                  onChange={(e) => {
+                                    const nextCat = e.target.value;
+                                    const nextMeta = getTravelCategoryMeta(nextCat);
+                                    setCost(i, {
+                                      category: nextCat,
+                                      ...(nextMeta.hasRoute ? {} : { fromStation: '', toStation: '' }),
+                                      ...(nextMeta.hasMileage ? {} : { mileage: '' }),
+                                    });
+                                  }}
+                                  className={`${cellInputCls} !bg-white !pl-2.5 !pr-7 ${rowMeta.selectCls}`}
+                                >
+                                  {grouped.sections.map((optSec) => (
+                                    <optgroup key={optSec.key} label={optSec.label}>
+                                      {optSec.tagGroups.map((tg) => (
+                                        <option key={tg.category} value={tg.category}>
+                                          {tg.category}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </td>
                               <td className={tdCls}>
                                 <input
                                   type="date"
@@ -531,7 +621,7 @@ export function TravelExpenseForm({
                                   className={cellInputCls}
                                 />
                               </td>
-                              {meta.hasRoute && (
+                              {secMeta.hasRoute && (
                                 <>
                                   <td className={tdCls}>
                                     <input
@@ -551,16 +641,18 @@ export function TravelExpenseForm({
                                   </td>
                                 </>
                               )}
-                              {meta.hasMileage && (
+                              {secMeta.hasMileage && (
                                 <td className={tdCls}>
                                   <input
                                     type="number"
                                     min="0"
                                     step="0.1"
-                                    value={c.mileage}
+                                    value={allowMileage ? c.mileage : ''}
+                                    disabled={!allowMileage}
                                     onChange={(e) => setCost(i, { mileage: e.target.value })}
-                                    placeholder="0"
-                                    className={`${cellInputCls} text-right font-mono tabular-nums`}
+                                    placeholder={allowMileage ? '0' : '—'}
+                                    title={allowMileage ? '私車公用油資補助里程 (km)' : '項目標籤選為「車資」時可填寫里程 (km)'}
+                                    className={`${cellInputCls} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400`}
                                   />
                                 </td>
                               )}
@@ -568,7 +660,7 @@ export function TravelExpenseForm({
                                 <input
                                   value={c.summary}
                                   onChange={(e) => setCost(i, { summary: e.target.value })}
-                                  placeholder={meta.summaryPlaceholder}
+                                  placeholder={rowMeta.summaryPlaceholder}
                                   className={cellInputCls}
                                 />
                               </td>
@@ -581,7 +673,7 @@ export function TravelExpenseForm({
                                       exchangeRate: e.target.value === 'TWD' ? '' : c.exchangeRate,
                                     })
                                   }
-                                  className={`${cellInputCls} !bg-white`}
+                                  className={`${cellInputCls} !bg-white !pl-2.5 !pr-7`}
                                 >
                                   {TRAVEL_CURRENCIES.map((cur) => (
                                     <option key={cur.code} value={cur.code}>
@@ -615,35 +707,14 @@ export function TravelExpenseForm({
                                   className={`${cellInputCls} text-right font-mono tabular-nums`}
                                 />
                               </td>
-                              <td className={`${tdCls} text-right font-mono text-sm font-semibold tabular-nums text-td-blue-dark`}>
+                              <td className={`${tdCls} text-right font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap`}>
                                 {twd === null ? <span className="text-slate-400">—</span> : `NT$ ${fmtMoney(centsToNumber(twd))}`}
                               </td>
                               <td className={`${tdCls} text-center`}>
-                                <div className="flex items-center justify-center gap-1">
-                                  <select
-                                    value={category}
-                                    onChange={(e) => {
-                                      const nextCat = e.target.value;
-                                      const nextMeta = getTravelCategoryMeta(nextCat);
-                                      setCost(i, {
-                                        category: nextCat,
-                                        ...(nextMeta.hasRoute ? {} : { fromStation: '', toStation: '' }),
-                                        ...(nextMeta.hasMileage ? {} : { mileage: '' }),
-                                      });
-                                    }}
-                                    className="rounded border border-slate-200 bg-white px-1.5 py-1 text-xs text-td-muted hover:border-td-blue"
-                                  >
-                                    {grouped.groups.map((g) => (
-                                      <option key={g.category} value={g.category}>
-                                        {g.category}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <TrashButton
-                                    onClick={() => setCostItems((prev) => prev.filter((_, idx) => idx !== i))}
-                                    disabled={false}
-                                  />
-                                </div>
+                                <TrashButton
+                                  onClick={() => setCostItems((prev) => prev.filter((_, idx) => idx !== i))}
+                                  disabled={false}
+                                />
                               </td>
                             </tr>
                           );
@@ -652,12 +723,12 @@ export function TravelExpenseForm({
                       <tfoot>
                         <tr className="bg-slate-50 font-semibold">
                           <td
-                            colSpan={5 + (meta.hasRoute ? 2 : 0) + (meta.hasMileage ? 1 : 0)}
+                            colSpan={7 + (secMeta.hasRoute ? 2 : 0) + (secMeta.hasMileage ? 1 : 0)}
                             className={`${tdCls} text-right text-xs text-td-muted`}
                           >
-                            {category}小計（共 {entries.length} 筆）
+                            {secLabel}小計（共 {entries.length} 筆）
                           </td>
-                          <td className={`${tdCls} text-right font-mono font-bold tabular-nums text-td-blue-dark`}>
+                          <td className={`${tdCls} text-right font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap`}>
                             NT$ {fmtMoney(subtotalNumber)}
                           </td>
                           <td className={tdCls} />

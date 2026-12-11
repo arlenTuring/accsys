@@ -19,83 +19,160 @@ export const ALL_TRAVEL_COST_CATEGORIES = [
   ...LEGACY_TRAVEL_COST_CATEGORIES,
 ] as const;
 
+export type TravelExpenseSectionKey = 'transport' | 'daily_lodging_misc';
+
 export type TravelCategoryMeta = {
   category: string;
+  sectionKey: TravelExpenseSectionKey;
   subtitle: string;
   hasRoute: boolean;
   hasMileage: boolean;
   summaryPlaceholder: string;
+  badgeCls: string;
+  selectCls: string;
 };
+
+export type TravelExpenseSectionMeta = {
+  key: TravelExpenseSectionKey;
+  label: string;
+  subtitle: string;
+  categories: readonly string[];
+  defaultCategory: string;
+  hasRoute: boolean;
+  hasMileage: boolean;
+};
+
+export const TRAVEL_EXPENSE_SECTIONS: readonly TravelExpenseSectionMeta[] = [
+  {
+    key: 'transport',
+    label: '交通費用',
+    subtitle: '機票、大眾運輸、計程車與私車里程',
+    categories: ['機票費', '交通費', '車資'],
+    defaultCategory: '交通費',
+    hasRoute: true,
+    hasMileage: true,
+  },
+  {
+    key: 'daily_lodging_misc',
+    label: '日支、住宿與雜費',
+    subtitle: '日支津貼、住宿與公務雜支',
+    categories: ['日支費', '住宿費', '雜費'],
+    defaultCategory: '住宿費',
+    hasRoute: false,
+    hasMileage: false,
+  },
+] as const;
 
 export const TRAVEL_CATEGORY_META: Record<string, TravelCategoryMeta> = {
   機票費: {
     category: '機票費',
-    subtitle: '國內外航班機票、機場稅與燃油附加費（國外差旅請附電子機票與登機證）',
+    sectionKey: 'transport',
+    subtitle: '機票與機場稅（國外附電子機票與登機證）',
     hasRoute: true,
     hasMileage: false,
-    summaryPlaceholder: '例：桃園 TPE → 成田 NRT 來回經濟艙機票',
+    summaryPlaceholder: '例：TPE → NRT 來回機票',
+    badgeCls: 'border-sky-200 bg-sky-50 text-sky-800',
+    selectCls: '!border-sky-200 !bg-sky-50/70 !text-sky-900 font-medium',
   },
   交通費: {
     category: '交通費',
-    subtitle: '高鐵、台鐵、客運、捷運等城際與大眾運輸工具（請填起訖站並附購票證明）',
+    sectionKey: 'transport',
+    subtitle: '高鐵、台鐵、客運、捷運（附購票證明）',
     hasRoute: true,
     hasMileage: false,
-    summaryPlaceholder: '例：高鐵台北 → 左營標準座往返',
+    summaryPlaceholder: '例：高鐵台北 → 左營往返',
+    badgeCls: 'border-blue-200 bg-td-blue-light text-td-blue',
+    selectCls: '!border-blue-200 !bg-td-blue-light/70 !text-td-blue-dark font-medium',
   },
   車資: {
     category: '車資',
-    subtitle: '計程車車資、私車公用里程油資補助（請填里程 km）、停車費與過路費',
+    sectionKey: 'transport',
+    subtitle: '計程車、私車里程（填 km）、停車與過路費',
     hasRoute: true,
     hasMileage: true,
-    summaryPlaceholder: '例：高鐵站 → 測試場域計程車 / 私車里程油資補助',
+    summaryPlaceholder: '例：高鐵站 → 場域計程車',
+    badgeCls: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+    selectCls: '!border-indigo-200 !bg-indigo-50/70 !text-indigo-900 font-medium',
   },
   日支費: {
     category: '日支費',
-    subtitle: '出差日支／日用費津貼、出差期間膳食津貼',
+    sectionKey: 'daily_lodging_misc',
+    subtitle: '出差日支與膳食津貼',
     hasRoute: false,
     hasMileage: false,
-    summaryPlaceholder: '例：日本東京出差日支費 3 日',
+    summaryPlaceholder: '例：東京出差日支 3 日',
+    badgeCls: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    selectCls: '!border-emerald-200 !bg-emerald-50/70 !text-emerald-900 font-medium',
   },
   住宿費: {
     category: '住宿費',
-    subtitle: '出差飯店／商旅住宿費用（憑單實報實支）',
+    sectionKey: 'daily_lodging_misc',
+    subtitle: '飯店住宿（實報實支）',
     hasRoute: false,
     hasMileage: false,
-    summaryPlaceholder: '例：商務飯店住宿 2 晚（含稅）',
+    summaryPlaceholder: '例：商旅住宿 2 晚',
+    badgeCls: 'border-amber-200 bg-amber-50 text-amber-800',
+    selectCls: '!border-amber-200 !bg-amber-50/70 !text-amber-900 font-medium',
   },
   雜費: {
     category: '雜費',
-    subtitle: '公務郵電通訊、簽證保險、交際費及其他出差雜支',
+    sectionKey: 'daily_lodging_misc',
+    subtitle: '通訊、簽證保險與公務雜支',
     hasRoute: false,
     hasMileage: false,
-    summaryPlaceholder: '例：國際漫遊網路卡 / 機場行李寄存或公務雜支',
+    summaryPlaceholder: '例：漫遊網卡 / 公務雜支',
+    badgeCls: 'border-slate-200 bg-slate-100 text-slate-700',
+    selectCls: '!border-slate-300 !bg-slate-50 !text-slate-800 font-medium',
   },
   膳雜費: {
     category: '膳雜費',
+    sectionKey: 'daily_lodging_misc',
     subtitle: '歷史單據分類（膳雜費）',
     hasRoute: false,
     hasMileage: false,
     summaryPlaceholder: '請輸入備註說明',
+    badgeCls: 'border-slate-200 bg-slate-100 text-slate-700',
+    selectCls: '!border-slate-300 !bg-slate-50 !text-slate-800 font-medium',
   },
   其他: {
     category: '其他',
+    sectionKey: 'daily_lodging_misc',
     subtitle: '歷史單據分類（其他費用）',
     hasRoute: false,
     hasMileage: false,
     summaryPlaceholder: '請輸入備註說明',
+    badgeCls: 'border-slate-200 bg-slate-100 text-slate-700',
+    selectCls: '!border-slate-300 !bg-slate-50 !text-slate-800 font-medium',
   },
 };
 
 export function getTravelCategoryMeta(category: string): TravelCategoryMeta {
-  return (
-    TRAVEL_CATEGORY_META[category] ?? {
-      category,
-      subtitle: `${category}報支明細`,
-      hasRoute: category.includes('交通') || category.includes('機票') || category.includes('車'),
-      hasMileage: category.includes('車') || category.includes('交通'),
-      summaryPlaceholder: '請輸入備註說明',
-    }
-  );
+  const known = TRAVEL_CATEGORY_META[category];
+  if (known) return known;
+  const isTransport =
+    category.includes('交通') || category.includes('機票') || category.includes('車');
+  return {
+    category,
+    sectionKey: isTransport ? 'transport' : 'daily_lodging_misc',
+    subtitle: `${category}報支明細`,
+    hasRoute: isTransport,
+    hasMileage: category.includes('車') || category.includes('交通'),
+    summaryPlaceholder: '請輸入備註說明',
+    badgeCls: isTransport
+      ? 'border-blue-200 bg-td-blue-light text-td-blue'
+      : 'border-slate-200 bg-slate-100 text-slate-700',
+    selectCls: isTransport
+      ? '!border-blue-200 !bg-td-blue-light/70 !text-td-blue-dark font-medium'
+      : '!border-slate-300 !bg-slate-50 !text-slate-800 font-medium',
+  };
+}
+
+export function resolveTravelSectionKey(category: string): TravelExpenseSectionKey {
+  return getTravelCategoryMeta(category).sectionKey;
+}
+
+export function getTravelSectionMeta(key: TravelExpenseSectionKey): TravelExpenseSectionMeta {
+  return TRAVEL_EXPENSE_SECTIONS.find((s) => s.key === key) ?? TRAVEL_EXPENSE_SECTIONS[0];
 }
 
 export function isRouteTravelCategory(category: string): boolean {

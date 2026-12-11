@@ -48,7 +48,7 @@ export default async function AssetInventoryFormDetailPage({
             財產清點點交單 <span className="mono-case text-indigo-700">{detail.formNumber}</span>
           </h1>
           <p className="mt-1 text-sm text-td-muted">
-            於點交時，清點人與財產擁有者雙方各自針對每一條財產點選確認「現在位置（同意或需要更改異動）」、「此物品之存在事實」及「其他說明」。<strong>雙方每一條都確認後，這張單才可以結束</strong>。
+            雙方逐條確認完畢後即可結案。
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

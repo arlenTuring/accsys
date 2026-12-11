@@ -108,7 +108,7 @@ export function CompanyForm({
           </select>
         </label>
         <p className="text-xs text-td-muted">
-          儲存後系統會自動為該同仁加上「用印管理員」權限角色（不會覆蓋其原有的財會或管理員角色，支援複數角色並存）。
+          儲存後自動賦予「用印管理員」角色（保留原有角色）。
         </p>
       </div>
       <label className="flex items-center gap-2 text-sm">

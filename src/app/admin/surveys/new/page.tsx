@@ -18,7 +18,7 @@ export default async function AdminSurveyNewPage() {
       <div>
         <p className="section-title">公司資訊</p>
         <h1 className="page-title">新增內部問卷</h1>
-        <p className="page-subtitle">確認後才會建立草稿，避免預抓網址產生孤兒問卷。</p>
+        <p className="page-subtitle">確認後建立問卷草稿。</p>
       </div>
       <CreateSurveyForm />
     </main>

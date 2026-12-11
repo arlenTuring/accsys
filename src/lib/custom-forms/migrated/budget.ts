@@ -18,8 +18,90 @@ export const BUDGET_SCOPES_OPTIONS = [
 
 export const BUDGET_PLAN_SCOPE_OPTIONS = [
   { value: 'department', label: '部門預算（指定單一部門）' },
-  { value: 'project', label: '專案預算（指定研發／營收專案）' },
+  { value: 'project', label: '專案預算（建立新專案）' },
 ] as const;
+
+export const NEW_PROJECT_KIND_OPTIONS = [
+  { value: 'product', label: '產品／研發專案' },
+  { value: 'revenue', label: '客戶營收專案' },
+] as const;
+
+export type ReservedProjectCodeOption = {
+  code: string;
+  name: string;
+  source: 'project' | 'historical' | 'submission';
+  formNumber?: string;
+};
+
+export type NewProjectCodeCheckResult = {
+  valid: boolean;
+  status: 'empty' | 'format' | 'duplicate' | 'ok';
+  normalized: string;
+  message: string;
+  conflict?: ReservedProjectCodeOption;
+};
+
+/**
+ * 即時與後端共用的新專案代號唯一性與格式檢查：
+ * 禁止與現有專案主檔、歷年專案紀錄（2020..2026）或簽核中／已核准之專案預算申請單重複。
+ */
+export function checkNewProjectCodeAvailability(
+  rawCode: string,
+  reserved: readonly ReservedProjectCodeOption[],
+): NewProjectCodeCheckResult {
+  const normalized = rawCode.trim().toUpperCase();
+  if (!normalized) {
+    return {
+      valid: false,
+      status: 'empty',
+      normalized: '',
+      message: '請輸入新專案代號（不可與過往專案重複）',
+    };
+  }
+  if (normalized.length < 2) {
+    return {
+      valid: false,
+      status: 'format',
+      normalized,
+      message: '專案代號至少需 2 碼英數字',
+    };
+  }
+  if (!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(normalized)) {
+    return {
+      valid: false,
+      status: 'format',
+      normalized,
+      message: '專案代號僅限英數字、連字號(-)或底線(_)，不可含空白或特殊符號',
+    };
+  }
+
+  const conflict = reserved.find((r) => r.code.trim().toUpperCase() === normalized);
+  if (conflict) {
+    if (conflict.source === 'submission') {
+      return {
+        valid: false,
+        status: 'duplicate',
+        normalized,
+        conflict,
+        message: `專案代號重複：「${normalized}」已有預算申請單使用中（${conflict.formNumber || conflict.name}），請更換代號`,
+      };
+    }
+    return {
+      valid: false,
+      status: 'duplicate',
+      normalized,
+      conflict,
+      message: `專案代號重複：「${normalized}」已存在於過往／現有專案（${conflict.name}），請更換代號`,
+    };
+  }
+
+  return {
+    valid: true,
+    status: 'ok',
+    normalized,
+    message: `代號「${normalized}」可用，未與過往專案重複`,
+  };
+}
 
 export const BUDGET_CODE_PATTERN_OPTIONS = [
   { value: 'YEAR_UNIT_ITEM', label: '年度 + 單位代碼 + 會計科目代碼（如 116ADSE17）' },
@@ -112,7 +194,7 @@ export const BUDGET_REQUEST_FLOW: FlowDef = {
 export const BUDGET_REQUEST_FORM: MigratedForm = {
   key: BUDGET_REQUEST_KEY,
   name: '預算申請單',
-  description: '年度或新增部門／專案預算編列線上簽核申請；簽核完成後自動建立或更新預算編號。',
+  description: '年度或新增部門／專案預算編列',
   categoryKey: 'procurement',
   numberPrefix: 'BA',
   sortOrder: 5,
@@ -124,13 +206,13 @@ export const BUDGET_REQUEST_FORM: MigratedForm = {
       {
         id: 'basic',
         title: '預算編列基本資料',
-        description: '請選擇部門預算表或專案預算表，並指定預算負責人。核准後系統將依明細建立或更新對應預算編號。',
+        description: '',
         fields: [
           {
             id: 'fiscalYear',
             type: 'text',
             label: '預算年度',
-            help: '例如：116（2027 年度）',
+            help: '例：116',
             required: true,
             width: 1,
             maxLength: 20,
@@ -173,7 +255,7 @@ export const BUDGET_REQUEST_FORM: MigratedForm = {
             id: 'ownerEmployeeId',
             type: 'employee',
             label: '預算負責人',
-            help: '負責管控該筆預算之主管或專案經理，將自動納入簽核流程。',
+            help: '自動納入簽核',
             required: true,
             width: 2,
             showInHeader: true,
@@ -237,7 +319,7 @@ export const BUDGET_REQUEST_FORM: MigratedForm = {
             id: 'attachments',
             type: 'attachments',
             label: '預算計畫書或相關附件',
-            help: '如有預算試算表或專案計畫書請一併檢附',
+            help: '',
             required: false,
             width: 4,
             maxFiles: 10,
@@ -252,7 +334,7 @@ export const BUDGET_REQUEST_FORM: MigratedForm = {
 export const BUDGET_CHANGE_FORM: MigratedForm = {
   key: BUDGET_CHANGE_KEY,
   name: '預算變更申請單',
-  description: '既有預算編號之追加、追減或流用變更線上簽核申請；簽核完成後自動更新預算額度並通知財會。',
+  description: '預算追加、追減或流用申請',
   categoryKey: 'procurement',
   numberPrefix: 'BC',
   sortOrder: 6,
@@ -264,13 +346,13 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
       {
         id: 'changeInfo',
         title: '預算變更內容',
-        description: '請選擇欲變更之預算編號與變更類別；若為預算流用，請一併選擇轉出（流用來源）預算編號。',
+        description: '',
         fields: [
           {
             id: 'budgetCodeId',
             type: 'budget_code',
             label: '變更目標預算編號',
-            help: '欲追加、追減或轉入額度之預算編號',
+            help: '',
             required: true,
             width: 2,
             showInHeader: true,
@@ -290,7 +372,7 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
             id: 'sourceBudgetCodeId',
             type: 'budget_code',
             label: '流用來源預算編號（轉出）',
-            help: '選擇「預算流用／變更」時必填，核准後將自此預算扣除相應金額並轉入目標預算',
+            help: '流用時必填（核准後扣除此科目額度）',
             required: false,
             requiredWhen: { field: 'changeType', op: 'eq', value: 'reallocate' },
             visibleWhen: { field: 'changeType', op: 'eq', value: 'reallocate' },
@@ -301,7 +383,7 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
             id: 'currentBudgetAmount',
             type: 'money',
             label: '原核定預算金額',
-            help: '變更前之年度預算金額（供簽核人參考）',
+            help: '',
             required: true,
             width: 1,
           },
@@ -309,7 +391,7 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
             id: 'changeAmount',
             type: 'money',
             label: '本次變更（追加／追減／流用）金額',
-            help: '請填寫正數變動金額；超過 NT$100,000 將自動加簽董事長',
+            help: '逾 10 萬加簽董事長',
             required: true,
             width: 1,
             showInHeader: true,
@@ -319,7 +401,7 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
             id: 'newBudgetAmount',
             type: 'money',
             label: '變更後預算總額',
-            help: '核准後此預算編號將更新為此年度預算金額（須大於 0）',
+            help: '',
             required: true,
             width: 2,
             showInHeader: true,
@@ -358,7 +440,7 @@ export const BUDGET_CHANGE_FORM: MigratedForm = {
 export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
   key: BUDGET_PLAN_REQUEST_KEY,
   name: '預算申請單',
-  description: '開放申請部門預算或專案預算；採財務預算規劃同款會計科目組合新增架構，簽核完成後自動建立或更新預算主檔。',
+  description: '新增或調整部門／專案預算',
   categoryKey: 'budget',
   numberPrefix: 'BP',
   sortOrder: 1,
@@ -370,7 +452,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
       {
         id: 'basic',
         title: '預算範圍、年度與代碼組成格式',
-        description: '請選擇本次申請為部門預算或專案預算、設定預算年度、預算負責人與預算代碼組成規則。',
+        description: '',
         fields: [
           {
             id: 'budgetScope',
@@ -386,7 +468,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
             id: 'fiscalYear',
             type: 'text',
             label: '預算年度',
-            help: '請輸入民國年度（例如 116 代表 2027 年度，僅限今年度或未來年度）',
+            help: '民國年（如 116）',
             required: true,
             width: 2,
             maxLength: 20,
@@ -405,21 +487,45 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
             showInHeader: true,
           },
           {
-            id: 'targetProjectId',
-            type: 'project',
-            label: '歸屬專案',
+            id: 'newProjectCode',
+            type: 'text',
+            label: '建立專案代號',
+            required: false,
+            requiredWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            visibleWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            width: 1,
+            maxLength: 32,
+            format: 'plain',
+            showInHeader: true,
+          },
+          {
+            id: 'newProjectName',
+            type: 'text',
+            label: '新專案名稱',
             required: false,
             requiredWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
             visibleWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
             width: 2,
+            maxLength: 120,
             showInHeader: true,
-            semantic: 'project',
+          },
+          {
+            id: 'newProjectKind',
+            type: 'select',
+            label: '專案性質',
+            required: false,
+            requiredWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            visibleWhen: { field: 'budgetScope', op: 'eq', value: 'project' },
+            width: 1,
+            options: [...NEW_PROJECT_KIND_OPTIONS],
+            default: 'product',
+            showInHeader: true,
           },
           {
             id: 'ownerEmployeeId',
             type: 'employee',
             label: '預算負責人',
-            help: '負責管控該筆預算之部門主管或專案負責人，將自動納入簽核流程。',
+            help: '自動納入簽核',
             required: true,
             width: 2,
             showInHeader: true,
@@ -428,7 +534,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
             id: 'planTitle',
             type: 'text',
             label: '預算申請名稱',
-            help: '例如：116 年度「AD｜管理部」部門預算申請單',
+            help: '',
             required: true,
             width: 4,
             maxLength: 200,
@@ -465,7 +571,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
             id: 'reason',
             type: 'textarea',
             label: '申請事由與規劃說明',
-            help: '選填，補充本次新增部門／專案預算之背景或整體規劃說明',
+            help: '',
             required: false,
             width: 4,
             maxLength: 2000,
@@ -476,7 +582,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
       {
         id: 'itemsSection',
         title: '會計科目組合與預算編列明細',
-        description: '依標準 8 碼會計科目動態新增或排序預算項次，系統自動展開唯一預算代碼並檢核重複定義。',
+        description: '',
         fields: [
           {
             id: 'items',
@@ -515,7 +621,7 @@ export const BUDGET_PLAN_REQUEST_FORM: MigratedForm = {
             id: 'attachments',
             type: 'attachments',
             label: '預算計畫書或相關佐證附件',
-            help: '如有預算試算表、報價單或專案計畫書請一併檢附',
+            help: '',
             required: false,
             width: 4,
             maxFiles: 10,

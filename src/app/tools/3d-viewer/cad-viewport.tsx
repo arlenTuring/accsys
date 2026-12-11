@@ -8,13 +8,19 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import {
   cadPointToScenePoint,
   computeSectionClippingPlane,
+  getMeasurePointColor,
+  getMeasureSegmentColor,
   scenePointToCadPoint,
   snapHitPointToTriangleVertex,
 } from '@/lib/cad-viewer/measure-and-section';
 import type {
+  CadMeasureSnapPoint,
   CadMeasurement,
   CadModel,
   CadSectionPlaneState,
@@ -44,8 +50,12 @@ type CadViewportProps = {
   showGrid: boolean;
   sectionPlane: CadSectionPlaneState;
   measureMode: boolean;
-  pendingMeasurePoint: PendingMeasureHit | null;
+  activeAnchorPoint: CadMeasureSnapPoint | null;
+  measurePoints: readonly CadMeasureSnapPoint[];
   measurements: readonly CadMeasurement[];
+  nextPointIndex: number;
+  nextPointColor: string;
+  nextSegmentColor: string;
   visibleOccurrenceIds: ReadonlySet<string>;
   selectedOccurrenceIds: ReadonlySet<string>;
   onSelectOccurrence: (occurrenceId: string | null) => void;
@@ -77,8 +87,12 @@ type DisplayStateParams = {
 
 type MeasureVisualParams = {
   measureMode: boolean;
-  pendingMeasurePoint: PendingMeasureHit | null;
+  activeAnchorPoint: CadMeasureSnapPoint | null;
+  measurePoints: readonly CadMeasureSnapPoint[];
   measurements: readonly CadMeasurement[];
+  nextPointIndex: number;
+  nextPointColor: string;
+  nextSegmentColor: string;
 };
 
 type CadThreeController = {
@@ -104,47 +118,67 @@ function computeUpRootMatrix(upAxis: UpAxis): THREE.Matrix4 {
   return new THREE.Matrix4().identity();
 }
 
+function formatDistMm(val: number): string {
+  if (!Number.isFinite(val)) return '0.00';
+  return Math.abs(val) >= 100 ? val.toFixed(1) : val.toFixed(2);
+}
+
 function buildDimensionBadgeSprite(
   labelText: string,
   accentHex: string,
+  opts?: { compact?: boolean },
 ): {
   sprite: THREE.Sprite;
   dispose: () => void;
 } {
+  const compact = Boolean(opts?.compact);
   const dpr = 2;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  const font = `700 ${12 * dpr}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const fontSize = compact ? 10.5 : 12;
+  const font = `700 ${fontSize * dpr}px ui-monospace, SFMono-Regular, Menlo, monospace`;
 
-  let textWidth = labelText.length * 8 * dpr;
+  let textWidth = labelText.length * (compact ? 7 : 8) * dpr;
   if (ctx) {
     ctx.font = font;
     textWidth = Math.ceil(ctx.measureText(labelText).width);
   }
 
-  const padX = 10 * dpr;
-  const width = Math.max(textWidth + padX * 2, 64 * dpr);
-  const height = 26 * dpr;
+  const dotSpace = compact ? 0 : 12 * dpr;
+  const padX = (compact ? 7 : 10) * dpr;
+  const width = Math.max(
+    textWidth + padX * 2 + dotSpace,
+    (compact ? 30 : 62) * dpr,
+  );
+  const height = (compact ? 20 : 26) * dpr;
   canvas.width = width;
   canvas.height = height;
 
   const drawCtx = canvas.getContext('2d');
   if (drawCtx) {
-    const r = 6 * dpr;
-    drawCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    const r = (compact ? 5 : 6.5) * dpr;
+    drawCtx.fillStyle = compact ? accentHex : 'rgba(15, 23, 42, 0.94)';
     drawCtx.beginPath();
     drawCtx.roundRect(1, 1, width - 2, height - 2, r);
     drawCtx.fill();
 
-    drawCtx.lineWidth = 1.5 * dpr;
-    drawCtx.strokeStyle = accentHex;
+    drawCtx.lineWidth = (compact ? 1.5 : 2) * dpr;
+    drawCtx.strokeStyle = compact ? '#FFFFFF' : accentHex;
     drawCtx.stroke();
+
+    if (!compact) {
+      drawCtx.fillStyle = accentHex;
+      drawCtx.beginPath();
+      drawCtx.arc(padX + 3 * dpr, height / 2, 3.4 * dpr, 0, Math.PI * 2);
+      drawCtx.fill();
+    }
 
     drawCtx.font = font;
     drawCtx.fillStyle = '#FFFFFF';
     drawCtx.textAlign = 'center';
     drawCtx.textBaseline = 'middle';
-    drawCtx.fillText(labelText, width / 2, height / 2 + 0.5 * dpr);
+    const textCenterX = compact ? width / 2 : width / 2 + dotSpace * 0.42;
+    drawCtx.fillText(labelText, textCenterX, height / 2 + 0.5 * dpr);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -162,9 +196,9 @@ function buildDimensionBadgeSprite(
   const sprite = new THREE.Sprite(material);
   // Constant screen-space size regardless of zoom
   const aspect = width / height;
-  const screenHeightScale = 0.042;
+  const screenHeightScale = compact ? 0.03 : 0.041;
   sprite.scale.set(screenHeightScale * aspect, screenHeightScale, 1);
-  sprite.renderOrder = 1002;
+  sprite.renderOrder = compact ? 1003 : 1004;
 
   return {
     sprite,
@@ -172,6 +206,89 @@ function buildDimensionBadgeSprite(
       material.dispose();
       texture.dispose();
     },
+  };
+}
+
+function createMeasureHudOverlay(container: HTMLDivElement) {
+  const root = document.createElement('div');
+  root.className = 'pointer-events-none absolute inset-0 z-10 overflow-hidden';
+
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('class', 'h-full w-full overflow-visible');
+
+  const backingLine = document.createElementNS(svgNs, 'line');
+  backingLine.setAttribute('stroke', 'rgba(255, 255, 255, 0.9)');
+  backingLine.setAttribute('stroke-width', '5');
+  backingLine.setAttribute('stroke-linecap', 'round');
+  backingLine.style.display = 'none';
+
+  const activeLine = document.createElementNS(svgNs, 'line');
+  activeLine.setAttribute('stroke', '#2563EB');
+  activeLine.setAttribute('stroke-width', '2.6');
+  activeLine.setAttribute('stroke-linecap', 'round');
+  activeLine.style.display = 'none';
+
+  const anchorRing = document.createElementNS(svgNs, 'circle');
+  anchorRing.setAttribute('r', '5.5');
+  anchorRing.setAttribute('fill', 'none');
+  anchorRing.setAttribute('stroke', '#FFFFFF');
+  anchorRing.setAttribute('stroke-width', '2');
+  anchorRing.style.display = 'none';
+
+  const snapRing = document.createElementNS(svgNs, 'circle');
+  snapRing.setAttribute('r', '7');
+  snapRing.setAttribute('fill', 'rgba(255, 255, 255, 0.2)');
+  snapRing.setAttribute('stroke', '#2563EB');
+  snapRing.setAttribute('stroke-width', '2.5');
+  snapRing.style.display = 'none';
+
+  svg.append(backingLine, activeLine, anchorRing, snapRing);
+
+  // Live preview distance badge on the rubber-band line while Shift-hovering a solid component
+  const liveDistBadge = document.createElement('div');
+  liveDistBadge.className =
+    'absolute left-0 top-0 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border-2 bg-slate-900/95 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-md';
+
+  // Shift-to-Snap Cursor Icon + Part Pill attached directly to mouse cursor
+  const snapCursor = document.createElement('div');
+  snapCursor.className = 'absolute left-0 top-0 hidden will-change-transform';
+  snapCursor.innerHTML = `
+    <div class="relative">
+      <div data-snap-reticle class="flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white/90 shadow-md">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+          <path d="M6 3v5a4 4 0 0 0 8 0V3" />
+          <path d="M4.5 3h3M12.5 3h3" />
+          <circle cx="10" cy="15.5" r="1.6" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <div data-snap-pill class="absolute left-3.5 top-2.5 flex items-center gap-1.5 whitespace-nowrap rounded-md border bg-slate-900/95 px-2 py-1 text-[11px] font-semibold text-white shadow-lg">
+        <span data-snap-dot class="h-2 w-2 shrink-0 rounded-full"></span>
+        <span data-snap-text></span>
+      </div>
+    </div>
+  `;
+
+  root.append(svg, liveDistBadge, snapCursor);
+  container.appendChild(root);
+
+  const reticleEl = snapCursor.querySelector('[data-snap-reticle]') as HTMLDivElement;
+  const pillEl = snapCursor.querySelector('[data-snap-pill]') as HTMLDivElement;
+  const dotEl = snapCursor.querySelector('[data-snap-dot]') as HTMLSpanElement;
+  const textEl = snapCursor.querySelector('[data-snap-text]') as HTMLSpanElement;
+
+  return {
+    root,
+    backingLine,
+    activeLine,
+    anchorRing,
+    snapRing,
+    liveDistBadge,
+    snapCursor,
+    reticleEl,
+    pillEl,
+    dotEl,
+    textEl,
   };
 }
 
@@ -199,6 +316,7 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   renderer.domElement.setAttribute('role', 'img');
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
+  const hud = createMeasureHudOverlay(container);
 
   const scene = new THREE.Scene();
 
@@ -281,6 +399,7 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   let disposables: { dispose: () => void }[] = [];
   let sectionDisposables: { dispose: () => void }[] = [];
   let measureDisposables: { dispose: () => void }[] = [];
+  let activeLineMaterials: LineMaterial[] = [];
 
   const activeClipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
   let latestSectionState: CadSectionPlaneState = {
@@ -292,8 +411,12 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   };
   let latestMeasureParams: MeasureVisualParams = {
     measureMode: false,
-    pendingMeasurePoint: null,
+    activeAnchorPoint: null,
+    measurePoints: [],
     measurements: [],
+    nextPointIndex: 1,
+    nextPointColor: getMeasurePointColor(0),
+    nextSegmentColor: getMeasureSegmentColor(0),
   };
 
   let latestVisibleIds: ReadonlySet<string> = new Set();
@@ -357,6 +480,260 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
   renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
 
+  // Pointer selection, Shift-to-Snap tangible mesh raycasting & live rubber-band projection
+  let pointerDownPos: { x: number; y: number } | null = null;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const projTmpVec = new THREE.Vector3();
+
+  let isShiftPressed = false;
+  let hoverHit: PendingMeasureHit | null = null;
+  let invalidClickFlashUntil = 0;
+  const cursorState = {
+    inside: false,
+    clientX: 0,
+    clientY: 0,
+    localX: 0,
+    localY: 0,
+  };
+
+  const syncOrbitLockAndCursor = () => {
+    const snapActive = latestMeasureParams.measureMode && isShiftPressed;
+    controls.enableRotate = !snapActive;
+    controls.enablePan = !snapActive;
+    if (!latestMeasureParams.measureMode) {
+      renderer.domElement.style.cursor = '';
+    } else if (snapActive && cursorState.inside) {
+      renderer.domElement.style.cursor = 'crosshair';
+    } else {
+      renderer.domElement.style.cursor = 'grab';
+    }
+  };
+
+  /**
+   * Projects a CAD-space 3D coordinate (mm) to 2D canvas pixel coordinates,
+   * safely clamping camera-space near-plane depth so off-screen/behind-camera anchors never invert.
+   */
+  const projectCadPointToScreen = (
+    cadPt: [number, number, number],
+  ): { x: number; y: number } | null => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (w <= 0 || h <= 0) return null;
+
+    const sp = cadPointToScenePoint(cadPt, currentUpAxis);
+    activeCamera.updateMatrixWorld();
+    projTmpVec.set(sp[0], sp[1], sp[2]).applyMatrix4(activeCamera.matrixWorldInverse);
+    if (activeCamera === perspCamera && projTmpVec.z > -perspCamera.near - 1e-4) {
+      projTmpVec.z = -perspCamera.near - 1e-4;
+    }
+    projTmpVec.applyMatrix4(activeCamera.projectionMatrix);
+
+    return {
+      x: (projTmpVec.x * 0.5 + 0.5) * w,
+      y: (-projTmpVec.y * 0.5 + 0.5) * h,
+    };
+  };
+
+  /**
+   * Strictly raycasts against visible, unclipped tangible 3D component meshes (`batches`).
+   * Ignores datum grids, bounding boxes, section helper planes, measurement lines, and empty background.
+   */
+  const raycastTangibleMeshAt = (
+    clientX: number,
+    clientY: number,
+  ): PendingMeasureHit | null => {
+    if (!currentModel || batches.length === 0) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(ndc, activeCamera);
+    const meshes = batches.map((b) => b.mesh);
+    const hits = raycaster.intersectObjects(meshes, false);
+
+    for (const hit of hits) {
+      if (hit.instanceId === undefined) continue;
+      if (
+        latestSectionState.enabled &&
+        activeClipPlane.distanceToPoint(hit.point) < -1e-3
+      ) {
+        continue;
+      }
+
+      const batch = batches.find((b) => b.mesh === hit.object);
+      if (!batch) continue;
+      const occId = batch.occurrenceIds[hit.instanceId];
+      if (!occId || !latestVisibleIds.has(occId)) continue;
+
+      const occ = occurrenceLookup.get(occId);
+      const proto = occ ? currentModel.prototypes[occ.prototypeId] : undefined;
+      const rawCadPoint = scenePointToCadPoint(
+        [hit.point.x, hit.point.y, hit.point.z],
+        currentUpAxis,
+      );
+      if (occ && proto) {
+        // Screen-adaptive ~10px vertex magnetic snap radius so snapping works equally well zoomed out or zoomed in 100x
+        const worldPerPx =
+          activeCamera === perspCamera
+            ? (2 *
+                Math.max(hit.distance, 1e-3) *
+                Math.tan(THREE.MathUtils.degToRad(perspCamera.fov) * 0.5)) /
+              Math.max(rect.height, 1)
+            : orthoFrustumHeight /
+              Math.max(orthoCamera.zoom, 0.01) /
+              Math.max(rect.height, 1);
+        const snapRadiusMm = Math.max(worldPerPx * 10, 1e-4);
+        const snapped = snapHitPointToTriangleVertex(
+          rawCadPoint,
+          proto,
+          occ.worldMatrix,
+          hit.faceIndex,
+          snapRadiusMm,
+        );
+        return {
+          point: snapped.point,
+          partName: occ.name,
+          snapped: snapped.snappedToVertex,
+        };
+      }
+      return {
+        point: rawCadPoint,
+        partName: occ?.name ?? '元件',
+        snapped: false,
+      };
+    }
+
+    return null;
+  };
+
+  const updateMeasureHudOverlay = (performRaycast: boolean) => {
+    const {
+      measureMode,
+      activeAnchorPoint,
+      nextPointIndex,
+      nextPointColor,
+      nextSegmentColor,
+    } = latestMeasureParams;
+
+    if (!measureMode || !currentModel) {
+      hud.backingLine.style.display = 'none';
+      hud.activeLine.style.display = 'none';
+      hud.anchorRing.style.display = 'none';
+      hud.snapRing.style.display = 'none';
+      hud.liveDistBadge.style.display = 'none';
+      hud.snapCursor.style.display = 'none';
+      return;
+    }
+
+    if (performRaycast && isShiftPressed && cursorState.inside) {
+      hoverHit = raycastTangibleMeshAt(cursorState.clientX, cursorState.clientY);
+    } else if (!isShiftPressed || !cursorState.inside) {
+      hoverHit = null;
+    }
+
+    const snappedScreen =
+      isShiftPressed && hoverHit ? projectCadPointToScreen(hoverHit.point) : null;
+    const targetX = snappedScreen ? snappedScreen.x : cursorState.localX;
+    const targetY = snappedScreen ? snappedScreen.y : cursorState.localY;
+
+    // 1. Live rubber-band line from last placed point (`activeAnchorPoint`) following the mouse cursor
+    const anchorScreen = activeAnchorPoint
+      ? projectCadPointToScreen(activeAnchorPoint.point)
+      : null;
+
+    if (anchorScreen && cursorState.inside) {
+      const x1 = String(anchorScreen.x);
+      const y1 = String(anchorScreen.y);
+      const x2 = String(targetX);
+      const y2 = String(targetY);
+
+      hud.backingLine.setAttribute('x1', x1);
+      hud.backingLine.setAttribute('y1', y1);
+      hud.backingLine.setAttribute('x2', x2);
+      hud.backingLine.setAttribute('y2', y2);
+      hud.backingLine.style.display = '';
+
+      hud.activeLine.setAttribute('x1', x1);
+      hud.activeLine.setAttribute('y1', y1);
+      hud.activeLine.setAttribute('x2', x2);
+      hud.activeLine.setAttribute('y2', y2);
+      hud.activeLine.setAttribute('stroke', nextSegmentColor);
+      if (isShiftPressed && hoverHit) {
+        hud.activeLine.removeAttribute('stroke-dasharray');
+      } else {
+        hud.activeLine.setAttribute('stroke-dasharray', '7 5');
+      }
+      hud.activeLine.style.display = '';
+
+      hud.anchorRing.setAttribute('cx', x1);
+      hud.anchorRing.setAttribute('cy', y1);
+      hud.anchorRing.setAttribute('stroke', activeAnchorPoint?.color || nextPointColor);
+      hud.anchorRing.style.display = '';
+
+      if (isShiftPressed && hoverHit) {
+        const distMm = Math.hypot(
+          hoverHit.point[0] - activeAnchorPoint!.point[0],
+          hoverHit.point[1] - activeAnchorPoint!.point[1],
+          hoverHit.point[2] - activeAnchorPoint!.point[2],
+        );
+        hud.liveDistBadge.textContent = `${formatDistMm(distMm)} mm`;
+        hud.liveDistBadge.style.borderColor = nextSegmentColor;
+        hud.liveDistBadge.style.left = `${(anchorScreen.x + targetX) * 0.5}px`;
+        hud.liveDistBadge.style.top = `${(anchorScreen.y + targetY) * 0.5}px`;
+        hud.liveDistBadge.style.display = 'block';
+      } else {
+        hud.liveDistBadge.style.display = 'none';
+      }
+    } else {
+      hud.backingLine.style.display = 'none';
+      hud.activeLine.style.display = 'none';
+      hud.anchorRing.style.display = 'none';
+      hud.liveDistBadge.style.display = 'none';
+    }
+
+    // 2. Shift-to-Snap Floating Magnet Cursor Icon (`按下 shift 時在滑鼠上顯示沾黏 icon`)
+    if (isShiftPressed && cursorState.inside) {
+      hud.snapCursor.style.display = 'block';
+      hud.snapCursor.style.transform = `translate3d(${targetX}px, ${targetY}px, 0)`;
+
+      if (hoverHit) {
+        hud.reticleEl.style.borderColor = nextPointColor;
+        hud.reticleEl.style.color = nextPointColor;
+        hud.pillEl.style.borderColor = nextPointColor;
+        hud.dotEl.style.backgroundColor = nextPointColor;
+        const shortPart =
+          hoverHit.partName.length > 22
+            ? `${hoverHit.partName.slice(0, 21)}…`
+            : hoverHit.partName;
+        hud.textEl.textContent = `沾黏 P${nextPointIndex} · ${shortPart}${
+          hoverHit.snapped ? ' (頂點)' : ''
+        }`;
+
+        hud.snapRing.setAttribute('cx', String(targetX));
+        hud.snapRing.setAttribute('cy', String(targetY));
+        hud.snapRing.setAttribute('stroke', nextPointColor);
+        hud.snapRing.style.display = '';
+      } else {
+        const flashing = performance.now() < invalidClickFlashUntil;
+        const warnHex = flashing ? '#EF4444' : '#F59E0B';
+        hud.reticleEl.style.borderColor = warnHex;
+        hud.reticleEl.style.color = warnHex;
+        hud.pillEl.style.borderColor = warnHex;
+        hud.dotEl.style.backgroundColor = warnHex;
+        hud.textEl.textContent = flashing
+          ? '無法沾黏空白處 · 請點擊實體元件'
+          : '請移至有形元件表面沾黏';
+        hud.snapRing.style.display = 'none';
+      }
+    } else {
+      hud.snapCursor.style.display = 'none';
+      hud.snapRing.style.display = 'none';
+    }
+  };
+
   const tick = () => {
     animFrameId = window.requestAnimationFrame(tick);
     const updated = controls.update();
@@ -366,21 +743,107 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
         tightenPerspectiveClipPlanes();
       }
       renderer.render(scene, activeCamera);
+      if (latestMeasureParams.measureMode) {
+        updateMeasureHudOverlay(false);
+      }
     }
   };
   animFrameId = window.requestAnimationFrame(tick);
 
-  // Pointer selection & engineering measurement raycasting
-  let pointerDownPos: { x: number; y: number } | null = null;
-  const raycaster = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
+  const handleKeyDown = (ev: KeyboardEvent) => {
+    if (ev.key === 'Shift' && !isShiftPressed) {
+      isShiftPressed = true;
+      syncOrbitLockAndCursor();
+      updateMeasureHudOverlay(true);
+    }
+  };
+
+  const handleKeyUp = (ev: KeyboardEvent) => {
+    if (ev.key === 'Shift' && isShiftPressed) {
+      isShiftPressed = false;
+      hoverHit = null;
+      syncOrbitLockAndCursor();
+      updateMeasureHudOverlay(false);
+    }
+  };
+
+  const handleWindowBlur = () => {
+    if (isShiftPressed) {
+      isShiftPressed = false;
+      hoverHit = null;
+      syncOrbitLockAndCursor();
+      updateMeasureHudOverlay(false);
+    }
+  };
+
+  const updateCursorFromPointer = (ev: PointerEvent, inside: boolean) => {
+    const rect = container.getBoundingClientRect();
+    cursorState.inside = inside;
+    cursorState.clientX = ev.clientX;
+    cursorState.clientY = ev.clientY;
+    cursorState.localX = ev.clientX - rect.left;
+    cursorState.localY = ev.clientY - rect.top;
+    if (isShiftPressed !== ev.shiftKey) {
+      isShiftPressed = ev.shiftKey;
+      syncOrbitLockAndCursor();
+    }
+  };
+
+  const handlePointerEnter = (ev: PointerEvent) => {
+    updateCursorFromPointer(ev, true);
+    if (latestMeasureParams.measureMode) {
+      syncOrbitLockAndCursor();
+      updateMeasureHudOverlay(true);
+    }
+  };
+
+  const handlePointerMove = (ev: PointerEvent) => {
+    updateCursorFromPointer(ev, true);
+    if (latestMeasureParams.measureMode) {
+      updateMeasureHudOverlay(isShiftPressed);
+    }
+  };
+
+  const handlePointerLeave = (ev: PointerEvent) => {
+    updateCursorFromPointer(ev, false);
+    hoverHit = null;
+    if (latestMeasureParams.measureMode) {
+      updateMeasureHudOverlay(false);
+    }
+  };
 
   const handlePointerDown = (ev: PointerEvent) => {
+    updateCursorFromPointer(ev, true);
+
+    if (latestMeasureParams.measureMode) {
+      // Shift + Left Mouse Click => snap strictly onto a tangible 3D component
+      if (ev.button === 0 && ev.shiftKey) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const hit = raycastTangibleMeshAt(ev.clientX, ev.clientY);
+        pointerDownPos = null;
+        if (hit) {
+          onMeasurePointCallback(hit);
+        } else {
+          invalidClickFlashUntil = performance.now() + 1100;
+          updateMeasureHudOverlay(false);
+        }
+        return;
+      }
+      // Without Shift in measure mode: allow OrbitControls drag rotation/pan freely without placing points
+      pointerDownPos = null;
+      return;
+    }
+
     if (ev.button !== 0) return;
     pointerDownPos = { x: ev.clientX, y: ev.clientY };
   };
 
   const handlePointerUp = (ev: PointerEvent) => {
+    if (latestMeasureParams.measureMode) {
+      pointerDownPos = null;
+      return;
+    }
     if (ev.button !== 0 || !pointerDownPos) return;
     const dist = Math.hypot(
       ev.clientX - pointerDownPos.x,
@@ -400,7 +863,6 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
     for (const hit of hits) {
       if (hit.instanceId === undefined) continue;
-      // Skip fragments sliced away by an active X/Y/Z section clipping plane
       if (
         latestSectionState.enabled &&
         activeClipPlane.distanceToPoint(hit.point) < -1e-3
@@ -413,48 +875,20 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
       const occId = batch.occurrenceIds[hit.instanceId];
       if (!occId || !latestVisibleIds.has(occId)) continue;
 
-      if (latestMeasureParams.measureMode && currentModel) {
-        const occ = occurrenceLookup.get(occId);
-        const proto = occ ? currentModel.prototypes[occ.prototypeId] : undefined;
-        const rawCadPoint = scenePointToCadPoint(
-          [hit.point.x, hit.point.y, hit.point.z],
-          currentUpAxis,
-        );
-        if (occ && proto) {
-          const diag = Math.max(currentModel.bounds.diagonal, 1e-4);
-          const snapRadiusMm = Math.min(diag * 0.015, Math.max(diag * 0.004, 5.0));
-          const snapped = snapHitPointToTriangleVertex(
-            rawCadPoint,
-            proto,
-            occ.worldMatrix,
-            hit.faceIndex,
-            snapRadiusMm,
-          );
-          onMeasurePointCallback({
-            point: snapped.point,
-            partName: occ.name,
-            snapped: snapped.snappedToVertex,
-          });
-        } else {
-          onMeasurePointCallback({
-            point: rawCadPoint,
-            partName: occ?.name ?? 'Part',
-            snapped: false,
-          });
-        }
-        return;
-      }
-
       onSelectCallback(occId);
       return;
     }
 
-    if (!latestMeasureParams.measureMode) {
-      onSelectCallback(null);
-    }
+    onSelectCallback(null);
   };
 
-  renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', handleWindowBlur);
+  renderer.domElement.addEventListener('pointerenter', handlePointerEnter);
+  renderer.domElement.addEventListener('pointermove', handlePointerMove);
+  renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
+  renderer.domElement.addEventListener('pointerdown', handlePointerDown, true);
   renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
   const resizeObserver = new ResizeObserver(() => {
@@ -471,6 +905,9 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     orthoCamera.top = orthoFrustumHeight / 2;
     orthoCamera.bottom = -orthoFrustumHeight / 2;
     orthoCamera.updateProjectionMatrix();
+    for (const lm of activeLineMaterials) {
+      lm.resolution.set(w, h);
+    }
     requestRender();
   });
   resizeObserver.observe(container);
@@ -637,13 +1074,15 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
   const applyMeasurements = (params: MeasureVisualParams) => {
     latestMeasureParams = params;
-    renderer.domElement.style.cursor = params.measureMode ? 'crosshair' : '';
+    syncOrbitLockAndCursor();
 
     measureGroup.clear();
     for (const d of measureDisposables) d.dispose();
     measureDisposables = [];
+    activeLineMaterials = [];
 
     if (!currentModel) {
+      updateMeasureHudOverlay(false);
       requestRender();
       return;
     }
@@ -651,90 +1090,119 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     const diag = Math.max(currentModel.bounds.diagonal, 1e-4);
     const markerRadius =
       diag < 2
-        ? diag * 0.012
-        : Math.max(0.4, Math.min(diag * 0.008, Math.max(4.5, diag * 0.003)));
+        ? diag * 0.011
+        : Math.max(0.35, Math.min(diag * 0.0075, Math.max(4.2, diag * 0.0028)));
+    const vpW = Math.max(container.clientWidth, 1);
+    const vpH = Math.max(container.clientHeight, 1);
 
-    if (params.pendingMeasurePoint || params.measurements.length > 0) {
-      const sphereGeom = new THREE.SphereGeometry(markerRadius, 14, 10);
-      measureDisposables.push(sphereGeom);
+    const hasPoints = params.measurePoints.length > 0;
+    const hasSegments = params.measurements.length > 0;
 
-      if (params.pendingMeasurePoint) {
-        const sp = cadPointToScenePoint(
-          params.pendingMeasurePoint.point,
-          currentUpAxis,
-        );
-        const pendingMat = new THREE.MeshBasicMaterial({
-          color: 0xd97706,
+    if (hasPoints || hasSegments) {
+      const innerSphereGeom = new THREE.SphereGeometry(markerRadius, 16, 12);
+      const haloSphereGeom = new THREE.SphereGeometry(markerRadius * 1.38, 14, 10);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        depthTest: false,
+      });
+      measureDisposables.push(innerSphereGeom, haloSphereGeom, haloMat);
+
+      // 1. Render every snapped point with its own unique cycling point color + compact P1/P2/P3 tag
+      params.measurePoints.forEach((pt, idx) => {
+        const sp = cadPointToScenePoint(pt.point, currentUpAxis);
+        const ptColor = pt.color || getMeasurePointColor(idx);
+
+        const haloMesh = new THREE.Mesh(haloSphereGeom, haloMat);
+        haloMesh.position.set(sp[0], sp[1], sp[2]);
+        haloMesh.renderOrder = 1001;
+
+        const ptMat = new THREE.MeshBasicMaterial({
+          color: ptColor,
           depthTest: false,
         });
-        const pendingMarker = new THREE.Mesh(sphereGeom, pendingMat);
-        pendingMarker.position.set(sp[0], sp[1], sp[2]);
-        pendingMarker.renderOrder = 1001;
-        measureGroup.add(pendingMarker);
-        measureDisposables.push(pendingMat);
+        const ptMesh = new THREE.Mesh(innerSphereGeom, ptMat);
+        ptMesh.position.set(sp[0], sp[1], sp[2]);
+        ptMesh.renderOrder = 1002;
+        measureDisposables.push(ptMat);
 
-        const badge = buildDimensionBadgeSprite('P1 起點 (請點選終點)', '#F59E0B');
-        badge.sprite.position.set(sp[0], sp[1] + markerRadius * 2.2, sp[2]);
-        measureGroup.add(badge.sprite);
-        measureDisposables.push({ dispose: badge.dispose });
-      }
-
-      if (params.measurements.length > 0) {
-        const endMat = new THREE.MeshBasicMaterial({
-          color: 0xdc2626,
-          depthTest: false,
+        const ptBadge = buildDimensionBadgeSprite(pt.label, ptColor, {
+          compact: true,
         });
-        const lineMat = new THREE.LineBasicMaterial({
-          color: 0xdc2626,
+        ptBadge.sprite.position.set(sp[0], sp[1] + markerRadius * 2.1, sp[2]);
+        measureDisposables.push({ dispose: ptBadge.dispose });
+
+        measureGroup.add(haloMesh, ptMesh, ptBadge.sprite);
+      });
+
+      // 2. Render each segment with its own distinct segment color & distance (mm) written directly on the line
+      params.measurements.forEach((m, segIdx) => {
+        const s1 = cadPointToScenePoint(m.p1, currentUpAxis);
+        const s2 = cadPointToScenePoint(m.p2, currentUpAxis);
+        const segColor = m.color || getMeasureSegmentColor(segIdx);
+
+        // Fallback endpoint spheres if measurements were restored without explicit measurePoints
+        if (!hasPoints) {
+          const p1Mat = new THREE.MeshBasicMaterial({
+            color: m.p1Color || getMeasurePointColor(segIdx * 2),
+            depthTest: false,
+          });
+          const p2Mat = new THREE.MeshBasicMaterial({
+            color: m.p2Color || getMeasurePointColor(segIdx * 2 + 1),
+            depthTest: false,
+          });
+          const m1Mesh = new THREE.Mesh(innerSphereGeom, p1Mat);
+          m1Mesh.position.set(s1[0], s1[1], s1[2]);
+          m1Mesh.renderOrder = 1002;
+          const m2Mesh = new THREE.Mesh(innerSphereGeom, p2Mat);
+          m2Mesh.position.set(s2[0], s2[1], s2[2]);
+          m2Mesh.renderOrder = 1002;
+          measureDisposables.push(p1Mat, p2Mat);
+          measureGroup.add(m1Mesh, m2Mesh);
+        }
+
+        // White contrast backing line + vivid colored 3.2px segment line
+        const lineGeom = new LineGeometry();
+        lineGeom.setPositions([s1[0], s1[1], s1[2], s2[0], s2[1], s2[2]]);
+
+        const haloLineMat = new LineMaterial({
+          color: 0xffffff,
+          linewidth: 5.2,
           depthTest: false,
           transparent: true,
-          opacity: 0.95,
+          opacity: 0.85,
         });
-        measureDisposables.push(endMat, lineMat);
+        haloLineMat.resolution.set(vpW, vpH);
+        const haloLine = new Line2(lineGeom, haloLineMat);
+        haloLine.renderOrder = 999;
 
-        for (const m of params.measurements) {
-          const s1 = cadPointToScenePoint(m.p1, currentUpAxis);
-          const s2 = cadPointToScenePoint(m.p2, currentUpAxis);
+        const segLineMat = new LineMaterial({
+          color: new THREE.Color(segColor).getHex(),
+          linewidth: 3.2,
+          depthTest: false,
+        });
+        segLineMat.resolution.set(vpW, vpH);
+        const segLine = new Line2(lineGeom, segLineMat);
+        segLine.renderOrder = 1000;
 
-          const m1Mesh = new THREE.Mesh(sphereGeom, endMat);
-          m1Mesh.position.set(s1[0], s1[1], s1[2]);
-          m1Mesh.renderOrder = 1001;
+        activeLineMaterials.push(haloLineMat, segLineMat);
+        measureDisposables.push(lineGeom, haloLineMat, segLineMat);
 
-          const m2Mesh = new THREE.Mesh(sphereGeom, endMat);
-          m2Mesh.position.set(s2[0], s2[1], s2[2]);
-          m2Mesh.renderOrder = 1001;
+        // Write distance in mm directly on the midpoint of the line segment
+        const midX = (s1[0] + s2[0]) * 0.5;
+        const midY = (s1[1] + s2[1]) * 0.5;
+        const midZ = (s1[2] + s2[2]) * 0.5;
+        const badge = buildDimensionBadgeSprite(
+          `${formatDistMm(m.distanceMm)} mm`,
+          segColor,
+        );
+        badge.sprite.position.set(midX, midY, midZ);
+        measureDisposables.push({ dispose: badge.dispose });
 
-          const lineGeom = new THREE.BufferGeometry();
-          lineGeom.setAttribute(
-            'position',
-            new THREE.BufferAttribute(
-              new Float32Array([s1[0], s1[1], s1[2], s2[0], s2[1], s2[2]]),
-              3,
-            ),
-          );
-          const lineSeg = new THREE.LineSegments(lineGeom, lineMat);
-          lineSeg.renderOrder = 1000;
-          measureDisposables.push(lineGeom);
-
-          const midX = (s1[0] + s2[0]) * 0.5;
-          const midY = (s1[1] + s2[1]) * 0.5;
-          const midZ = (s1[2] + s2[2]) * 0.5;
-          const formattedDist =
-            m.distanceMm >= 100
-              ? m.distanceMm.toFixed(1)
-              : m.distanceMm.toFixed(2);
-          const badge = buildDimensionBadgeSprite(
-            `${m.label}: ${formattedDist} mm`,
-            '#EF4444',
-          );
-          badge.sprite.position.set(midX, midY + markerRadius * 1.4, midZ);
-          measureDisposables.push({ dispose: badge.dispose });
-
-          measureGroup.add(lineSeg, m1Mesh, m2Mesh, badge.sprite);
-        }
-      }
+        measureGroup.add(haloLine, segLine, badge.sprite);
+      });
     }
 
+    updateMeasureHudOverlay(isShiftPressed);
     requestRender();
   };
 
@@ -1119,7 +1587,13 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   const dispose = () => {
     window.cancelAnimationFrame(animFrameId);
     resizeObserver.disconnect();
-    renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+    window.removeEventListener('keydown', handleKeyDown);
+    window.removeEventListener('keyup', handleKeyUp);
+    window.removeEventListener('blur', handleWindowBlur);
+    renderer.domElement.removeEventListener('pointerenter', handlePointerEnter);
+    renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+    renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
+    renderer.domElement.removeEventListener('pointerdown', handlePointerDown, true);
     renderer.domElement.removeEventListener('pointerup', handlePointerUp);
     renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
@@ -1128,6 +1602,8 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     for (const d of disposables) d.dispose();
     for (const d of sectionDisposables) d.dispose();
     for (const d of measureDisposables) d.dispose();
+    activeLineMaterials = [];
+    hud.root.remove();
     selectionBoxHelper.dispose();
     renderer.dispose();
   };
@@ -1159,8 +1635,12 @@ export function CadViewport({
   showGrid,
   sectionPlane,
   measureMode,
-  pendingMeasurePoint,
+  activeAnchorPoint,
+  measurePoints,
   measurements,
+  nextPointIndex,
+  nextPointColor,
+  nextSegmentColor,
   visibleOccurrenceIds,
   selectedOccurrenceIds,
   onSelectOccurrence,
@@ -1212,10 +1692,22 @@ export function CadViewport({
   useEffect(() => {
     controllerRef.current?.applyMeasurements({
       measureMode,
-      pendingMeasurePoint,
+      activeAnchorPoint,
+      measurePoints,
       measurements,
+      nextPointIndex,
+      nextPointColor,
+      nextSegmentColor,
     });
-  }, [measureMode, pendingMeasurePoint, measurements]);
+  }, [
+    measureMode,
+    activeAnchorPoint,
+    measurePoints,
+    measurements,
+    nextPointIndex,
+    nextPointColor,
+    nextSegmentColor,
+  ]);
 
   useImperativeHandle(ref, () => ({
     fitToView: (occurrenceIds?: string[]) => {

@@ -19,7 +19,7 @@ export default async function PurchaseOrdersPage() {
         <div>
           <p className="section-title">採購流程</p>
           <h1 className="page-title">我的採購單</h1>
-          <p className="page-subtitle">請購核准後，選擇供應商建立採購單。</p>
+          <p className="page-subtitle">由核准請購單建立採購單。</p>
         </div>
         <Link href={replacement ? `/f/${replacement}/new` : '/purchase-orders/new'} className="btn-primary">
           + 新增採購單

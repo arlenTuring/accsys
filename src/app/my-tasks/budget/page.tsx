@@ -251,7 +251,7 @@ export default async function MyBudgetTasksPage() {
             年度預算表填報與歷年紀錄
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            年度預算表由財會部門統一發送填報通知後開放填寫（填寫過程皆會即時自動儲存）；非填報期間或已完成送出後，您可於下方查閱歷年填寫的預算明細與差異分析紀錄。
+            財會派發之年度預算填報與歷年紀錄。
           </p>
         </div>
 
@@ -279,17 +279,14 @@ export default async function MyBudgetTasksPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-bold text-td-blue-dark">
-              📨 財會部門派發之待填預算編列單（{dispatchedTasks.length} 張）
+              📨 待填預算編列單（{dispatchedTasks.length} 張）
             </h2>
-            <p className="text-xs text-slate-500">
-              僅在財會人員指派年度預算編列任務給您的帳號時顯示；點選即可進入線上表格填寫 1～12 月預算與差異說明，所有輸入皆會即時自動儲存。
-            </p>
           </div>
         </div>
 
         {dispatchedTasks.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-7 text-center text-xs text-slate-500">
-            目前財會部門尚未派發新的年度預算填寫單給您的帳號。下方可查閱您歷年填寫過的預算表紀錄。
+            目前無待填預算單。
           </div>
         ) : (
           <div className="grid gap-3.5">
@@ -349,9 +346,7 @@ export default async function MyBudgetTasksPage() {
 
                     {task.matchedDraft && (
                       <p className="text-[11px] font-medium text-emerald-800">
-                        最後自動儲存時間：
-                        {formatTaipeiDateTime(task.matchedDraft.updatedAt)}{' '}
-                        — 點擊右側按鈕可直接接續上次填寫進度。
+                        自動儲存：{formatTaipeiDateTime(task.matchedDraft.updatedAt)}
                       </p>
                     )}
                   </div>
@@ -382,9 +377,6 @@ export default async function MyBudgetTasksPage() {
             <h2 className="text-base font-bold text-td-blue-dark">
               📚 歷年預算填寫紀錄（共 {historicalRecords.length} 筆）
             </h2>
-            <p className="text-xs text-slate-500">
-              檢視您歷年已填報並核定之部門年度預算表、專案年度預算表、跨年度執行差異分析及 1～12 月分月編列明細。
-            </p>
           </div>
         </div>
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { recordAudit } from '@/lib/audit/record';
 import { isUuid } from '@/lib/authz/forms';
 import { findStandardAccountCategory } from '@/lib/budget-codes/constants';
-import { budgetCodes, formDefinitions, formSubmissions } from '@/lib/db/schema';
+import { budgetCodes, formDefinitions, formSubmissions, projects } from '@/lib/db/schema';
 import type { Tx } from '@/lib/workflow/tx';
 import { BUDGET_PLAN_REQUEST_KEY, BUDGET_REQUEST_KEY } from './migrated/budget';
 
@@ -63,9 +63,56 @@ export async function applyBudgetSubmissionIfApproved(
     typeof rawData.targetProjectId === 'string' && isUuid(rawData.targetProjectId)
       ? rawData.targetProjectId
       : null;
+  const rawNewProjCode =
+    typeof rawData.newProjectCode === 'string' ? rawData.newProjectCode.trim().toUpperCase() : '';
 
   const departmentId = scope === 'department' ? rawDeptId : null;
-  const projectId = scope === 'project' ? rawProjId : null;
+  let projectId = scope === 'project' ? rawProjId : null;
+
+  if (scope === 'project' && !projectId && rawNewProjCode) {
+    const newProjName =
+      (typeof rawData.newProjectName === 'string' && rawData.newProjectName.trim()
+        ? rawData.newProjectName.trim()
+        : rawNewProjCode);
+    const newProjKind = rawData.newProjectKind === 'revenue' ? 'revenue' : 'product';
+
+    const [createdProj] = await tx
+      .insert(projects)
+      .values({
+        code: rawNewProjCode,
+        name: newProjName,
+        kind: newProjKind,
+        restricted: false,
+      })
+      .onConflictDoUpdate({
+        target: projects.code,
+        set: {
+          name: newProjName,
+          kind: newProjKind,
+        },
+      })
+      .returning({ id: projects.id });
+
+    if (createdProj) {
+      projectId = createdProj.id;
+      await recordAudit(tx, {
+        actorEmployeeId: actorId,
+        action: 'project.created_from_budget_approval',
+        entityType: 'project',
+        entityId: createdProj.id,
+        details: {
+          submissionId: sub.id,
+          formNumber: sub.formNumber,
+          formKey: sub.defKey,
+          code: rawNewProjCode,
+          name: newProjName,
+          kind: newProjKind,
+          fiscalYear,
+        },
+      });
+    }
+  }
+
   if ((departmentId !== null) === (projectId !== null)) {
     return;
   }

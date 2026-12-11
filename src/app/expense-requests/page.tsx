@@ -18,7 +18,7 @@ export default async function ExpenseRequestsPage() {
           <p className="section-title">採購流程</p>
           <h1 className="page-title">我的採購付款</h1>
           <p className="page-subtitle">
-            費用申請單(採購付款)：驗收完成或預付款時，向供應商申請付款。不經採購的一般費用請改用「費用報支」分類下的表單。
+            驗收完成或預付款之供應商請款。
           </p>
         </div>
         <Link href={replacement ? `/f/${replacement}/new` : '/expense-requests/new'} className="btn-primary">

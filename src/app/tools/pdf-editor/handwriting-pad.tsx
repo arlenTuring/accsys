@@ -561,7 +561,7 @@ export function HandwritingPadModal({
               手寫塗鴉／個人簽名
             </h1>
             <p className="mt-0.5 text-xs text-td-muted">
-              在下方空白處手寫簽名或塗鴉，完成後會自動去背裁切，轉成可自由拖曳與縮放大小的透明圖片貼到頁面上。
+              手寫簽名完成後自動去背裁切，可拖曳縮放。
             </p>
           </div>
           <button
@@ -765,7 +765,7 @@ export function HandwritingPadModal({
           </div>
           {systemSignatures.length === 0 ? (
             <p className="rounded-lg border border-dashed border-td-border bg-td-surface px-3 py-2 text-xs text-td-muted">
-              尚未建立跨裝置系統電子簽名；可於左下角個人選單「我的電子簽名」新增預設簽章，或直接使用上方畫布手寫。
+              尚未建立系統電子簽名，可於個人選單新增或於上方手寫。
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">

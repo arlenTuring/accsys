@@ -179,6 +179,9 @@ export function buildStandaloneCadHtml(params: {
       deltaMm: m.deltaMm,
       part1Name: m.part1Name,
       part2Name: m.part2Name,
+      color: m.color ?? '#DC2626',
+      p1Color: m.p1Color ?? '#EF4444',
+      p2Color: m.p2Color ?? '#F59E0B',
     })),
     parts: packedRecords,
     binaryBase64: encodeBytesToBase64(packedU8),
@@ -502,20 +505,31 @@ export function buildStandaloneCadHtml(params: {
     const mb = document.getElementById('measBlock');
     const ml = document.getElementById('measList');
     mb.style.display = 'block';
+    let totalMm = 0;
     const rows = DATA.measurements.map((m) => {
+      totalMm += m.distanceMm || 0;
       const row = document.createElement('div');
       row.className = 'meas-item';
       const left = document.createElement('span');
       left.className = 'mono';
-      left.style.color = '#B91C1C';
+      left.style.color = m.color || '#B91C1C';
       left.textContent = m.label;
       const right = document.createElement('span');
       right.className = 'mono';
-      right.textContent = 'L = ' + fmtMm(m.distanceMm) + ' mm';
+      right.textContent = fmtMm(m.distanceMm) + ' mm';
       row.append(left, right);
       return row;
     });
-    ml.replaceChildren(...rows);
+    const sumRow = document.createElement('div');
+    sumRow.className = 'meas-item';
+    sumRow.style.fontWeight = '700';
+    const sumLeft = document.createElement('span');
+    sumLeft.textContent = '總和';
+    const sumRight = document.createElement('span');
+    sumRight.className = 'mono';
+    sumRight.textContent = fmtMm(totalMm) + ' mm';
+    sumRow.append(sumLeft, sumRight);
+    ml.replaceChildren(sumRow, ...rows);
   }
 
   const state = {
@@ -838,29 +852,38 @@ export function buildStandaloneCadHtml(params: {
         const s1 = projectToScreen(cadToScene(m.p1), view, proj, cssW, cssH);
         const s2 = projectToScreen(cadToScene(m.p2), view, proj, cssW, cssH);
         if (!s1 || !s2) continue;
-        hudCtx.strokeStyle = '#DC2626';
-        hudCtx.lineWidth = 2;
+        const segCol = m.color || '#DC2626';
+        hudCtx.strokeStyle = segCol;
+        hudCtx.lineWidth = 2.4;
         hudCtx.beginPath();
         hudCtx.moveTo(s1[0], s1[1]);
         hudCtx.lineTo(s2[0], s2[1]);
         hudCtx.stroke();
-        for (const p of [s1, s2]) {
-          hudCtx.fillStyle = '#DC2626';
+        const ptCols = [m.p1Color || segCol, m.p2Color || segCol];
+        [s1, s2].forEach((p, idx) => {
+          hudCtx.fillStyle = '#FFFFFF';
           hudCtx.beginPath();
-          hudCtx.arc(p[0], p[1], 4, 0, Math.PI * 2);
+          hudCtx.arc(p[0], p[1], 5.2, 0, Math.PI * 2);
           hudCtx.fill();
-        }
+          hudCtx.fillStyle = ptCols[idx];
+          hudCtx.beginPath();
+          hudCtx.arc(p[0], p[1], 3.8, 0, Math.PI * 2);
+          hudCtx.fill();
+        });
         const mx = (s1[0] + s2[0]) * 0.5;
-        const my = (s1[1] + s2[1]) * 0.5 - 8;
-        const txt = m.label + ': ' + fmtMm(m.distanceMm) + ' mm';
-        hudCtx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        const tw = hudCtx.measureText(txt).width + 10;
-        hudCtx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        hudCtx.fillRect(mx - tw * 0.5, my - 10, tw, 18);
+        const my = (s1[1] + s2[1]) * 0.5;
+        const txt = fmtMm(m.distanceMm) + ' mm';
+        hudCtx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const tw = hudCtx.measureText(txt).width + 12;
+        hudCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        hudCtx.fillRect(mx - tw * 0.5, my - 9, tw, 18);
+        hudCtx.strokeStyle = segCol;
+        hudCtx.lineWidth = 1.5;
+        hudCtx.strokeRect(mx - tw * 0.5, my - 9, tw, 18);
         hudCtx.fillStyle = '#FFFFFF';
         hudCtx.textAlign = 'center';
         hudCtx.textBaseline = 'middle';
-        hudCtx.fillText(txt, mx, my - 1);
+        hudCtx.fillText(txt, mx, my);
       }
     }
   }

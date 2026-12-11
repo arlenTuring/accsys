@@ -26,13 +26,12 @@ export default async function ApplicationDraftEditPage({ params }: { params: Pro
         <p className="section-title">我的申請</p>
         <h1 className="page-title">{draft.title || '草稿'}</h1>
         <p className="page-subtitle">
-          完整編輯頁與 AI 助手共用同一 draft ID（{draft.id.slice(0, 8)}…）。狀態：{draft.status} · 版本{' '}
-          {draft.version}
+          ID：{draft.id.slice(0, 8)}… · {draft.status} · v{draft.version}
         </p>
       </section>
       {draft.status !== 'draft' ? (
         <p className="card p-4 text-sm text-td-muted">
-          此草稿已{draft.status === 'submitted' ? '送出' : '放棄'}，不可再編輯。請從原單據流程撤回或補件。
+          此草稿已{draft.status === 'submitted' ? '送出' : '放棄'}，不可編輯。
         </p>
       ) : (
         <DraftFullEditor draftId={draft.id} conversationId={draft.conversationId} initialVersion={draft.version} />

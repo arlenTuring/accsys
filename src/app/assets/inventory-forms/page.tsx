@@ -72,10 +72,10 @@ export default async function AssetInventoryFormsPage() {
   return (
     <main className="page-shell space-y-6">
       <div>
-        <p className="section-title">財會管理 · 財產盤點與點交確認</p>
+        <p className="section-title">財會管理 · 財產盤點</p>
         <h1 className="page-title">財產盤點</h1>
         <p className="mt-1 text-sm text-td-muted">
-          財產清點人發送財產盤點單給保管人後，保管人會在「我的資產管理」收到該張盤點單並點選「確認」或「修改」；清點人則於此執行「確認」或「異常」複核與結案。
+          派發盤點單並辦理複核與結案。
         </p>
       </div>
 

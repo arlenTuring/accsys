@@ -9,9 +9,12 @@ import { BASE_CURRENCY } from '@/lib/exchange-rates';
 import { centsToNumber, toCents, type Cents } from '@/lib/money';
 import {
   getTravelCategoryMeta,
+  LEGACY_TRAVEL_COST_CATEGORIES,
   MAX_TRAVEL_LINES,
+  resolveTravelSectionKey,
   TRAVEL_COST_CATEGORIES,
   TRAVEL_CURRENCIES,
+  type TravelExpenseSectionKey,
 } from '@/lib/travel-expenses/constants';
 import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
 import { amountText } from './submission-fields';
@@ -20,6 +23,8 @@ type TableField = Extract<FieldDef, { type: 'table' }>;
 type Row = Record<string, unknown>;
 
 const cellInput = `${inputCls} !bg-white !px-2.5 !py-1.5 !text-sm`;
+const cellSelect = `${inputCls} !bg-white !pl-2.5 !pr-7 !py-1.5 !text-sm`;
+const LEGACY_SET = new Set<string>(LEGACY_TRAVEL_COST_CATEGORIES);
 
 function parseAdvanceCents(raw: string): Cents {
   const trimmed = raw.replace(/,/g, '').trim();
@@ -48,7 +53,7 @@ export function TravelCostGroupedEditor({
   tripStartDate?: string;
   tripEndDate?: string;
 }) {
-  const blockRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const sectionRefs = useRef<Partial<Record<TravelExpenseSectionKey, HTMLDivElement | null>>>({});
 
   const configuredCategories = useMemo(() => {
     const catCol = field.columns.find((c) => c.id === 'category' && c.type === 'select');
@@ -78,7 +83,11 @@ export function TravelCostGroupedEditor({
 
   const advanceCents = parseAdvanceCents(advanceAmount);
   const netBalanceNumber = centsToNumber((grouped.grandTotalCents - advanceCents) as Cents);
-  const totalMeaningfulItems = grouped.groups.reduce((acc, g) => acc + g.itemCount, 0);
+  const totalMeaningfulItems = grouped.sections.reduce((acc, s) => acc + s.itemCount, 0);
+  const totalTagColumns = Math.max(
+    1,
+    grouped.sections.reduce((acc, s) => acc + Math.max(1, s.tagGroups.length), 0)
+  );
 
   const createBlankRowForCategory = (category: string): Row => ({
     expenseDate: tripStartDate || '',
@@ -92,9 +101,17 @@ export function TravelCostGroupedEditor({
     exchangeRate: '',
   });
 
+  const scrollToSection = (secKey: TravelExpenseSectionKey) => {
+    requestAnimationFrame(() => {
+      sectionRefs.current[secKey]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
   const addRowToCategory = (category: string) => {
     if (rows.length >= maxRows) return;
     const fresh = createBlankRowForCategory(category);
+    const targetSecKey = resolveTravelSectionKey(category);
+
     // If the table only holds the initial untouched default row in another category, replace it cleanly
     if (
       rows.length === 1 &&
@@ -105,9 +122,7 @@ export function TravelCostGroupedEditor({
     } else {
       onChange({ ...value, rows: [...rows, fresh] });
     }
-    requestAnimationFrame(() => {
-      blockRefs.current[category]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
+    scrollToSection(targetSecKey);
   };
 
   const updateRowAt = (originalIndex: number, patch: Partial<Row>) => {
@@ -127,75 +142,130 @@ export function TravelCostGroupedEditor({
     return errors[`${field.id}.${touchedIndex}.${colId}`];
   };
 
+  const tagColWidthPct = `${(81 / totalTagColumns).toFixed(2)}%`;
+
   return (
     <div className="space-y-4">
-      {/* 1. 圖 1 風格：各類別費用統計總表（橫向一覽 + 報支總額） */}
+      {/* 1. 各類別費用統計總表（等寬欄位 + 兩大類別群組 + 6 個細項標籤 + 報支總額） */}
       <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-block h-3.5 w-1 rounded-full bg-td-blue" />
             <h3 className="text-xs font-semibold tracking-wide text-td-blue-dark">
-              各類別費用統計總表（點擊類別可直接跳轉或新增明細）
+              各類別費用統計
             </h3>
           </div>
           <span className="text-xs text-td-muted">
-            已填寫 <strong className="font-mono tabular-nums text-td-blue-dark">{totalMeaningfulItems}</strong> 筆費用明細
+            共 <strong className="font-mono tabular-nums text-td-blue-dark">{totalMeaningfulItems}</strong> 筆
           </span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse bg-white text-sm">
+          <table className="w-full min-w-[680px] table-fixed border-collapse bg-white text-sm">
+            <colgroup>
+              {grouped.sections.flatMap((sec) =>
+                sec.tagGroups.map((g) => (
+                  <col key={g.category} style={{ width: tagColWidthPct }} />
+                ))
+              )}
+              <col style={{ width: '19%' }} />
+            </colgroup>
             <thead>
-              <tr className="bg-[#EEF4FF] text-xs font-semibold text-td-blue-dark">
-                {grouped.groups.map((g) => (
+              <tr className="bg-[#E6EEFF] text-xs font-semibold text-td-blue-dark">
+                {grouped.sections.map((sec) => (
                   <th
-                    key={g.category}
-                    className="border border-[#CBD5E1] px-3 py-2 text-center whitespace-nowrap"
+                    key={sec.key}
+                    colSpan={Math.max(1, sec.tagGroups.length)}
+                    className="border border-[#CBD5E1] border-r-2 border-r-[#94A3B8]/60 px-3 py-1.5 text-center whitespace-nowrap"
                   >
                     <button
                       type="button"
                       onClick={() => {
-                        if (g.entries.length === 0) {
-                          addRowToCategory(g.category);
+                        if (sec.entries.length === 0) {
+                          addRowToCategory(sec.meta.defaultCategory);
                         } else {
-                          blockRefs.current[g.category]?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'nearest',
-                          });
+                          scrollToSection(sec.key);
                         }
                       }}
-                      className="inline-flex items-center gap-1 hover:text-td-blue hover:underline"
-                      title={g.entries.length === 0 ? `點擊新增「${g.category}」明細` : `跳至「${g.category}」區塊`}
+                      className="inline-flex items-center gap-2 hover:text-td-blue"
+                      title={sec.entries.length === 0 ? `點擊新增「${sec.label}」明細` : `跳至「${sec.label}」區塊`}
                     >
-                      <span>{g.category}</span>
-                      {g.itemCount > 0 && (
-                        <span className="rounded-full bg-td-blue/10 px-1.5 py-0.2 text-[10px] font-semibold text-td-blue tabular-nums">
-                          {g.itemCount}
-                        </span>
-                      )}
+                      <span className="font-bold">{sec.label}</span>
+                      <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                        NT$ {amountText(sec.subtotalNumber)}
+                      </span>
                     </button>
                   </th>
                 ))}
-                <th className="border border-[#CBD5E1] bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap">
+                <th
+                  rowSpan={2}
+                  className="border border-[#CBD5E1] bg-td-blue-light px-3 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                >
                   報支總額 (NT$)
                 </th>
+              </tr>
+              <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
+                {grouped.sections.flatMap((sec) =>
+                  sec.tagGroups.map((g, tgIdx) => {
+                    const isSectionEnd = tgIdx === sec.tagGroups.length - 1;
+                    return (
+                      <th
+                        key={g.category}
+                        className={`border border-[#CBD5E1] ${
+                          isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
+                        } px-2.5 py-1.5 text-center whitespace-nowrap`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (g.entries.length === 0) {
+                              addRowToCategory(g.category);
+                            } else {
+                              scrollToSection(sec.key);
+                            }
+                          }}
+                          className="inline-flex items-center justify-center gap-1 hover:text-td-blue hover:underline"
+                          title={
+                            g.entries.length === 0
+                              ? `點擊於「${sec.label}」新增一筆「${g.category}」`
+                              : `跳至「${sec.label}」檢視「${g.category}」`
+                          }
+                        >
+                          <span>{g.category}</span>
+                          {g.itemCount > 0 && (
+                            <span className="rounded-full bg-td-blue/10 px-1.5 py-0.2 text-[10px] font-semibold text-td-blue tabular-nums">
+                              {g.itemCount}
+                            </span>
+                          )}
+                        </button>
+                      </th>
+                    );
+                  })
+                )}
               </tr>
             </thead>
             <tbody>
               <tr>
-                {grouped.groups.map((g) => (
-                  <td
-                    key={g.category}
-                    className={`border border-[#CBD5E1] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
-                      g.subtotalCents > 0
-                        ? 'font-semibold text-td-blue-dark'
-                        : 'text-slate-400'
-                    }`}
-                  >
-                    {amountText(g.subtotalNumber)}
-                  </td>
-                ))}
-                <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3.5 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                {grouped.sections.flatMap((sec) =>
+                  sec.tagGroups.map((g, tgIdx) => {
+                    const isSectionEnd = tgIdx === sec.tagGroups.length - 1;
+                    return (
+                      <td
+                        key={g.category}
+                        className={`border border-[#CBD5E1] ${
+                          isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
+                        } px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                          g.subtotalCents > 0
+                            ? 'font-semibold text-td-blue-dark'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {amountText(g.subtotalNumber)}
+                      </td>
+                    );
+                  })
+                )}
+                <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                   NT$ {amountText(grouped.grandTotalNumber)}
                 </td>
               </tr>
@@ -224,17 +294,20 @@ export function TravelCostGroupedEditor({
         )}
       </div>
 
-      {/* 2. 依各費用類別切開之獨立填報區塊 */}
-      <div className="space-y-3">
-        {grouped.groups.map((group) => {
-          const { category, meta, entries, subtotalCents, subtotalNumber } = group;
+      {/* 2. 合併為兩大費用類別填報區塊：「交通費用」與「日支、住宿與雜費」 */}
+      <div className="space-y-3.5">
+        {grouped.sections.map((section) => {
+          const { key: secKey, label: secLabel, meta: secMeta, tagGroups, entries, subtotalCents, subtotalNumber } = section;
           const hasEntries = entries.length > 0;
+          const quickAddTags = tagGroups
+            .map((g) => g.category)
+            .filter((cat) => !LEGACY_SET.has(cat));
 
           return (
             <div
-              key={category}
+              key={secKey}
               ref={(el) => {
-                blockRefs.current[category] = el;
+                sectionRefs.current[secKey] = el;
               }}
               className={`rounded-lg border transition-colors ${
                 hasEntries
@@ -242,15 +315,15 @@ export function TravelCostGroupedEditor({
                   : 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
               }`}
             >
-              {/* 類別區塊標題與小計列 */}
+              {/* 類別區塊標題列：左側標題＋說明，右側小計＋快速新增按鈕，在 1280px 螢幕保持單列不折行 */}
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+                className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
                   hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
                 }`}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[220px] flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-td-blue-dark">{category}</span>
+                    <span className="text-sm font-bold text-td-blue-dark">{secLabel}</span>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                         hasEntries
@@ -260,13 +333,28 @@ export function TravelCostGroupedEditor({
                     >
                       {entries.length} 筆
                     </span>
-                    <span className="text-xs text-td-muted">{meta.subtitle}</span>
+                    {hasEntries && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {tagGroups
+                          .filter((tg) => tg.entries.length > 0)
+                          .map((tg) => (
+                            <span
+                              key={tg.category}
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                            >
+                              <span>{tg.category}</span>
+                              <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
+                            </span>
+                          ))}
+                      </div>
+                    )}
                   </div>
+                  <p className="mt-0.5 text-xs text-td-muted">{secMeta.subtitle}</p>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="text-right text-xs">
-                    <span className="text-td-muted">{category}小計：</span>
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                  <div className="text-right text-xs whitespace-nowrap">
+                    <span className="text-td-muted">{secLabel}小計：</span>
                     <span
                       className={`font-mono text-sm tabular-nums ${
                         subtotalCents > 0
@@ -277,67 +365,83 @@ export function TravelCostGroupedEditor({
                       NT$ {amountText(subtotalNumber)}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => addRowToCategory(category)}
-                    disabled={rows.length >= maxRows}
-                    className="btn-secondary !px-2.5 !py-1 !text-xs disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    + 新增{category}
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {quickAddTags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => addRowToCategory(tag)}
+                        disabled={rows.length >= maxRows}
+                        className="btn-secondary !px-2.5 !py-1 !text-xs whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+                        title={`於「${secLabel}」新增一筆「${tag}」`}
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* 該類別明細表格（無資料時自動自然收合，不撐高空白） */}
+              {/* 該大類別統一格式明細表（無資料時自動自然收合） */}
               {hasEntries && (
                 <div className="overflow-x-auto p-3">
-                  <table className="w-full min-w-[780px] border-collapse text-sm">
+                  <table className="w-full min-w-[860px] border-collapse text-sm">
                     <thead>
                       <tr className="bg-slate-50 text-xs text-td-muted">
-                        <th className="w-9 border border-td-border px-2 py-1.5 text-center font-semibold">#</th>
-                        <th className="w-36 border border-td-border px-2.5 py-1.5 text-left font-semibold">
+                        <th className="w-9 border border-td-border px-2 py-2 text-center font-semibold">#</th>
+                        <th className="w-28 min-w-[6.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
+                          項目標籤<Req />
+                        </th>
+                        <th className="w-36 min-w-[9.25rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                           日期<Req />
                         </th>
-                        {meta.hasRoute && (
+                        {secMeta.hasRoute && (
                           <>
-                            <th className="w-28 border border-td-border px-2.5 py-1.5 text-left font-semibold">
+                            <th className="w-24 min-w-[5.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                               起站／起點
                             </th>
-                            <th className="w-28 border border-td-border px-2.5 py-1.5 text-left font-semibold">
+                            <th className="w-24 min-w-[5.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                               迄站／迄點
                             </th>
                           </>
                         )}
-                        {meta.hasMileage && (
-                          <th className="w-24 border border-td-border px-2.5 py-1.5 text-right font-semibold">
+                        {secMeta.hasMileage && (
+                          <th className="w-24 min-w-[5.5rem] border border-td-border px-2.5 py-2 text-right font-semibold whitespace-nowrap">
                             里程 (km)
                           </th>
                         )}
-                        <th className="min-w-[13rem] border border-td-border px-2.5 py-1.5 text-left font-semibold">
+                        <th className="min-w-[13rem] border border-td-border px-2.5 py-2 text-left font-semibold">
                           備註說明<Req />
                         </th>
-                        <th className="w-28 border border-td-border px-2.5 py-1.5 text-left font-semibold">
+                        <th className="w-28 min-w-[7rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                           幣別<Req />
                         </th>
-                        <th className="w-28 border border-td-border px-2.5 py-1.5 text-right font-semibold">
+                        <th className="w-28 min-w-[6.75rem] border border-td-border px-2.5 py-2 text-right font-semibold whitespace-nowrap">
                           原幣金額<Req />
                         </th>
-                        <th className="w-24 border border-td-border px-2.5 py-1.5 text-right font-semibold">
+                        <th className="w-20 min-w-[5rem] border border-td-border px-2.5 py-2 text-right font-semibold whitespace-nowrap">
                           匯率
                         </th>
-                        <th className="w-28 border border-td-border px-2.5 py-1.5 text-right font-semibold">
+                        <th className="w-28 min-w-[7.25rem] border border-td-border px-2.5 py-2 text-right font-semibold whitespace-nowrap">
                           新臺幣金額
                         </th>
-                        <th className="w-28 border border-td-border px-2 py-1.5 text-center font-semibold">
-                          移至類別／刪除
+                        <th className="w-11 border border-td-border px-2 py-2 text-center font-semibold whitespace-nowrap">
+                          刪除
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {entries.map((entry, localIdx) => {
                         const r = entry.row;
+                        const rowCategory = entry.category;
+                        const rowMeta = getTravelCategoryMeta(rowCategory);
                         const cur = String(r.currency ?? BASE_CURRENCY) || BASE_CURRENCY;
                         const isTwd = cur === BASE_CURRENCY;
+                        const allowMileage =
+                          rowMeta.hasMileage || Boolean(String(r.mileage ?? '').trim());
+
+                        const errCategory = cellErr(entry.touchedIndex, 'category');
                         const errDate = cellErr(entry.touchedIndex, 'expenseDate');
                         const errFrom = cellErr(entry.touchedIndex, 'fromStation');
                         const errTo = cellErr(entry.touchedIndex, 'toStation');
@@ -349,21 +453,52 @@ export function TravelCostGroupedEditor({
 
                         return (
                           <tr key={String(r.__rowId ?? entry.originalIndex)} className="align-top">
-                            <td className="border border-td-border px-2 py-2 text-center font-mono text-xs text-td-muted tabular-nums">
+                            <td className="border border-td-border px-2 py-1.5 text-center align-middle font-mono text-xs text-td-muted tabular-nums">
                               {localIdx + 1}
                             </td>
+
+                            <td className="border border-td-border px-2 py-1.5">
+                              <select
+                                value={rowCategory}
+                                onChange={(e) => {
+                                  const nextCat = e.target.value;
+                                  const nextMeta = getTravelCategoryMeta(nextCat);
+                                  updateRowAt(entry.originalIndex, {
+                                    category: nextCat,
+                                    ...(nextMeta.hasRoute ? {} : { fromStation: '', toStation: '' }),
+                                    ...(nextMeta.hasMileage ? {} : { mileage: '' }),
+                                  });
+                                }}
+                                className={`${cellSelect} ${rowMeta.selectCls} ${
+                                  errCategory ? '!border-red-500' : ''
+                                }`}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列項目標籤`}
+                              >
+                                {grouped.sections.map((optSec) => (
+                                  <optgroup key={optSec.key} label={optSec.label}>
+                                    {optSec.tagGroups.map((tg) => (
+                                      <option key={tg.category} value={tg.category}>
+                                        {tg.category}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                ))}
+                              </select>
+                              {errCategory && <p className="mt-0.5 text-[11px] text-red-600">{errCategory}</p>}
+                            </td>
+
                             <td className="border border-td-border px-2 py-1.5">
                               <input
                                 type="date"
                                 value={String(r.expenseDate ?? '')}
                                 onChange={(e) => updateRowAt(entry.originalIndex, { expenseDate: e.target.value })}
                                 className={`${cellInput} ${errDate ? '!border-red-500' : ''}`}
-                                aria-label={`${category}第 ${localIdx + 1} 列日期`}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列日期`}
                               />
                               {errDate && <p className="mt-0.5 text-[11px] text-red-600">{errDate}</p>}
                             </td>
 
-                            {meta.hasRoute && (
+                            {secMeta.hasRoute && (
                               <>
                                 <td className="border border-td-border px-2 py-1.5">
                                   <input
@@ -372,7 +507,7 @@ export function TravelCostGroupedEditor({
                                     onChange={(e) => updateRowAt(entry.originalIndex, { fromStation: e.target.value })}
                                     placeholder="起站"
                                     className={`${cellInput} ${errFrom ? '!border-red-500' : ''}`}
-                                    aria-label={`${category}第 ${localIdx + 1} 列起站`}
+                                    aria-label={`${secLabel}第 ${localIdx + 1} 列起站`}
                                   />
                                   {errFrom && <p className="mt-0.5 text-[11px] text-red-600">{errFrom}</p>}
                                 </td>
@@ -383,25 +518,33 @@ export function TravelCostGroupedEditor({
                                     onChange={(e) => updateRowAt(entry.originalIndex, { toStation: e.target.value })}
                                     placeholder="迄站"
                                     className={`${cellInput} ${errTo ? '!border-red-500' : ''}`}
-                                    aria-label={`${category}第 ${localIdx + 1} 列迄站`}
+                                    aria-label={`${secLabel}第 ${localIdx + 1} 列迄站`}
                                   />
                                   {errTo && <p className="mt-0.5 text-[11px] text-red-600">{errTo}</p>}
                                 </td>
                               </>
                             )}
 
-                            {meta.hasMileage && (
+                            {secMeta.hasMileage && (
                               <td className="border border-td-border px-2 py-1.5">
                                 <input
                                   type="number"
                                   min="0"
                                   step="0.1"
                                   inputMode="decimal"
-                                  value={String(r.mileage ?? '')}
+                                  value={allowMileage ? String(r.mileage ?? '') : ''}
+                                  disabled={!allowMileage}
                                   onChange={(e) => updateRowAt(entry.originalIndex, { mileage: e.target.value })}
-                                  placeholder="0"
-                                  className={`${cellInput} text-right font-mono tabular-nums ${errMileage ? '!border-red-500' : ''}`}
-                                  aria-label={`${category}第 ${localIdx + 1} 列里程`}
+                                  placeholder={allowMileage ? '0' : '—'}
+                                  title={
+                                    allowMileage
+                                      ? '私車公用油資補助里程 (km)'
+                                      : '項目標籤選為「車資」時可填寫里程 (km)'
+                                  }
+                                  className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400 ${
+                                    errMileage ? '!border-red-500' : ''
+                                  }`}
+                                  aria-label={`${secLabel}第 ${localIdx + 1} 列里程`}
                                 />
                                 {errMileage && <p className="mt-0.5 text-[11px] text-red-600">{errMileage}</p>}
                               </td>
@@ -412,9 +555,9 @@ export function TravelCostGroupedEditor({
                                 type="text"
                                 value={String(r.summary ?? '')}
                                 onChange={(e) => updateRowAt(entry.originalIndex, { summary: e.target.value })}
-                                placeholder={meta.summaryPlaceholder}
+                                placeholder={rowMeta.summaryPlaceholder}
                                 className={`${cellInput} ${errSummary ? '!border-red-500' : ''}`}
-                                aria-label={`${category}第 ${localIdx + 1} 列備註說明`}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列備註說明`}
                               />
                               {errSummary && <p className="mt-0.5 text-[11px] text-red-600">{errSummary}</p>}
                             </td>
@@ -428,8 +571,8 @@ export function TravelCostGroupedEditor({
                                     exchangeRate: e.target.value === BASE_CURRENCY ? '' : r.exchangeRate,
                                   })
                                 }
-                                className={cellInput}
-                                aria-label={`${category}第 ${localIdx + 1} 列幣別`}
+                                className={cellSelect}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列幣別`}
                               >
                                 {currencyOptions.map((o) => (
                                   <option key={o.value} value={o.value}>
@@ -449,7 +592,7 @@ export function TravelCostGroupedEditor({
                                 onChange={(e) => updateRowAt(entry.originalIndex, { amount: e.target.value })}
                                 placeholder="0"
                                 className={`${cellInput} text-right font-mono tabular-nums ${errAmount ? '!border-red-500' : ''}`}
-                                aria-label={`${category}第 ${localIdx + 1} 列原幣金額`}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列原幣金額`}
                               />
                               {errAmount && <p className="mt-0.5 text-[11px] text-red-600">{errAmount}</p>}
                             </td>
@@ -467,12 +610,12 @@ export function TravelCostGroupedEditor({
                                 className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400 ${
                                   errRate ? '!border-red-500' : ''
                                 }`}
-                                aria-label={`${category}第 ${localIdx + 1} 列匯率`}
+                                aria-label={`${secLabel}第 ${localIdx + 1} 列匯率`}
                               />
                               {errRate && <p className="mt-0.5 text-[11px] text-red-600">{errRate}</p>}
                             </td>
 
-                            <td className="border border-td-border bg-slate-50/50 px-2.5 py-2 text-right font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap">
+                            <td className="border border-td-border bg-slate-50/50 px-2.5 py-1.5 text-right align-middle font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap">
                               {entry.twdCents === null ? (
                                 <span className="text-slate-400">—</span>
                               ) : (
@@ -481,34 +624,11 @@ export function TravelCostGroupedEditor({
                               {errTwd && <p className="mt-0.5 font-sans text-[11px] font-normal text-red-600">{errTwd}</p>}
                             </td>
 
-                            <td className="border border-td-border px-2 py-1.5">
-                              <div className="flex items-center justify-center gap-1">
-                                <select
-                                  value={category}
-                                  onChange={(e) => {
-                                    const nextCat = e.target.value;
-                                    const nextMeta = getTravelCategoryMeta(nextCat);
-                                    updateRowAt(entry.originalIndex, {
-                                      category: nextCat,
-                                      ...(nextMeta.hasRoute ? {} : { fromStation: '', toStation: '' }),
-                                      ...(nextMeta.hasMileage ? {} : { mileage: '' }),
-                                    });
-                                  }}
-                                  className="rounded border border-slate-200 bg-white px-1.5 py-1 text-xs text-td-muted hover:border-td-blue focus:border-td-blue focus:outline-none"
-                                  title="變更此筆費用所屬類別"
-                                  aria-label={`變更${category}第 ${localIdx + 1} 列類別`}
-                                >
-                                  {grouped.groups.map((g) => (
-                                    <option key={g.category} value={g.category}>
-                                      {g.category}
-                                    </option>
-                                  ))}
-                                </select>
-                                <TrashButton
-                                  onClick={() => removeRowAt(entry.originalIndex)}
-                                  disabled={false}
-                                />
-                              </div>
+                            <td className="border border-td-border px-2 py-1.5 text-center align-middle">
+                              <TrashButton
+                                onClick={() => removeRowAt(entry.originalIndex)}
+                                disabled={false}
+                              />
                             </td>
                           </tr>
                         );
@@ -518,13 +638,13 @@ export function TravelCostGroupedEditor({
                       <tr className="bg-slate-50 font-semibold">
                         <td
                           colSpan={
-                            5 +
-                            (meta.hasRoute ? 2 : 0) +
-                            (meta.hasMileage ? 1 : 0)
+                            7 +
+                            (secMeta.hasRoute ? 2 : 0) +
+                            (secMeta.hasMileage ? 1 : 0)
                           }
                           className="border border-td-border px-3 py-2 text-right text-xs text-td-muted"
                         >
-                          {category}小計（共 {entries.length} 筆）
+                          {secLabel}小計（共 {entries.length} 筆）
                         </td>
                         <td className="border border-td-border px-2.5 py-2 text-right font-mono text-sm font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                           NT$ {amountText(subtotalNumber)}
@@ -543,7 +663,7 @@ export function TravelCostGroupedEditor({
       {/* 3. 底部總額結算橫幅 */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-4 py-3">
         <div className="text-xs text-td-muted">
-          所有類別加總（共 <strong className="font-mono tabular-nums text-td-blue-dark">{totalMeaningfulItems}</strong> 筆報支項目）
+          共 <strong className="font-mono tabular-nums text-td-blue-dark">{totalMeaningfulItems}</strong> 筆
         </div>
         <div className="flex flex-wrap items-baseline gap-4">
           {advanceCents > 0 && (

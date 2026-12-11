@@ -66,7 +66,7 @@ export default async function AdminRegulationsPage({
           <p className="section-title">系統管理</p>
           <h1 className="page-title">公司規章管理</h1>
           <p className="mt-1 text-sm text-td-muted">
-            依分類管理公司內部規章、管理辦法與 SOP 文件。儲存或發布規章時，系統會自動即時更新 AI 助手知識庫。
+            管理公司規章與 SOP（發布後自動同步 AI 知識庫）。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

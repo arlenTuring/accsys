@@ -42,11 +42,15 @@ import { ASSET_TRANSFER_FORM } from './migrated/asset-transfer';
 import {
   BUDGET_CHANGE_KEY,
   BUDGET_FORMS,
+  BUDGET_PLAN_REQUEST_FORM,
   BUDGET_PLAN_REQUEST_KEY,
   BUDGET_REQUEST_FORM,
   BUDGET_REQUEST_KEY,
+  type ReservedProjectCodeOption,
 } from './migrated/budget';
+import { HISTORICAL_YEAR_GROUPS } from '@/lib/projects/historical-projects-data';
 import { TRAVEL_EXPENSE_FORM } from './migrated/travel';
+import { MIGRATION_BATCHES } from './migrated';
 import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from './definition';
 import { publishDefinition } from './publish';
@@ -62,6 +66,72 @@ import { getEmployeeFilingScope, type EmployeeFilingScope } from '@/lib/filing-a
 import { listFormDraftsForOwner, type SavedFormDraft } from '@/lib/form-drafts/service';
 
 const FORM = 'custom' as const;
+
+const CANONICAL_MIGRATED_BY_KEY = new Map(
+  Object.values(MIGRATION_BATCHES)
+    .flatMap((b) => b.forms)
+    .map((f) => [f.key, f])
+);
+
+const CANONICAL_CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  procurement: '請購、採購、驗收與付款',
+  expense: '差旅與日常費用報支',
+  seal: '合約、用印與發票申請',
+  asset: '財產移轉、借用與報廢',
+  budget: '部門或專案預算申請與變更',
+  attendance: '公出與差勤申請',
+};
+
+function canonicalFormDescription(key: string, fallback: string): string {
+  return CANONICAL_MIGRATED_BY_KEY.get(key)?.description ?? fallback;
+}
+
+function canonicalCategoryDescription(categoryKey: string, fallback: string): string {
+  return CANONICAL_CATEGORY_DESCRIPTIONS[categoryKey] ?? fallback;
+}
+
+function overlayCanonicalFormCopy(key: string, schema: FormSchema): FormSchema {
+  const canonicalRaw = CANONICAL_MIGRATED_BY_KEY.get(key);
+  if (!canonicalRaw) return schema;
+  const canonicalParsed = parseDefinition(canonicalRaw.schema, canonicalRaw.flow);
+  if (!canonicalParsed.ok) return schema;
+  const canonicalSections = new Map(
+    canonicalParsed.schema.sections.map((s) => [s.id, s])
+  );
+  const canonicalFields = new Map(
+    allFields(canonicalParsed.schema).map((f) => [f.id, f])
+  );
+  return {
+    ...schema,
+    sections: schema.sections.map((sec) => {
+      const cSec = canonicalSections.get(sec.id);
+      const nextDesc = cSec ? cSec.description : sec.description;
+      const nextFields = sec.fields
+        .filter((f) => {
+          if (key === 'business-trip' && f.type === 'notice' && f.id === 'who') {
+            return false;
+          }
+          return true;
+        })
+        .map((f) => {
+          const cf = canonicalFields.get(f.id);
+          if (!cf) return f;
+          if (f.type === 'notice' && cf.type === 'notice') {
+            return { ...f, text: cf.text, help: cf.help };
+          }
+          return {
+            ...f,
+            help: cf.help,
+          };
+        });
+      return {
+        ...sec,
+        description: nextDesc,
+        fields: nextFields,
+      };
+    }),
+  };
+}
 
 export type FilableDefinition = {
   key: string;
@@ -310,7 +380,7 @@ export async function ensureBudgetFormsPublished(actorId: string): Promise<void>
       .values({
         key: 'budget',
         title: '預算管理',
-        description: '開放申請部門預算或專案預算；依標準會計科目組合新增預算代碼，簽核完成後自動建立或更新預算主檔。',
+        description: '部門或專案預算申請與變更',
         sortOrder: 35,
         active: true,
       })
@@ -349,6 +419,28 @@ export async function ensureBudgetFormsPublished(actorId: string): Promise<void>
           check.ok && allFields(check.schema).some((f) => f.id === 'reason');
         if (!hasRowOriginCol || hasDeprecatedReasonField) {
           const upgraded = parseDefinition(BUDGET_REQUEST_FORM.schema, BUDGET_REQUEST_FORM.flow);
+          if (upgraded.ok) {
+            await publishUpgradedSchemaVersion({
+              definitionId: existing.id,
+              actorId,
+              schema: upgraded.schema,
+              flow: existing.flow ?? upgraded.flow,
+            });
+          }
+        }
+      }
+
+      if (form.key === BUDGET_PLAN_REQUEST_KEY && existing.publishedVersionId) {
+        const check = parseDefinition(existing.schema, form.flow);
+        const hasNewProjCodeField =
+          check.ok &&
+          allFields(check.schema).some((f) => f.id === 'newProjectCode') &&
+          !allFields(check.schema).some((f) => f.id === 'targetProjectId');
+        if (!hasNewProjCodeField) {
+          const upgraded = parseDefinition(
+            BUDGET_PLAN_REQUEST_FORM.schema,
+            BUDGET_PLAN_REQUEST_FORM.flow,
+          );
           if (upgraded.ok) {
             await publishUpgradedSchemaVersion({
               definitionId: existing.id,
@@ -462,8 +554,7 @@ export async function ensureTravelExpensePublished(actorId: string): Promise<voi
   const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
   catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
   if (costsField && costsField.type === 'table') {
-    costsField.help =
-      '依費用類別分塊填寫與統計（機票費、交通費、車資、日支費、住宿費、雜費）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額並計算各類小計與總額。';
+    costsField.help = '外幣請填實際幣別與匯率，自動換算新臺幣。';
   }
   await publishUpgradedSchemaVersion({
     definitionId: existing.id,
@@ -526,7 +617,7 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
         return {
           key: r.key,
           name: r.name,
-          description: r.description,
+          description: canonicalFormDescription(r.key, r.description),
           categoryKey: 'expense',
           categoryTitle: '費用報支',
           categoryDescription: '差旅與日常費用報支',
@@ -537,10 +628,10 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
       return {
         key: r.key,
         name: r.name,
-        description: r.description,
+        description: canonicalFormDescription(r.key, r.description),
         categoryKey: r.categoryKey,
         categoryTitle: r.categoryTitle,
-        categoryDescription: r.categoryDescription,
+        categoryDescription: canonicalCategoryDescription(r.categoryKey, r.categoryDescription),
         categorySort: r.categorySort,
         legacyFormType: r.legacyFormType,
       };
@@ -611,10 +702,17 @@ export type PickerOptions = {
   sources: SourceOption[];
   /** 歷年已填寫之預算申請單明細（供線上預算申請單切換檢視去年填寫資料與科目增減對照） */
   historicalBudgetSubmissions?: HistoricalBudgetSubmissionOption[];
+  /** 既有專案主檔、歷年專案與簽核中專案預算申請單已佔用之專案代號（供即時防重複檢查） */
+  reservedProjectCodes?: ReservedProjectCodeOption[];
 };
 
 /** Who files the form and, when editing, the source it already continues. */
-export type SourceContext = { definitionId: string; applicantId: string; current?: string | null };
+export type SourceContext = {
+  definitionId: string;
+  applicantId: string;
+  current?: string | null;
+  excludeSubmissionId?: string | null;
+};
 
 export type AssetPickerOption = { id: string; label: string; custodianId: string; location: string };
 
@@ -652,12 +750,83 @@ async function assetOptions(): Promise<AssetPickerOption[]> {
   }));
 }
 
+async function loadReservedProjectCodes(
+  excludeSubmissionId?: string | null,
+): Promise<ReservedProjectCodeOption[]> {
+  const db = getDb();
+  const [dbProjects, activePlanSubmissions] = await Promise.all([
+    db.select({ code: projects.code, name: projects.name }).from(projects),
+    db
+      .select({
+        id: formSubmissions.id,
+        formNumber: formSubmissions.formNumber,
+        status: formSubmissions.status,
+        data: formSubmissions.data,
+      })
+      .from(formSubmissions)
+      .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
+      .where(
+        and(
+          eq(formDefinitions.key, BUDGET_PLAN_REQUEST_KEY),
+          sql`${formSubmissions.status} not in ('rejected', 'withdrawn', 'cancelled')`,
+        ),
+      ),
+  ]);
+
+  const byCode = new Map<string, ReservedProjectCodeOption>();
+
+  for (const p of dbProjects) {
+    const norm = p.code.trim().toUpperCase();
+    if (!norm) continue;
+    byCode.set(norm, {
+      code: p.code.trim(),
+      name: p.name.trim() || p.code.trim(),
+      source: 'project',
+    });
+  }
+
+  for (const grp of HISTORICAL_YEAR_GROUPS) {
+    for (const hp of grp.projects) {
+      const norm = hp.code.trim().toUpperCase();
+      if (!norm || byCode.has(norm)) continue;
+      byCode.set(norm, {
+        code: hp.code.trim(),
+        name: hp.name.trim() || hp.code.trim(),
+        source: 'historical',
+      });
+    }
+  }
+
+  for (const sub of activePlanSubmissions) {
+    if (excludeSubmissionId && sub.id === excludeSubmissionId) continue;
+    const raw = (sub.data ?? {}) as Record<string, unknown>;
+    if (raw.budgetScope !== 'project') continue;
+    const rawCode = typeof raw.newProjectCode === 'string' ? raw.newProjectCode.trim() : '';
+    const norm = rawCode.toUpperCase();
+    if (!norm || byCode.has(norm)) continue;
+    const rawName = typeof raw.newProjectName === 'string' ? raw.newProjectName.trim() : '';
+    byCode.set(norm, {
+      code: rawCode,
+      name: rawName || sub.formNumber,
+      source: 'submission',
+      formNumber: sub.formNumber,
+    });
+  }
+
+  return [...byCode.values()];
+}
+
 /** Choices for the reference fields the schema uses (active records only). */
 export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceContext): Promise<PickerOptions> {
   const types = usedTypes(schema);
+  const fields = allFields(schema);
+  const needsReservedProjectCodes = fields.some((f) => f.id === 'newProjectCode');
+  const needsBudgetCodes =
+    types.has('budget_code') ||
+    (types.has('department') && (types.has('project') || needsReservedProjectCodes));
   const db = getDb();
   const link = sourceFieldOf(schema);
-  const [emps, depts, codes, projs, sups, assetChoices, sourceChoices] = await Promise.all([
+  const [emps, depts, codes, projs, sups, assetChoices, sourceChoices, reservedProjCodes] = await Promise.all([
     types.has('employee') || schema.onBehalf
       ? db
           .select({ id: employees.id, name: employees.name, dept: departments.name })
@@ -673,7 +842,7 @@ export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceCon
           .where(eq(departments.active, true))
           .orderBy(asc(departments.sortOrder), asc(departments.name))
       : [],
-    types.has('budget_code') || (types.has('department') && types.has('project')) ? budgetCodeLabels() : [],
+    needsBudgetCodes ? budgetCodeLabels() : [],
     types.has('project')
       ? db
           .select({ id: projects.id, code: projects.code, name: projects.name, kind: projects.kind })
@@ -690,6 +859,9 @@ export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceCon
       : [],
     types.has('asset') ? assetOptions() : [],
     link && sourceCtx ? sourceOptions(db, sourceCtx, link, sourceCtx.applicantId, sourceCtx.current ?? undefined) : [],
+    needsReservedProjectCodes
+      ? loadReservedProjectCodes(sourceCtx?.excludeSubmissionId)
+      : Promise.resolve(undefined),
   ]);
   return {
     employees: emps.map((e) => ({ id: e.id, label: `${e.name}（${e.dept}）` })),
@@ -704,6 +876,7 @@ export async function getPickerOptions(schema: FormSchema, sourceCtx?: SourceCon
     suppliers: sups,
     assets: assetChoices,
     sources: sourceChoices,
+    ...(reservedProjCodes ? { reservedProjectCodes: reservedProjCodes } : {}),
   };
 }
 
@@ -755,6 +928,27 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
     const hasDeprecatedReasonField = check.ok && allFields(check.schema).some((f) => f.id === 'reason');
     if (hasDeprecatedReasonField) {
       const upgraded = parseDefinition(BUDGET_REQUEST_FORM.schema, row.flow);
+      if (upgraded.ok) {
+        rawSchema = upgraded.schema;
+        if (row.publishedVersionId) {
+          await publishUpgradedSchemaVersion({
+            definitionId: row.id,
+            actorId: employee.id,
+            schema: upgraded.schema,
+            flow: row.flow,
+          });
+        }
+      }
+    }
+  }
+  if (key === BUDGET_PLAN_REQUEST_KEY) {
+    const check = parseDefinition(rawSchema, row.flow);
+    const hasNewProjCodeField =
+      check.ok &&
+      allFields(check.schema).some((f) => f.id === 'newProjectCode') &&
+      !allFields(check.schema).some((f) => f.id === 'targetProjectId');
+    if (!hasNewProjCodeField) {
+      const upgraded = parseDefinition(BUDGET_PLAN_REQUEST_FORM.schema, row.flow);
       if (upgraded.ok) {
         rawSchema = upgraded.schema;
         if (row.publishedVersionId) {
@@ -858,8 +1052,7 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
           const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
           catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
           if (costsField && costsField.type === 'table') {
-            costsField.help =
-              '依費用類別分塊填寫與統計（機票費、交通費、車資、日支費、住宿費、雜費）；國外出差以實際支付的幣別填寫並填入匯率，系統自動換算新臺幣金額並計算各類小計與總額。';
+            costsField.help = '外幣請填實際幣別與匯率，自動換算新臺幣。';
           }
           needsTravelUpgrade = true;
         }
@@ -918,8 +1111,8 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
   return {
     key: row.key,
     name: row.name,
-    description: row.description,
-    schema: parsed.schema,
+    description: canonicalFormDescription(row.key, row.description),
+    schema: overlayCanonicalFormCopy(row.key, parsed.schema),
     options,
     currentEmployeeId: employee.id,
     filingScope,
@@ -1382,12 +1575,17 @@ export async function getSubmissionDetail(id: string, opts: { withOptions?: bool
     applicantPhone: row.applicantPhone,
     departmentName: row.departmentName,
     submittedAt: s.submittedAt,
-    schema: parsed.schema,
+    schema: overlayCanonicalFormCopy(row.key, parsed.schema),
     data,
     labels: await referenceLabels(allFields(parsed.schema), data),
     options:
       opts.withOptions && (canEdit || canResubmit)
-        ? await getPickerOptions(parsed.schema, { definitionId: s.definitionId, applicantId: s.applicantEmployeeId, current: s.sourceSubmissionId })
+        ? await getPickerOptions(parsed.schema, {
+            definitionId: s.definitionId,
+            applicantId: s.applicantEmployeeId,
+            current: s.sourceSubmissionId,
+            excludeSubmissionId: s.id,
+          })
         : null,
     followUps:
       s.status === 'approved' && s.applicantEmployeeId === actor.id

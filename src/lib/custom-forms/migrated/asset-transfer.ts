@@ -15,23 +15,9 @@ import type { MigratedForm } from './types';
 // department); when every unit manager is the applicant, 總經理 (or 董事長
 // when the applicant is the 總經理) signs as well.
 
-const INSTRUCTIONS = `一、異動類型說明：
-1. 保管人異動：人員離職、職務交接、資產領用至專案等需移轉保管人之情形。
-2. 借出：借給外部單位，將於資產清冊註記「出借中」。需請外部單位出具相關證明。
-3. 合併：非列帳資產(低於8萬以下資產,例如：超音波雷達、IMU…等)安裝於車輛且未來不再拆下，即可併入車輛中，不列入年度盤點範圍。
-4. 出售：資產經核准後出售給客戶或第三方，將於資產清冊註記「已出售」不列入年度盤點範圍。
-5. 報廢：設備損壞需報廢處理。填單後請保留資產，由管理部統一處理。
-6. 其他：非上述情境之異動，請於備註欄位補充說明原因。
-
-二、填表流程與注意事項：
-1. 填表前請核對設備上的「財產編號」標籤，確保編號與品名正確無誤。
-2. 時效性：請於異動發生後7個工作日內，完成填表送交管理部，以維持清冊即時性。
-
-三、資產盤點清冊：
-${ASSET_REGISTER_LINK.label}
-${ASSET_REGISTER_LINK.url}
-
-四、備註：若財產標籤損毀、脫落，保管人應主動通知總務補發並重新張貼，嚴禁擅自塗改或撕除。`;
+const INSTRUCTIONS = `1. 類型：保管人異動／借出（附外部證明）／合併（<8萬裝車不拆）／出售／報廢（保留待管理部處理）。
+2. 請核對財產編號並於異動 7 工作日內送單；標籤損毀請洽總務補發。
+3. 清冊：${ASSET_REGISTER_LINK.url}`;
 
 const typeOptions = ASSET_TRANSFER_TYPES.map((t) => ({ value: t, label: ASSET_TRANSFER_TYPE_LABELS[t] }));
 const MANAGERS = ['original_manager', 'new_manager', 'other_manager'];
@@ -112,12 +98,12 @@ export const ASSET_TRANSFER_FLOW: FlowDef = {
   ],
 };
 
-const PARTY_HINT = '系統將於資產異動時自動發送簽核通知；所屬部門主管會自動加入簽核。';
+const PARTY_HINT = '部門主管自動納入簽核';
 
 export const ASSET_TRANSFER_FORM: MigratedForm = {
   key: 'asset-transfer',
   name: '資產異動申請單',
-  description: '財產保管人異動、借出、合併、出售或報廢；核准後自動更新財產清冊。',
+  description: '保管異動、借出、出售或報廢',
   categoryKey: 'asset',
   numberPrefix: 'AT',
   sortOrder: 1,
@@ -150,7 +136,7 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
             required: true,
             width: 2,
             showInHeader: true,
-            options: typeOptions.map((o) => (o.value === 'other' ? { ...o, label: '其他：請於備註欄補充說明' } : o)),
+            options: typeOptions.map((o) => (o.value === 'other' ? { ...o, label: '其他（填備註）' } : o)),
             minSelected: 1,
             maxSelected: null,
           },
@@ -158,7 +144,7 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
             id: 'remark',
             type: 'textarea',
             label: '備註',
-            help: '勾選「其他」時，請於備註欄補充說明異動原因。',
+            help: '選「其他」必填',
             width: 2,
             maxLength: 1000,
             rows: 4,
@@ -169,7 +155,7 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
       {
         id: 'assets',
         title: '申請資料',
-        description: '請確認財產編號是否正確；選擇財產後會帶入原保管人與原地點。',
+        description: '',
         fields: [
           {
             id: 'items',
@@ -192,18 +178,18 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
       {
         id: 'parties',
         title: '保管人',
-        description: '每一列的目前保管人需為原保管人或其他保管人，新保管人員需為新保管人或其他保管人。',
+        description: PARTY_HINT,
         fields: [
-          { id: 'originalCustodianEmployeeId', type: 'employee', label: '原保管人', help: PARTY_HINT, required: true, width: 1 },
+          { id: 'originalCustodianEmployeeId', type: 'employee', label: '原保管人', help: '', required: true, width: 1 },
           {
             id: 'newCustodianEmployeeId',
             type: 'employee',
             label: '新保管人',
-            help: `${PARTY_HINT}若沒有異動保管人，請填入「原保管人」即可。`,
+            help: '未異動保管人請填原保管人',
             required: true,
             width: 1,
           },
-          { id: 'otherCustodianEmployeeId', type: 'employee', label: '其他保管人', help: `如有其他保管人，請務必填寫。${PARTY_HINT}`, width: 2 },
+          { id: 'otherCustodianEmployeeId', type: 'employee', label: '其他保管人', help: '', width: 2 },
         ],
       },
       {
@@ -215,7 +201,7 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
             id: 'attachments',
             type: 'attachments',
             label: '資產照片與其他附件',
-            help: '資產照片需拍到「財產編號」及「完整資產外觀」，建議拍1~3張；如借給外部單位，請一併上傳外部單位出具的證明。',
+            help: '需拍到財產編號與完整外觀（外借另附證明）',
             required: true,
             width: 4,
           },

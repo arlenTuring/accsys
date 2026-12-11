@@ -65,15 +65,13 @@ export function AttachmentInvoiceReminder({
 
   return (
     <div className="mt-2 space-y-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      <p className="font-medium">業務提醒（非安全阻擋）</p>
+      <p className="font-medium">業務提醒</p>
       <p>{summary}</p>
-      <p className="text-xs text-amber-800">
-        「相符」不代表發票合法可抵稅；「未辨識到」不代表原件確定沒有統編。{INVOICE_VISION_NONDETERMINISTIC_HINT}
-      </p>
+      <p className="text-xs text-amber-800">{INVOICE_VISION_NONDETERMINISTIC_HINT}</p>
       <textarea
         className="w-full rounded border px-2 py-1 text-sm"
         rows={2}
-        placeholder="選填說明／人工更正（會標示為人工聲明）"
+        placeholder="補充說明（選填）"
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

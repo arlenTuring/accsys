@@ -2,12 +2,18 @@ import { convertToTwdCents, parseRateMicros } from '@/lib/exchange-rates';
 import { centsToNumber, toCents, type Cents } from '@/lib/money';
 import {
   getTravelCategoryMeta,
+  resolveTravelSectionKey,
   TRAVEL_COST_CATEGORIES,
+  TRAVEL_EXPENSE_SECTIONS,
   type TravelCategoryMeta,
+  type TravelExpenseSectionKey,
+  type TravelExpenseSectionMeta,
 } from './constants';
 
 export type GroupedTravelCostEntry<TRow> = {
   row: TRow;
+  /** Resolved item tag (e.g. '機票費', '交通費', '車資', '日支費', '住宿費', '雜費'). */
+  category: string;
   /** Zero-based index inside the flat `costItems` array. */
   originalIndex: number;
   /** Zero-based index among touched rows (matches `validateSubmission` cell error keys). */
@@ -25,11 +31,28 @@ export type TravelCostCategoryGroup<TRow> = {
   itemCount: number;
 };
 
+export type TravelCostSectionGroup<TRow> = {
+  key: TravelExpenseSectionKey;
+  label: string;
+  meta: TravelExpenseSectionMeta;
+  /** Ordered sub-tags belonging to this macro-category (e.g. 機票費 / 交通費 / 車資). */
+  tagGroups: TravelCostCategoryGroup<TRow>[];
+  /** All rows in this macro-category preserved in flat `originalIndex` order so tag changes don't jump rows. */
+  entries: GroupedTravelCostEntry<TRow>[];
+  subtotalCents: Cents;
+  subtotalNumber: number;
+  itemCount: number;
+};
+
 export type TravelCostGroupedSummary<TRow> = {
-  /** Ordered list of all summary columns (all primary categories + any non-empty legacy/custom categories). */
+  /** Ordered list of all summary tag columns (all primary tags + any non-empty legacy/custom tags). */
   groups: TravelCostCategoryGroup<TRow>[];
-  /** Subset of `groups` that contain at least one row (used in read-only detail & PDF export). */
+  /** Subset of `groups` that contain at least one row. */
   activeGroups: TravelCostCategoryGroup<TRow>[];
+  /** Consolidated macro-categories: 交通費用 (機票費/交通費/車資) & 日支、住宿與雜費 (日支費/住宿費/雜費). */
+  sections: TravelCostSectionGroup<TRow>[];
+  /** Subset of `sections` that contain at least one row (used in read-only detail, PDF & email). */
+  activeSections: TravelCostSectionGroup<TRow>[];
   grandTotalCents: Cents;
   grandTotalNumber: number;
 };
@@ -113,6 +136,11 @@ export function groupTravelCostRows<TRow extends Record<string, unknown>>(
     buckets.set(cat, []);
   }
 
+  const sectionBuckets = new Map<TravelExpenseSectionKey, GroupedTravelCostEntry<TRow>[]>([
+    ['transport', []],
+    ['daily_lodging_misc', []],
+  ]);
+
   let runningTouched = 0;
   rows.forEach((row, originalIndex) => {
     const untouched = options?.isUntouched ? options.isUntouched(row) : false;
@@ -122,6 +150,7 @@ export function groupTravelCostRows<TRow extends Record<string, unknown>>(
     const list = buckets.get(rawCat);
     const entry: GroupedTravelCostEntry<TRow> = {
       row,
+      category: rawCat,
       originalIndex,
       touchedIndex,
       twdCents,
@@ -132,6 +161,9 @@ export function groupTravelCostRows<TRow extends Record<string, unknown>>(
       buckets.set(rawCat, [entry]);
       orderedCategories.push(rawCat);
     }
+
+    const secKey = resolveTravelSectionKey(rawCat);
+    sectionBuckets.get(secKey)?.push(entry);
   });
 
   let grandTotalRaw = 0;
@@ -155,10 +187,32 @@ export function groupTravelCostRows<TRow extends Record<string, unknown>>(
     };
   });
 
+  const sections: TravelCostSectionGroup<TRow>[] = TRAVEL_EXPENSE_SECTIONS.map((secMeta) => {
+    const tagGroups = groups.filter((g) => resolveTravelSectionKey(g.category) === secMeta.key);
+    const entries = sectionBuckets.get(secMeta.key) ?? [];
+    const subtotalRaw = entries.reduce((sum, e) => sum + (e.twdCents ?? 0), 0);
+    const subtotalCents = subtotalRaw as Cents;
+    const meaningfulCount = options?.isUntouched
+      ? entries.filter((e) => e.touchedIndex !== null).length
+      : entries.length;
+    return {
+      key: secMeta.key,
+      label: secMeta.label,
+      meta: secMeta,
+      tagGroups,
+      entries,
+      subtotalCents,
+      subtotalNumber: centsToNumber(subtotalCents),
+      itemCount: meaningfulCount,
+    };
+  });
+
   const grandTotalCents = grandTotalRaw as Cents;
   return {
     groups,
     activeGroups: groups.filter((g) => g.entries.length > 0),
+    sections,
+    activeSections: sections.filter((s) => s.entries.length > 0),
     grandTotalCents,
     grandTotalNumber: centsToNumber(grandTotalCents),
   };

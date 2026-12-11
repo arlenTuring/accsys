@@ -230,7 +230,7 @@ export function SourceRulesEditor({
         </button>
       )}
       <p className="text-xs text-td-muted">
-        申請人只能選自己申請、已核准的來源單據；新單據併入來源的案件，同一案件每張表單只能建立一次（撤回的也算）。
+        僅限本人已核准之來源單據；同案件每表單限建一次。
       </p>
     </div>
   );

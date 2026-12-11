@@ -17,37 +17,37 @@ export const REGULATION_CATEGORIES: RegulationCategoryMeta[] = [
   {
     key: 'hr_attendance',
     label: '出勤與差旅',
-    description: '上下班打卡、彈性工時、加班、請假假別、國內外出差與旅費報支規範',
+    description: '出勤、請假與差旅報支',
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
   },
   {
     key: 'hr_compensation',
     label: '薪酬、考核與獎懲',
-    description: '核薪原則、獎金制度、OKR 績效考核與晉升、員工獎勵與懲戒審議規範',
+    description: '薪資獎金、考核與獎懲',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   {
     key: 'hr_talent',
     label: '招募、訓練與調動',
-    description: '人力需求招募、內外部教育訓練補助、跨部門支援借調、離職與留職停薪辦法',
+    description: '招募、訓練、調動與離職',
     badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
   },
   {
     key: 'hr_welfare_safety',
     label: '員工福利與職場安全',
-    description: '員工社團成立與補助、團體保險、職場霸凌防治與工作場所性騷擾防治申訴',
+    description: '社團、保險與職場安全防治',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
   },
   {
     key: 'finance_procurement',
     label: '採購、費用與資產',
-    description: '請採驗核銷程序、詢比議價門檻、管制資產列管、代墊款與廠商付款截止日',
+    description: '請採驗核銷與資產列管',
     badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
   },
   {
     key: 'admin_legal',
     label: '印鑑、法務與智財',
-    description: '公司大小章與專用章用印借出、數位憑證、NDA/MOU 合約審閱、專利提案與獎勵流程',
+    description: '印鑑、合約審閱與專利提案',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
   },
 ];
@@ -57,7 +57,7 @@ export function getRegulationCategoryMeta(key: string): RegulationCategoryMeta {
     REGULATION_CATEGORIES.find((c) => c.key === key) ?? {
       key: 'hr_attendance',
       label: '一般規章',
-      description: '公司內部管理規範與作業辦法',
+      description: '內部管理辦法',
       badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
     }
   );

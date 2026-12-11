@@ -987,10 +987,10 @@ export function BudgetPlanWorkspace({
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
-              預算規劃清單（部門／專案／全公司統一預算規劃表）
+              預算規劃清單
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              清單顯示財會人員已製作好的預算規劃表及其適用對象（全公司統一的部門、指定部門、指定專案）。可直接於清單項次按下「寄送」派發予對應單位，或點擊右上角「＋ 新增預算規劃」依序完成（1）定義預算代碼格式 ➔（2）預算代碼組合編列。
+              可單筆寄送予對應單位，或點擊右上角新增預算規劃。
             </p>
           </div>
 
@@ -1130,7 +1130,7 @@ export function BudgetPlanWorkspace({
                   {editingPlanId ? '編輯預算規劃表' : '新增預算規劃表'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  第一步先定義預算代碼格式與適用範圍，第二步進行預算代碼的組合編列與順序調整。
+                  1. 定義代碼格式與範圍 ➔ 2. 組合編列與排序
                 </p>
               </div>
 
@@ -1940,19 +1940,17 @@ export function BudgetPlanWorkspace({
                   </div>
 
                   <p className="text-slate-700">
-                    此份預算規劃當初是針對「
-                    <strong className="text-slate-900">{publishPlan.unitName}</strong>
-                    」所製作，預設發送給<strong>該部門主管</strong>
+                    預設發送予<strong className="text-slate-900">{publishPlan.unitName}</strong>主管
                     {lockedDepartmentInfo.manager
-                      ? `（${lockedDepartmentInfo.manager.name}｜${lockedDepartmentInfo.manager.employeeCode}）`
+                      ? `（${lockedDepartmentInfo.manager.name}）`
                       : ''}
-                    ，您最多僅能調整或加選<strong>該部門內的其他同仁</strong>：
+                    ，可改選同部門成員：
                   </p>
 
                   {/* 1. 單選快速切換下拉（預設為該部門主管，可切換為該部門其他成員） */}
                   <label className="block">
                     <span className="font-semibold text-slate-800">
-                      指定發送給該部門的誰（預設為部門主管，可調整為同部門其他人）：
+                      收件人：
                     </span>
                     <select
                       value={pubDeptRecipientIds[0] ?? ''}

@@ -12,9 +12,6 @@ export default async function FormsHubPage() {
       <header className="workspace-topbar">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-base font-semibold text-td-blue-dark">申請表單總覽</h1>
-          <span className="hidden text-xs text-td-muted sm:inline">
-            依業務類型選擇表單發起簽核；已送出單據可於「我的待辦」追蹤進度
-          </span>
         </div>
         <Link href="/applications" className="btn-secondary !min-h-8 !px-3 !py-1 text-xs">
           前往我的單據

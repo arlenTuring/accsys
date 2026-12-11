@@ -650,12 +650,11 @@ export function BudgetRequestItemsEditor({
                 ? 'border-amber-400 bg-amber-50 text-amber-900 ring-1 ring-amber-300'
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             }`}
-            title="在每一格內直接顯示去年填寫的數字，方便邊看邊抄寫修改；去年沒有的科目顯示「無」，去年比今年多出的科目則列於最下方"
+            title="於儲存格內顯示去年資料對照"
           >
             <span>
-              {showPrevYearInCells ? '已在各格顯示' : '點擊顯示'}：
+              {showPrevYearInCells ? '隱藏' : '顯示'}去年（{prevRocYear}年）對照
             </span>
-            <span>去年（{prevRocYear}年／{prevWestYear}）各格填寫資料對照</span>
           </button>
         </div>
 
@@ -1367,11 +1366,10 @@ export function BudgetRequestItemsEditor({
             onClick={addUserSubjectRow}
             className="rounded-lg border border-td-blue bg-white px-3.5 py-1.5 text-xs font-semibold text-td-blue hover:bg-blue-50"
           >
-            ＋ 新增一個會計科目（可自選科目與刪除）
+            ＋ 新增會計科目
           </button>
           <span className="text-xs text-slate-500">
-            說明：財會核發的固定會計科目僅供填寫各月預算數字；自行新增的會計科目可於表格最左側第一格直接點選「✕
-            刪除」移除。
+            財會核發科目僅填金額；自增科目可刪除。
           </span>
         </div>
       )}

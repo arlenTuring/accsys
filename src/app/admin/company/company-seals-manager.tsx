@@ -185,7 +185,7 @@ export function CompanySealsManager({
             公司印鑑庫（電子用印與實體尺寸設定）
           </h2>
           <p className="mt-1 text-xs leading-5 text-td-muted">
-            設定公司大章、負責人小章、合約章、發票章與騎縫章。上傳白紙蓋章照片即可自動去背保留紅／藍印泥，並依真實公釐（mm）1:1 比例套印於核准紙本或用印文件。
+            上傳白紙蓋章照自動去背，依 mm 1:1 比例套印。
           </p>
         </div>
         {!adding && (

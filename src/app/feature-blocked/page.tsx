@@ -25,9 +25,7 @@ export default async function FeatureBlockedPage({
           此功能目前未開放存取
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          {from
-            ? `路由「${from}」在目前系統授權或功能開關中為關閉狀態，伺服器端已攔截且未載入業務資料。`
-            : '此路由在目前系統授權或功能開關中為關閉狀態，伺服器端已攔截且未載入業務資料。'}
+          {from ? `「${from}」未啟用。` : '此功能未啟用。'}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link href="/admin/feature-flags" className="btn-primary text-sm">

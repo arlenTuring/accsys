@@ -196,7 +196,7 @@ export function PersonalSignatureSection({
               d="M11.5 2.5a1.414 1.414 0 0 1 2 2L5.5 12.5l-3 .5.5-3 8.5-7.5Z"
             />
           </svg>
-          <span>尚未設定簽名，點擊手寫繪製（列印紙本自動套印）</span>
+          <span>點擊設定手寫簽名</span>
         </button>
       )}
 
@@ -429,7 +429,7 @@ function SignatureDialogContent({
         <div>
           <h2 className="text-base font-semibold text-td-blue-dark">個人電子手繪簽章</h2>
           <p className="mt-0.5 text-xs text-td-muted">
-            自動裁切四周留白並鎖定紙本標準尺寸（上限 {SIGNATURE_PRINT_MAX_WIDTH_MM}×{SIGNATURE_PRINT_HEIGHT_MM}mm），簽核通過後自動印於簽核格。
+            核准後自動套印（上限 {SIGNATURE_PRINT_MAX_WIDTH_MM}×{SIGNATURE_PRINT_HEIGHT_MM}mm）
           </p>
         </div>
         <button
@@ -561,7 +561,7 @@ function SignatureDialogContent({
               />
               {strokes.length === 0 && (
                 <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-400">
-                  請使用滑鼠、觸控板或手指於此處手寫簽名
+                  於此處手寫簽名
                 </p>
               )}
             </div>
@@ -626,7 +626,7 @@ function SignatureDialogContent({
               </div>
             ) : (
               <p className="py-6 text-center text-xs text-td-muted">
-                可白紙黑筆／藍筆簽名後拍照上傳，系統將自動清除紙張背景並裁切四周空白。
+                上傳白紙簽名照，自動去背裁切
               </p>
             )}
           </div>

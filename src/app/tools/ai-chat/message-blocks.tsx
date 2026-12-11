@@ -121,7 +121,7 @@ function BlockView({
                 </span>
               </div>
               <p className="mt-1 text-xs text-td-muted">
-                {tr('點擊「詳情」於右側面板檢視或編輯草稿，亦可直接於對話中請 AI 協助撰寫欄位')}
+                {tr('點「詳情」編輯草稿，或於對話請 AI 填寫')}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">

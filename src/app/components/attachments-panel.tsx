@@ -195,7 +195,7 @@ export function AttachmentsPanel({
                     )}
                     {extra?.analysisSummary && !extra.needsConfirm && (
                       <p className="text-xs text-amber-800">
-                        AI 檢查：{extra.analysisSummary}（AI 辨識結果可能每次略有不同，請以人工核對為準）
+                        AI 檢查：{extra.analysisSummary}（請人工核對）
                       </p>
                     )}
                     {extra?.confirmationNote && (

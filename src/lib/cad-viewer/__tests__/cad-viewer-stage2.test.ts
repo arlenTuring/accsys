@@ -17,6 +17,8 @@ import {
   cadPointToScenePoint,
   computeSectionClippingPlane,
   createCadMeasurement,
+  getMeasurePointColor,
+  getMeasureSegmentColor,
   scenePointToCadPoint,
   snapHitPointToTriangleVertex,
 } from '@/lib/cad-viewer/measure-and-section';
@@ -158,6 +160,50 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
     );
     expect(meas.deltaMm).toEqual([240, 180, 126]);
     expect(meas.distanceMm).toBeCloseTo(Math.hypot(240, 180, 126), 4);
+
+    // Consecutive snapped points and consecutive segments always cycle to distinct colors
+    for (let i = 0; i < 25; i++) {
+      expect(getMeasurePointColor(i)).not.toBe(getMeasurePointColor(i + 1));
+      expect(getMeasureSegmentColor(i)).not.toBe(getMeasureSegmentColor(i + 1));
+    }
+
+    // Multi-point continuous measurement chain (P1 -> P2 -> P3) with colored metadata & cumulative mm sum
+    const seg1 = createCadMeasurement(
+      'meas_1',
+      'L1',
+      [0, 0, 0],
+      [30, 40, 0],
+      'Housing_A',
+      'Bracket_B',
+      {
+        color: getMeasureSegmentColor(0),
+        p1Label: 'P1',
+        p2Label: 'P2',
+        p1Color: getMeasurePointColor(0),
+        p2Color: getMeasurePointColor(1),
+      },
+    );
+    const seg2 = createCadMeasurement(
+      'meas_2',
+      'L2',
+      [30, 40, 0],
+      [30, 40, 120],
+      'Bracket_B',
+      'Cover_C',
+      {
+        color: getMeasureSegmentColor(1),
+        p1Label: 'P2',
+        p2Label: 'P3',
+        p1Color: getMeasurePointColor(1),
+        p2Color: getMeasurePointColor(2),
+      },
+    );
+    expect(seg1.distanceMm).toBeCloseTo(50, 5);
+    expect(seg2.distanceMm).toBeCloseTo(120, 5);
+    expect(seg1.distanceMm + seg2.distanceMm).toBeCloseTo(170, 5);
+    expect(seg1.color).not.toBe(seg2.color);
+    expect(seg1.p1Color).not.toBe(seg1.p2Color);
+    expect(seg2.p1Color).not.toBe(seg2.p2Color);
 
     // Dynamic Section Plane math at 50% along X (model X spans -120..+120 => cutCoordMm = 0)
     const sec50 = computeSectionClippingPlane(

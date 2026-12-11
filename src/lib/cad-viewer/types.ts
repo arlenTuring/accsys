@@ -32,6 +32,21 @@ export type CadSectionPlaneState = {
   showPlaneHelper: boolean;
 };
 
+export type CadMeasureSnapPoint = {
+  id: string;
+  /** 1-based point sequence index (1 => P1, 2 => P2, ...). */
+  index: number;
+  label: string;
+  /** Snapped 3D coordinate in CAD model space (mm). */
+  point: [number, number, number];
+  /** Name of the tangible 3D component this point is attached to. */
+  partName: string;
+  /** True when snapped to an exact mesh corner vertex. */
+  snapped: boolean;
+  /** Distinct hex color assigned to this snapped point. */
+  color: string;
+};
+
 export type CadMeasurement = {
   id: string;
   label: string;
@@ -45,6 +60,13 @@ export type CadMeasurement = {
   distanceMm: number;
   /** Absolute axis deltas |p2 - p1| in mm. */
   deltaMm: [number, number, number];
+  /** Distinct hex color for this segment (differs from adjacent segments). */
+  color?: string;
+  /** Start & end point labels (e.g. P1, P2) and distinct point colors. */
+  p1Label?: string;
+  p2Label?: string;
+  p1Color?: string;
+  p2Color?: string;
 };
 
 export type CadExportFormat =

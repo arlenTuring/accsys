@@ -10,6 +10,7 @@ import {
   BUDGET_FORMS,
   BUDGET_PLAN_REQUEST_FORM,
   BUDGET_REQUEST_FORM,
+  checkNewProjectCodeAvailability,
 } from './budget';
 import type { MigratedForm } from './types';
 
@@ -41,7 +42,6 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
   });
 
   it('validates 簽核管理「預算申請單」(budget-plan-request) for both department and project accounting subject rows', () => {
-    const PROJ_ID = '44444444-4444-4444-8444-444444444444';
     const { schema } = parsed(BUDGET_PLAN_REQUEST_FORM);
 
     const validDept = validateSubmission(
@@ -89,16 +89,18 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
       {
         budgetScope: 'project',
         fiscalYear: '116',
-        targetProjectId: PROJ_ID,
+        newProjectCode: '116RD009',
+        newProjectName: '次世代自駕感知平台專案',
+        newProjectKind: 'product',
         ownerEmployeeId: EMP_ID,
-        planTitle: '116 年度「115BD001｜自駕感知系統」專案預算申請單',
+        planTitle: '116 年度「116RD009｜次世代自駕感知平台專案」專案預算申請單',
         codePattern: 'YEAR_UNIT_ITEM',
         codeSeparator: 'hyphen',
         codePrefix: '',
         items: {
           rows: [
             {
-              code: '116-115BD001-PR01',
+              code: '116-116RD009-PR01',
               itemCode: 'PR01',
               accountNumber: '40000101',
               category: '專案營收',
@@ -106,7 +108,7 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
               description: '營收專案預計認列收入與驗收里程碑',
             },
             {
-              code: '116-115BD001-SE15',
+              code: '116-116RD009-SE15',
               itemCode: 'SE15',
               accountNumber: '69002101',
               category: '勞務費',
@@ -121,13 +123,45 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
     );
     expect(validProject.ok).toBe(true);
 
+    // Missing newProjectCode when budgetScope === 'project' is rejected
+    const missingProjCode = validateSubmission(
+      schema,
+      {
+        budgetScope: 'project',
+        fiscalYear: '116',
+        newProjectCode: '',
+        newProjectName: '缺代號專案',
+        newProjectKind: 'product',
+        ownerEmployeeId: EMP_ID,
+        planTitle: '缺代號測試',
+        codePattern: 'YEAR_UNIT_ITEM',
+        codeSeparator: 'none',
+        items: {
+          rows: [
+            {
+              code: '116PROJSE15',
+              itemCode: 'SE15',
+              category: '勞務費',
+              annualBudgetAmount: '50000',
+              description: '測試',
+            },
+          ],
+          total: null,
+        },
+      },
+      TODAY
+    );
+    expect(missingProjCode.ok).toBe(false);
+
     // Duplicate code within the same submission is rejected
     const duplicateCode = validateSubmission(
       schema,
       {
         budgetScope: 'project',
         fiscalYear: '116',
-        targetProjectId: PROJ_ID,
+        newProjectCode: '116RD009',
+        newProjectName: '重複代碼測試專案',
+        newProjectKind: 'product',
         ownerEmployeeId: EMP_ID,
         planTitle: '重複代碼測試',
         codePattern: 'YEAR_UNIT_ITEM',
@@ -135,14 +169,14 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
         items: {
           rows: [
             {
-              code: '116115BD001SE15',
+              code: '116RD009SE15',
               itemCode: 'SE15',
               category: '勞務費',
               annualBudgetAmount: '50000',
               description: '第一項',
             },
             {
-              code: '116115BD001SE15',
+              code: '116RD009SE15',
               itemCode: 'SE15',
               category: '勞務費(二)',
               annualBudgetAmount: '30000',
@@ -155,6 +189,43 @@ describe('批次 7 預算申請與預算變更 e 化（第 1 條）', () => {
       TODAY
     );
     expect(duplicateCode.ok).toBe(false);
+  });
+
+  it('immediately detects duplicate project codes against historical/existing projects and in-flight budget applications', () => {
+    const reserved = [
+      { code: '112BD003', name: '智慧園區自駕接駁先導計畫', source: 'historical' as const },
+      { code: '115GO001', name: '高雄港自駕巴士營運案', source: 'project' as const },
+      {
+        code: '116RD001',
+        name: 'AI 端到端決策模型',
+        source: 'submission' as const,
+        formNumber: 'BP-202612-0018',
+      },
+    ];
+
+    // Case-insensitive match against historical project
+    const dupHist = checkNewProjectCodeAvailability(' 112bd003 ', reserved);
+    expect(dupHist.valid).toBe(false);
+    expect(dupHist.status).toBe('duplicate');
+    expect(dupHist.message).toContain('112BD003');
+    expect(dupHist.message).toContain('智慧園區自駕接駁先導計畫');
+
+    // Case-insensitive match against in-flight submission
+    const dupSub = checkNewProjectCodeAvailability('116rd001', reserved);
+    expect(dupSub.valid).toBe(false);
+    expect(dupSub.status).toBe('duplicate');
+    expect(dupSub.message).toContain('BP-202612-0018');
+
+    // Invalid format with spaces or slash
+    const badFmt = checkNewProjectCodeAvailability('116/RD 01', reserved);
+    expect(badFmt.valid).toBe(false);
+    expect(badFmt.status).toBe('format');
+
+    // Brand-new unique project code passes cleanly
+    const clean = checkNewProjectCodeAvailability('116rd008', reserved);
+    expect(clean.valid).toBe(true);
+    expect(clean.status).toBe('ok');
+    expect(clean.normalized).toBe('116RD008');
   });
 
   it('validates 預算申請單 submissions and computes total amount from items table', () => {

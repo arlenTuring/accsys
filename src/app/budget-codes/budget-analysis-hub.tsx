@@ -895,10 +895,10 @@ export function BudgetAnalysisHub({
               </span>
             </div>
             <h2 className="mt-1 text-base font-bold text-td-blue-dark">
-              各部門及各專案預算表與預算變更表（含當年度與歷年查詢）
+              部門與專案預算表及變更表
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              可依年度（116 今年度／115／114 歷年）、表單類型（部門預算表／專案預算表／預算變更表）及單位篩選，點擊任一單據即可展開檢視完整 1～12 月編列明細與變更內容。
+              依年度、類型及單位篩選，點擊單據展開 1～12 月明細。
             </p>
           </div>
         </div>
@@ -1359,10 +1359,10 @@ export function BudgetAnalysisHub({
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
-              預算執行率與預算差異視覺化分析儀表板
+              預算執行率與差異分析儀表板
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              透過下方下拉選單選擇「全部預算（所有人加總）」、「全部部門加總」、「全部專案加總」或指定單一「部門／專案」，系統即以視覺化圖表繪製該對象之整體預算執行率、當前預算差異、1～12 月執行趨勢與各會計科目差異分佈。
+              選擇範圍或單一單位，檢視執行率、預算差異與月度趨勢。
             </p>
           </div>
 
@@ -1993,7 +1993,7 @@ export function BudgetAnalysisHub({
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                實際已執行金額 (B) 佔當前核定總預算 (A) 之達成比例
+                已執行 (B) / 核定預算 (A)
               </p>
             </div>
 
@@ -2105,10 +2105,10 @@ export function BudgetAnalysisHub({
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-5 lg:col-span-7 space-y-4">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                當前預算差異（實際已執行金額 vs 當前核定預算）對比圖
+                預算差異對比（已執行 vs 核定預算）
               </h4>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                以視覺化比例尺呈現 {analysisYear} 年度當前核定預算、實際已執行金額與未動支結餘／超支差異
+                {analysisYear} 年度核定預算、已執行與結餘／超支
               </p>
             </div>
 
@@ -2268,11 +2268,8 @@ export function BudgetAnalysisHub({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                1～12 月度核定預算 vs 實際執行金額柱狀圖與累計執行率趨勢曲線
+                1～12 月核定預算 vs 實際執行與累計執行率
               </h4>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                藍色柱代表當月核定預算、綠色／紅色柱代表當月實際執行金額；上方折線為 1～12 月累計預算執行率（0% ➔ {aggregatedDashboardData.execRatePct}%）及每月當期預算差異
-              </p>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
@@ -2483,13 +2480,8 @@ export function BudgetAnalysisHub({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                各會計科目預算執行率子彈圖與預算差異正負向長條圖
+                各會計科目執行率與預算差異
               </h4>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                {singleSelectedUnit
-                  ? `針對「${singleSelectedUnit.unitCode}｜${singleSelectedUnit.unitName}」旗下各會計科目繪製執行率與當前預算差異圖表`
-                  : `將所選範圍內所有單位之相同會計科目全部加總後，繪製整體各科目之預算執行率與當前預算差異圖表`}
-              </p>
             </div>
           </div>
 
@@ -2643,11 +2635,8 @@ export function BudgetAnalysisHub({
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">
-              📜 已發佈之預算分析報告紀錄（共 {publishedAnalyses.length} 份）
+              📜 已發佈預算分析報告（共 {publishedAnalyses.length} 份）
             </h3>
-            <p className="text-xs text-slate-600">
-              財會人員歷次製作並發佈之年度預算分析報告與發佈對象名單。
-            </p>
           </div>
           <div className="space-y-3">
             {publishedAnalyses.map((rep) => (

@@ -28,6 +28,12 @@ import {
   suppliers,
 } from '@/lib/db/schema';
 import { ASSET_TRANSFER_FORM } from './migrated/asset-transfer';
+import {
+  BUDGET_PLAN_REQUEST_KEY,
+  checkNewProjectCodeAvailability,
+  type ReservedProjectCodeOption,
+} from './migrated/budget';
+import { HISTORICAL_YEAR_GROUPS } from '@/lib/projects/historical-projects-data';
 import { ensureAssetTransferPublished } from './queries';
 import { projectUsableBy } from '@/lib/projects/access';
 import { taipeiToday } from '@/lib/taipei-date';
@@ -365,6 +371,7 @@ export async function createSubmission(actor: Actor, key: string, input: CreateI
       const value = normalize(def.schema, source ? carryRows(source, raw) : rest.data);
       assertAttachments(def.schema, value, typeof fileCount === 'number' ? fileCount : 0);
       await assertRefs(tx, value.refs, applicantId);
+      await assertUniqueBudgetPlanProjectCodeInTx(tx, def.key, value.data);
       const assetLines = def.schema.assetRegister ? await prepareAssetLines(tx, def.schema.assetRegister, value.data) : null;
       const parties = { applicantId, filerId: actor.id, departmentId: applicant.departmentId };
       const steps = confirmed(await resolveFlowInTx(tx, def.flow, flowContext(parties, def.key, value)), { ...parties, editorId: actor.id });
@@ -452,6 +459,72 @@ export async function createSubmission(actor: Actor, key: string, input: CreateI
   );
 }
 
+async function assertUniqueBudgetPlanProjectCodeInTx(
+  tx: Tx,
+  defKey: string,
+  data: Record<string, unknown>,
+  excludeSubmissionId?: string,
+): Promise<void> {
+  if (defKey !== BUDGET_PLAN_REQUEST_KEY || data.budgetScope !== 'project') return;
+
+  const rawCode = typeof data.newProjectCode === 'string' ? data.newProjectCode : '';
+  const norm = rawCode.trim().toUpperCase();
+
+  const reserved: ReservedProjectCodeOption[] = [];
+  if (norm) {
+    const [dbHits, subHits] = await Promise.all([
+      tx
+        .select({ code: projects.code, name: projects.name })
+        .from(projects)
+        .where(sql`upper(trim(${projects.code})) = ${norm}`),
+      tx
+        .select({
+          id: formSubmissions.id,
+          formNumber: formSubmissions.formNumber,
+          data: formSubmissions.data,
+        })
+        .from(formSubmissions)
+        .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
+        .where(
+          and(
+            eq(formDefinitions.key, BUDGET_PLAN_REQUEST_KEY),
+            sql`${formSubmissions.status} not in ('rejected', 'withdrawn', 'cancelled')`,
+            sql`upper(trim(coalesce(${formSubmissions.data}->>'newProjectCode', ''))) = ${norm}`,
+          ),
+        ),
+    ]);
+
+    for (const p of dbHits) {
+      reserved.push({ code: p.code, name: p.name || p.code, source: 'project' });
+    }
+    for (const grp of HISTORICAL_YEAR_GROUPS) {
+      for (const hp of grp.projects) {
+        if (hp.code.trim().toUpperCase() === norm) {
+          reserved.push({ code: hp.code, name: hp.name || hp.code, source: 'historical' });
+        }
+      }
+    }
+    for (const s of subHits) {
+      if (excludeSubmissionId && s.id === excludeSubmissionId) continue;
+      const sData = (s.data ?? {}) as Record<string, unknown>;
+      if (sData.budgetScope !== 'project') continue;
+      const sName = typeof sData.newProjectName === 'string' ? sData.newProjectName.trim() : '';
+      reserved.push({
+        code: norm,
+        name: sName || s.formNumber,
+        source: 'submission',
+        formNumber: s.formNumber,
+      });
+    }
+  }
+
+  const check = checkNewProjectCodeAvailability(rawCode, reserved);
+  if (!check.valid) {
+    abort('validation', check.message);
+  }
+  data.newProjectCode = check.normalized;
+}
+
 async function lockOrFail(tx: Tx, id: string): Promise<LockedForm> {
   if (!isUuid(id)) abort('not_found', '找不到這張申請單');
   const form = await lockForm(tx, FORM, id);
@@ -535,6 +608,7 @@ export function reviseSubmission(actor: Actor, id: string, mode: 'update' | 'res
         .where(and(eq(attachments.formType, FORM), eq(attachments.formId, id)));
       assertAttachments(def.schema, value, n + (typeof input?.newFileCount === 'number' ? input.newFileCount : 0));
       await assertRefs(tx, value.refs, form.applicantEmployeeId);
+      await assertUniqueBudgetPlanProjectCodeInTx(tx, def.key, value.data, id);
       if (def.schema.assetRegister) await writeAssetLines(tx, id, await prepareAssetLines(tx, def.schema.assetRegister, value.data, id));
       const parties = { applicantId: form.applicantEmployeeId, filerId, departmentId: applicant.departmentId };
       const steps = confirmed(await resolveFlowInTx(tx, def.flow, flowContext(parties, def.key, value)), { ...parties, editorId: actor.id });

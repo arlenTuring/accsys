@@ -33,9 +33,9 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const FINANCE_HINTS: Record<string, string> = {
-  '/case-tracking': '檢視全公司簽核案件與稽核軌跡',
-  '/budget-codes': '管理部門與專案年度預算編碼',
-  '/assets': '清查資產保管人、放置地點與異動紀錄',
+  '/case-tracking': '全公司單據稽核',
+  '/budget-codes': '部門與專案預算',
+  '/assets': '財產保管清冊',
 };
 
 export default async function DashboardPage() {

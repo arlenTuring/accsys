@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { InventoryEvidencePhotos } from '@/app/assets/components/inventory-evidence-photos';
 import { inputCls } from '@/app/components/form-fields';
 import { ASSET_STATUS_LABELS } from '@/lib/asset-transfers/constants';
@@ -58,7 +57,6 @@ export function InventoryConfirmClient({
   openForms?: HandoverFormDetail[];
   initialHandoverId?: string | null;
 }) {
-  const router = useRouter();
   const [openForms, setOpenForms] =
     useState<HandoverFormDetail[]>(initialOpenForms);
 
@@ -80,7 +78,7 @@ export function InventoryConfirmClient({
     return null;
   });
 
-  // 保管人在清單中按下「修改／不在原地佐證」的明細 ID（line.id）
+  // 保管人在清單中按下「修改」的明細 ID（line.id）
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [modifyDraft, setModifyDraft] = useState<ModifyDraftState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -165,9 +163,7 @@ export function InventoryConfirmClient({
             : f
         )
       );
-      setNotice(
-        `已更新「${updatedLine.assetTag}」佐證照片，盤點人清單已即時同步顯示！`
-      );
+      setNotice(`已更新「${updatedLine.assetTag}」佐證照片。`);
     },
     []
   );
@@ -280,19 +276,15 @@ export function InventoryConfirmClient({
     }
 
     if (willFinishAll) {
-      setNotice(
-        `【財產清點單 ${form.formNumber}】已完成初輪盤點確認並即時同步至盤點人畫面！（於清點人正式結案前，您仍可隨時補傳佐證照片或修正狀態）`
-      );
+      setNotice(`【財產清點單 ${form.formNumber}】已完成盤點確認。`);
     } else if (wasMissing) {
-      setNotice(
-        `已將「${row.tag}（${row.name}）」由未尋獲即時修正為「物品存在（原位置無誤）」，盤點人畫面已同步更新！`
-      );
+      setNotice(`已將「${row.tag}（${row.name}）」修正為在原地存在。`);
     } else {
-      setNotice(`已完成「${row.tag}（${row.name}）」確認並即時同步至盤點人！`);
+      setNotice(`已確認「${row.tag}（${row.name}）」。`);
     }
   };
 
-  // 保管人在清單點擊「修改／不在原地佐證」展開 ① 與 ②
+  // 保管人在清單點擊「修改」展開編輯面板
   const toggleModifyLine = (
     form: HandoverFormDetail,
     line: HandoverLineItem,
@@ -323,11 +315,10 @@ export function InventoryConfirmClient({
     });
   };
 
-  // 送出保管人「修改／不在原地佐證」內容（零整頁重刷）
+  // 送出保管人「修改」內容
   const handleSubmitModifyDraft = async (
     form: HandoverFormDetail,
-    line: HandoverLineItem,
-    andRedirectToTransfer = false
+    line: HandoverLineItem
   ) => {
     if (!modifyDraft) return;
     setError(null);
@@ -379,27 +370,14 @@ export function InventoryConfirmClient({
     setEditingLineId(null);
     setModifyDraft(null);
 
-    if (andRedirectToTransfer) {
-      const qs = new URLSearchParams();
-      qs.set('assetId', row.id);
-      if (trimmedLoc) qs.set('newLocation', trimmedLoc);
-      if (trimmedNote) qs.set('remark', trimmedNote);
-      router.push(`/asset-transfers/new?${qs.toString()}`);
-      return;
-    }
-
     if (willFinishAll) {
-      setNotice(
-        `【財產清點單 ${form.formNumber}】已全部盤點回報完成並即時同步至盤點人畫面！`
-      );
+      setNotice(`【財產清點單 ${form.formNumber}】已全部回報完成。`);
     } else if (wasMissing && existenceFact !== 'missing') {
       setNotice(
-        `已即時修正「${row.tag}（${row.name}）」不存在狀態為「${EXISTENCE_FACT_LABELS[existenceFact]}」，盤點人畫面已同步更新！`
+        `已將「${row.tag}（${row.name}）」更新為「${EXISTENCE_FACT_LABELS[existenceFact]}」。`
       );
     } else {
-      setNotice(
-        `已提交「${row.tag}（${row.name}）」的位置／狀態修改與佐證資訊，盤點人清單已即時同步。`
-      );
+      setNotice(`已儲存「${row.tag}（${row.name}）」的修改資訊。`);
     }
   };
 
@@ -412,14 +390,13 @@ export function InventoryConfirmClient({
     const bookQty = row.quantity ?? line.state.bookQuantity;
     const unitLabel = row.unit ?? line.state.unit ?? '台';
     const origLoc = row.location || line.state.originalLocation || '未填';
-    const custName = row.custodianName || form.custodianName;
 
     return (
       <div className="grid gap-4 rounded-xl border border-amber-300 bg-white p-4 shadow-sm lg:grid-cols-12">
-        {/* ① 確認此物品之存在事實（含不在原地但實盤存在、損壞、未尋獲，支援由不存在即時修正回存在） */}
+        {/* ① 物品狀態 */}
         <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-5">
           <div className="text-xs font-bold text-slate-900">
-            ① 確認此物品之存在事實
+            ① 物品狀態
           </div>
           <div className="space-y-1.5">
             {CUSTODIAN_MODIFY_EXISTENCE_FACTS.map((fact) => (
@@ -479,14 +456,14 @@ export function InventoryConfirmClient({
           </label>
         </div>
 
-        {/* ② 實際所在位置、點交說明與現場位置佐證照片 */}
+        {/* ② 位置、說明與照片 */}
         <div className="flex flex-col justify-between space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-7">
           <div className="space-y-3">
             <div className="text-xs font-bold text-slate-900">
-              ② 實際所在位置、說明與照片佐證（上傳後立即同步至盤點人畫面）
+              ② 位置、說明與照片
             </div>
             <label className="block text-[11px] font-semibold text-slate-700">
-              目前實際所在位置（若物品不在原地，請填寫實際存放地點）
+              實際存放位置
               <input
                 type="text"
                 value={modifyDraft.newLocation}
@@ -495,12 +472,12 @@ export function InventoryConfirmClient({
                     m ? { ...m, newLocation: e.target.value } : m
                   )
                 }
-                placeholder={`目前登記位置：${origLoc}`}
+                placeholder={`原登記位置：${origLoc}`}
                 className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
               />
             </label>
-            <label className="block text-[11px] font-semibold text-emerald-950">
-              保管人（{custName}）說明：
+            <label className="block text-[11px] font-semibold text-slate-700">
+              補充說明
               <input
                 type="text"
                 value={modifyDraft.explanation}
@@ -509,7 +486,7 @@ export function InventoryConfirmClient({
                     m ? { ...m, explanation: e.target.value } : m
                   )
                 }
-                placeholder="請填寫說明（如：目前放置於會議室／實驗室、出差攜帶、已尋獲並拍照佐證…）"
+                placeholder="選填，如：借放實驗室、出差攜帶…"
                 className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
               />
             </label>
@@ -536,36 +513,26 @@ export function InventoryConfirmClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               disabled={busy}
-              onClick={() => handleSubmitModifyDraft(form, line, true)}
-              className="text-[11px] font-bold text-indigo-700 underline hover:text-indigo-900"
+              onClick={() => {
+                setEditingLineId(null);
+                setModifyDraft(null);
+              }}
+              className="btn-secondary text-xs"
             >
-              提交說明並直接帶入《資產異動申請單》→
+              收合面板
             </button>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEditingLineId(null);
-                  setModifyDraft(null);
-                }}
-                className="btn-secondary text-xs"
-              >
-                收合面板
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleSubmitModifyDraft(form, line, false)}
-                className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
-              >
-                {busy ? '儲存同步中…' : '儲存修改並即時同步'}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleSubmitModifyDraft(form, line)}
+              className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
+            >
+              {busy ? '儲存中…' : '儲存'}
+            </button>
           </div>
         </div>
       </div>
@@ -591,7 +558,7 @@ export function InventoryConfirmClient({
         </div>
       )}
 
-      {/* 1. 進行中之【財產清點單 INV-...】標題列：結案前皆可展開進行確認、上傳不在原地佐證照片或即時修正不存在狀態 */}
+      {/* 1. 進行中之【財產清點單 INV-...】標題列 */}
       {openForms.length > 0 && (
         <div className="space-y-2">
           {openForms.map((form) => {
@@ -629,12 +596,12 @@ export function InventoryConfirmClient({
                     </span>
                   ) : (
                     <span className="badge-approved">
-                      初輪已確認（清點人複核中 · 結案前仍可補充照片或修正）
+                      已確認（複核中）
                     </span>
                   )}
                   {form.photoCount > 0 && (
                     <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-[11px] font-semibold text-td-blue">
-                      佐證照片 {form.photoCount} 張
+                      照片 {form.photoCount} 張
                     </span>
                   )}
                 </div>
@@ -643,7 +610,7 @@ export function InventoryConfirmClient({
                     ? '收合盤點模式 ▲'
                     : remaining > 0
                       ? '點此開始盤點 →'
-                      : '點此補充照片／修正狀態 →'}
+                      : '點此檢視／修改 →'}
                 </span>
               </button>
             );
@@ -700,13 +667,13 @@ export function InventoryConfirmClient({
             </div>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
-              勾選下方多筆資產，即可一次帶入《資產異動申請單》辦理批次轉移
+              勾選多筆可批次轉移
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-td-muted">
+          <span className="whitespace-nowrap text-xs font-semibold text-td-muted">
             共 {filtered.length} 項資產
           </span>
           <input
@@ -745,16 +712,16 @@ export function InventoryConfirmClient({
                   }}
                 />
               </th>
-              <th className="py-2.5 pr-3">財產編號 / 種類</th>
+              <th className="whitespace-nowrap py-2.5 pr-3">財產編號 / 種類</th>
               <th className="py-2.5 pr-3">資產名稱 / 規格說明</th>
-              <th className="py-2.5 pr-3">保管人 / 部門</th>
-              <th className="py-2.5 pr-3">數量</th>
-              <th className="py-2.5 pr-3">物品存放位置 / 佐證</th>
-              <th className="py-2.5 pr-3">保管狀態</th>
+              <th className="whitespace-nowrap py-2.5 pr-3">保管人 / 部門</th>
+              <th className="whitespace-nowrap py-2.5 pr-3">數量</th>
+              <th className="whitespace-nowrap py-2.5 pr-3">物品存放位置</th>
+              <th className="whitespace-nowrap py-2.5 pr-3">保管狀態</th>
               {isInventoryMode && (
-                <th className="py-2.5 pr-3">盤點點交狀態</th>
+                <th className="whitespace-nowrap py-2.5 pr-3">盤點點交狀態</th>
               )}
-              <th className="py-2.5 text-right">操作</th>
+              <th className="whitespace-nowrap py-2.5 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-td-border">
@@ -831,7 +798,7 @@ export function InventoryConfirmClient({
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-3 text-xs">
+                    <td className="whitespace-nowrap py-3 pr-3 text-xs">
                       <div className="font-medium text-slate-800">
                         {r.custodianName}
                       </div>
@@ -839,7 +806,7 @@ export function InventoryConfirmClient({
                         {r.custodyDepartmentName ?? r.custodianDepartment}
                       </div>
                     </td>
-                    <td className="py-3 pr-3 font-mono text-xs font-semibold tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap py-3 pr-3 font-mono text-xs font-semibold tabular-nums text-slate-700">
                       {r.quantity} {r.unit ?? '台'}
                     </td>
                     <td className="py-3 pr-3 text-xs">
@@ -884,28 +851,28 @@ export function InventoryConfirmClient({
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-3 text-xs">
+                    <td className="whitespace-nowrap py-3 pr-3 text-xs">
                       <span className="badge-approved">
                         {ASSET_STATUS_LABELS[r.status]}
                       </span>
                     </td>
 
                     {isInventoryMode && (
-                      <td className="py-3 pr-3 text-xs">
+                      <td className="whitespace-nowrap py-3 pr-3 text-xs">
                         {handoverCtx ? (
                           isCustodianConfirmed ? (
                             <div className="space-y-0.5">
                               {line?.state.existenceFact === 'missing' ? (
-                                <span className="inline-block rounded bg-rose-100 px-2 py-0.5 font-semibold text-rose-900">
-                                  未尋獲（可隨時修正）
+                                <span className="inline-block whitespace-nowrap rounded bg-rose-100 px-2 py-0.5 font-semibold text-rose-900">
+                                  未尋獲
                                 </span>
                               ) : isNotAtOrigSpot ? (
                                 <span className="badge-pending">
-                                  不在原地・已回報
+                                  不在原地
                                 </span>
                               ) : isChangeNeeded ? (
                                 <span className="badge-returned">
-                                  已修改並提交說明
+                                  已修改
                                 </span>
                               ) : (
                                 <span className="badge-approved">已確認</span>
@@ -961,9 +928,7 @@ export function InventoryConfirmClient({
                                   : 'border border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
                               }`}
                             >
-                              {line.evidencePhotos.length > 0
-                                ? `修改／照片 (${line.evidencePhotos.length})`
-                                : '修改／佐證'}
+                              修改
                             </button>
                           </>
                         )}

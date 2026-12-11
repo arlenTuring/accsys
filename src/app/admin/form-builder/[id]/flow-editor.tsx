@@ -494,7 +494,7 @@ function SelectionPanel({
         <Field label="名稱">
           <input className={smallInput} maxLength={60} value={block.label} onChange={(e) => setBlocks(updateBlock(flow.blocks, block.id, (b) => ({ ...b, label: e.target.value })))} />
         </Field>
-        <p className="text-xs text-td-muted">由上而下判斷每個條件順序，第一個符合的分支生效；都不符合時走「例外條件」。點選分支標題可設定條件。</p>
+        <p className="text-xs text-td-muted">由上而下取首個符合分支；皆不符走例外條件。</p>
       </div>
     );
   }

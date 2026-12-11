@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import {
   useCallback,
   useEffect,
@@ -26,6 +27,8 @@ import {
   computeSectionClippingPlane,
   createCadMeasurement,
   DEFAULT_SECTION_PLANE_STATE,
+  getMeasurePointColor,
+  getMeasureSegmentColor,
 } from '@/lib/cad-viewer/measure-and-section';
 import {
   buildSampleTuringDrive3dxmlBytes,
@@ -33,6 +36,7 @@ import {
 } from '@/lib/cad-viewer/sample-3dxml';
 import type {
   CadExportFormat,
+  CadMeasureSnapPoint,
   CadMeasurement,
   CadModel,
   CadSectionPlaneState,
@@ -73,71 +77,71 @@ const EXPORT_FORMAT_OPTIONS: ExportOptionMeta[] = [
   {
     id: 'stp',
     extLabel: '.STP',
-    title: 'STEP AP214 工業 CAD 交換檔',
-    desc: '1:1 毫米（mm）B-Rep 曲面殼體、保留 BOM 組裝階層與色彩（SOLIDWORKS / CATIA / NX）',
+    title: 'STEP AP214 (.stp)',
+    desc: '1:1 mm B-Rep 曲面、BOM 階層與色彩',
     category: 'mesh',
   },
   {
     id: 'step',
     extLabel: '.STEP',
-    title: 'ISO 10303-21 STEP 標準模型',
-    desc: '國際標準 .step 副檔名（AP214），完整保留中文零件名稱、座標與表面 RGB 色彩',
+    title: 'STEP AP214 (.step)',
+    desc: '保留零件名稱、座標與 RGB 色彩',
     category: 'mesh',
   },
   {
     id: 'glb',
     extLabel: '.GLB',
-    title: 'glTF 2.0 二進位模型',
-    desc: '保留零件階層、法向量與色彩，適用簡報、Web 3D 與 Blender',
+    title: 'glTF 2.0 (.glb)',
+    desc: '保留階層與色彩，適用簡報與 Web 3D',
     category: 'mesh',
   },
   {
     id: 'stl',
     extLabel: '.STL',
-    title: 'Binary STL 網格',
-    desc: '1:1 毫米（mm）實體三角網格，可直接送入 3D 列印切片與 CAM 軟體',
+    title: 'Binary STL',
+    desc: '1:1 mm 三角網格，適用 3D 列印與 CAM',
     category: 'mesh',
   },
   {
     id: '3mf',
     extLabel: '.3MF',
-    title: '3MF 工業積層製造格式',
-    desc: '內建 mm 單位、多零件名稱與表面色彩（Bambu / Prusa / SOLIDWORKS）',
+    title: '3MF 積層製造格式',
+    desc: '含 mm 單位、多零件名稱與色彩',
     category: 'mesh',
   },
   {
     id: 'obj',
     extLabel: '.OBJ',
-    title: 'Wavefront OBJ 多物件網格',
-    desc: '保留各零件群組名稱（o）、法向量（vn）與頂點色彩，跨 CAD 通用',
+    title: 'Wavefront OBJ',
+    desc: '保留零件群組、法向量與頂點色彩',
     category: 'mesh',
   },
   {
     id: 'ply',
     extLabel: '.PLY',
-    title: 'Stanford PLY（含 RGB 色彩）',
-    desc: '二進位緊湊格式，適用 CloudCompare、MeshLab 逆向工程比對',
+    title: 'Stanford PLY',
+    desc: '含 RGB 色彩，適用點雲／逆向比對',
     category: 'mesh',
   },
   {
     id: 'usdz',
     extLabel: '.USDZ',
-    title: 'Apple USDZ（macOS / AR）',
-    desc: 'macOS Finder 按空白鍵即可原生 3D 預覽，亦支援 iPhone AR 實境檢視',
+    title: 'Apple USDZ',
+    desc: 'macOS 快速預覽與 iOS AR',
     category: 'mesh',
   },
   {
     id: 'pdf',
     extLabel: '.PDF',
-    title: 'A4 工程檢視與量測報告',
-    desc: '單頁直式 A4 PDF，內嵌目前 3D 視圖、外廓包絡尺寸、BOM 統計與量測明細表',
+    title: 'A4 檢視與量測報告',
+    desc: '含 3D 視圖、外廓尺寸、BOM 與量測表',
     category: 'report',
   },
   {
     id: 'html',
     extLabel: '.HTML',
-    title: '單檔離線互動 3D 檢視包（免網路／外部廠商直接開啟）',
-    desc: '零外部 CDN 的獨立 WebGL 互動網頁檔，內含目前可見 BOM 零件、動態剖面滑桿與量測標註線',
+    title: '單檔離線互動 3D HTML',
+    desc: '免網路開啟，含可見 BOM、剖面與量測',
     category: 'report',
   },
 ];
@@ -677,11 +681,17 @@ export function CadViewerApp({
     };
   }, []);
 
-  // Stage 2: Interactive Engineering Measurements
+  // Stage 2: Interactive Shift-to-Snap Distance Measurement Mode
   const [measureMode, setMeasureMode] = useState(false);
-  const [pendingMeasurePoint, setPendingMeasurePoint] =
-    useState<PendingMeasureHit | null>(null);
+  const [measurePoints, setMeasurePoints] = useState<CadMeasureSnapPoint[]>([]);
+  const measurePointsRef = useRef<CadMeasureSnapPoint[]>([]);
+  const [activeAnchorPoint, setActiveAnchorPoint] =
+    useState<CadMeasureSnapPoint | null>(null);
+  const activeAnchorRef = useRef<CadMeasureSnapPoint | null>(null);
+  const pointSeqRef = useRef(0);
   const [measurements, setMeasurements] = useState<CadMeasurement[]>([]);
+  const measurementsRef = useRef<CadMeasurement[]>([]);
+  const [rightPanelTab, setRightPanelTab] = useState<'bom' | 'measure'>('bom');
 
   // Stage 2: Dynamic X / Y / Z Section Plane
   const [sectionPlane, setSectionPlane] = useState<CadSectionPlaneState>(
@@ -873,6 +883,10 @@ export function CadViewerApp({
       preset?: CadViewerViewPreset,
     ) => {
       measureSeqRef.current = 0;
+      pointSeqRef.current = 0;
+      activeAnchorRef.current = null;
+      measurePointsRef.current = [];
+      measurementsRef.current = [];
       setModel(loaded);
       setActiveSource(source);
       setUpAxis(preset?.upAxis ?? loaded.defaultUpAxis);
@@ -885,8 +899,10 @@ export function CadViewerApp({
       setSelectedNodeId(null);
       setSearchQuery('');
       setMeasureMode(false);
-      setPendingMeasurePoint(null);
+      setMeasurePoints([]);
+      setActiveAnchorPoint(null);
       setMeasurements([]);
+      setRightPanelTab('bom');
       setSectionPlane({
         enabled: preset?.sectionEnabled ?? false,
         axis: preset?.sectionAxis ?? 'X',
@@ -1175,38 +1191,152 @@ export function CadViewerApp({
     [model],
   );
 
+  const totalMeasuredDistanceMm = useMemo(
+    () => measurements.reduce((sum, m) => sum + m.distanceMm, 0),
+    [measurements],
+  );
+
+  const nextPointIndex = pointSeqRef.current + 1;
+  const nextPointColor = getMeasurePointColor(pointSeqRef.current);
+  const nextSegmentColor = getMeasureSegmentColor(measureSeqRef.current);
+
   const handleViewportMeasureClick = useCallback((hit: PendingMeasureHit) => {
-    setPendingMeasurePoint((prev) => {
-      if (!prev) {
-        return hit;
-      }
-      const nextIdx = ++measureSeqRef.current;
+    const ptIdx = ++pointSeqRef.current;
+    const ptColor = getMeasurePointColor(ptIdx - 1);
+    const newPt: CadMeasureSnapPoint = {
+      id: `pt_${ptIdx}`,
+      index: ptIdx,
+      label: `P${ptIdx}`,
+      point: [hit.point[0], hit.point[1], hit.point[2]],
+      partName: hit.partName,
+      snapped: hit.snapped,
+      color: ptColor,
+    };
+
+    const prevAnchor = activeAnchorRef.current;
+    activeAnchorRef.current = newPt;
+    setActiveAnchorPoint(newPt);
+    const nextPts = [...measurePointsRef.current, newPt];
+    measurePointsRef.current = nextPts;
+    setMeasurePoints(nextPts);
+    setRightPanelTab('measure');
+
+    if (prevAnchor) {
+      const segIdx = ++measureSeqRef.current;
+      const segColor = getMeasureSegmentColor(segIdx - 1);
       const m = createCadMeasurement(
-        `meas_${nextIdx}`,
-        `M${nextIdx}`,
-        prev.point,
-        hit.point,
-        prev.partName,
-        hit.partName,
+        `meas_${segIdx}`,
+        `L${segIdx}`,
+        prevAnchor.point,
+        newPt.point,
+        prevAnchor.partName,
+        newPt.partName,
+        {
+          color: segColor,
+          p1Label: prevAnchor.label,
+          p2Label: newPt.label,
+          p1Color: prevAnchor.color,
+          p2Color: newPt.color,
+        },
       );
-      setMeasurements((list) => [...list, m]);
-      return null;
-    });
+      const nextSegs = [...measurementsRef.current, m];
+      measurementsRef.current = nextSegs;
+      setMeasurements(nextSegs);
+    }
+  }, []);
+
+  const endMeasureMode = useCallback(() => {
+    activeAnchorRef.current = null;
+    setActiveAnchorPoint(null);
+    setMeasureMode(false);
+  }, []);
+
+  const startMeasureMode = useCallback(() => {
+    activeAnchorRef.current = null;
+    setActiveAnchorPoint(null);
+    setMeasureMode(true);
+    setRightPanelTab('measure');
   }, []);
 
   const toggleMeasureMode = useCallback(() => {
     setMeasureMode((prev) => {
-      if (prev) setPendingMeasurePoint(null);
+      activeAnchorRef.current = null;
+      setActiveAnchorPoint(null);
+      if (!prev) {
+        setRightPanelTab('measure');
+      }
       return !prev;
     });
   }, []);
 
+  const undoLastMeasurePoint = useCallback(() => {
+    const prevPts = measurePointsRef.current;
+    if (prevPts.length === 0) return;
+
+    const removedPt = prevPts[prevPts.length - 1]!;
+    const nextPts = prevPts.slice(0, -1);
+    measurePointsRef.current = nextPts;
+    if (pointSeqRef.current === removedPt.index) {
+      pointSeqRef.current = Math.max(0, pointSeqRef.current - 1);
+    }
+    setMeasurePoints(nextPts);
+
+    const prevSegs = measurementsRef.current;
+    if (prevSegs.length > 0) {
+      const lastSeg = prevSegs[prevSegs.length - 1]!;
+      if (lastSeg.p2Label === removedPt.label) {
+        const nextSegs = prevSegs.slice(0, -1);
+        measurementsRef.current = nextSegs;
+        measureSeqRef.current = Math.max(0, measureSeqRef.current - 1);
+        setMeasurements(nextSegs);
+
+        const prevAnchor =
+          nextPts.find((p) => p.label === lastSeg.p1Label) ?? null;
+        activeAnchorRef.current = prevAnchor;
+        setActiveAnchorPoint(prevAnchor);
+        return;
+      }
+    }
+
+    const fallbackAnchor =
+      nextPts.length > 0 ? nextPts[nextPts.length - 1]! : null;
+    activeAnchorRef.current = fallbackAnchor;
+    setActiveAnchorPoint(fallbackAnchor);
+  }, []);
+
   const removeMeasurement = useCallback((id: string) => {
-    setMeasurements((prev) => prev.filter((m) => m.id !== id));
+    const nextSegs = measurementsRef.current.filter((m) => m.id !== id);
+    measurementsRef.current = nextSegs;
+    setMeasurements(nextSegs);
+
+    const usedLabels = new Set<string>();
+    for (const seg of nextSegs) {
+      if (seg.p1Label) usedLabels.add(seg.p1Label);
+      if (seg.p2Label) usedLabels.add(seg.p2Label);
+    }
+    if (activeAnchorRef.current) {
+      usedLabels.add(activeAnchorRef.current.label);
+    }
+    const nextPts = measurePointsRef.current.filter(
+      (p) => usedLabels.has(p.label) || usedLabels.size === 0,
+    );
+    const cleanedPts = nextSegs.length === 0 && !activeAnchorRef.current ? [] : nextPts;
+    measurePointsRef.current = cleanedPts;
+    setMeasurePoints(cleanedPts);
+    if (cleanedPts.length === 0 && nextSegs.length === 0) {
+      pointSeqRef.current = 0;
+      measureSeqRef.current = 0;
+    }
   }, []);
 
   const clearAllMeasurements = useCallback(() => {
-    setPendingMeasurePoint(null);
+    pointSeqRef.current = 0;
+    measureSeqRef.current = 0;
+    activeAnchorRef.current = null;
+    measurePointsRef.current = [];
+    measurementsRef.current = [];
+    setActiveAnchorPoint(null);
+    setMeasurePoints([]);
     setMeasurements([]);
   }, []);
 
@@ -1635,98 +1765,413 @@ export function CadViewerApp({
     );
   };
 
+  const renderMeasurePanelContent = () => {
+    let runningMm = 0;
+    const segmentsWithCumulative = measurements.map((m, idx) => {
+      runningMm += m.distanceMm;
+      return {
+        m,
+        idx,
+        segColor: m.color || getMeasureSegmentColor(idx),
+        p1Label: m.p1Label || `P${idx + 1}`,
+        p2Label: m.p2Label || `P${idx + 2}`,
+        p1Color: m.p1Color || getMeasurePointColor(idx),
+        p2Color: m.p2Color || getMeasurePointColor(idx + 1),
+        cumulativeMm: runningMm,
+      };
+    });
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col divide-y divide-td-border">
+        {/* Sticky Total Sum (mm) & Mode Controls */}
+        <div className="space-y-2.5 bg-[#F8FAFC] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${
+                measureMode
+                  ? 'bg-red-100 text-red-800'
+                  : 'bg-slate-200 text-td-blue-dark'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  measureMode ? 'animate-pulse bg-red-600' : 'bg-slate-500'
+                }`}
+                aria-hidden="true"
+              />
+              {measureMode ? '量測距離進行中' : '量測已結束'}
+            </span>
+
+            {measureMode ? (
+              <button
+                type="button"
+                onClick={endMeasureMode}
+                className="btn-primary px-2.5 py-1 text-xs"
+              >
+                結束量測
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startMeasureMode}
+                className="btn-secondary px-2.5 py-1 text-xs"
+              >
+                開啟量測距離
+              </button>
+            )}
+          </div>
+
+          {/* Prominent Total Distance Card (總和 mm) */}
+          <div className="rounded-xl border border-td-border bg-white px-3 py-2.5 shadow-sm">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-semibold text-td-muted">
+                距離總和（{measurements.length} 段 · {measurePoints.length} 點）
+              </span>
+              <span className="font-mono text-lg font-bold tabular-nums text-td-blue-dark">
+                {formatMm(totalMeasuredDistanceMm)}{' '}
+                <span className="text-xs font-semibold text-td-muted">mm</span>
+              </span>
+            </div>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-td-muted">
+              放開 <kbd className="rounded border border-slate-300 bg-slate-100 px-1 py-0.2 font-mono text-[10px] font-semibold text-slate-700">Shift</kbd> 可自由旋轉／縮放；按住 <kbd className="rounded border border-slate-300 bg-slate-100 px-1 py-0.2 font-mono text-[10px] font-semibold text-slate-700">Shift</kbd> 顯示沾黏圖示並以左鍵沾黏實體元件。
+            </p>
+          </div>
+
+          {(measurePoints.length > 0 || measurements.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              {measureMode && measurePoints.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={undoLastMeasurePoint}
+                  className="btn-secondary px-2 py-1 text-xs"
+                >
+                  復原上一點
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={clearAllMeasurements}
+                className="btn-ghost px-2 py-1 text-xs text-red-700 hover:text-red-800"
+              >
+                清除全部量測
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Colored Segments & Snapped Points List */}
+        <div className="min-h-[180px] flex-1 space-y-3 overflow-y-auto p-3">
+          {measurePoints.length === 0 && measurements.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-6 text-center text-xs text-td-muted">
+              <p className="font-semibold text-td-blue-dark">尚未沾黏量測點</p>
+              <p className="mt-1 leading-relaxed">
+                先拖曳旋轉找到位置，按住 <strong>Shift</strong> 對準有形元件按下滑鼠左鍵即可開始連續量測。
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Segment List (each segment has a distinct cycling color) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-td-muted">
+                    線段距離清單（{measurements.length}）
+                  </h3>
+                  <span className="font-mono text-[10px] text-td-muted">單位：mm</span>
+                </div>
+
+                {segmentsWithCumulative.length === 0 ? (
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-td-muted">
+                    已沾黏起點 <strong>{activeAnchorPoint?.label ?? 'P1'}</strong>，請旋轉或按住 Shift 左鍵點擊下一個元件位置以建立線段。
+                  </p>
+                ) : (
+                  <ul aria-label="量測線段距離清單" className="space-y-1.5">
+                    {segmentsWithCumulative.map(
+                      ({
+                        m,
+                        idx,
+                        segColor,
+                        p1Label,
+                        p2Label,
+                        p1Color,
+                        p2Color,
+                        cumulativeMm,
+                      }) => (
+                        <li
+                          key={m.id}
+                          className="rounded-lg border border-td-border bg-white p-2.5 shadow-sm"
+                          style={{
+                            borderLeftWidth: '4px',
+                            borderLeftColor: segColor,
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                                  style={{ backgroundColor: segColor }}
+                                >
+                                  #{idx + 1}
+                                </span>
+                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: p1Color }}
+                                    aria-hidden="true"
+                                  />
+                                  {p1Label}
+                                </span>
+                                <span className="text-[11px] text-td-muted">→</span>
+                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: p2Color }}
+                                    aria-hidden="true"
+                                  />
+                                  {p2Label}
+                                </span>
+                              </div>
+
+                              <p className="truncate text-[11px] text-td-muted">
+                                {m.part1Name === m.part2Name
+                                  ? m.part1Name
+                                  : `${m.part1Name} → ${m.part2Name}`}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-start gap-1">
+                              <div className="text-right">
+                                <p className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
+                                  {formatMm(m.distanceMm)} mm
+                                </p>
+                                <p className="font-mono text-[10px] tabular-nums text-td-muted">
+                                  累計 {formatMm(cumulativeMm)} mm
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeMeasurement(m.id)}
+                                aria-label={`刪除線段 #${idx + 1}`}
+                                className="rounded p-1 text-xs text-td-muted hover:bg-slate-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+
+                          <p className="mt-1.5 border-t border-slate-100 pt-1 font-mono text-[10px] tabular-nums text-td-muted">
+                            ΔX {formatMm(m.deltaMm[0])} · ΔY {formatMm(m.deltaMm[1])} · ΔZ{' '}
+                            {formatMm(m.deltaMm[2])} mm
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                )}
+              </div>
+
+              {/* Snapped Points List (each point has a distinct cycling color) */}
+              {measurePoints.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-td-muted">
+                    沾黏點位清單（{measurePoints.length}）
+                  </h3>
+                  <ul aria-label="沾黏點位清單" className="space-y-1">
+                    {measurePoints.map((pt) => {
+                      const isAnchor =
+                        measureMode && activeAnchorPoint?.id === pt.id;
+                      return (
+                        <li
+                          key={pt.id}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                            isAnchor
+                              ? 'border-td-blue/40 bg-td-blue-light/40'
+                              : 'border-slate-200 bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="inline-flex shrink-0 items-center justify-center rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm"
+                              style={{ backgroundColor: pt.color }}
+                            >
+                              {pt.label}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-td-blue-dark">
+                                {pt.partName}
+                                {pt.snapped ? (
+                                  <span className="ml-1 text-[10px] font-semibold text-emerald-700">
+                                    · 頂點
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="font-mono text-[10px] tabular-nums text-td-muted">
+                                ({formatMm(pt.point[0])}, {formatMm(pt.point[1])},{' '}
+                                {formatMm(pt.point[2])})
+                              </p>
+                            </div>
+                          </div>
+                          {isAnchor && (
+                            <span className="shrink-0 rounded bg-td-blue px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              延伸中
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderBomPanelContent = () => {
     if (!model) return null;
     const [sx, sy, sz] = model.bounds.size;
 
     return (
       <div className="flex h-full flex-col divide-y divide-td-border">
-        {/* BOM Header & Search */}
-        <div className="space-y-2.5 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-td-blue-dark">
-              組裝零件結構（BOM）
-            </h2>
-            {hiddenOccIds.size > 0 && (
-              <button
-                type="button"
-                onClick={showAllParts}
-                className="rounded bg-td-blue-light px-2 py-0.5 text-xs font-medium text-td-blue hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
-              >
-                全部顯示 ({visibleOccurrenceIds.size}/{model.stats.occurrenceCount})
-              </button>
-            )}
-          </div>
-
-          <search>
-            <label htmlFor={searchInputId} className="sr-only">
-              搜尋組裝零件名稱
-            </label>
-            <input
-              id={searchInputId}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="篩選零件或次組裝件名稱…"
-              className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-base text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-xs"
-            />
-          </search>
-        </div>
-
-        {/* Scrollable BOM Tree */}
-        <div className="min-h-[180px] flex-1 overflow-y-auto p-2">
-          {filteredTree ? (
-            <ul role="tree" aria-label="組裝零件階層樹" className="space-y-0.5">
-              {renderTreeItem(filteredTree, 0)}
-            </ul>
-          ) : (
-            <p className="px-2 py-6 text-center text-xs text-td-muted">
-              找不到符合「{searchQuery}」的零件名稱。
-            </p>
-          )}
-        </div>
-
-        {/* Bounding Box & Mesh Statistics */}
-        <section className="bg-[#F8FAFC] p-3" aria-labelledby="cad-spec-heading">
-          <h2
-            id="cad-spec-heading"
-            className="text-xs font-semibold uppercase tracking-wider text-td-blue-dark"
+        {/* Right Panel Mode Switcher: 組裝零件 (BOM) | 量測距離 */}
+        <div
+          role="tablist"
+          aria-label="右側檢視面板切換"
+          className="grid grid-cols-2 gap-1 bg-slate-100/90 p-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightPanelTab === 'bom'}
+            onClick={() => setRightPanelTab('bom')}
+            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+              rightPanelTab === 'bom'
+                ? 'bg-white text-td-blue-dark shadow-sm'
+                : 'text-td-muted hover:text-td-blue-dark'
+            }`}
           >
-            模型外廓與網格規格
-          </h2>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-            <div className="col-span-2 flex items-baseline justify-between border-b border-slate-200/80 pb-1.5">
-              <dt className="text-td-muted">外廓尺寸 (X×Y×Z)</dt>
-              <dd className="font-mono font-semibold tabular-nums text-td-blue-dark">
-                {formatMm(sx)} × {formatMm(sy)} × {formatMm(sz)} mm
-              </dd>
+            組裝零件 ({model.stats.occurrenceCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightPanelTab === 'measure'}
+            onClick={() => setRightPanelTab('measure')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+              rightPanelTab === 'measure'
+                ? 'bg-white text-td-blue-dark shadow-sm'
+                : 'text-td-muted hover:text-td-blue-dark'
+            }`}
+          >
+            {measureMode && (
+              <span
+                className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-600"
+                aria-hidden="true"
+              />
+            )}
+            <span>
+              量測距離
+              {measurements.length > 0 ? ` (${measurements.length})` : ''}
+            </span>
+          </button>
+        </div>
+
+        {rightPanelTab === 'measure' ? (
+          renderMeasurePanelContent()
+        ) : (
+          <>
+            {/* BOM Header & Search */}
+            <div className="space-y-2.5 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-td-blue-dark">
+                  組裝零件結構（BOM）
+                </h2>
+                {hiddenOccIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={showAllParts}
+                    className="rounded bg-td-blue-light px-2 py-0.5 text-xs font-medium text-td-blue hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+                  >
+                    全部顯示 ({visibleOccurrenceIds.size}/{model.stats.occurrenceCount})
+                  </button>
+                )}
+              </div>
+
+              <search>
+                <label htmlFor={searchInputId} className="sr-only">
+                  搜尋組裝零件名稱
+                </label>
+                <input
+                  id={searchInputId}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="篩選零件或次組裝件名稱…"
+                  className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-base text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-xs"
+                />
+              </search>
             </div>
-            <div>
-              <dt className="text-td-muted">唯一零件原型</dt>
-              <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
-                {model.stats.uniquePrototypeCount.toLocaleString()} 件
-              </dd>
+
+            {/* Scrollable BOM Tree */}
+            <div className="min-h-[180px] flex-1 overflow-y-auto p-2">
+              {filteredTree ? (
+                <ul role="tree" aria-label="組裝零件階層樹" className="space-y-0.5">
+                  {renderTreeItem(filteredTree, 0)}
+                </ul>
+              ) : (
+                <p className="px-2 py-6 text-center text-xs text-td-muted">
+                  找不到符合「{searchQuery}」的零件名稱。
+                </p>
+              )}
             </div>
-            <div>
-              <dt className="text-td-muted">組裝實例總數</dt>
-              <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
-                {model.stats.occurrenceCount.toLocaleString()} 件
-              </dd>
-            </div>
-            <div>
-              <dt className="text-td-muted">總三角面數</dt>
-              <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
-                {model.stats.totalTriangles.toLocaleString()}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-td-muted">檔案大小／耗時</dt>
-              <dd className="mt-0.5 font-mono tabular-nums text-td-blue-dark">
-                {formatBytes(model.fileSizeBytes)} · {model.stats.parseDurationMs}ms
-              </dd>
-            </div>
-          </dl>
-        </section>
+
+            {/* Bounding Box & Mesh Statistics */}
+            <section className="bg-[#F8FAFC] p-3" aria-labelledby="cad-spec-heading">
+              <h2
+                id="cad-spec-heading"
+                className="text-xs font-semibold uppercase tracking-wider text-td-blue-dark"
+              >
+                模型外廓與網格規格
+              </h2>
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                <div className="col-span-2 flex items-baseline justify-between border-b border-slate-200/80 pb-1.5">
+                  <dt className="text-td-muted">外廓尺寸 (X×Y×Z)</dt>
+                  <dd className="font-mono font-semibold tabular-nums text-td-blue-dark">
+                    {formatMm(sx)} × {formatMm(sy)} × {formatMm(sz)} mm
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-td-muted">唯一零件原型</dt>
+                  <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
+                    {model.stats.uniquePrototypeCount.toLocaleString('en-US')} 件
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-td-muted">組裝實例總數</dt>
+                  <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
+                    {model.stats.occurrenceCount.toLocaleString('en-US')} 件
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-td-muted">總三角面數</dt>
+                  <dd className="mt-0.5 font-mono font-semibold tabular-nums text-td-blue-dark">
+                    {model.stats.totalTriangles.toLocaleString('en-US')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-td-muted">檔案大小／耗時</dt>
+                  <dd className="mt-0.5 font-mono tabular-nums text-td-blue-dark">
+                    {formatBytes(model.fileSizeBytes)} · {model.stats.parseDurationMs}ms
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </>
+        )}
       </div>
     );
   };
@@ -1879,10 +2324,10 @@ export function CadViewerApp({
             </div>
 
             <h2 className="mt-4 text-lg font-semibold text-td-blue-dark">
-              將 .3dxml、.step、.iges 或 3D 模型拖曳至此處，或從本機選取檔案
+              拖曳或選取 3D / CAD 檔案
             </h2>
             <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-td-muted">
-              支援 Dassault <strong className="font-semibold text-td-blue-dark">.3dxml</strong>、OpenCASCADE 精確幾何 <strong className="font-semibold text-td-blue-dark">.step / .stp / .iges / .igs / .brep</strong>（含 <code className="font-mono text-xs">.zip</code> 封裝），以及 <strong className="font-semibold text-td-blue-dark">.glb / .gltf / .stl / .obj</strong>。全程於本機 WebAssembly／WebGL 記憶體運算，零檔案上傳。
+              支援 <strong className="font-semibold text-td-blue-dark">.3dxml / .step / .stp / .iges / .glb / .stl / .obj</strong>（本機運算，零上傳）。
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -1891,47 +2336,47 @@ export function CadViewerApp({
                 onClick={() => fileInputRef.current?.click()}
                 className="btn-primary min-h-[40px] px-5"
               >
-                選擇本機 3D / CAD 檔案
+                選擇檔案
               </button>
               <button
                 type="button"
                 onClick={handleLoadSample}
                 className="btn-secondary min-h-[40px] px-4"
               >
-                載入範例組裝件（自駕車頂光達支架 .3dxml）
+                載入範例 (.3dxml)
               </button>
               <button
                 type="button"
                 onClick={handleDownloadSampleFile}
                 className="btn-ghost min-h-[40px] text-xs"
               >
-                下載範例 .3dxml 檔
+                下載範例檔
               </button>
             </div>
 
             <div className="mt-8 grid w-full gap-3 border-t border-td-border pt-6 text-left sm:grid-cols-3">
               <div className="rounded-lg bg-[#F8FAFC] p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
-                  3DXML + STEP / IGES 原生解碼
+                  3DXML / STEP / IGES 解碼
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-td-muted">
-                  內建 OpenCASCADE WASM 幾何核心與 3DXML GPU Instancing，直接解開 B-Rep 精確曲面、表面色彩與組裝 BOM 樹。
+                  保留 B-Rep 曲面、色彩與組裝 BOM 樹。
                 </p>
               </div>
               <div className="rounded-lg bg-[#F8FAFC] p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
-                  點對點尺寸量測與動態剖面
+                  尺寸量測與動態剖面
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-td-muted">
-                  支援頂點自動吸附量測（直距 L 與 ΔX/ΔY/ΔZ mm）及 X/Y/Z 即時剖面滑桿，直視內部孔位與鎖附間隙。
+                  頂點吸附量測（mm）與 X/Y/Z 剖面檢視。
                 </p>
               </div>
               <div className="rounded-lg bg-[#F8FAFC] p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
-                  10 種格式轉檔（含 .STP / .STEP）、離線 HTML 與安全分享
+                  多格式轉檔與離線分享
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-td-muted">
-                  可轉出 STP、STEP、GLB、STL、3MF、OBJ、PLY、USDZ、A4 PDF 與零網路單檔離線互動 HTML，並無縫串接單據附件時效分享連結。
+                  支援轉出 STEP、GLB、STL、3MF、PDF 與離線 HTML。
                 </p>
               </div>
             </div>
@@ -2095,97 +2540,71 @@ export function CadViewerApp({
               </div>
             )}
 
-            {/* On-Demand Progressive Disclosure: Point-to-Point Engineering Measurement Bar */}
-            {(measureMode || measurements.length > 0) && (
+            {/* Compact Top Status Bar for Active Distance Measurement Mode */}
+            {(measureMode || measurements.length > 0 || measurePoints.length > 0) && (
               <div
-                aria-label="工程尺寸量測面板"
-                className="mt-2.5 space-y-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs"
+                aria-label="工程距離量測狀態列"
+                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 font-semibold ${
-                        measureMode
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-slate-200 text-td-blue-dark'
-                      }`}
-                    >
-                      {measureMode ? '量測模式開啟中' : '已記錄工程量測'}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 font-semibold ${
+                      measureMode
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-slate-200 text-td-blue-dark'
+                    }`}
+                  >
+                    {measureMode ? '量測距離模式開啟中' : '已記錄距離量測'}
+                  </span>
+                  <span className="rounded border border-td-border bg-white px-2 py-0.5 font-mono font-bold tabular-nums text-td-blue-dark">
+                    總和：{formatMm(totalMeasuredDistanceMm)} mm
+                  </span>
+                  {measureMode && (
+                    <span className="text-td-blue-dark">
+                      {activeAnchorPoint
+                        ? `已沾黏 ${activeAnchorPoint.label}（${activeAnchorPoint.partName}）· 可自由旋轉縮放，按住 Shift 左鍵沾黏下一點`
+                        : '可先拖曳旋轉／滾輪縮放視角，按住 Shift 對準實體元件按左鍵沾黏起點'}
                     </span>
-                    {measureMode && (
-                      <span className="text-td-blue-dark">
-                        {pendingMeasurePoint
-                          ? `已鎖定起點 P1（${pendingMeasurePoint.partName}${pendingMeasurePoint.snapped ? ' · 頂點吸附' : ''}），請於模型表面點選終點 P2`
-                          : '請於 3D 零件表面點選第 1 個量測起點（靠近角落時自動吸附精確頂點）'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {pendingMeasurePoint && (
-                      <button
-                        type="button"
-                        onClick={() => setPendingMeasurePoint(null)}
-                        className="btn-ghost px-2 py-0.5 text-xs"
-                      >
-                        重選起點
-                      </button>
-                    )}
-                    {measurements.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={clearAllMeasurements}
-                        className="btn-ghost px-2 py-0.5 text-xs text-red-700 hover:text-red-800"
-                      >
-                        清除全部量測
-                      </button>
-                    )}
-                    {measureMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMeasureMode(false);
-                          setPendingMeasurePoint(null);
-                        }}
-                        className="btn-secondary px-2 py-0.5 text-xs"
-                      >
-                        結束量測
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                {measurements.length > 0 && (
-                  <div className="flex flex-nowrap gap-2 overflow-x-auto pb-0.5">
-                    {measurements.map((m) => (
-                      <div
-                        key={m.id}
-                        className="flex shrink-0 items-center gap-2.5 rounded-md border border-td-border bg-white px-2.5 py-1.5 shadow-sm"
-                      >
-                        <span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-red-700">
-                          {m.label}
-                        </span>
-                        <div>
-                          <p className="font-mono text-xs font-bold tabular-nums text-td-blue-dark">
-                            L = {formatMm(m.distanceMm)} mm
-                          </p>
-                          <p className="font-mono text-[10px] tabular-nums text-td-muted">
-                            ΔX {formatMm(m.deltaMm[0])} · ΔY {formatMm(m.deltaMm[1])} · ΔZ{' '}
-                            {formatMm(m.deltaMm[2])} mm
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeMeasurement(m.id)}
-                          aria-label={`刪除量測 ${m.label}`}
-                          className="ml-1 rounded p-1 text-td-muted hover:bg-slate-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {measureMode && measurePoints.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={undoLastMeasurePoint}
+                      className="btn-ghost px-2 py-0.5 text-xs"
+                    >
+                      復原上一點
+                    </button>
+                  )}
+                  {(measurements.length > 0 || measurePoints.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={clearAllMeasurements}
+                      className="btn-ghost px-2 py-0.5 text-xs text-red-700 hover:text-red-800"
+                    >
+                      清除全部
+                    </button>
+                  )}
+                  {measureMode ? (
+                    <button
+                      type="button"
+                      onClick={endMeasureMode}
+                      className="btn-primary px-2.5 py-0.5 text-xs"
+                    >
+                      結束量測
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startMeasureMode}
+                      className="btn-secondary px-2.5 py-0.5 text-xs"
+                    >
+                      繼續量測
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -2213,8 +2632,12 @@ export function CadViewerApp({
                   showGrid={showGrid}
                   sectionPlane={sectionPlane}
                   measureMode={measureMode}
-                  pendingMeasurePoint={pendingMeasurePoint}
+                  activeAnchorPoint={activeAnchorPoint}
+                  measurePoints={measurePoints}
                   measurements={measurements}
+                  nextPointIndex={nextPointIndex}
+                  nextPointColor={nextPointColor}
+                  nextSegmentColor={nextSegmentColor}
                   visibleOccurrenceIds={visibleOccurrenceIds}
                   selectedOccurrenceIds={selectedOccurrenceIds}
                   onSelectOccurrence={handleViewportSelectOccurrence}
@@ -2375,9 +2798,9 @@ export function CadViewerApp({
                     <button
                       type="button"
                       data-rail-item="true"
-                      aria-label="點對點量測"
+                      aria-label="量測距離"
                       aria-pressed={measureMode}
-                      title="點對點量測"
+                      title="量測距離（按住 Shift 左鍵沾黏實體元件）"
                       onClick={toggleMeasureMode}
                       className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-red-600 aria-pressed:bg-red-50 aria-pressed:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
@@ -2394,7 +2817,7 @@ export function CadViewerApp({
                         aria-hidden="true"
                         className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
-                        點對點量測{measurements.length > 0 ? ` (${measurements.length})` : ''}
+                        量測距離{measurements.length > 0 ? ` (${measurements.length})` : ''}
                       </span>
                     </button>
 
@@ -2553,9 +2976,19 @@ export function CadViewerApp({
                     {visibleOccurrenceIds.size}/{model.stats.occurrenceCount} 件
                   </span>
                   {measureMode && (
-                    <span className="rounded bg-red-600/95 px-2 py-1 text-[11px] font-semibold text-white shadow-sm">
-                      十字游標：點選兩點量測距離 (mm)
+                    <span className="rounded bg-slate-900/92 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                      量測距離：自由拖曳旋轉／滾輪縮放 · 按住 Shift 左鍵沾黏元件 · 總和{' '}
+                      {formatMm(totalMeasuredDistanceMm)} mm
                     </span>
+                  )}
+                  {measureMode && (
+                    <button
+                      type="button"
+                      onClick={endMeasureMode}
+                      className="pointer-events-auto rounded bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                    >
+                      結束量測
+                    </button>
                   )}
                   {hiddenOccIds.size > 0 && (
                     <button
@@ -2755,7 +3188,7 @@ export function CadViewerApp({
                       <p className="font-semibold">
                         大型曲面組裝提示（目前可見{' '}
                         <span className="font-mono">
-                          {visibleTriangleCount.toLocaleString()}
+                          {visibleTriangleCount.toLocaleString('en-US')}
                         </span>{' '}
                         個三角面，預估 STEP 約{' '}
                         <span className="font-mono">
@@ -2764,7 +3197,7 @@ export function CadViewerApp({
                         ）
                       </p>
                       <p className="mt-0.5 text-[11px] text-amber-900/90">
-                        本工具採用串流分塊寫入，可完整轉出大型檔案；惟 SOLIDWORKS / CATIA 載入超過 25 萬個 STEP B-Rep 曲面時耗時較長。若僅需特定機構件或感測器，建議先於左側 BOM 零件樹隱藏外殼或「獨顯」目標零件後再匯出。
+                        面數逾 25 萬時 CAD 軟體載入較久，建議先於左側隱藏外殼或獨顯目標零件再匯出。
                       </p>
                     </div>
                   )}
@@ -2840,7 +3273,7 @@ export function CadViewerApp({
                     內部安全檢視分享與單檔離線交付包
                   </h2>
                   <p className="mt-0.5 text-xs text-td-muted">
-                    依協作對象選擇「內部時效簽章連結（具備單據權限與 ClamAV 把關）」或「外部免網路單檔互動 HTML」。
+                    內部時效連結或離線單檔 HTML。
                   </p>
                 </div>
                 <button
@@ -2858,21 +3291,21 @@ export function CadViewerApp({
                 <section className="space-y-3 rounded-xl border border-td-border bg-[#F8FAFC] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold text-td-blue-dark">
-                      1. 內部安全時效分享連結（HMAC-SHA256 簽章）
+                      1. 內部時效分享連結
                     </h3>
                     <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-[10px] font-semibold text-td-blue">
-                      RBAC 權限 + ClamAV 雙重把關
+                      RBAC 權限控管
                     </span>
                   </div>
 
                   {activeSource.kind === 'local' ? (
                     <p className="leading-relaxed text-td-muted">
-                      目前檢視的檔案為<strong className="font-semibold text-td-blue-dark">本機零上傳模式</strong>，原始幾何未存放於伺服器。若需簽發內部權限控管連結，請於對應單據（<code className="rounded bg-white px-1 py-0.5 font-mono text-[11px]">/f/[key]/[id]</code>）上傳該 3D 附件並通過安全掃描後開啟；或直接使用下方「單檔離線互動 HTML」傳送給同事與廠商。
+                      本機開啟未上傳伺服器；如需內部連結請先上傳至單據附件，或改用下方離線 HTML。
                     </p>
                   ) : (
                     <>
                       <p className="leading-relaxed text-td-muted">
-                        開啟連結的同仁仍須登入 ACCSYS 並具備原單據檢視權限，連結逾時後自動失效。
+                        需登入並具單據檢視權限，逾時失效。
                       </p>
 
                       <div className="flex flex-wrap items-center gap-3">
@@ -2931,7 +3364,7 @@ export function CadViewerApp({
                           >
                             已簽發內部檢視網址
                             {shareExpiresAtIso
-                              ? `（有效至 ${new Date(shareExpiresAtIso).toLocaleString('zh-TW')}）`
+                              ? `（有效至 ${formatTaipeiDateTime(shareExpiresAtIso)}）`
                               : ''}
                           </label>
                           <div className="flex items-center gap-2">
@@ -3025,7 +3458,7 @@ export function CadViewerApp({
                     </span>
                   </div>
                   <p className="leading-relaxed text-td-muted">
-                    將目前可見的 BOM 零件網格（{visibleOccurrenceIds.size} 件）、工程尺寸量測（{measurements.length} 筆）與動態剖面滑桿封裝進單一 <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">.html</code> 檔案。收件人無須帳號、無須網路或任何 CAD 軟體即可用瀏覽器 360° 旋轉、剖切與獨顯零件。
+                    封裝可見零件（{visibleOccurrenceIds.size} 件）、量測（{measurements.length} 筆）與剖面為單一 <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">.html</code>，免網路與帳號即可瀏覽。
                   </p>
                   <div>
                     <button

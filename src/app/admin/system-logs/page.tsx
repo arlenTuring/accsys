@@ -20,22 +20,22 @@ const TABS: Array<{ key: LogTab; label: string; subtitle: string }> = [
   {
     key: 'permissions',
     label: '權限異動查詢',
-    subtitle: '紀錄哪個管理員帳號在什麼時間修改了哪位人員的角色、存取權限、Google 綁定或權限角色定義。',
+    subtitle: '角色、存取權限與 Google 綁定異動紀錄。',
   },
   {
     key: 'operations',
     label: '系統操作紀錄',
-    subtitle: '紀錄設定與發布公司公告、發布內部問卷、製作與發布表單、維護公司規章及組織架構等系統大型變更。',
+    subtitle: '公告、問卷、表單、規章與組織變更紀錄。',
   },
   {
     key: 'auth',
     label: '登入登出紀錄',
-    subtitle: '完整記錄全體人員（含一般員工、財會與管理員）的系統登入、主動登出與登入遭拒事件。',
+    subtitle: '系統登入、登出與登入遭拒紀錄。',
   },
   {
     key: 'ai',
     label: '助手對話紀錄',
-    subtitle: '蒐集並檢視員工與 AI 助手的歷史對話內容、助手回覆與工具呼叫紀錄。',
+    subtitle: '員工與 AI 助手對話及工具呼叫紀錄。',
   },
 ];
 

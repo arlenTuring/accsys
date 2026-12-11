@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { inputCls, Req } from '@/app/components/form-fields';
+import { TrashButton } from '@/app/components/line-item-table';
 import { PendingFilesField } from '@/app/components/pending-files-field';
 import { TwoTierBudgetSelect } from '@/app/components/two-tier-budget-select';
 import {
@@ -21,7 +22,6 @@ import {
   isDisplayOnly,
   sourceFieldOf,
   sourceTargets,
-  type ColumnType,
   type FieldDef,
   type FormSchema,
   type TableColumn,
@@ -39,6 +39,7 @@ import { BASE_CURRENCY } from '@/lib/exchange-rates';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { BudgetPlanRequestEditor } from './budget-plan-request-editor';
 import { BudgetRequestItemsEditor } from './budget-request-items-editor';
+import { checkNewProjectCodeAvailability } from '@/lib/custom-forms/migrated/budget';
 import { NoticeText } from './notice-text';
 import { amountText } from './submission-fields';
 import { TravelCostGroupedEditor } from './travel-cost-grouped-editor';
@@ -212,16 +213,29 @@ function Options({ list }: { list: { id: string; label: string }[] }) {
   );
 }
 
-const COLUMN_MIN_WIDTH: Record<ColumnType, string> = {
-  text: 'min-w-[5rem]',
-  number: 'min-w-[4.5rem]',
-  money: 'min-w-[7rem]',
-  date: 'min-w-[9rem]',
-  select: 'min-w-[6.5rem]',
-  employee: 'min-w-[9rem]',
-  asset: 'min-w-[14rem]',
-  budget_code: 'min-w-[14rem]',
-};
+function tableColumnWidthCls(c: TableColumn): string {
+  switch (c.type) {
+    case 'date':
+      return 'w-40 min-w-[9.5rem]';
+    case 'number':
+      return 'w-28 min-w-[5.5rem] text-right';
+    case 'money':
+      return 'w-32 min-w-[7.25rem] text-right';
+    case 'select':
+      return 'w-36 min-w-[7.5rem]';
+    case 'employee':
+      return 'w-40 min-w-[9.5rem]';
+    case 'asset':
+    case 'budget_code':
+      return 'w-56 min-w-[14rem]';
+    case 'text': {
+      const max = c.maxLength ?? 500;
+      if (max <= 120) return 'w-44 min-w-[9.5rem]';
+      if (max <= 250) return 'w-52 min-w-[11rem]';
+      return 'min-w-[15rem]';
+    }
+  }
+}
 
 /** A table filled from the picked source: `locked` columns come from the source, rows can only be dropped in subset mode. */
 type Carried = {
@@ -314,23 +328,28 @@ function TableInput({
           )}
         </div>
       )}
-      <table className="w-full min-w-[36rem] border-collapse text-sm">
+      <table className="w-full min-w-[42rem] border-collapse text-sm">
         <thead>
           <tr className="bg-slate-50 text-xs text-td-muted">
-            <th className="w-10 border border-td-border px-2 py-1.5">#</th>
+            <th className="w-10 border border-td-border px-2 py-2 text-center font-semibold">#</th>
             {field.columns.map((c) => (
-              <th key={c.id} className={`border border-td-border px-2 py-1.5 text-left font-semibold ${COLUMN_MIN_WIDTH[c.type]}`}>
+              <th
+                key={c.id}
+                className={`border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap ${tableColumnWidthCls(c)}`}
+              >
                 {columnLabel ? columnLabel(c) : c.label}
                 {c.required && <Req />}
               </th>
             ))}
-            <th className="w-10 border border-td-border" />
+            <th className="w-12 border border-td-border px-2 py-2 text-center font-semibold">刪除</th>
           </tr>
         </thead>
         <tbody>
           {value.rows.map((row, i) => (
-            <tr key={i}>
-              <td className="border border-td-border px-2 text-center text-td-muted">{i + 1}</td>
+            <tr key={i} className="align-middle">
+              <td className="border border-td-border px-2 py-1.5 text-center font-mono text-xs text-td-muted tabular-nums">
+                {i + 1}
+              </td>
               {field.columns.map((c) => {
                 const rawStr = String(row[c.id] ?? '').trim();
                 const isNeg =
@@ -363,14 +382,18 @@ function TableInput({
                 const fixedRate = c.rateFor !== undefined && row[c.rateFor] === BASE_CURRENCY;
                 const rowCurrency = c.currencyColumn ? String(row[c.currencyColumn] ?? '') : '';
                 return (
-                  <td key={c.id} className="border border-td-border p-1 align-top">
+                  <td key={c.id} className="border border-td-border px-2 py-1.5 align-top">
                     {c.formula ? (
-                      <span className="block px-2 py-2 text-right tabular-nums text-td-blue-dark">{preview(field, c, row) || '—'}</span>
+                      <span className="flex h-9 items-center justify-end px-1 font-mono tabular-nums text-td-blue-dark">
+                        {preview(field, c, row) || '—'}
+                      </span>
                     ) : c.financeFill ? (
-                      <span className="block px-2 py-2 text-xs text-td-muted">核准後由財會填寫</span>
+                      <span className="flex h-9 items-center px-1 text-xs text-td-muted">核准後由財會填寫</span>
                     ) : carried?.locked.has(c.id) ? (
                       <span
-                        className={`block px-2 py-2 text-td-blue-dark ${c.type === 'number' || c.type === 'money' ? 'text-right tabular-nums' : ''}`}
+                        className={`flex h-9 items-center px-1 text-td-blue-dark ${
+                          c.type === 'number' || c.type === 'money' ? 'justify-end font-mono tabular-nums' : ''
+                        }`}
                       >
                         {cellLabel(c, row[c.id], options) || '—'}
                       </span>
@@ -384,13 +407,18 @@ function TableInput({
                         compact
                       />
                     ) : c.type === 'select' || c.type === 'employee' || c.type === 'asset' ? (
-                      <select value={String(row[c.id] ?? '')} onChange={(e) => setCell(i, c.id, e.target.value)} className={white} aria-label={`第 ${i + 1} 列 ${c.label}`}>
+                      <select
+                        value={String(row[c.id] ?? '')}
+                        onChange={(e) => setCell(i, c.id, e.target.value)}
+                        className={`${white} !pl-2.5 !pr-7`}
+                        aria-label={`第 ${i + 1} 列 ${c.label}`}
+                      >
                         <Options list={choices(c, i)} />
                       </select>
                     ) : (
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1">
-                          {rowCurrency && <span className="text-xs text-td-muted">{rowCurrency}</span>}
+                        <div className="flex items-center gap-1.5">
+                          {rowCurrency && <span className="text-xs font-mono text-td-muted">{rowCurrency}</span>}
                           <input
                             type={c.type === 'date' ? 'date' : 'text'}
                             inputMode={c.type === 'number' || c.type === 'money' ? 'decimal' : undefined}
@@ -413,7 +441,9 @@ function TableInput({
                               setCell(i, c.id, nextVal);
                             }}
                             aria-label={`第 ${i + 1} 列 ${c.label}`}
-                            className={`${white} ${c.type === 'number' || c.type === 'money' ? 'text-right' : ''} ${err ? '!border-red-500 !bg-red-50' : ''} disabled:!bg-slate-100`}
+                            className={`${white} !px-2.5 ${
+                              c.type === 'number' || c.type === 'money' ? 'text-right font-mono tabular-nums' : ''
+                            } ${err ? '!border-red-500 !bg-red-50' : ''} disabled:!bg-slate-100`}
                           />
                         </div>
                         {c.id === 'quantity' && typeof row._maxQty === 'number' && (
@@ -436,16 +466,17 @@ function TableInput({
                   </td>
                 );
               })}
-              <td className="border border-td-border text-center">
+              <td className="border border-td-border px-2 py-1.5 text-center align-middle">
                 {(!carried || (carried.subset && value.rows.length > 1)) && (
-                  <button
-                    type="button"
-                    onClick={() => onChange({ ...value, rows: value.rows.length > 1 ? value.rows.filter((_, idx) => idx !== i) : [newRow(field)] })}
-                    className="text-slate-400 hover:text-red-600"
-                    aria-label={`刪除第 ${i + 1} 列`}
-                  >
-                    ✕
-                  </button>
+                  <TrashButton
+                    onClick={() =>
+                      onChange({
+                        ...value,
+                        rows: value.rows.length > 1 ? value.rows.filter((_, idx) => idx !== i) : [newRow(field)],
+                      })
+                    }
+                    disabled={false}
+                  />
                 )}
               </td>
             </tr>
@@ -455,7 +486,7 @@ function TableInput({
               <td colSpan={totalIndex + 1} className="border border-td-border px-3 py-2 text-right">
                 合計
               </td>
-              <td className="border border-td-border px-3 py-2 text-right tabular-nums">
+              <td className="border border-td-border px-3 py-2 text-right font-mono tabular-nums">
                 {currency && `${currency} `}
                 {amountText(total)}
               </td>
@@ -464,10 +495,14 @@ function TableInput({
           )}
         </tbody>
       </table>
-      {carried && <p className="mt-2 text-xs text-td-muted">明細由關聯單據帶入{carried.subset ? '，可移除本次不處理的項目' : ''}。</p>}
+      {carried && <p className="mt-2 text-xs text-td-muted">由關聯單據帶入{carried.subset ? '，可移除不處理項' : ''}。</p>}
       {!carried && value.rows.length < field.maxRows && (
-        <button type="button" onClick={() => onChange({ ...value, rows: [...value.rows, newRow(field)] })} className="mt-2 text-sm font-semibold text-td-blue hover:underline">
-          ＋ 新增一列
+        <button
+          type="button"
+          onClick={() => onChange({ ...value, rows: [...value.rows, newRow(field)] })}
+          className="btn-secondary mt-2.5 !px-3 !py-1.5 !text-xs"
+        >
+          + 新增一列
         </button>
       )}
     </div>
@@ -519,32 +554,67 @@ export function FieldInput({
           {...a11y}
         />
       );
-    case 'textarea':
+    case 'textarea': {
+      const compactHalfRow = field.width <= 2;
       return (
-        <textarea rows={field.rows} maxLength={field.maxLength} value={str} onChange={(e) => onChange(e.target.value)} className={`${white} resize-y`} {...a11y} />
+        <textarea
+          rows={compactHalfRow ? 1 : field.rows}
+          maxLength={field.maxLength}
+          value={str}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${white} ${
+            compactHalfRow
+              ? 'min-h-[2.5rem] md:min-h-[2.25rem] py-1.5 leading-5'
+              : '!h-auto min-h-[5.25rem] py-2 leading-5'
+          } resize-y`}
+          {...a11y}
+        />
       );
+    }
     case 'number':
     case 'money': {
       const disallowNegative = field.type === 'money' || (field.min ?? 0) >= 0;
-      return (
-        <div className="flex items-center gap-2">
-          {field.type === 'money' && <span className="text-sm text-td-muted">{currency}</span>}
-          <input
-            type="text"
-            inputMode="decimal"
-            value={str}
-            onKeyDown={(e) => {
-              if (disallowNegative && (e.key === '-' || e.key === '－')) {
-                e.preventDefault();
+      if (field.type === 'money') {
+        return (
+          <div className="flex h-10 md:h-9 w-full items-stretch overflow-hidden rounded-md border border-[#CBD5E1] bg-white transition-colors hover:border-[#94A3B8] focus-within:border-td-blue focus-within:ring-2 focus-within:ring-td-blue/20">
+            <span className="inline-flex shrink-0 items-center border-r border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-medium text-td-muted select-none">
+              {currency}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={str}
+              placeholder="0"
+              onKeyDown={(e) => {
+                if (disallowNegative && (e.key === '-' || e.key === '－')) {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) =>
+                onChange(disallowNegative ? e.target.value.replace(/[-－]/g, '') : e.target.value)
               }
-            }}
-            onChange={(e) =>
-              onChange(disallowNegative ? e.target.value.replace(/[-－]/g, '') : e.target.value)
+              className="min-w-0 flex-1 bg-transparent px-3 text-right font-mono text-base md:text-sm tabular-nums text-td-blue-dark placeholder:text-slate-400 focus:outline-none"
+              {...a11y}
+            />
+          </div>
+        );
+      }
+      return (
+        <input
+          type="text"
+          inputMode="decimal"
+          value={str}
+          onKeyDown={(e) => {
+            if (disallowNegative && (e.key === '-' || e.key === '－')) {
+              e.preventDefault();
             }
-            className={`${white} text-right`}
-            {...a11y}
-          />
-        </div>
+          }}
+          onChange={(e) =>
+            onChange(disallowNegative ? e.target.value.replace(/[-－]/g, '') : e.target.value)
+          }
+          className={`${white} text-right font-mono tabular-nums`}
+          {...a11y}
+        />
       );
     }
     case 'date':
@@ -634,7 +704,7 @@ export function FieldInput({
             <Options list={options.sources} />
           </select>
           {!sourceFixed && options.sources.length === 0 && (
-            <p className="mt-1 text-xs text-td-muted">目前沒有可接續的已核准單據（需為本人申請、已核准，且該案件尚未建立此表單）。</p>
+            <p className="mt-1 text-xs text-td-muted">目前無可接續的已核准單據。</p>
           )}
         </>
       );
@@ -940,9 +1010,24 @@ export function CustomForm({
   const onSubmit = async () => {
     setError(null);
     const check = validateSubmission(schema, values, today);
-    if (!check.ok) {
-      setErrors(check.errors);
-      setError(`請修正標示的欄位：${summarizeErrors(check.errors)}`);
+    const projCodeCheck =
+      formKey === 'budget-plan-request' && values.budgetScope === 'project'
+        ? checkNewProjectCodeAvailability(
+            String(values.newProjectCode ?? ''),
+            options.reservedProjectCodes ?? [],
+          )
+        : null;
+    if (!check.ok || (projCodeCheck && !projCodeCheck.valid)) {
+      const mergedErrors: Record<string, string> = check.ok ? {} : { ...check.errors };
+      if (projCodeCheck && !projCodeCheck.valid) {
+        mergedErrors.newProjectCode = projCodeCheck.message;
+      }
+      setErrors(mergedErrors);
+      setError(
+        projCodeCheck && !projCodeCheck.valid
+          ? projCodeCheck.message
+          : `請修正標示的欄位：${summarizeErrors(mergedErrors)}`,
+      );
       return;
     }
     setErrors({});
@@ -1232,12 +1317,12 @@ export function CustomForm({
                 }`}
               />
               {autoSaveState === 'saving'
-                ? '正在即時自動儲存…'
+                ? '自動儲存中…'
                 : autoSaveState === 'saved'
-                  ? `已即時儲存${lastAutoSavedTime ? ` (${lastAutoSavedTime})` : ''} · 關閉後重開可繼續填寫`
+                  ? `已自動儲存${lastAutoSavedTime ? ` (${lastAutoSavedTime})` : ''}`
                   : autoSaveState === 'error'
-                    ? '已暫存於本機（待連線同步）'
-                    : '支援即時自動儲存 · 關閉視窗不遺失'}
+                    ? '已暫存本機'
+                    : '自動儲存'}
             </div>
           )}
         </div>
@@ -1245,58 +1330,66 @@ export function CustomForm({
       {clonedFromFormNumber && (
         <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-2.5 text-xs text-td-blue-dark">
           <span>
-            已從舊單據 <strong className="mono-case font-semibold">{clonedFromFormNumber}</strong> 複製表單內容，請確認並修改需要調整的欄位後再送出或暫存草稿。
+            已複製自 <strong className="mono-case font-semibold">{clonedFromFormNumber}</strong>，請確認後送出。
           </span>
         </div>
       )}
-      {draftNotice && (
-        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
-          <span>{draftNotice}</span>
-          <button type="button" onClick={() => setDraftNotice(null)} className="text-emerald-700 hover:underline">
-            關閉
-          </button>
-        </div>
-      )}
-      {mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request' && (
-        <section className="border-t border-td-border bg-amber-50/40 px-5 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-amber-900">
-              您在此表單有 {draftList.length} 筆已暫存草稿（點擊即可載入繼續編輯，送出後自動清除）：
-            </p>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {draftList.map((d) => {
-              const isCurrent = activeDraftId === d.id;
-              return (
-                <div
-                  key={d.id}
-                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs ${
-                    isCurrent
-                      ? 'border-td-blue bg-blue-50 font-semibold text-td-blue-dark'
-                      : 'border-amber-200 bg-white text-slate-700'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onLoadUserDraft(d)}
-                    className="hover:text-td-blue hover:underline"
+      {(draftNotice || (mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request')) && (
+        <section className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-[#F8FAFC] px-5 py-2.5">
+          {mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-td-muted">
+                已暫存草稿（{draftList.length}）：
+              </span>
+              {draftList.map((d) => {
+                const isCurrent = activeDraftId === d.id;
+                return (
+                  <div
+                    key={d.id}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${
+                      isCurrent
+                        ? 'border-td-blue/40 bg-td-blue-light font-semibold text-td-blue-dark'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
                   >
-                    {isCurrent ? '● 編輯中：' : ''}
-                    {d.title}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteUserDraft(d.id)}
-                    className="text-slate-400 hover:text-red-600"
-                    title="刪除此草稿"
-                    aria-label={`刪除草稿 ${d.title}`}
-                  >
-                    ✕
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <button
+                      type="button"
+                      onClick={() => onLoadUserDraft(d)}
+                      className="hover:text-td-blue hover:underline"
+                    >
+                      {isCurrent ? '● 編輯中：' : ''}
+                      {d.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteUserDraft(d.id)}
+                      className="ml-0.5 text-slate-400 hover:text-red-600"
+                      title="刪除此草稿"
+                      aria-label={`刪除草稿 ${d.title}`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-xs text-emerald-800">{draftNotice}</span>
+          )}
+          {draftNotice && (
+            <div className="ml-auto flex items-center gap-2 text-xs text-emerald-800">
+              {mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request' && (
+                <span>已自動載入上次草稿</span>
+              )}
+              <button
+                type="button"
+                onClick={() => setDraftNotice(null)}
+                className="text-td-muted hover:text-td-blue-dark hover:underline"
+              >
+                關閉提示
+              </button>
+            </div>
+          )}
         </section>
       )}
       {pickApplicant && (
@@ -1313,7 +1406,7 @@ export function CustomForm({
             )}
           </div>
           <p className="mt-1 text-xs text-td-muted">
-            以經辦人身分替其他同仁或部門申請時，請先篩選部門或直接改選申請人；代填送出後，系統會先送交「申請人本人簽核確認」，再依序送交部門主管、預算負責人、總經理、董事長（逾 10 萬）簽核。
+            代填送出後，先交申請人本人確認，再依序送交主管簽核。
           </p>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             {filingScope && selectableDepartments.length > 1 && (
@@ -1377,26 +1470,59 @@ export function CustomForm({
           const isBudgetItemsSection =
             (formKey === 'budget-request' || formKey === 'budget-plan-request') &&
             section.id === 'itemsSection';
+          const visibleFields = section.fields.filter(
+            (f) => visible.has(f.id) && !(formKey === 'budget-request' && f.id === 'reason')
+          );
+          const leadField = visibleFields.find((f) => f.type !== 'notice');
+          const normalizedSectionTitle = (section.title ?? '').trim();
+          const normalizedLeadBaseLabel = leadField
+            ? normalizeAttachmentFieldLabel(leadField.label).replace(/[（(].*$/, '').trim()
+            : '';
+          const mergedLeadHeader =
+            Boolean(leadField) &&
+            !isBudgetItemsSection &&
+            leadField!.width === 4 &&
+            normalizedSectionTitle !== '' &&
+            normalizedLeadBaseLabel === normalizedSectionTitle;
+
+          const sectionHeaderTitle = mergedLeadHeader && leadField?.type === 'attachments'
+            ? attachmentFieldLabel(normalizedLeadBaseLabel || '附件')
+            : section.title;
+          const sectionHeaderDesc =
+            formKey === 'travel-expense' && section.id === 'costs'
+              ? '外幣請填實際幣別與匯率，自動換算新臺幣。'
+              : section.description ||
+                (mergedLeadHeader && leadField && 'help' in leadField ? leadField.help : '');
+
           return (
         <section
           key={section.id}
-          className={isBudgetItemsSection ? 'border-t border-dashed border-td-border' : 'border-t border-dashed border-td-border'}
+          className="border-t border-td-border"
         >
-          {!isBudgetItemsSection && (section.title || section.description) && (
+          {!isBudgetItemsSection && (sectionHeaderTitle || sectionHeaderDesc) && (
             <div className="px-5 pt-4">
-              {section.title && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-semibold text-td-blue-dark">{section.title}</h2>
+              {sectionHeaderTitle && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2
+                    id={mergedLeadHeader && leadField ? `field-${leadField.id}` : undefined}
+                    className="text-base font-bold text-td-blue-dark"
+                  >
+                    {sectionHeaderTitle}
+                    {mergedLeadHeader && leadField && required.has(leadField.id) && <Req />}
+                  </h2>
                 </div>
               )}
-              {section.description && (
-                <p className="mt-1 text-xs text-td-muted">{section.description}</p>
+              {sectionHeaderDesc && (
+                <p className="mt-1 text-xs leading-relaxed text-td-muted">{sectionHeaderDesc}</p>
               )}
             </div>
           )}
-          <div className={`grid gap-x-6 gap-y-5 px-5 ${isBudgetItemsSection ? 'py-4' : 'py-5'} md:grid-cols-4`}>
-            {section.fields
-              .filter((f) => visible.has(f.id) && !(formKey === 'budget-request' && f.id === 'reason'))
+          <div
+            className={`grid gap-x-5 gap-y-4 px-5 ${
+              isBudgetItemsSection ? 'py-4' : mergedLeadHeader ? 'pt-3 pb-5' : 'py-4'
+            } md:grid-cols-4`}
+          >
+            {visibleFields
               .map((f) => {
                 const isLockedBudgetHeaderField =
                   formKey === 'budget-request' &&
@@ -1405,10 +1531,12 @@ export function CustomForm({
                     f.id === 'targetDepartmentId' ||
                     f.id === 'targetProjectId' ||
                     f.id === 'ownerEmployeeId');
-                const hideBudgetTableLabel =
-                  (formKey === 'budget-request' || formKey === 'budget-plan-request') &&
-                  f.type === 'table' &&
-                  f.id === 'items';
+                const hideFieldHeading =
+                  ((formKey === 'budget-request' || formKey === 'budget-plan-request') &&
+                    f.type === 'table' &&
+                    f.id === 'items') ||
+                  (mergedLeadHeader && leadField?.id === f.id);
+                const helpAboveControl = f.type === 'table' || f.type === 'attachments';
 
                 let lockedBudgetDisplay = '';
                 if (isLockedBudgetHeaderField) {
@@ -1438,9 +1566,9 @@ export function CustomForm({
                 }
 
                 return (
-                <div key={f.id} className={SPAN[f.width]}>
+                <div key={f.id} className={`${SPAN[f.width]} min-w-0`}>
                   {f.type === 'notice' ? (
-                    <div className="rounded border border-td-border bg-slate-50 px-4 py-3">
+                    <div className="rounded-md border border-td-border bg-slate-50 px-4 py-3">
                       <p className="text-sm font-semibold text-td-blue-dark">{f.label}</p>
                       <p className="mt-1 whitespace-pre-line text-sm leading-6 text-td-blue-dark">
                         <NoticeText text={f.text} />
@@ -1448,8 +1576,8 @@ export function CustomForm({
                     </div>
                   ) : (
                     <>
-                      {!hideBudgetTableLabel && (
-                        <p id={`field-${f.id}`} className="text-sm font-semibold text-td-blue-dark">
+                      {!hideFieldHeading && (
+                        <p id={`field-${f.id}`} className="text-[13px] font-semibold leading-5 text-td-blue-dark">
                           {f.type === 'attachments'
                             ? attachmentFieldLabel(
                                 normalizeAttachmentFieldLabel(f.label).replace(/[（(].*$/, '').trim() || '附件'
@@ -1458,10 +1586,10 @@ export function CustomForm({
                           {!isLockedBudgetHeaderField && required.has(f.id) && <Req />}
                         </p>
                       )}
-                      {!isLockedBudgetHeaderField && !hideBudgetTableLabel && f.help && (
-                        <p className="mt-1 text-xs text-td-muted">{f.help}</p>
+                      {!isLockedBudgetHeaderField && !hideFieldHeading && helpAboveControl && f.help && (
+                        <p className="mt-1 text-xs leading-relaxed text-td-muted">{f.help}</p>
                       )}
-                      <div className={hideBudgetTableLabel ? '' : 'mt-2'}>
+                      <div className={hideFieldHeading ? '' : 'mt-1.5'}>
                         {isLockedBudgetHeaderField ? (
                           <div
                             className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-100/90 px-3 py-2 text-sm font-semibold text-slate-800 select-none"
@@ -1540,6 +1668,9 @@ export function CustomForm({
                           />
                         )}
                       </div>
+                      {!isLockedBudgetHeaderField && !hideFieldHeading && !helpAboveControl && f.help && (
+                        <p className="mt-1 text-xs leading-4 text-td-muted">{f.help}</p>
+                      )}
                       {errors[f.id] && <p className="mt-1 text-xs text-red-600">{errors[f.id]}</p>}
                     </>
                   )}

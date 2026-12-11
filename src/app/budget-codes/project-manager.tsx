@@ -537,22 +537,10 @@ export function ProjectManager({
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-semibold text-td-blue-dark">
-                專案主檔管理（含歷年與當期專案清單）
+                專案主檔管理
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                預設以「
-                <span className="font-semibold text-slate-800">
-                  最新的在前面、舊的在後面
-                </span>
-                」排序，支援搜尋、排序與建立新專案。
-                <span className="font-semibold text-amber-800">
-                  有使用到（已建立預算單或單據）的專案可選擇「停用」
-                </span>
-                ；
-                <span className="font-semibold text-red-700">
-                  沒使用到的專案可直接按下「刪除」進行刪除
-                </span>
-                。
+                已使用專案可停用；未使用專案可刪除。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1136,7 +1124,7 @@ export function ProjectManager({
                 預算編號主檔一覽（共 {budgetCodes.length} 筆）
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                全公司各部門與各專案之年度預算編號、會計科目與負責人主檔清冊。
+                部門與專案預算編號主檔。
               </p>
             </div>
             <input
@@ -1388,7 +1376,7 @@ function SupplierMasterPanel({
             供應商主檔一覽（共 {totalCount} 家）
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            採購單、驗收單與費用申請單往來廠商主檔清冊（支援新增／編輯／停用／刪除）。
+            往來廠商主檔。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

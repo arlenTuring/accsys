@@ -131,9 +131,9 @@ export function PendingFilesField({
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden>
               <path d="M10.75 3.75a.75.75 0 00-1.5 0v5.5h-5.5a.75.75 0 000 1.5h5.5v5.5a.75.75 0 001.5 0v-5.5h5.5a.75.75 0 000-1.5h-5.5v-5.5z" />
             </svg>
-            {busy ? '處理照片中…' : '加入附件'}
+            {busy ? '處理中…' : '加入附件'}
           </span>
-          <span className="text-td-muted">或拖放到此處</span>
+          <span className="text-td-muted">可拖放</span>
         </button>
         <input
           ref={inputRef}
@@ -193,9 +193,8 @@ export function PendingFilesField({
         </ul>
       )}
       <p className="mt-1 text-xs text-td-muted">
-        格式：PDF、JPEG、PNG、WebP、HEIC／HEIF、DOCX／XLSX／PPTX、3D CAD（3DXML／STEP／IGES／GLB／STL；單檔{' '}
-        {formatBytesLabel(BATCH_FILE_MAX_BYTES)} 以內，每張表單最多 {maxFiles} 個；單次合計{' '}
-        {formatBytesLabel(BATCH_TOTAL_MAX_BYTES)}）。檔案以原檔保存並經安全掃描。
+        單檔 ≤ {formatBytesLabel(BATCH_FILE_MAX_BYTES)}，最多 {maxFiles} 檔（合計 ≤{' '}
+        {formatBytesLabel(BATCH_TOTAL_MAX_BYTES)}）
       </p>
     </>
   );

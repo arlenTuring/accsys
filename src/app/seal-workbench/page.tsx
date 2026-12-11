@@ -28,7 +28,7 @@ export default async function SealWorkbenchPage() {
           <p className="section-title">用印管理專區</p>
           <h1 className="page-title">公司用印工作台</h1>
           <p className="page-subtitle">
-            審核全數通過之用印單據會自動匯入此處並由 AI 預先定位公司印章。您可檢查並微調印鑑位置、新增印章、選擇收件對象寄出，或對已蓋章文件重新調整產出新版次（v2、v3…）。
+            核准單據自動匯入並預置印鑑，可微調位置、寄出或重蓋新版次。
           </p>
         </div>
         {employee.permissions.includes('master_data.manage') || employee.role === 'admin' ? (

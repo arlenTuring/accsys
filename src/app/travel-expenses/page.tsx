@@ -18,7 +18,7 @@ export default async function TravelExpensesPage() {
         <div>
           <p className="section-title">費用報支</p>
           <h1 className="page-title">我的出差報支</h1>
-          <p className="page-subtitle">出差報告暨旅費報支單：填寫行程與旅費、上傳單據，送出後依預算來源跑線上簽核。</p>
+          <p className="page-subtitle">行程報告與旅費報支。</p>
         </div>
         <Link href={newHref} className="btn-primary">
           + 新增出差報支

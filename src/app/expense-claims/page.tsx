@@ -25,7 +25,7 @@ export default async function ExpenseClaimsPage() {
           <p className="section-title">費用報支</p>
           <h1 className="page-title">我的費用申請</h1>
           <p className="page-subtitle">
-            已整併為單一《費用申請單》：以兩層式選單選擇「部門預算、產品專案或營收專案」與「預算科目（自動帶出預算負責人）」。採購／購置類單筆 NT$ 30,000（三萬元）以下可直接報支，超過三萬元才提示請先開立請購單。
+            日常費用報支（單筆採購／購置逾 NT$ 30,000 請先請購）。
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

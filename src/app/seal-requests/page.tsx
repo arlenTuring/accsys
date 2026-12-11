@@ -52,8 +52,7 @@ export default async function SealRequestsPage() {
           <p className="section-title">行政申請</p>
           <h1 className="page-title">用印申請</h1>
           <p className="page-subtitle">
-            合約類：合約、協議書、NDA、LOI、MOU；非合約類：報價單、公文、工商登記、銀行往來、報關等文件；開立發票：開給客戶的發票或
-            Invoice。核准後印出申請單，連同文件交相關單位用印。
+            合約類、非合約類與發票用印申請。
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
