@@ -69,7 +69,7 @@
     "occt-import-js": "^0.0.23",
     "openid-client": "^6.8.8",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "^6.5.438",
     "postgres": "^3.4.9",
     "react": "19.3.0",
     "react-dom": "19.3.0",
