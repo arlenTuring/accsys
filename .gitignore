@@ -26,3 +26,6 @@ graphify-out/
 .tmp-*
 
 
+
+# 資安弱點文件只留本機，不同步到 Git（含 sync.sh 自動同步）
+docs/security/
