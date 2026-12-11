@@ -374,7 +374,7 @@ describe('Round 2 Batch B5 — 輕微等級問題修復驗證（7 題 × 3 情�
       }
     });
 
-    it('Scenario 3: 無用印執行權限員工自動排除用印待辦，且 dashboard/page.tsx 上下區塊均綁定 metrics.pendingApprovalCount', () => {
+    it('Scenario 3: 無用印執行權限員工自動排除用印待辦，且已移除營運工作台 (/dashboard) 頁面與路徑', () => {
       const staffMetrics = computeDashboardTaskMetrics({
         pendingQueueLength: 0,
         returnedCount: 1,
@@ -395,11 +395,7 @@ describe('Round 2 Batch B5 — 輕微等級問題修復驗證（7 題 × 3 情�
       expect(staffMetrics.totalTodoCount).toBe(1);
       expect(staffMetrics.primaryTodoHref).toBe('/applications?status=returned');
 
-      const dashboardSrc = readRel('src/app/dashboard/page.tsx');
-      expect(dashboardSrc).toContain('computeDashboardTaskMetrics');
-      expect(dashboardSrc).toContain('{metrics.pendingApprovalCount}');
-      expect(dashboardSrc).toContain('查看全部 ({metrics.pendingApprovalCount}) →');
-      expect(dashboardSrc).toContain('我的待辦總計 ({metrics.totalTodoCount})');
+      expect(existsSync(join(ROOT, 'src/app/dashboard/page.tsx'))).toBe(false);
     });
   });
 

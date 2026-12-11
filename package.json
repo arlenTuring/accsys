@@ -47,7 +47,11 @@
   "overrides": {
     "next": {
       "postcss": "$postcss"
-    }
+    },
+    "unzipper": "^0.12.5",
+    "cross-spawn": "^7.1.2",
+    "uuid": "^11.1.1",
+    "glob": "^14.0.9"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

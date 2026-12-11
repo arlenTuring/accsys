@@ -495,6 +495,19 @@ export async function runAssistantTurn(
       }
     }
 
+    // SEC-17: Include up to the 2 most recent USER-authored turns (never model/tool outputs!)
+    // so a natural 2-turn confirmation ("幫我核准這張出差單" -> "請問確定核准嗎？" -> "好，確定")
+    // retains the user's own action intent while untrusted document text can never inject intent.
+    const recentUserAuthoredIntent = [
+      ...rawHistory
+        .filter((m) => m.role === 'user')
+        .slice(-2)
+        .map((m) => m.text),
+      message,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
     const { text, usage, toolsUsed, blocks, openResources } = await generateChatReply(
       cfg,
       history,
@@ -507,6 +520,7 @@ export async function runAssistantTurn(
         actor: employee,
         fill: options.fill,
         locale: turnLocale,
+        latestUserMessage: recentUserAuthoredIntent,
       },
       options.signal,
       trace,

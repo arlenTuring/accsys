@@ -589,5 +589,5 @@ describe('3D CAD Viewer — Stage 2 (OpenCASCADE STEP/IGES, Measurements, Sectio
       { encoding: 'utf8', timeout: 15000 },
     );
     expect(JSON.parse(out.trim())).toEqual({ ok: true, meshes: 18 });
-  });
+  }, 20_000);
 });

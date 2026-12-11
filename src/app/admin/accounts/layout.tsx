@@ -9,7 +9,7 @@ const AREA = ['accounts.manage', 'org.access_roles'] as const;
 export default async function AccountsAdminLayout({ children }: { children: ReactNode }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?returnTo=/admin/accounts');
-  if (!hasAnyPermission(employee.permissions, AREA)) redirect('/dashboard');
+  if (!hasAnyPermission(employee.permissions, AREA)) redirect('/applications');
 
   return (
     <main className="page-shell max-w-5xl space-y-6">

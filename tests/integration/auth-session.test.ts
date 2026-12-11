@@ -177,7 +177,7 @@ describe('unauthenticated and unknown users', () => {
   });
 
   it('proxy redirects to APP_ORIGIN even when the Host header is forged', () => {
-    const res = proxy(new NextRequest('https://evil.test/dashboard', { headers: { host: 'evil.test' } }));
+    const res = proxy(new NextRequest('https://evil.test/applications', { headers: { host: 'evil.test' } }));
     expect(new URL(res.headers.get('location')!).origin).toBe(APP);
   });
 
@@ -185,7 +185,7 @@ describe('unauthenticated and unknown users', () => {
     const cookie = { cookie: '__Host-accsys_sid=x' };
     const download = proxy(new NextRequest(`${APP}/api/attachments/${randomUUID()}`, { headers: cookie }));
     expect(download.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
-    const page = proxy(new NextRequest(`${APP}/dashboard`, { headers: cookie }));
+    const page = proxy(new NextRequest(`${APP}/applications`, { headers: cookie }));
     expect(page.headers.get('content-security-policy')).toContain("'nonce-");
   });
 

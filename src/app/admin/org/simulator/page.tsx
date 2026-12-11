@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function OrgSimulatorPage() {
   const data = await getSimulatorData();
-  if (!data) redirect('/dashboard');
+  if (!data) redirect('/applications');
   return <FlowSimulator data={data} />;
 }

@@ -135,7 +135,7 @@ export async function exchangeCode(
   }
 
   if (rawAccessToken && rawAccessToken !== 'unused') {
-    saveUserDriveOAuthTokens({
+    await saveUserDriveOAuthTokens({
       email,
       accessToken: rawAccessToken,
       refreshToken: rawRefreshToken,

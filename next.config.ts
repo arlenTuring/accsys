@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // Docker image build sets NEXT_OUTPUT=standalone; `next dev` / `next start` are unaffected.
   output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   poweredByHeader: false,
+  serverExternalPackages: ['exceljs', 'unzipper'],
   transpilePackages: ['pdfjs-dist'],
   turbopack: {
     resolveAlias: {

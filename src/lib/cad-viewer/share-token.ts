@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CadViewerViewPreset, SectionAxis, UpAxis } from './types';
 
 export type CadShareSource =
@@ -33,18 +33,53 @@ const UUID_RE =
 // Never uses a static hardcoded constant so tokens cannot be forged offline from source code.
 const EPHEMERAL_NON_PROD_KEY = randomBytes(32).toString('base64url');
 
+export const CAD_SHARE_SIGNING_PREFIX = 'cad-share:v1:';
+
 export function getCadShareSigningSecrets(
   env: CadShareTokenEnv = process.env,
 ): string[] {
-  const configured = [
-    env.CAD_SHARE_SECRET?.trim(),
-    env.SESSION_SECRET?.trim(),
-    env.NEXTAUTH_SECRET?.trim(),
-    env.EMAIL_APPROVAL_SECRET?.trim(),
-  ].filter((s): s is string => Boolean(s && s.length >= MIN_SECRET_LENGTH));
+  const cadSecret = env.CAD_SHARE_SECRET?.trim();
+  const previousCadSecret = env.CAD_SHARE_SECRET_PREVIOUS?.trim();
+  const sessionSecret = env.SESSION_SECRET?.trim();
+  const emailSecret = env.EMAIL_APPROVAL_SECRET?.trim();
+
+  // SEC-11: Reject copy-pasting SESSION_SECRET or EMAIL_APPROVAL_SECRET verbatim into CAD_SHARE_SECRET
+  if (
+    cadSecret &&
+    ((sessionSecret && cadSecret === sessionSecret) ||
+      (emailSecret && cadSecret === emailSecret))
+  ) {
+    return [];
+  }
+
+  const configured = [cadSecret, previousCadSecret].filter(
+    (s): s is string =>
+      Boolean(
+        s &&
+          s.length >= MIN_SECRET_LENGTH &&
+          (!sessionSecret || s !== sessionSecret) &&
+          (!emailSecret || s !== emailSecret)
+      )
+  );
 
   if (configured.length > 0) {
     return Array.from(new Set(configured));
+  }
+
+  // Seamless HKDF-SHA256 derived subkey when CAD_SHARE_SECRET is not yet provisioned
+  // (e.g. `./start.sh --prod` or existing deployment with SESSION_SECRET): one-way derived
+  // key material is cryptographically independent from session & email approval keys.
+  if (sessionSecret && sessionSecret.length >= 32) {
+    const derived = Buffer.from(
+      hkdfSync(
+        'sha256',
+        Buffer.from(sessionSecret, 'utf8'),
+        Buffer.from('accsys-cad-share-salt-v1', 'utf8'),
+        Buffer.from('accsys:cad-share:hmac-sha256:v1', 'utf8'),
+        32
+      )
+    ).toString('base64url');
+    return [derived];
   }
 
   if (env.NODE_ENV !== 'production') {
@@ -123,7 +158,7 @@ function isValidPayloadShape(p: unknown): p is CadShareTokenPayload {
 
 function signEncodedPayload(encodedPayload: string, secret: string): string {
   return createHmac('sha256', secret)
-    .update(`cad-share.v1.${encodedPayload}`)
+    .update(`${CAD_SHARE_SIGNING_PREFIX}${encodedPayload}`)
     .digest('base64url');
 }
 

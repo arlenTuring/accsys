@@ -167,6 +167,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'directory.sync_applied': '套用 Google Directory 同步變更',
   'company_profile.updated': '更新公司基本資料',
   'company_profile.created': '建立公司基本資料',
+  'project.created_from_budget_approval': '專案預算核准自動建立專案',
   'company_profile.seal_uploaded': '更新公司印鑑圖檔',
   'company_seal.created': '新增公司印鑑',
   'company_seal.updated': '更新公司印鑑',

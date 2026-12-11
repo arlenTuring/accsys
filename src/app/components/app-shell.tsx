@@ -65,7 +65,7 @@ const SYSTEM_ROLE_LABELS: Record<string, string> = {
 };
 
 function resolveActiveSection(pathname: string): PrimaryNavKey {
-  if (pathname === '/' || pathname.startsWith('/tools/ai-chat') || pathname === '/dashboard') {
+  if (pathname === '/' || pathname.startsWith('/tools/ai-chat')) {
     return 'ai';
   }
   if (pathname.startsWith('/tools/project-assistant')) {

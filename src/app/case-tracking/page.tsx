@@ -60,7 +60,7 @@ export default async function CaseTrackingPage({
     employee.role === 'finance' ||
     employee.permissions.includes('finance.cases') ||
     employee.permissions.includes('forms.read_all');
-  if (!canAccess) redirect('/dashboard');
+  if (!canAccess) redirect('/applications');
 
   const [allDocuments, departmentOptions] = await Promise.all([
     getAllCompanyApprovalDocuments({ preloadDetailsLimit: 60 }),

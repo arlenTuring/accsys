@@ -207,7 +207,7 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
       employee.permissions.includes('master_data.manage')
     )
   ) {
-    redirect('/dashboard');
+    redirect('/applications');
   }
 
   await ensureEmployeeBudgetTasksAndHistory({

@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function OrgGroupsPage() {
   const data = await getOrgDirectory();
-  if (!data) redirect('/dashboard');
+  if (!data) redirect('/applications');
   return <GroupsManager data={data} />;
 }

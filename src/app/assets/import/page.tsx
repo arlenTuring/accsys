@@ -7,7 +7,7 @@ import { PropertyImportClient } from './property-import-client';
 export default async function AssetImportPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
-  if (!canMaintainRegister(employee)) redirect('/dashboard');
+  if (!canMaintainRegister(employee)) redirect('/assets/mine');
 
   return (
     <main className="page-shell space-y-6">

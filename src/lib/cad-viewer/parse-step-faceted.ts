@@ -447,7 +447,7 @@ export function decodeStepStringBody(raw: string): string {
 
       // \S\<char> 8-bit shift directive (adds 0x80 in active ISO-8859 page, e.g. \S\d -> 'ä')
       if (nextUpper === 'S' && i + 3 < n && raw[i + 2] === '\\') {
-        let targetIdx = i + 3;
+        const targetIdx = i + 3;
         if (
           raw[targetIdx] === "'" &&
           targetIdx + 1 < n &&

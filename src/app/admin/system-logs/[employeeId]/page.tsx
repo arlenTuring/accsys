@@ -37,7 +37,7 @@ export default async function SystemLogsEmployeePage({
 }) {
   const viewer = await getCurrentEmployee();
   if (!viewer) redirect('/login');
-  if (!hasPermission(viewer.permissions, 'audit.read')) redirect('/dashboard');
+  if (!hasPermission(viewer.permissions, 'audit.read')) redirect('/applications');
 
   const { employeeId } = await params;
   const sp = await searchParams;

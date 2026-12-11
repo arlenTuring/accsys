@@ -237,6 +237,10 @@ export default async function EmailApprovalPage({
     summary.status === 'pending_approval' &&
     summary.currentStepOrder === payload.stepOrder &&
     summary.version === payload.version;
+  const isVersionChangedWhilePending =
+    summary.status === 'pending_approval' &&
+    summary.currentStepOrder === payload.stepOrder &&
+    summary.version !== payload.version;
 
   // ISS-042: GET 僅顯示確認頁，絕不在頁面載入時執行簽核寫入（防防毒預掃描誤簽）
   return (
@@ -251,6 +255,7 @@ export default async function EmailApprovalPage({
       approverEmployeeNumber={approver.employeeCode}
       summary={summary}
       isStillPendingAtTokenStep={isStillPendingAtTokenStep}
+      isVersionChangedWhilePending={isVersionChangedWhilePending}
       mismatchSessionName={null}
     />
   );

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { createUploadSession } from '@/lib/attachments/upload-sessions';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,18 @@ export async function POST(request: Request) {
     if (!formGate.ok) {
       return NextResponse.json({ error: formGate.error }, { status: 403 });
     }
+  }
+
+  // SEC-15: Per-employee upload session creation rate limit
+  const rate = await hitRateLimit(
+    `upload_session:${employee.id}`,
+    RATE_LIMITS.uploadSessionPerEmployee
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: '建立上傳工作階段過於頻繁，請稍後再試。', code: 'rate_limited' },
+      { status: 429 }
+    );
   }
 
   const result = await createUploadSession({

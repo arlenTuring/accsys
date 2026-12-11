@@ -5,8 +5,10 @@ import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { auditEvents } from '@/lib/db/schema';
 import {
+  getAllowedDelegatedSenders,
   getEmailSystemConfig,
   HARD_LOCKED_TEST_RECIPIENT,
+  isAllowedDelegatedSender,
   parseServiceAccountKey,
   saveEmailSystemConfig,
   toPublicEmailConfig,
@@ -90,6 +92,13 @@ export async function updateEmailConnectionSettingsAction(input: {
   const delegatedUser = input.delegatedUser.trim().toLowerCase();
   if (!delegatedUser || !delegatedUser.includes('@')) {
     return { ok: false, error: '請輸入有效的委派發信信箱地址（例如 turing-drive_mis@turing-drive.com 或 no-reply@turing-drive.com）' };
+  }
+  if (!isAllowedDelegatedSender(delegatedUser)) {
+    const allowedList = getAllowedDelegatedSenders().join('、');
+    return {
+      ok: false,
+      error: `為防止服務帳號冒用員工信箱（SEC-03），委派發信帳號僅限專用系統寄件信箱（允許清單：${allowedList}）。`,
+    };
   }
 
   const displayFromEmail =

@@ -78,6 +78,9 @@ services:
       STORAGE_LOCAL_PATH: /data/attachments
       DATABASE_URL_FILE: /run/secrets/app_database_url
       SESSION_SECRET_FILE: /run/secrets/session_secret
+      EMAIL_APPROVAL_SECRET_FILE: /run/secrets/email_approval_secret
+      CAD_SHARE_SECRET_FILE: /run/secrets/cad_share_secret
+      CREDENTIAL_ENCRYPTION_KEY_FILE: /run/secrets/credential_encryption_key
       GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
       AI_CHAT_ENABLED: ${AI_CHAT_ENABLED:-true}
       AI_CHAT_PROJECT_ID: ${AI_CHAT_PROJECT_ID:-integral-cell-498905-s0}
@@ -92,7 +95,13 @@ services:
       QA_TEST_LOGIN_ENABLED: ${QA_TEST_LOGIN_ENABLED:-false}
       QA_GM_PASSWORD: ${QA_GM_PASSWORD:-}
       QA_CHAIRMAN_PASSWORD: ${QA_CHAIRMAN_PASSWORD:-}
-    secrets: [app_database_url, session_secret, google_client_secret]
+    secrets:
+      - app_database_url
+      - session_secret
+      - email_approval_secret
+      - cad_share_secret
+      - credential_encryption_key
+      - google_client_secret
     volumes:
       - type: bind
         source: ${ACCSYS_DATA_DIR:-/srv/accsys}/attachments
@@ -287,6 +296,12 @@ secrets:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/app_database_url
   session_secret:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/session_secret
+  email_approval_secret:
+    file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/email_approval_secret
+  cad_share_secret:
+    file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/cad_share_secret
+  credential_encryption_key:
+    file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/credential_encryption_key
   google_client_secret:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/google_client_secret
   migrator_database_url:

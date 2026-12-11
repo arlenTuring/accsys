@@ -1,4 +1,4 @@
-import { asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { NextResponse, type NextRequest } from 'next/server';
 import { recordAudit } from '@/lib/audit/record';
 import { AuthConfigError, getAuthConfig, sessionCookieNames } from '@/lib/auth/config';
@@ -12,13 +12,15 @@ import {
 } from '@/lib/auth/http';
 import {
   isQaTestLoginEnabled,
+  isQaTestLoginIpAllowed,
+  resolveQaRateLimitAccountKey,
   sanitizeAttemptedQaAccount,
   verifyQaTestCredentials,
 } from '@/lib/auth/qa-test-login';
 import { DEFAULT_AFTER_LOGIN, safeReturnTo } from '@/lib/auth/redirect';
 import { createSession, revokeSessionToken } from '@/lib/auth/sessions';
 import { getDb } from '@/lib/db';
-import { employees } from '@/lib/db/schema';
+import { employeeAccessRoles, employees, notifications } from '@/lib/db/schema';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +60,28 @@ export async function POST(request: NextRequest) {
   const requestId = newRequestId();
   const ip = clientIp(request, cfg);
 
+  // SEC-07: Enforce source IP allowlist whenever QA_TEST_LOGIN_ALLOWED_IPS is configured (mandatory in production break-glass)
+  if (!isQaTestLoginIpAllowed(ip)) {
+    try {
+      await getDb().transaction(async (tx) => {
+        await recordAudit(tx, {
+          actorEmployeeId: null,
+          action: 'auth.qa_test_login_failed',
+          entityType: 'session',
+          entityId: null,
+          requestId,
+          details: {
+            ip,
+            reason: 'ip_not_allowlisted',
+          },
+        });
+      });
+    } catch {
+      /* never mask 403 if DB audit write fails */
+    }
+    return NextResponse.json({ error: 'forbidden_ip' }, { status: 403 });
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -67,12 +91,23 @@ export async function POST(request: NextRequest) {
 
   const rawUsername = String(formData.get('username') ?? '');
   const sanitizedAccount = sanitizeAttemptedQaAccount(rawUsername);
+  const accountRateKey = resolveQaRateLimitAccountKey(rawUsername);
   const rawPassword = String(formData.get('password') ?? '');
   const rawReturnTo = formData.get('returnTo');
   const returnTo = safeReturnTo(typeof rawReturnTo === 'string' ? rawReturnTo : null, cfg.appOrigin);
 
-  const limit = await hitRateLimit(`qa-login:${ip}`, RATE_LIMITS.qaLoginPerIp);
-  if (!limit.allowed) {
+  // SEC-07: Enforce BOTH per-IP rate limit (without letting a missing IP header create a
+  // 15-request global DoS bucket) AND per-target-account lockout (5 attempts / 15m across all aliases & IPs).
+  // Checking IP first prevents an already rate-limited IP from burning a target account's 5-attempt quota.
+  const ipLimit =
+    ip !== 'unknown'
+      ? await hitRateLimit(`qa-login:ip:${ip}`, RATE_LIMITS.qaLoginPerIp)
+      : await hitRateLimit('qa-login:ip-unknown-fallback', RATE_LIMITS.qaLoginUnknownIpFallback);
+  const accountLimit = ipLimit.allowed
+    ? await hitRateLimit(`qa-login:acct:${accountRateKey}`, RATE_LIMITS.qaLoginPerAccount)
+    : { allowed: true, hits: 0 };
+
+  if (!ipLimit.allowed || !accountLimit.allowed) {
     try {
       await getDb().transaction(async (tx) => {
         await recordAudit(tx, {
@@ -83,7 +118,9 @@ export async function POST(request: NextRequest) {
           requestId,
           details: {
             attemptedAccount: sanitizedAccount,
+            ip,
             reason: 'rate_limited',
+            rateLimitScope: !ipLimit.allowed ? 'ip' : 'account',
           },
         });
       });
@@ -184,8 +221,44 @@ export async function POST(request: NextRequest) {
       details: {
         qaRole: matchedPersona.id,
         employeeCode: employee.employeeCode,
+        ip,
       },
     });
+
+    // SEC-07: Immediately notify all active system administrators whenever a high-privilege QA persona signs in
+    const adminRoleRows = await tx
+      .select({ employeeId: employeeAccessRoles.employeeId })
+      .from(employeeAccessRoles)
+      .where(eq(employeeAccessRoles.roleCode, 'admin'));
+    const extraAdminIds = adminRoleRows.map((r) => r.employeeId);
+    const activeAdmins = await tx
+      .select({ id: employees.id })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.accessEnabled, true),
+          extraAdminIds.length > 0
+            ? or(eq(employees.role, 'admin'), inArray(employees.id, extraAdminIds))
+            : eq(employees.role, 'admin')
+        )
+      );
+    if (activeAdmins.length > 0) {
+      const alertMsg = `【高權限 QA 測試帳號登入警示】角色「${matchedPersona.title}（${employee.employeeCode}）」已透過 QA 測試密碼通道登入（來源 IP：${ip}）。請於稽核日誌確認是否為授權測試。`;
+      await tx
+        .insert(notifications)
+        .values(
+          activeAdmins.map((admin) => ({
+            recipientEmployeeId: admin.id,
+            type: 'request_approved' as const,
+            formType: 'security_alert',
+            formId: session.sessionId,
+            caseNumber: `SEC-QA-${session.sessionId.slice(0, 8)}`,
+            message: alertMsg,
+            eventKey: `security_alert:qa_login:${session.sessionId}:${admin.id}`,
+          }))
+        )
+        .onConflictDoNothing();
+    }
 
     return { kind: 'signed_in' as const, token: session.token };
   });

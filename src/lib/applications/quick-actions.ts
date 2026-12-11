@@ -63,7 +63,6 @@ import { fail, type ActionResult } from '@/lib/workflow/tx';
 function refreshHub() {
   revalidatePath('/applications');
   revalidatePath('/approvals');
-  revalidatePath('/dashboard');
 }
 
 export async function quickApproveFormAction(

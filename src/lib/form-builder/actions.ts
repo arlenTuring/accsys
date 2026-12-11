@@ -12,7 +12,7 @@ async function done<T extends { ok: boolean }>(result: T, live = false): Promise
   if (result.ok) {
     notifyAiKnowledgeUpdated('forms', live ? 'form_published_or_updated' : 'form_draft_updated');
     revalidatePath('/admin/form-builder', 'layout');
-    // Menus, /forms and the dashboard list published forms.
+    // Menus and /forms list published forms.
     if (live) revalidatePath('/', 'layout');
   }
   return result;

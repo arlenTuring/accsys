@@ -500,6 +500,7 @@ export async function startLiveBidiSession(params: {
     };
 
     const functionResponses: Array<Record<string, unknown>> = [];
+    let taintedInBatch = false;
 
     for (let i = 0; i < validCalls.length; i++) {
       const fc = validCalls[i]!;
@@ -524,7 +525,9 @@ export async function startLiveBidiSession(params: {
         continue;
       }
 
-      const policy = evaluateToolPolicy(fc.name, args, ALLOWED_TOOL_SET);
+      const policy = evaluateToolPolicy(fc.name, args, ALLOWED_TOOL_SET, {
+        taintedByUntrustedOutput: taintedInBatch,
+      });
       if (policy.decision === 'deny') {
         const denyResp = formatActionableToolError({
           toolName: fc.name,
@@ -568,6 +571,9 @@ export async function startLiveBidiSession(params: {
         };
       }
       const bounded = await boundToolOutput(fc.name, resp);
+      if (bounded.promptInjectionDetected) {
+        taintedInBatch = true;
+      }
       resp = bounded.response;
 
       emit({
@@ -799,14 +805,23 @@ export function sendLiveSessionInput(
   }
 
   if (payload.kind === 'audio') {
-    if (!payload.pcmBase64 || payload.pcmBase64.length > 512_000) {
+    // SEC-12: Cap single base64 audio frame (~192 KB PCM) and restrict MIME type
+    if (
+      typeof payload.pcmBase64 !== 'string' ||
+      !payload.pcmBase64 ||
+      payload.pcmBase64.length > 256_000
+    ) {
       return { ok: false, error: 'invalid_audio_chunk' };
     }
+    const safeMime =
+      typeof payload.mimeType === 'string' && /^audio\/[a-z0-9.+-]+(?:;\s*rate=\d{4,6})?$/i.test(payload.mimeType)
+        ? payload.mimeType
+        : 'audio/pcm;rate=16000';
     session.ws.sendJson({
       realtimeInput: {
         mediaChunks: [
           {
-            mimeType: payload.mimeType || 'audio/pcm;rate=16000',
+            mimeType: safeMime,
             data: payload.pcmBase64,
           },
         ],

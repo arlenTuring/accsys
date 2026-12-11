@@ -57,12 +57,32 @@ describe('checkZipArchive', () => {
     expect(checkZipArchive(singleEntryZip(comp, 4, { flags: 1 }))).toEqual({ ok: false, reason: 'encrypted' });
     expect(checkZipArchive(singleEntryZip(comp, 4, { method: 12 }))).toEqual({ ok: false, reason: 'size_mismatch' });
   });
+
+  it('SEC-04: rejects Zip Slip / path-traversal entry names', () => {
+    const comp = deflateRawSync(Buffer.from('<x/>'));
+    expect(checkZipArchive(singleEntryZip(comp, 4, { entryName: '../../etc/passwd' }))).toEqual({
+      ok: false,
+      reason: 'unsafe_path',
+    });
+    expect(checkZipArchive(singleEntryZip(comp, 4, { entryName: '/abs/entry.xml' }))).toEqual({
+      ok: false,
+      reason: 'unsafe_path',
+    });
+    expect(checkZipArchive(singleEntryZip(comp, 4, { entryName: 'xl\\..\\evil.xml' }))).toEqual({
+      ok: false,
+      reason: 'unsafe_path',
+    });
+  });
 });
 
-function singleEntryZip(comp: Buffer, declaredSize: number, opts: { flags?: number; method?: number } = {}): Buffer {
+function singleEntryZip(
+  comp: Buffer,
+  declaredSize: number,
+  opts: { flags?: number; method?: number; entryName?: string } = {}
+): Buffer {
   const method = opts.method ?? 8;
   const flags = opts.flags ?? 0;
-  const name = Buffer.from('xl/entry.xml');
+  const name = Buffer.from(opts.entryName ?? 'xl/entry.xml');
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
   local.writeUInt16LE(flags, 6);

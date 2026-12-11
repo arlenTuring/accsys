@@ -3109,6 +3109,24 @@ export const sealEditionDeliveries = pgTable(
   ],
 );
 
+// SEC-02: AES-256-GCM encrypted Google OAuth token store (replaces plaintext .drive-oauth-tokens.json)
+export const employeeOauthTokens = pgTable(
+  'employee_oauth_tokens',
+  {
+    email: text('email').primaryKey(),
+    employeeId: uuid('employee_id'),
+    encryptedAccessToken: text('encrypted_access_token'),
+    encryptedRefreshToken: text('encrypted_refresh_token'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('employee_oauth_tokens_employee_fkey', t.employeeId, employees.id).onDelete('cascade'),
+    index('employee_oauth_tokens_employee_idx').on(t.employeeId),
+  ],
+);
+
+
 
 
 

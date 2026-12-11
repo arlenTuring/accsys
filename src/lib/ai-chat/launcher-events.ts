@@ -45,6 +45,7 @@ export function resolveLauncherHref(formType: string, formId: string, message = 
   }
   if (formType === 'budget_dispatch') return '/my-tasks/budget';
   if (formType === 'budget_analysis') return '/budget-codes/analysis';
+  if (formType === 'security_alert') return '/admin/audit';
   if (formType === 'asset_inventory_handover' || formType === 'inventory_handover') {
     return '/assets/mine';
   }

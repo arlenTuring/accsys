@@ -53,7 +53,7 @@ export function AccsysWordmark({
 export function BrandLogo({
   variant = 'dark',
   showProduct = true,
-  href = '/dashboard',
+  href = '/',
   className = '',
 }: BrandLogoProps) {
   const isLight = variant === 'light';

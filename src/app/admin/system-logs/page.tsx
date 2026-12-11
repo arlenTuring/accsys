@@ -116,7 +116,7 @@ export default async function SystemLogsIndexPage({
 }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
-  if (!hasPermission(employee.permissions, 'audit.read')) redirect('/dashboard');
+  if (!hasPermission(employee.permissions, 'audit.read')) redirect('/applications');
 
   const sp = await searchParams;
   const activeTab = parseTab(sp.tab);

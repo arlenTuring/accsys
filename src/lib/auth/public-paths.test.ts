@@ -22,8 +22,8 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/admin-guide/07-accounts-binding.png')).toBe(true);
   });
 
-  it('treats the dashboard as protected', () => {
-    expect(isPublicPath('/dashboard')).toBe(false);
+  it('treats the applications hub as protected', () => {
+    expect(isPublicPath('/applications')).toBe(false);
   });
 
   it('treats admin pages as protected', () => {

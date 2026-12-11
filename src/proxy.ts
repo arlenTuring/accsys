@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { LEGACY_SESSION_COOKIE, sessionCookieNames } from '@/lib/auth/config';
+import { isSameOriginRequest } from '@/lib/auth/http';
 import { isPublicPath } from '@/lib/auth/public-paths';
 import { buildCsp, hstsHeader } from '@/lib/security-headers';
 
@@ -25,6 +26,8 @@ function appOrigin(request: NextRequest): string {
 // would otherwise replace it on the final response.
 const ATTACHMENT_CSP = "default-src 'none'; sandbox";
 
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const nonce = btoa(crypto.randomUUID());
@@ -36,6 +39,26 @@ export function proxy(request: NextRequest) {
         // /tools/3d-viewer (OpenCASCADE WASM) does not inherit a WASM-blocking CSP.
         allowWasm: !pathname.startsWith('/api/'),
       });
+
+  // SEC-08: Unified CSRF / Cross-Origin guard for ALL state-changing /api/* endpoints
+  // (POST, PUT, PATCH, DELETE) so cookie-authenticated API routes cannot be invoked cross-site.
+  const method = request.method.toUpperCase();
+  if (pathname.startsWith('/api/') && !SAFE_HTTP_METHODS.has(method)) {
+    const expectedOrigin = appOrigin(request);
+    if (!isSameOriginRequest(request, expectedOrigin)) {
+      const denied = NextResponse.json(
+        { ok: false, error: 'forbidden_cross_origin' },
+        {
+          status: 403,
+          headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+        }
+      );
+      denied.headers.set('Content-Security-Policy', csp);
+      const hsts = hstsHeader();
+      if (hsts) denied.headers.set('Strict-Transport-Security', hsts);
+      return denied;
+    }
+  }
 
   let res: NextResponse;
   const hasSession = sessionCookieNames().some((name) => request.cookies.has(name));

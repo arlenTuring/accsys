@@ -1,17 +1,19 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { GoogleAuth, Impersonated } from 'google-auth-library';
-import { getGoogleHttpsAgent, googleApiFetch } from '@/lib/net/google-api-network';
+import { googleApiFetch } from '@/lib/net/google-api-network';
 import {
   enforcePptSlideSkillRules,
   sanitizePptFontFamily,
 } from './coauthor-document-skills';
+import {
+  getEncryptedUserDriveOAuthToken,
+  saveEncryptedUserDriveOAuthTokens,
+} from './oauth-token-store';
 
 // ISS-004: 僅在此模組內使用專屬 Google API fetch 與 https.Agent，絕不覆寫全域 dns.lookup。
 const fetch = googleApiFetch;
 
-const TOKEN_STORE_PATH = join(process.cwd(), '.drive-oauth-tokens.json');
 const NATIVE_GDOC_MAP_PATH = join(process.cwd(), '.drive-native-gdoc-map.json');
 const SECTIONS_CACHE_PATH = join(process.cwd(), '.drive-doc-sections-cache.json');
 const PARAS_CACHE_PATH = join(process.cwd(), '.drive-doc-paras-cache.json');
@@ -23,62 +25,19 @@ const INITIAL_NATIVE_GDOC_MAP: Record<string, string> = {
   'name:州巧科技股份有限公司_產業升級創新平台補助_20240702(預算調整前).docx':
     '1-b6tU7mBHC0VVAf9ROWz4n-JCYp-ynF87lVecnmQv4U',
 };
-const DRIVE_SCOPES = [
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/documents',
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/presentations',
-];
 
-type StoredOAuthToken = {
-  email: string;
-  accessToken?: string;
-  refreshToken?: string;
-  expiresAt?: number;
-  updatedAt: string;
-};
-
-type TokenStoreFile = {
-  byEmail: Record<string, StoredOAuthToken>;
-  latestEmail?: string;
-};
-
-function readTokenStore(): TokenStoreFile {
-  try {
-    if (!existsSync(TOKEN_STORE_PATH)) return { byEmail: {} };
-    const raw = readFileSync(TOKEN_STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as TokenStoreFile;
-    return parsed && typeof parsed.byEmail === 'object' ? parsed : { byEmail: {} };
-  } catch {
-    return { byEmail: {} };
-  }
-}
-
+/**
+ * SEC-02: Persists user Google OAuth tokens into PostgreSQL encrypted with AES-256-GCM
+ * (`employee_oauth_tokens`). Never writes plaintext `.drive-oauth-tokens.json` to disk.
+ */
 export function saveUserDriveOAuthTokens(input: {
   email: string;
+  employeeId?: string | null;
   accessToken?: string;
   refreshToken?: string;
   expiresInSeconds?: number;
-}): void {
-  try {
-    const emailKey = input.email.trim().toLowerCase();
-    if (!emailKey) return;
-    const store = readTokenStore();
-    const existing = store.byEmail[emailKey];
-    store.byEmail[emailKey] = {
-      email: emailKey,
-      accessToken: input.accessToken || existing?.accessToken,
-      refreshToken: input.refreshToken || existing?.refreshToken,
-      expiresAt: input.expiresInSeconds
-        ? Date.now() + input.expiresInSeconds * 1000 - 30_000
-        : existing?.expiresAt,
-      updatedAt: new Date().toISOString(),
-    };
-    store.latestEmail = emailKey;
-    writeFileSync(TOKEN_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
-  } catch {
-    // ignore fs write error in read-only environments
-  }
+}): Promise<void> {
+  return saveEncryptedUserDriveOAuthTokens(input);
 }
 
 async function exchangeRefreshToken(params: {
@@ -149,18 +108,11 @@ export async function getCandidateDriveWriteTokens(
     },
   ].filter((p) => Boolean(p.clientId && p.clientSecret));
 
-  const clientId = candidateClientPairs[0]?.clientId || '';
-  const clientSecret = candidateClientPairs[0]?.clientSecret || '';
-
-  const currentUserOnly = options?.currentUserOnly ?? true;
-
-  // 1. Saved OAuth token from user login — FAST PATH (0ms if cached accessToken is still valid)
-  const store = readTokenStore();
-  const emailKey = userEmail?.trim().toLowerCase() || (currentUserOnly ? undefined : store.latestEmail);
-  const entries = [
-    ...(emailKey && store.byEmail[emailKey] ? [store.byEmail[emailKey]] : []),
-    ...(currentUserOnly ? [] : Object.values(store.byEmail)),
-  ];
+  // 1. Saved AES-256-GCM encrypted OAuth token from user login — strictly scoped to userEmail
+  void options;
+  const emailKey = userEmail?.trim().toLowerCase();
+  const userEntry = emailKey ? await getEncryptedUserDriveOAuthToken(emailKey) : null;
+  const entries = userEntry ? [userEntry] : [];
   for (const entry of entries) {
     const isFresh =
       Boolean(entry.accessToken) &&
@@ -178,8 +130,9 @@ export async function getCandidateDriveWriteTokens(
         });
         if (refreshed) {
           addToken(refreshed);
-          saveUserDriveOAuthTokens({
+          await saveUserDriveOAuthTokens({
             email: entry.email,
+            employeeId: entry.employeeId,
             accessToken: refreshed,
             refreshToken: entry.refreshToken,
             expiresInSeconds: 3500,
@@ -190,61 +143,7 @@ export async function getCandidateDriveWriteTokens(
     }
   }
 
-  if (currentUserOnly) return tokens;
-  // If we already have a valid user OAuth token and slow fallbacks aren't explicitly needed, return immediately in 0ms!
-  if (tokens.length > 0 && !options?.includeSlowFallbacks) {
-    return tokens;
-  }
-
-  // 2. Environment refresh token
-  const envRefresh =
-    process.env.GWS_DRIVE_REFRESH_TOKEN?.trim() ||
-    process.env.GOOGLE_DRIVE_REFRESH_TOKEN?.trim();
-  if (envRefresh && clientId && clientSecret) {
-    addToken(
-      await exchangeRefreshToken({
-        clientId,
-        clientSecret,
-        refreshToken: envRefresh,
-      })
-    );
-  }
-
-  // 3. Impersonated Service Account (`AI_CHAT_IMPERSONATE_SA`) with Drive/Docs scopes
-  try {
-    const impersonateSa = process.env.AI_CHAT_IMPERSONATE_SA?.trim();
-    const projectId =
-      process.env.AI_CHAT_PROJECT_ID?.trim() ||
-      process.env.GOOGLE_CLOUD_PROJECT?.trim();
-    const inlineJson = process.env.GOOGLE_SERVICE_ACCOUNT_KEY_JSON?.trim();
-    const credentials = inlineJson
-      ? (JSON.parse(inlineJson) as Record<string, unknown>)
-      : undefined;
-
-    if (impersonateSa) {
-      const googleAgent = getGoogleHttpsAgent();
-      const baseAuth = new GoogleAuth({
-        scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-        clientOptions: { transporterOptions: { agent: googleAgent } },
-        ...(projectId ? { projectId } : {}),
-        ...(credentials ? { credentials } : {}),
-      });
-      const sourceClient = await baseAuth.getClient();
-      const impersonated = new Impersonated({
-        sourceClient,
-        targetPrincipal: impersonateSa,
-        lifetime: 3600,
-        delegates: [],
-        targetScopes: DRIVE_SCOPES,
-        transporterOptions: { agent: googleAgent },
-      });
-      const tokRes = await impersonated.getAccessToken();
-      addToken(typeof tokRes === 'string' ? tokRes : tokRes?.token);
-    }
-  } catch {
-    // ignore impersonation failure
-  }
-
+  // SEC-09: Drive 讀寫一律僅使用登入者個人 AES-256-GCM 加密 OAuth 憑證，禁止落回系統共用 Refresh Token 或服務帳號權限
   return tokens;
 }
 

@@ -1,6 +1,6 @@
-import { GoogleAuth } from 'google-auth-library';
 import { getCandidateDriveWriteTokens } from './drive-doc-writer';
 import {
+  canViewerAccessScope,
   filterDriveItemsForViewer,
   HISTORICAL_YEAR_GROUPS,
   type AccessScopeLevel,
@@ -11,11 +11,50 @@ import {
 } from './historical-projects-data';
 import { ingestDriveTreeIntoKnowledgeGraph } from './company-knowledge-graph';
 
-const DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
-const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const TIMEOUT_MS = 12_000;
 const MAX_DEPTH = 5;
+const SAFE_DRIVE_FOLDER_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
+
+/**
+ * SEC-09: Tracks subfolders dynamically discovered under registered projects so
+ * nested folder expansion remains strictly scoped to its parent registered project
+ * and inherits its department/role ACLs (never permitting arbitrary Drive folderId enumeration).
+ */
+const registeredDynamicProjectFolders = new Map<
+  string,
+  {
+    projectId: string;
+    accessScope?: AccessScopeLevel;
+    allowedDepartments?: string[];
+    allowedRoles?: string[];
+  }
+>();
+
+function rememberDiscoveredProjectFolders(
+  projectId: string,
+  items: HistoricalDriveItem[],
+  inherited?: {
+    accessScope?: AccessScopeLevel;
+    allowedDepartments?: string[];
+    allowedRoles?: string[];
+  }
+): void {
+  for (const item of items) {
+    const scope = {
+      projectId,
+      accessScope: item.accessScope ?? inherited?.accessScope,
+      allowedDepartments: item.allowedDepartments ?? inherited?.allowedDepartments,
+      allowedRoles: item.allowedRoles ?? inherited?.allowedRoles,
+    };
+    if (item.kind === 'folder' && SAFE_DRIVE_FOLDER_ID_RE.test(item.id)) {
+      registeredDynamicProjectFolders.set(item.id, scope);
+    }
+    if (item.children && item.children.length > 0) {
+      rememberDiscoveredProjectFolders(projectId, item.children, scope);
+    }
+  }
+}
 
 type RawDriveFile = {
   id: string;
@@ -27,78 +66,26 @@ type RawDriveFile = {
 };
 
 /**
- * Resolves a live Google Drive API access token using:
- * 1. Saved user OAuth token from `.drive-oauth-tokens.json` (`getCandidateDriveWriteTokens`)
- * 2. Explicit Drive OAuth refresh token (`GWS_DRIVE_REFRESH_TOKEN` or `GOOGLE_DRIVE_REFRESH_TOKEN`)
- * 3. Application Default Credentials (`gcloud auth application-default login` or attached GCP Service Account)
+ * SEC-09: Resolves a live Google Drive API access token strictly from the
+ * signed-in viewer's own AES-256-GCM encrypted personal OAuth token.
+ * Shared refresh tokens (`GWS_DRIVE_REFRESH_TOKEN`) and service-account / ADC
+ * fallbacks are permanently prohibited so no user can ever read files via a
+ * higher-privileged shared identity.
  */
 async function getDriveAccessToken(userEmail?: string): Promise<string | null> {
+  const cleanEmail = userEmail?.trim().toLowerCase();
+  if (!cleanEmail) return null;
   try {
-    const candidateTokens = await getCandidateDriveWriteTokens(userEmail, {
+    const candidateTokens = await getCandidateDriveWriteTokens(cleanEmail, {
       currentUserOnly: true,
-      includeSlowFallbacks: true,
+      includeSlowFallbacks: false,
     });
     if (candidateTokens.length > 0 && candidateTokens[0]) {
       return candidateTokens[0];
     }
   } catch {
-    // Fall through to env refresh token / ADC
+    // Return null so callers require personal OAuth authorization
   }
-
-  const refreshToken =
-    process.env.GWS_DRIVE_REFRESH_TOKEN?.trim() ||
-    process.env.GOOGLE_DRIVE_REFRESH_TOKEN?.trim();
-  const clientId =
-    process.env.GWS_DRIVE_CLIENT_ID?.trim() ||
-    process.env.GOOGLE_CLIENT_ID?.trim() ||
-    process.env.GWS_DIRECTORY_CLIENT_ID?.trim();
-  const clientSecret =
-    process.env.GWS_DRIVE_CLIENT_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
-    process.env.GWS_DIRECTORY_CLIENT_SECRET?.trim();
-
-  if (refreshToken && clientId && clientSecret) {
-    try {
-      const res = await fetch(TOKEN_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          accept: 'application/json',
-        },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          client_id: clientId,
-          client_secret: clientSecret,
-          refresh_token: refreshToken,
-        }).toString(),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { access_token?: string };
-        if (data.access_token) return data.access_token;
-      }
-    } catch {
-      // Fall through to ADC
-    }
-  }
-
-  // 2. Service Account JSON (inline JSON string, file path via GOOGLE_APPLICATION_CREDENTIALS, or automatic GCP Metadata Server)
-  try {
-    const inlineJson = process.env.GOOGLE_SERVICE_ACCOUNT_KEY_JSON?.trim();
-    const credentials = inlineJson ? (JSON.parse(inlineJson) as Record<string, unknown>) : undefined;
-    const auth = new GoogleAuth({
-      scopes: [DRIVE_READONLY_SCOPE],
-      ...(credentials ? { credentials } : {}),
-    });
-    const client = await auth.getClient();
-    const tokenRes = await client.getAccessToken();
-    const token = typeof tokenRes === 'string' ? tokenRes : tokenRes?.token ?? null;
-    if (token) return token;
-  } catch {
-    // Service Account / ADC not configured or lacks Drive scope
-  }
-
   return null;
 }
 
@@ -200,6 +187,10 @@ async function listFolderChildrenFromDrive(
   folderId: string,
   accessToken: string
 ): Promise<RawDriveFile[] | null> {
+  // SEC-09: Strict Drive ID allowlist prevents Drive `q` filter injection
+  if (!SAFE_DRIVE_FOLDER_ID_RE.test(folderId)) {
+    return null;
+  }
   const url = new URL(DRIVE_FILES_ENDPOINT);
   url.searchParams.set('q', `'${folderId}' in parents and trashed = false`);
   url.searchParams.set('supportsAllDrives', 'true');
@@ -312,6 +303,7 @@ export async function syncProjectFilesFromDrive(
   viewer: ProjectViewerContext
 ): Promise<{
   synced: boolean;
+  requiresDriveAuth?: boolean;
   checkedAt: string;
   files: HistoricalDriveItem[];
 }> {
@@ -327,10 +319,17 @@ export async function syncProjectFilesFromDrive(
     allowedRoles: project.allowedRoles,
   };
 
+  // SEC-09: Verify viewer has department / role access to this project BEFORE querying Google Drive
+  const projectAccess = canViewerAccessScope(viewer, projectInherited);
+  if (!projectAccess.allowed) {
+    return { synced: false, checkedAt: new Date().toISOString(), files: [] };
+  }
+
   const accessToken = await getDriveAccessToken(viewer.email);
   if (!accessToken) {
     return {
       synced: false,
+      requiresDriveAuth: true,
       checkedAt: new Date().toISOString(),
       files: filterDriveItemsForViewer(project.files, viewer, projectInherited),
     };
@@ -385,6 +384,8 @@ export async function syncProjectFilesFromDrive(
     };
   }
 
+  rememberDiscoveredProjectFolders(project.id, liveFiles, projectInherited);
+
   // Automatically ingest newly discovered or updated Drive files into the Company Knowledge Graph
   // and re-optimize graph centrality & IDF index weights.
   ingestDriveTreeIntoKnowledgeGraph(project.id, project.code, liveFiles);
@@ -397,6 +398,49 @@ export async function syncProjectFilesFromDrive(
 }
 
 /**
+ * Resolves the registered project owning `folderId` (either root `driveFolderId`,
+ * curated `project.files` folder/item, or dynamically discovered subfolder).
+ */
+function resolveOwnerProjectForFolder(
+  folderId: string,
+  allProjects: HistoricalProject[],
+  requestedProjectId?: string
+): {
+  project: HistoricalProject;
+  existingFolder?: HistoricalDriveItem;
+  dynamicScope?: {
+    accessScope?: AccessScopeLevel;
+    allowedDepartments?: string[];
+    allowedRoles?: string[];
+  };
+} | null {
+  const candidates = requestedProjectId
+    ? allProjects.filter((p) => p.id === requestedProjectId)
+    : allProjects;
+
+  for (const proj of candidates) {
+    if (proj.driveFolderId === folderId) {
+      return { project: proj };
+    }
+    const map = indexExistingItemsById(proj.files);
+    const hit = map.get(folderId);
+    if (hit) {
+      return { project: proj, existingFolder: hit };
+    }
+  }
+
+  const dyn = registeredDynamicProjectFolders.get(folderId);
+  if (dyn && (!requestedProjectId || dyn.projectId === requestedProjectId)) {
+    const proj = allProjects.find((p) => p.id === dyn.projectId);
+    if (proj) {
+      return { project: proj, dynamicScope: dyn };
+    }
+  }
+
+  return null;
+}
+
+/**
  * Fetches immediate + nested children for a specific Drive folder ID on demand
  * when a user clicks a folder whose children haven't been loaded yet.
  */
@@ -406,29 +450,57 @@ export async function syncSingleFolderFromDrive(
   projectId?: string
 ): Promise<{
   synced: boolean;
+  requiresDriveAuth?: boolean;
+  errorCode?: 'invalid_folder_id' | 'folder_not_registered' | 'forbidden_project_scope';
   children: HistoricalDriveItem[];
 }> {
+  if (!SAFE_DRIVE_FOLDER_ID_RE.test(folderId)) {
+    return { synced: false, errorCode: 'invalid_folder_id', children: [] };
+  }
+
   const allProjects: HistoricalProject[] = HISTORICAL_YEAR_GROUPS.flatMap((g) => g.projects);
-  const project = projectId ? allProjects.find((p) => p.id === projectId) : undefined;
-  const existingMap = indexExistingItemsById(
-    project ? project.files : allProjects.flatMap((p) => p.files)
-  );
-  const existingFolder = existingMap.get(folderId);
+  const resolved = resolveOwnerProjectForFolder(folderId, allProjects, projectId);
+
+  // SEC-09: Reject arbitrary unregistered Drive folder IDs
+  if (!resolved) {
+    return { synced: false, errorCode: 'folder_not_registered', children: [] };
+  }
+
+  const { project, existingFolder, dynamicScope } = resolved;
+  const projectAccess = canViewerAccessScope(viewer, {
+    accessScope: project.accessScope,
+    allowedDepartments: project.allowedDepartments,
+    allowedRoles: project.allowedRoles,
+  });
+  if (!projectAccess.allowed) {
+    return { synced: false, errorCode: 'forbidden_project_scope', children: [] };
+  }
 
   const inherited = {
-    accessScope: existingFolder?.accessScope ?? project?.accessScope,
-    allowedDepartments: existingFolder?.allowedDepartments ?? project?.allowedDepartments,
-    allowedRoles: existingFolder?.allowedRoles ?? project?.allowedRoles,
+    accessScope: existingFolder?.accessScope ?? dynamicScope?.accessScope ?? project.accessScope,
+    allowedDepartments:
+      existingFolder?.allowedDepartments ??
+      dynamicScope?.allowedDepartments ??
+      project.allowedDepartments,
+    allowedRoles:
+      existingFolder?.allowedRoles ?? dynamicScope?.allowedRoles ?? project.allowedRoles,
   };
+
+  const folderAccess = canViewerAccessScope(viewer, inherited);
+  if (!folderAccess.allowed) {
+    return { synced: false, errorCode: 'forbidden_project_scope', children: [] };
+  }
 
   const accessToken = await getDriveAccessToken(viewer.email);
   if (!accessToken) {
     return {
       synced: false,
+      requiresDriveAuth: true,
       children: filterDriveItemsForViewer(existingFolder?.children ?? [], viewer, inherited),
     };
   }
 
+  const existingMap = indexExistingItemsById(project.files);
   const liveChildren = await fetchDriveSubtreeRecursive(
     folderId,
     accessToken,
@@ -443,6 +515,8 @@ export async function syncSingleFolderFromDrive(
       children: filterDriveItemsForViewer(existingFolder?.children ?? [], viewer, inherited),
     };
   }
+
+  rememberDiscoveredProjectFolders(project.id, liveChildren, inherited);
 
   const liveIds = new Set(liveChildren.map((c) => c.id));
   const preservedExisting = (existingFolder?.children ?? []).filter(

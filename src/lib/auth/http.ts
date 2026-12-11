@@ -13,14 +13,41 @@ export function clientIp(request: NextRequest, cfg: Pick<AuthConfig, 'clientIpHe
   return value && /^[0-9a-f:.]{2,45}$/i.test(value) ? value : 'unknown';
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+function isEquivalentDevLoopbackOrigin(originA: string, originB: string): boolean {
+  try {
+    const a = new URL(originA);
+    const b = new URL(originB);
+    return (
+      a.protocol === b.protocol &&
+      a.port === b.port &&
+      isLoopbackHost(a.hostname) &&
+      isLoopbackHost(b.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * CSRF check for cookie-authenticated POST route handlers: the browser-supplied
  * Origin must be exactly the configured app origin (Sec-Fetch-Site as fallback
  * for browsers that omit Origin). Server Actions have Next's own origin check.
+ * In non-production local dev (`next dev -H 127.0.0.1`), `localhost:<port>` and
+ * `127.0.0.1:<port>` on the identical scheme & port are treated as the same loopback origin.
  */
 export function isSameOriginRequest(request: NextRequest, appOrigin: string): boolean {
   const origin = request.headers.get('origin');
-  if (origin) return origin === appOrigin;
+  if (origin) {
+    if (origin === appOrigin) return true;
+    if (process.env.NODE_ENV !== 'production' && isEquivalentDevLoopbackOrigin(origin, appOrigin)) {
+      return true;
+    }
+    return false;
+  }
   return request.headers.get('sec-fetch-site') === 'same-origin';
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
@@ -6,6 +6,11 @@ import {
   DEFAULT_EMAIL_TEMPLATES,
   type EmailTemplateDefinition,
 } from '@/lib/email/templates';
+import {
+  decryptCredential,
+  encryptCredential,
+  isEncryptedCredential,
+} from '@/lib/security/credential-crypto';
 
 export const HARD_LOCKED_TEST_RECIPIENT =
   process.env.TEST_ALLOWED_RECIPIENT_EMAIL?.trim().toLowerCase() ||
@@ -13,6 +18,61 @@ export const HARD_LOCKED_TEST_RECIPIENT =
 export const DEFAULT_DELEGATED_SENDER = 'turing-drive_mis@turing-drive.com';
 export const DEFAULT_DISPLAY_From_EMAIL = 'no-reply@turing-drive.com';
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+
+const EMAIL_SETTINGS_AAD = 'system_email_settings:default';
+
+/**
+ * SEC-03: Restricts Gmail service-account subject impersonation strictly to dedicated
+ * system notification mailboxes (never arbitrary executive or employee mailboxes).
+ */
+export function getAllowedDelegatedSenders(
+  env: Record<string, string | undefined> = process.env
+): string[] {
+  const configuredList = (env.GMAIL_ALLOWED_DELEGATED_SENDERS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.includes('@'));
+  const singleEnv = env.GMAIL_DELEGATED_USER?.trim().toLowerCase();
+  const base = [
+    ...configuredList,
+    ...(singleEnv && singleEnv.includes('@') ? [singleEnv] : []),
+    DEFAULT_DELEGATED_SENDER,
+    DEFAULT_DISPLAY_From_EMAIL,
+  ];
+  return Array.from(new Set(base));
+}
+
+export function isAllowedDelegatedSender(
+  email: string,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return false;
+  return getAllowedDelegatedSenders(env).includes(normalized);
+}
+
+function decryptStoredServiceAccountJson(rawOrEncrypted: string | null | undefined): string | null {
+  if (!rawOrEncrypted || typeof rawOrEncrypted !== 'string') return null;
+  if (isEncryptedCredential(rawOrEncrypted)) {
+    const decrypted = decryptCredential(rawOrEncrypted, {
+      purpose: 'gmail-service-account',
+      aad: EMAIL_SETTINGS_AAD,
+    });
+    return decrypted && parseServiceAccountKey(decrypted) ? decrypted : null;
+  }
+  return parseServiceAccountKey(rawOrEncrypted) ? rawOrEncrypted : null;
+}
+
+function encryptServiceAccountJsonForStorage(rawJson: string | null | undefined): string | null {
+  if (!rawJson || typeof rawJson !== 'string') return null;
+  if (isEncryptedCredential(rawJson)) return rawJson;
+  const valid = parseServiceAccountKey(rawJson);
+  if (!valid) return null;
+  return encryptCredential(JSON.stringify(valid), {
+    purpose: 'gmail-service-account',
+    aad: EMAIL_SETTINGS_AAD,
+  });
+}
 
 const DEFAULT_SA_KEY_PATH = join(
   process.cwd(),
@@ -152,32 +212,32 @@ let cachedDefaultSaJson: string | null | undefined = undefined;
 
 function loadDefaultServiceAccountJsonFromEnvOrDisk(): string | null {
   if (process.env.GMAIL_SERVICE_ACCOUNT_JSON?.trim()) {
-    const valid = parseServiceAccountKey(process.env.GMAIL_SERVICE_ACCOUNT_JSON);
+    const rawEnv = process.env.GMAIL_SERVICE_ACCOUNT_JSON.trim();
+    const decryptedOrRaw = decryptStoredServiceAccountJson(rawEnv);
+    const valid = parseServiceAccountKey(decryptedOrRaw);
     if (valid) return JSON.stringify(valid, null, 2);
   }
   if (cachedDefaultSaJson !== undefined) {
     return cachedDefaultSaJson;
   }
+  // SEC-03: In production, only accept explicit GMAIL_SERVICE_ACCOUNT_JSON / GMAIL_SERVICE_ACCOUNT_JSON_FILE
+  // (e.g. Secret Manager / Docker secret), never repo-relative deploy/secrets/*.json plaintext files.
   const envPath = process.env.GMAIL_SERVICE_ACCOUNT_KEY_PATH?.trim();
-  const candidatePath = envPath
-    ? envPath.startsWith('/')
-      ? envPath
-      : join(process.cwd(), envPath)
-    : DEFAULT_SA_KEY_PATH;
-
-  const storageDir = getStorageSecretsDir();
-  const candidatePaths = [
-    candidatePath,
-    ...(storageDir ? [join(storageDir, 'gmail-service-account.json')] : []),
-  ];
+  const candidatePaths: string[] = [];
+  if (envPath) {
+    candidatePaths.push(envPath.startsWith('/') ? envPath : join(process.cwd(), envPath));
+  } else if (process.env.NODE_ENV !== 'production') {
+    candidatePaths.push(DEFAULT_SA_KEY_PATH);
+  }
 
   for (const p of candidatePaths) {
     try {
       if (existsSync(p)) {
         const content = readFileSync(p, 'utf8');
-        if (parseServiceAccountKey(content)) {
-          cachedDefaultSaJson = content;
-          return content;
+        const decryptedOrRaw = decryptStoredServiceAccountJson(content);
+        if (decryptedOrRaw && parseServiceAccountKey(decryptedOrRaw)) {
+          cachedDefaultSaJson = decryptedOrRaw;
+          return decryptedOrRaw;
         }
       }
     } catch {
@@ -267,17 +327,18 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
     );
     const saved = rows[0]?.config;
     if (saved && typeof saved === 'object') {
-      const saJson =
-        saved.serviceAccountJson && parseServiceAccountKey(saved.serviceAccountJson)
-          ? saved.serviceAccountJson
-          : defaults.serviceAccountJson;
+      const decryptedSa = decryptStoredServiceAccountJson(saved.serviceAccountJson);
+      const saJson = decryptedSa ?? defaults.serviceAccountJson;
+      const needsSaEncryptionMigration =
+        Boolean(saved.serviceAccountJson) && !isEncryptedCredential(saved.serviceAccountJson);
 
       const mergedTemplates = mergeTemplatesWithDefaults(saved.templates);
       const savedDelegated = saved.delegatedUser?.trim().toLowerCase();
       const normalizedDelegated =
         !savedDelegated ||
         savedDelegated === 'accounting-system@turing-drive.com' ||
-        savedDelegated === 'no-reply@turing-drive.com'
+        savedDelegated === 'no-reply@turing-drive.com' ||
+        !isAllowedDelegatedSender(savedDelegated)
           ? DEFAULT_DELEGATED_SENDER
           : savedDelegated;
       const savedDisplayFrom = saved.displayFromEmail?.trim().toLowerCase();
@@ -322,6 +383,7 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
       };
 
       if (
+        needsSaEncryptionMigration ||
         !Array.isArray(saved.templates) ||
         saved.templates.length !== DEFAULT_EMAIL_TEMPLATES.length ||
         saved.templates.some(
@@ -337,49 +399,75 @@ export async function getEmailSystemConfig(): Promise<EmailSystemConfig> {
       return resultConfig;
     }
   } catch {
-    // Fallback to local file
+    // Fallback to local file (non-production only)
   }
 
-  const storageDir = getStorageSecretsDir();
-  const fallbackConfigPaths = [
-    LOCAL_CONFIG_FALLBACK_PATH,
-    ...(storageDir ? [join(storageDir, 'email-system-config.json')] : []),
-  ];
-  for (const cfgPath of fallbackConfigPaths) {
-    try {
-      if (existsSync(cfgPath)) {
-        const saved = JSON.parse(
-          readFileSync(cfgPath, 'utf8')
-        ) as Partial<EmailSystemConfig>;
-        return {
-          ...defaults,
-          ...saved,
-          settingsVersion:
-            typeof saved.settingsVersion === 'number' && Number.isFinite(saved.settingsVersion) && saved.settingsVersion >= 1
-              ? Math.trunc(saved.settingsVersion)
-              : 1,
-          serviceAccountJson:
-            saved.serviceAccountJson || defaults.serviceAccountJson,
-          templates: mergeTemplatesWithDefaults(saved.templates),
-        };
+  if (process.env.NODE_ENV !== 'production') {
+    const storageDir = getStorageSecretsDir();
+    const fallbackConfigPaths = [
+      LOCAL_CONFIG_FALLBACK_PATH,
+      ...(storageDir ? [join(storageDir, 'email-system-config.json')] : []),
+    ];
+    for (const cfgPath of fallbackConfigPaths) {
+      try {
+        if (existsSync(cfgPath)) {
+          const saved = JSON.parse(
+            readFileSync(cfgPath, 'utf8')
+          ) as Partial<EmailSystemConfig>;
+          const decryptedSa = decryptStoredServiceAccountJson(saved.serviceAccountJson);
+          return {
+            ...defaults,
+            ...saved,
+            delegatedUser:
+              saved.delegatedUser && isAllowedDelegatedSender(saved.delegatedUser)
+                ? saved.delegatedUser.trim().toLowerCase()
+                : defaults.delegatedUser,
+            settingsVersion:
+              typeof saved.settingsVersion === 'number' && Number.isFinite(saved.settingsVersion) && saved.settingsVersion >= 1
+                ? Math.trunc(saved.settingsVersion)
+                : 1,
+            serviceAccountJson: decryptedSa || defaults.serviceAccountJson,
+            templates: mergeTemplatesWithDefaults(saved.templates),
+          };
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
   }
 
   return defaults;
 }
 
+function toEncryptedStorageConfig(config: EmailSystemConfig): EmailSystemConfig {
+  return {
+    ...config,
+    serviceAccountJson: encryptServiceAccountJsonForStorage(config.serviceAccountJson),
+  };
+}
+
 export async function saveEmailSystemConfig(
   nextConfig: EmailSystemConfig,
   options?: { expectedVersion?: number },
 ): Promise<{ ok: true; config: EmailSystemConfig } | { ok: false; error: string }> {
+  const safeDelegated = isAllowedDelegatedSender(nextConfig.delegatedUser)
+    ? nextConfig.delegatedUser.trim().toLowerCase()
+    : DEFAULT_DELEGATED_SENDER;
+
   let finalConfig: EmailSystemConfig = {
     ...nextConfig,
+    delegatedUser: safeDelegated,
     settingsVersion: Math.max(1, Math.trunc(nextConfig.settingsVersion ?? 1)),
   };
 
+  if (
+    finalConfig.serviceAccountJson &&
+    parseServiceAccountKey(finalConfig.serviceAccountJson)
+  ) {
+    cachedDefaultSaJson = finalConfig.serviceAccountJson;
+  }
+
+  let savedToDb = false;
   try {
     await ensureSettingsTable();
     const conflict = await getDb().transaction(async (tx) => {
@@ -405,10 +493,11 @@ export async function saveEmailSystemConfig(
         recentLogs: Array.isArray(saved?.recentLogs) ? saved.recentLogs.slice(0, 50) : finalConfig.recentLogs,
         settingsVersion: nextVer,
       };
-      const payload = JSON.stringify(finalConfig);
+      // SEC-03: Always encrypt serviceAccountJson with AES-256-GCM before persisting
+      const encryptedPayload = JSON.stringify(toEncryptedStorageConfig(finalConfig));
       await tx.execute(sql`
         INSERT INTO system_email_settings (code, config, updated_at)
-        VALUES ('default', ${payload}::jsonb, now())
+        VALUES ('default', ${encryptedPayload}::jsonb, now())
         ON CONFLICT (code) DO UPDATE
         SET config = EXCLUDED.config,
             updated_at = now()
@@ -418,44 +507,36 @@ export async function saveEmailSystemConfig(
     if (conflict) {
       return { ok: false, error: conflict };
     }
+    savedToDb = true;
   } catch {
     // ignore DB error if running in pure unit test environment
   }
 
+  // SEC-03 & SEC-16: Never write plaintext gmail-service-account.json to disk.
+  // Remove any stale plaintext copies in storageDir if DB persistence succeeded.
   const storageDir = getStorageSecretsDir();
-  // Always persist serviceAccountJson to deploy/secrets/gmail-service-account.json and writable storage dir if valid
-  if (
-    finalConfig.serviceAccountJson &&
-    parseServiceAccountKey(finalConfig.serviceAccountJson)
-  ) {
-    cachedDefaultSaJson = finalConfig.serviceAccountJson;
-    const formattedSa = JSON.stringify(
-      JSON.parse(finalConfig.serviceAccountJson),
-      null,
-      2
-    );
-    for (const saPath of [
-      DEFAULT_SA_KEY_PATH,
-      ...(storageDir ? [join(storageDir, 'gmail-service-account.json')] : []),
+  if (savedToDb && storageDir) {
+    for (const stale of [
+      join(storageDir, 'gmail-service-account.json'),
+      join(storageDir, 'email-system-config.json'),
     ]) {
       try {
-        mkdirSync(dirname(saPath), { recursive: true });
-        writeFileSync(saPath, formattedSa, 'utf8');
+        if (existsSync(stale)) unlinkSync(stale);
       } catch {
-        // ignore read-only fs errors
+        // ignore
       }
     }
   }
 
-  for (const cfgPath of [
-    LOCAL_CONFIG_FALLBACK_PATH,
-    ...(storageDir ? [join(storageDir, 'email-system-config.json')] : []),
-  ]) {
+  // Only when DB is unavailable in non-production dev/test, write encrypted fallback config with 0600 permissions.
+  if (!savedToDb && process.env.NODE_ENV !== 'production') {
+    const encryptedFallback = JSON.stringify(toEncryptedStorageConfig(finalConfig), null, 2);
     try {
-      mkdirSync(dirname(cfgPath), { recursive: true });
-      writeFileSync(cfgPath, JSON.stringify(finalConfig, null, 2), 'utf8');
+      mkdirSync(dirname(LOCAL_CONFIG_FALLBACK_PATH), { recursive: true, mode: 0o700 });
+      writeFileSync(LOCAL_CONFIG_FALLBACK_PATH, encryptedFallback, { encoding: 'utf8', mode: 0o600 });
+      chmodSync(LOCAL_CONFIG_FALLBACK_PATH, 0o600);
     } catch {
-      // ignore
+      // ignore read-only fs errors
     }
   }
 
@@ -494,7 +575,7 @@ export async function appendEmailDeliveryLog(
         ...current,
         recentLogs: [entry, ...(current.recentLogs ?? [])].slice(0, 50),
       };
-      const payload = JSON.stringify(nextConfig);
+      const payload = JSON.stringify(toEncryptedStorageConfig(nextConfig));
       await getDb().execute(sql`
         INSERT INTO system_email_settings (code, config, updated_at)
         VALUES ('default', ${payload}::jsonb, now())

@@ -56,7 +56,10 @@ useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nolo
 |---|---|---|
 | `postgres_superuser_password` | 70 | DB 超級使用者（只在 `docker compose exec db` 管理時使用） |
 | `app_database_url` | 10001 | `postgres://accsys_app:<密碼>@db:5432/accsys` |
-| `session_secret` | 10001 | 至少 32 字元隨機值 |
+| `session_secret` | 10001 | 至少 32 字元隨機值（僅供 Session 用途，不可與其他金鑰共用） |
+| `email_approval_secret` | 10001 | 至少 32 字元獨立隨機值（郵件簽核憑證簽章專用，SEC-11） |
+| `cad_share_secret` | 10001 | 至少 32 字元獨立隨機值（3D 圖檔分享連結簽章專用，SEC-11） |
+| `credential_encryption_key` | 10001 | 至少 32 字元獨立隨機值（Drive OAuth Token 與信箱服務帳號私鑰 AES-256-GCM 加密專用，SEC-02／SEC-03） |
 | `google_client_secret` | 10001 | 正式 OAuth client secret |
 | `migrator_database_url` | 10001 | `postgres://accsys_migrator:<密碼>@db:5432/accsys` |
 | `backup_db_password` | 10001 | `accsys_backup` 的密碼 |
@@ -113,12 +116,14 @@ $DC run --rm admin-cli scripts/auth-bootstrap.ts --request <申請 id> --employe
 ## 驗收（每次部署後）
 
 ```bash
-curl -sI https://<FQDN>/login                    # 200，含 CSP、HSTS；無 x-powered-by
+curl -sI https://<FQDN>/login                    # 200，含 CSP、Strict-Transport-Security (ENABLE_HSTS=true)；無 x-powered-by
 curl -sI http://<FQDN>/                          # 301 到 https
-curl -s -o /dev/null -w '%{http_code}\n' https://<FQDN>/auth/dev   # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://<FQDN>/auth/dev        # 404（NEXT_PUBLIC_DEV_LOGIN 未開啟）
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<FQDN>/auth/qa-login # 404（QA_TEST_LOGIN_ENABLED=false）
 curl -sk https://<主機 IP>/                       # TLS 握手被拒
-$DC ps                                           # app／db healthy
+$DC ps                                           # app／db／clamav healthy
 $DC port db 5432                                 # 無輸出（未公開）
+$DC exec -T app node_modules/.bin/tsx scripts/verify-prod-security-config.ts # 資安設定自動檢查通過
 ```
 
 再以測試帳號完成：Google 登入、開一張測試單、上傳附件（確認掃描通過可下載）、簽核一關、登出。

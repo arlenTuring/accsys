@@ -9,7 +9,7 @@ import { NewFormPanel } from './new-form-panel';
 export default async function FormBuilderListPage() {
   const employee = await getCurrentEmployee();
   const data = await getFormBuilderList();
-  if (!data) redirect('/dashboard');
+  if (!data) redirect('/applications');
   const sources = await getCopySources();
   const forms = data.forms.map(({ updatedAt, ...f }) => ({
     ...f,

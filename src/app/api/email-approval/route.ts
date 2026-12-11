@@ -1,46 +1,41 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { submitEmailApprovalDecision } from '@/app/email-approval/actions';
+import { isSameOriginRequest } from '@/lib/auth/http';
 
 export const dynamic = 'force-dynamic';
 
-function buildAmpCorsHeaders(request?: NextRequest): Record<string, string> {
-  const origin = request?.headers.get('origin') || '*';
-  const sourceOrigin =
-    request?.nextUrl.searchParams.get('__amp_source_origin') ||
-    request?.headers.get('amp-same-origin') ||
-    '';
+const NO_STORE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
 
-  const headers: Record<string, string> = {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, AMP-Same-Origin',
-    'Access-Control-Allow-Credentials': 'true',
-  };
-
-  if (sourceOrigin) {
-    headers['AMP-Access-Control-Allow-Source-Origin'] = sourceOrigin;
-    headers['Access-Control-Expose-Headers'] =
-      'AMP-Access-Control-Allow-Source-Origin';
-  } else {
-    headers['Access-Control-Expose-Headers'] =
-      'AMP-Access-Control-Allow-Source-Origin';
+function resolveExpectedOrigin(request: NextRequest): string {
+  const configured = process.env.APP_ORIGIN?.trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall back to request origin
+    }
   }
-  return headers;
-}
-
-export async function OPTIONS(request: NextRequest) {
-  return new NextResponse(null, {
-    status: 204,
-    headers: buildAmpCorsHeaders(request),
-  });
+  return request.nextUrl.origin;
 }
 
 export async function POST(request: NextRequest) {
-  const corsHeaders = buildAmpCorsHeaders(request);
+  // SEC-08: 僅接受同網域請求，移除跨站憑證反射 CORS 標頭
+  if (!isSameOriginRequest(request, resolveExpectedOrigin(request))) {
+    return NextResponse.json(
+      { ok: false, error: 'forbidden_cross_origin' },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
+
   const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
   const gate = await checkFeatureEnabledForPath('/api/email-approval');
   if (!gate.ok) {
-    return NextResponse.json({ ok: false, error: gate.error }, { status: 403, headers: corsHeaders });
+    return NextResponse.json(
+      { ok: false, error: gate.error },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
   }
   try {
     let token = '';
@@ -76,8 +71,8 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(result, {
-      status: result.ok ? 200 : 400,
-      headers: corsHeaders,
+      status: result.ok ? 200 : result.versionChanged ? 409 : 400,
+      headers: NO_STORE_HEADERS,
     });
   } catch (err) {
     return NextResponse.json(
@@ -85,7 +80,7 @@ export async function POST(request: NextRequest) {
         ok: false,
         error: err instanceof Error ? err.message : '簽核 API 發生未預期錯誤',
       },
-      { status: 500, headers: corsHeaders }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

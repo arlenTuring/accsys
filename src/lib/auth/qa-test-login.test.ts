@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getEnabledQaPersonas,
   isQaTestLoginEnabled,
+  isQaTestLoginIpAllowed,
+  resolveQaRateLimitAccountKey,
   verifyQaTestCredentials,
 } from './qa-test-login';
 
@@ -27,6 +29,42 @@ describe('qa-test-login', () => {
       }),
     ).toBe(false);
     expect(isQaTestLoginEnabled(VALID_ENV)).toBe(true);
+  });
+
+  it('SEC-07: hard-disables QA login in NODE_ENV=production unless explicit break-glass token and IP allowlist are both set', () => {
+    expect(
+      isQaTestLoginEnabled({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+      }),
+    ).toBe(false);
+
+    expect(
+      isQaTestLoginEnabled({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+        QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
+      }),
+    ).toBe(false);
+
+    const breakGlassEnv = {
+      ...VALID_ENV,
+      NODE_ENV: 'production',
+      QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
+      QA_TEST_LOGIN_ALLOWED_IPS: '203.0.113.10, 198.51.100.5',
+    };
+    expect(isQaTestLoginEnabled(breakGlassEnv)).toBe(true);
+    expect(isQaTestLoginIpAllowed('203.0.113.10', breakGlassEnv)).toBe(true);
+    expect(isQaTestLoginIpAllowed('203.0.113.99', breakGlassEnv)).toBe(false);
+    expect(isQaTestLoginIpAllowed('unknown', breakGlassEnv)).toBe(false);
+  });
+
+  it('SEC-07: collapses all aliases of a QA persona into one canonical rate-limit bucket', () => {
+    expect(resolveQaRateLimitAccountKey('gm-test')).toBe('persona:gm');
+    expect(resolveQaRateLimitAccountKey('0002')).toBe('persona:gm');
+    expect(resolveQaRateLimitAccountKey('david_shen@turing-drive.com')).toBe('persona:gm');
+    expect(resolveQaRateLimitAccountKey('chairman-test')).toBe('persona:chairman');
+    expect(resolveQaRateLimitAccountKey('0001')).toBe('persona:chairman');
   });
 
   it('returns only personas whose passwords are configured', () => {

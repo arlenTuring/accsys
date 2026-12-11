@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getVertexAccessToken } from '@/lib/ai-chat/auth';
 import { loadAiChatConfig, requireAiChatConfig } from '@/lib/ai-chat/config';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -29,6 +30,15 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: preGate.error },
       { status: 403 },
+    );
+  }
+
+  // SEC-15: Per-employee speech transcription rate limit
+  const rate = await hitRateLimit(`transcribe:${employee.id}`, RATE_LIMITS.transcribePerEmployee);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: '語音轉寫請求過於頻繁，請稍後再試。' },
+      { status: 429 },
     );
   }
 

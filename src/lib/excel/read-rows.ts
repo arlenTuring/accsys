@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
+import { checkZipArchive } from './zip-guard';
 
 export type CellPrimitive = string | number | boolean | Date | null;
 
@@ -24,13 +26,16 @@ export function toCellPrimitive(value: ExcelJS.CellValue): CellPrimitive {
 }
 
 export async function loadWorkbook(source: Buffer | string): Promise<ExcelJS.Workbook> {
-  const workbook = new ExcelJS.Workbook();
-  if (typeof source === 'string') {
-    await workbook.xlsx.readFile(source);
-  } else {
-    // exceljs declares its own ArrayBuffer-based `Buffer` type; Node's Buffer is accepted at runtime.
-    await workbook.xlsx.load(source as unknown as ArrayBuffer);
+  // SEC-04: Always load from an in-memory Buffer validated by checkZipArchive
+  // (avoiding stream/disk extraction paths and blocking zip bombs / path traversal).
+  const buf = typeof source === 'string' ? await readFile(source) : source;
+  const zipCheck = checkZipArchive(buf);
+  if (!zipCheck.ok) {
+    throw new Error(`Invalid or unsafe XLSX archive (${zipCheck.reason})`);
   }
+  const workbook = new ExcelJS.Workbook();
+  // exceljs declares its own ArrayBuffer-based `Buffer` type; Node's Buffer is accepted at runtime.
+  await workbook.xlsx.load(buf as unknown as ArrayBuffer);
   return workbook;
 }
 

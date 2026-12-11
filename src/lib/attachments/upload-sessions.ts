@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import {
   MAX_FILE_SIZE_BYTES,
   UPLOAD_CHUNK_BYTES,
@@ -12,6 +12,9 @@ import { readNoFollow, removeKey, writeNew } from '@/lib/attachments/storage';
 import type { Actor } from '@/lib/authz/forms';
 
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+/** SEC-15: Cap concurrent open chunked upload sessions and reserved disk budget per employee. */
+export const MAX_OPEN_UPLOAD_SESSIONS_PER_USER = 15;
+export const MAX_OPEN_DECLARED_BYTES_PER_USER = 250 * 1024 * 1024;
 
 export async function createUploadSession(input: {
   actor: Actor;
@@ -30,6 +33,45 @@ export async function createUploadSession(input: {
   }
   if (input.declaredSizeBytes <= 0 || input.declaredSizeBytes > MAX_FILE_SIZE_BYTES) {
     return { ok: false, error: `檔案大小須介於 1 與 ${formatBytesLabel(MAX_FILE_SIZE_BYTES)}` };
+  }
+
+  const db = getDb();
+  const now = new Date();
+  // Prune expired sessions for this user so abandoned uploads free quota immediately
+  await db
+    .delete(attachmentUploadSessions)
+    .where(
+      and(
+        eq(attachmentUploadSessions.ownerEmployeeId, input.actor.id),
+        lt(attachmentUploadSessions.expiresAt, now)
+      )
+    )
+    .catch(() => undefined);
+
+  const [openStats] = await db
+    .select({
+      openCount: sql<number>`count(*)::int`,
+      openBytes: sql<number>`coalesce(sum(${attachmentUploadSessions.declaredSizeBytes}), 0)::bigint`,
+    })
+    .from(attachmentUploadSessions)
+    .where(
+      and(
+        eq(attachmentUploadSessions.ownerEmployeeId, input.actor.id),
+        eq(attachmentUploadSessions.status, 'receiving'),
+        gt(attachmentUploadSessions.expiresAt, now)
+      )
+    );
+
+  const openCount = Number(openStats?.openCount ?? 0);
+  const openBytes = Number(openStats?.openBytes ?? 0);
+  if (
+    openCount >= MAX_OPEN_UPLOAD_SESSIONS_PER_USER ||
+    openBytes + input.declaredSizeBytes > MAX_OPEN_DECLARED_BYTES_PER_USER
+  ) {
+    return {
+      ok: false,
+      error: '進行中的上傳任務已達個人配額上限，請先完成或稍待既有上傳後再試。',
+    };
   }
   const chunkSize = Math.min(
     Math.max(input.chunkSizeBytes ?? UPLOAD_CHUNK_BYTES, 256 * 1024),

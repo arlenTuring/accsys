@@ -12,7 +12,7 @@ export default async function AdminAccountsPage() {
   if (!employee) redirect('/login?returnTo=/admin/accounts');
   if (!hasPermission(employee.permissions, 'accounts.manage')) {
     if (hasPermission(employee.permissions, 'org.access_roles')) redirect('/admin/accounts/roles');
-    redirect('/dashboard');
+    redirect('/applications');
   }
 
   const [{ requests, accounts }, roles] = await Promise.all([getAccountsOverview(), listAssignableAccessRoles()]);

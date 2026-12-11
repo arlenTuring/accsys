@@ -163,6 +163,8 @@ export type AiToolContext = {
   fill?: FillOptions;
   /** Active user/UI locale ('zh-Hant' | 'en' | 'ja') for localized UI labels & receipts. */
   locale?: Locale;
+  /** SEC-17: Raw user message of this turn (used by Policy Engine to verify explicit external-impact action intent). */
+  latestUserMessage?: string;
 };
 
 export type AiChatToolName = (typeof AI_CHAT_ALLOWED_TOOLS)[number];

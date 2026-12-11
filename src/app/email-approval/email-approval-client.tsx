@@ -17,6 +17,7 @@ type Props = {
   approverEmployeeNumber: string;
   summary: EmailApprovalDocumentSummary;
   isStillPendingAtTokenStep: boolean;
+  isVersionChangedWhilePending?: boolean;
   mismatchSessionName: string | null;
 };
 
@@ -29,6 +30,7 @@ export function EmailApprovalClient({
   approverName,
   summary,
   isStillPendingAtTokenStep,
+  isVersionChangedWhilePending = false,
   mismatchSessionName,
 }: Props) {
   const [showReturnInput, setShowReturnInput] = useState(
@@ -37,6 +39,9 @@ export function EmailApprovalClient({
   const [returnReason, setReturnReason] = useState(initialReason);
   const [loadingAction, setLoadingAction] = useState<'approve' | 'return' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [versionReviewUrl, setVersionReviewUrl] = useState<string | null>(
+    isVersionChangedWhilePending ? summary.detailUrl : null
+  );
   const [completedResult, setCompletedResult] = useState<{
     decision: 'approve' | 'return';
     message: string;
@@ -93,10 +98,18 @@ export function EmailApprovalClient({
           message?: string;
           error?: string;
           alreadyProcessed?: boolean;
+          versionChanged?: boolean;
+          systemReviewUrl?: string;
         };
 
         if (!data.ok) {
-          if (data.alreadyProcessed) {
+          if (data.versionChanged) {
+            setVersionReviewUrl(data.systemReviewUrl || summary.detailUrl);
+            setErrorMsg(
+              data.error ??
+                '單據已更新（附件或內容有異動），請開啟系統內確認頁檢視最新版本後再簽核。'
+            );
+          } else if (data.alreadyProcessed) {
             setCompletedResult({
               decision,
               message: data.error ?? '此單據關卡已完成簽核。',
@@ -131,7 +144,7 @@ export function EmailApprovalClient({
         setLoadingAction(null);
       }
     },
-    [autoClose, completedResult, loadingAction, token]
+    [autoClose, completedResult, loadingAction, summary.detailUrl, token]
   );
 
   // ISS-042: 不得於頁面載入／useEffect 自動呼叫簽核 API（防毒預掃描與預覽爬蟲會誤觸）
@@ -397,7 +410,23 @@ export function EmailApprovalClient({
             </div>
           )}
 
-          {errorMsg && (
+          {versionReviewUrl && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-2">
+              <div className="font-semibold">
+                {errorMsg ?? '單據已更新（附件或欄位內容在信件寄出後有異動），為防盲簽舊版內容，請前往系統檢視最新版本後再行簽核。'}
+              </div>
+              <div>
+                <a
+                  href={versionReviewUrl}
+                  className="inline-flex items-center justify-center rounded-md bg-amber-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-800"
+                >
+                  開啟系統內單據確認頁檢視最新版本
+                </a>
+              </div>
+            </div>
+          )}
+
+          {errorMsg && !versionReviewUrl && (
             <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
               {errorMsg}
             </div>

@@ -541,14 +541,8 @@ describe('Round 2 Batch B5 Re-Audit — 輕微等級問題二次深度複查加�
       expect(dashboardNonCustodian.totalTodoCount).toBe(4);
     });
 
-    it('Re-Audit Scenario 3: /dashboard/page.tsx 依功能開關隱藏關閉模組公告／財會連結且 metrics 防禦負數與 NaN 輸入', () => {
-      const dashboardSrc = readRel('src/app/dashboard/page.tsx');
-      expect(dashboardSrc).toContain('const featureFlags = await getSystemFeatureFlags()');
-      expect(dashboardSrc).toContain('resolveFeatureFlagForPath(l.href)');
-      expect(dashboardSrc).toContain("featureFlags.company_info_hub ? '未讀通知與公告' : '未讀通知'");
-      // 首頁公告僅取 published，不混入 scheduled 或 expired
-      expect(dashboardSrc).toContain(".filter((a) => a.status === 'published')");
-      expect(dashboardSrc).not.toContain("a.status === 'scheduled'");
+    it('Re-Audit Scenario 3: 已移除 /dashboard 頁面與路徑，且 metrics 防禦負數與 NaN 輸入', () => {
+      expect(existsSync(join(ROOT, 'src/app/dashboard/page.tsx'))).toBe(false);
 
       // 極端負數、NaN 與浮點數防禦
       const safeMetrics = computeDashboardTaskMetrics({

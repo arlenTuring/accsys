@@ -7,6 +7,7 @@ import {
   GMAIL_SEND_SCOPE,
   getEmailSystemConfig,
   HARD_LOCKED_TEST_RECIPIENT,
+  isAllowedDelegatedSender,
   parseServiceAccountKey,
   type EmailSystemConfig,
 } from '@/lib/email/config';
@@ -257,48 +258,35 @@ async function acquireDelegatedAccessToken(
     };
   }
 
-  const candidates = Array.from(
-    new Set(
-      [
-        preferredDelegatedUser.trim().toLowerCase(),
-        DEFAULT_DELEGATED_SENDER,
-        HARD_LOCKED_TEST_RECIPIENT,
-      ].filter(Boolean)
-    )
-  );
+  // SEC-03: Strictly limit subject impersonation to the single authorized dedicated sender mailbox;
+  // never probe multiple employee accounts or fall back to arbitrary recipients.
+  const normalizedPreferred = preferredDelegatedUser.trim().toLowerCase();
+  const subjectUser = isAllowedDelegatedSender(normalizedPreferred)
+    ? normalizedPreferred
+    : DEFAULT_DELEGATED_SENDER;
 
-  let lastError: Error | null = null;
-  for (const subjectUser of candidates) {
-    try {
-      const jwtClient = new JWT({
-        email: key.client_email,
-        key: key.private_key,
-        scopes: [GMAIL_SEND_SCOPE],
-        subject: subjectUser,
-        transporterOptions: { agent: getGoogleHttpsAgent() },
-      });
-      const tokenRes = await jwtClient.authorize();
-      if (tokenRes.access_token) {
-        cachedDelegatedToken = {
-          cacheKey,
-          accessToken: tokenRes.access_token,
-          activeDelegatedUser: subjectUser,
-          expiresAt: Date.now() + 50 * 60 * 1000,
-        };
-        return {
-          accessToken: tokenRes.access_token,
-          activeDelegatedUser: subjectUser,
-        };
-      }
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-    }
+  const jwtClient = new JWT({
+    email: key.client_email,
+    key: key.private_key,
+    scopes: [GMAIL_SEND_SCOPE],
+    subject: subjectUser,
+    transporterOptions: { agent: getGoogleHttpsAgent() },
+  });
+  const tokenRes = await jwtClient.authorize();
+  if (!tokenRes.access_token) {
+    throw new Error('無法透過 Service Account 取得專用寄件信箱之 Gmail API 委派授權 Token');
   }
 
-  throw (
-    lastError ??
-    new Error('無法透過 Service Account 取得 Gmail API 委派授權 Token')
-  );
+  cachedDelegatedToken = {
+    cacheKey,
+    accessToken: tokenRes.access_token,
+    activeDelegatedUser: subjectUser,
+    expiresAt: Date.now() + 50 * 60 * 1000,
+  };
+  return {
+    accessToken: tokenRes.access_token,
+    activeDelegatedUser: subjectUser,
+  };
 }
 
 /**

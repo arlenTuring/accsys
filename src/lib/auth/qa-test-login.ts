@@ -57,15 +57,64 @@ function configuredPassword(raw: string | undefined): string | null {
   return trimmed.length >= MIN_QA_PASSWORD_LENGTH ? trimmed : null;
 }
 
+const PROD_QA_CONFIRMATION_TOKEN = 'I_ACCEPT_PROD_QA_RISK';
+
+function parseAllowedQaIps(env: Env): string[] {
+  const raw = env.QA_TEST_LOGIN_ALLOWED_IPS?.trim() ?? '';
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((ip) => ip.trim())
+    .filter(Boolean);
+}
+
 /**
- * QA password login is active only when explicitly enabled AND at least one
- * strong password (>= 10 chars) is configured on the server.
+ * SEC-07:
+ * 1. In `NODE_ENV === 'production'`, QA password login is HARD-DISABLED by default
+ *    even if `QA_TEST_LOGIN_ENABLED=true` is accidentally present in `.env`.
+ *    Emergency break-glass in production requires BOTH:
+ *      - `QA_TEST_LOGIN_ALLOW_IN_PRODUCTION=I_ACCEPT_PROD_QA_RISK`
+ *      - Non-empty `QA_TEST_LOGIN_ALLOWED_IPS` (explicit source IP allowlist)
+ * 2. Requires at least one strong password (>= 10 chars) configured on the server.
  */
 export function isQaTestLoginEnabled(env: Env = process.env): boolean {
   if (!isFlagTrue(env.QA_TEST_LOGIN_ENABLED)) return false;
+  if (env.NODE_ENV === 'production') {
+    const confirmed = env.QA_TEST_LOGIN_ALLOW_IN_PRODUCTION?.trim() === PROD_QA_CONFIRMATION_TOKEN;
+    const allowedIps = parseAllowedQaIps(env);
+    if (!confirmed || allowedIps.length === 0) {
+      return false;
+    }
+  }
   return Boolean(
     configuredPassword(env.QA_GM_PASSWORD) || configuredPassword(env.QA_CHAIRMAN_PASSWORD),
   );
+}
+
+/**
+ * SEC-07: Validates client IP against `QA_TEST_LOGIN_ALLOWED_IPS` when configured
+ * (mandatory whenever emergency production break-glass is active).
+ */
+export function isQaTestLoginIpAllowed(clientIpAddr: string, env: Env = process.env): boolean {
+  const allowedIps = parseAllowedQaIps(env);
+  if (allowedIps.length === 0) {
+    return env.NODE_ENV !== 'production';
+  }
+  const normalized = clientIpAddr.trim();
+  if (!normalized || normalized === 'unknown') return false;
+  return allowedIps.includes(normalized);
+}
+
+/**
+ * SEC-07: Normalizes all aliases of a QA persona (`gm-test`, `0002`, email, etc.)
+ * into a single canonical rate-limit bucket key so attackers cannot multiply
+ * attempts across aliases of the same executive account.
+ */
+export function resolveQaRateLimitAccountKey(rawUsername: string): string {
+  const resolvedRole = resolveRoleFromIdentifier(rawUsername);
+  if (resolvedRole) return `persona:${resolvedRole}`;
+  const cleaned = sanitizeAttemptedQaAccount(rawUsername).toLowerCase();
+  return `unknown:${cleaned || 'empty'}`;
 }
 
 export function getEnabledQaPersonas(env: Env = process.env): QaTestPersonaPublic[] {

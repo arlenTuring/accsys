@@ -528,6 +528,7 @@ export async function generateChatReply(
   const openResources: import('./open-resource').OpenResourceEvent[] = [];
 
   const repeatDetector = new RepeatActionDetector(2);
+  let taintedByUntrustedOutput = false;
   const MAX_ROUND_CONTEXT_TOKENS = 120_000;
 
   const taskAbort = new AbortController();
@@ -623,8 +624,11 @@ export async function generateChatReply(
       return { frPart: { functionResponse: fr }, result: null, skippedOrDenied: true };
     }
 
-    // 3. Policy Engine (`deny > ask > allow`) (M7, M8):
-    const policy = evaluateToolPolicy(call.name, call.args, ALLOWED_TOOL_SET);
+    // 3. Policy Engine (`deny > ask > allow`) (M7, M8, SEC-17):
+    const policy = evaluateToolPolicy(call.name, call.args, ALLOWED_TOOL_SET, {
+      taintedByUntrustedOutput,
+      latestUserMessage: toolCtx.latestUserMessage,
+    });
     if (policy.decision === 'deny') {
       const denyErr = formatActionableToolError({
         toolName: call.name,
@@ -679,8 +683,11 @@ export async function generateChatReply(
       };
     }
 
-    // 5. Large Tool Output Offloading (Head 20% + Tail 80% + Scratch File Pointer) (M3, M5):
+    // 5. Large Tool Output Offloading & Prompt Injection Spotlighting (M3, M5, SEC-17):
     const bounded = await boundToolOutput(call.name, resp);
+    if (bounded.promptInjectionDetected) {
+      taintedByUntrustedOutput = true;
+    }
     resp = bounded.response;
 
     const toolDetail =

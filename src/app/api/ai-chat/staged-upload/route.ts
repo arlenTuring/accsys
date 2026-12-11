@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { stageAiChatImage } from '@/lib/ai-chat/staged-images';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,6 +21,18 @@ export async function POST(request: Request) {
   const preGate = await checkAiAssistantFeatureEnabled(headerOrQuerySource);
   if (!preGate.ok) {
     return NextResponse.json({ error: preGate.error }, { status: 403 });
+  }
+
+  // SEC-15: Per-employee staged upload rate limit
+  const rate = await hitRateLimit(
+    `staged_upload:${employee.id}`,
+    RATE_LIMITS.uploadSessionPerEmployee
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: '檔案上傳過於頻繁，請稍後再試。', code: 'rate_limited' },
+      { status: 429 }
+    );
   }
 
   let form: FormData;

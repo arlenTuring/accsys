@@ -5,6 +5,7 @@ import { actorHas } from '@/lib/authz/access';
 import { isUuid } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
 import { accessRolePermissions, accessRoles, employeeAccessRoles, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
+import { revokeAndDeleteEmployeeDriveOAuthTokens } from '@/lib/projects/oauth-token-store';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export type AdminActor = { id: string; role: string; roles?: readonly string[]; permissions?: readonly string[]; authenticatedAt: Date };
@@ -235,14 +236,14 @@ export async function revokeIdentity(
   if (denied) return fail(denied);
   if (!isUuid(input?.employeeId)) return fail('invalid_input');
   if (input.employeeId === actor!.id) return fail('self_action');
-  return getDb().transaction(async (tx) => {
-    if (!(await lockAsAdmin(tx, actor!.id))) return fail('forbidden');
+  const txOutcome = await getDb().transaction(async (tx) => {
+    if (!(await lockAsAdmin(tx, actor!.id))) return { result: fail('forbidden'), revokedEmails: [] as string[] };
     const rows = await tx
       .update(employeeIdentities)
       .set({ revokedAt: sql`now()` })
       .where(and(eq(employeeIdentities.employeeId, input.employeeId), isNull(employeeIdentities.revokedAt)))
-      .returning({ id: employeeIdentities.id });
-    if (rows.length === 0) return fail('invalid_state');
+      .returning({ id: employeeIdentities.id, email: employeeIdentities.email });
+    if (rows.length === 0) return { result: fail('invalid_state'), revokedEmails: [] as string[] };
     const sessions = await revokeEmployeeSessions(tx, input.employeeId, 'identity_revoked');
     await recordAudit(tx, {
       actorEmployeeId: actor!.id,
@@ -251,8 +252,21 @@ export async function revokeIdentity(
       entityId: input.employeeId,
       details: { identityIds: rows.map((r) => r.id), sessionsRevoked: sessions },
     });
-    return { ok: true };
+    return {
+      result: { ok: true } as AccountActionResult,
+      revokedEmails: rows.map((r) => r.email).filter((e): e is string => Boolean(e)),
+    };
   });
+
+  if (txOutcome.result.ok) {
+    // SEC-02: Delete stored Drive OAuth tokens & revoke at Google on identity revocation
+    await revokeAndDeleteEmployeeDriveOAuthTokens({
+      employeeId: input.employeeId,
+      email: txOutcome.revokedEmails[0] ?? null,
+    }).catch(() => {});
+  }
+
+  return txOutcome.result;
 }
 
 export async function setEmployeeAccess(
@@ -266,8 +280,8 @@ export async function setEmployeeAccess(
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (!input.enabled && (reason === '' || reason.length > 200)) return fail('invalid_input');
 
-  return getDb().transaction(async (tx) => {
-    if (!(await lockAsAdmin(tx, actor!.id))) return fail('forbidden');
+  const txOutcome = await getDb().transaction(async (tx) => {
+    if (!(await lockAsAdmin(tx, actor!.id))) return { result: fail('forbidden'), googleEmail: null as string | null };
     const rows = await tx
       .update(employees)
       .set(
@@ -276,8 +290,8 @@ export async function setEmployeeAccess(
           : { accessEnabled: false, disabledAt: sql`now()`, disabledReason: reason }
       )
       .where(and(eq(employees.id, input.employeeId), eq(employees.accessEnabled, !input.enabled)))
-      .returning({ id: employees.id });
-    if (rows.length === 0) return fail('invalid_state');
+      .returning({ id: employees.id, googleEmail: employees.googleEmail });
+    if (rows.length === 0) return { result: fail('invalid_state'), googleEmail: null as string | null };
     const sessions = input.enabled ? 0 : await revokeEmployeeSessions(tx, input.employeeId, 'access_disabled');
     await recordAudit(tx, {
       actorEmployeeId: actor!.id,
@@ -286,8 +300,21 @@ export async function setEmployeeAccess(
       entityId: input.employeeId,
       details: input.enabled ? {} : { reason, sessionsRevoked: sessions },
     });
-    return { ok: true };
+    return {
+      result: { ok: true } as AccountActionResult,
+      googleEmail: rows[0]?.googleEmail ?? null,
+    };
   });
+
+  if (txOutcome.result.ok && !input.enabled) {
+    // SEC-02: Delete stored Drive OAuth tokens & revoke at Google on account disablement
+    await revokeAndDeleteEmployeeDriveOAuthTokens({
+      employeeId: input.employeeId,
+      email: txOutcome.googleEmail,
+    }).catch(() => {});
+  }
+
+  return txOutcome.result;
 }
 
 function choosePrimaryRole(roles: readonly string[]): string {

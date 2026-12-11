@@ -15,7 +15,7 @@ export default async function MasterDataPage() {
     hasPermission(employee.permissions, 'master_data.manage') ||
     hasPermission(employee.permissions, 'finance.budget');
   if (!canAccess) {
-    redirect('/dashboard');
+    redirect('/applications');
   }
 
   // 主檔資料已整合至「財會管理 → 預算管理平台 → 主檔管理」

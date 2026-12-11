@@ -16,6 +16,8 @@ export type EmailApprovalTokenEnv = Record<string, string | undefined>;
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MIN_SECRET_LENGTH = 16;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// SEC-11: Purpose-bound signing prefix prevents cross-feature token confusion
+export const EMAIL_APPROVAL_SIGNING_PREFIX = 'email-approval:v1:';
 
 function isValidTokenPayloadShape(p: Record<string, unknown>): p is EmailApprovalTokenPayload {
   return (
@@ -41,11 +43,20 @@ function isValidTokenPayloadShape(p: Record<string, unknown>): p is EmailApprova
 const EPHEMERAL_TEST_HMAC_KEY = randomBytes(32).toString('base64url');
 
 export function getCandidateSigningSecrets(env: EmailApprovalTokenEnv = process.env): string[] {
+  const emailSecret = env.EMAIL_APPROVAL_SECRET?.trim();
+  const previousEmailSecret = env.EMAIL_APPROVAL_SECRET_PREVIOUS?.trim();
+  const legacySessionRotation = env.SESSION_SECRET?.trim();
+  const cadSecret = env.CAD_SHARE_SECRET?.trim();
+
+  // SEC-11: Never allow CAD_SHARE_SECRET to sign or verify email approval tokens
   const configured = [
-    env.EMAIL_APPROVAL_SECRET?.trim(),
-    env.SESSION_SECRET?.trim(),
-    env.NEXTAUTH_SECRET?.trim(),
-  ].filter((s): s is string => Boolean(s && s.length >= MIN_SECRET_LENGTH));
+    emailSecret,
+    previousEmailSecret,
+    legacySessionRotation,
+  ].filter(
+    (s): s is string =>
+      Boolean(s && s.length >= MIN_SECRET_LENGTH && (!cadSecret || s !== cadSecret))
+  );
 
   if (configured.length > 0) {
     return Array.from(new Set(configured));
@@ -62,14 +73,16 @@ function getSigningSecret(env: EmailApprovalTokenEnv = process.env): string {
   const secret = getCandidateSigningSecrets(env)[0];
   if (!secret) {
     throw new Error(
-      'EMAIL_APPROVAL_SECRET or SESSION_SECRET (min 16 characters) must be configured to sign email approval tokens'
+      'EMAIL_APPROVAL_SECRET or SESSION_SECRET (min 16 characters, distinct from CAD_SHARE_SECRET) must be configured to sign email approval tokens'
     );
   }
   return secret;
 }
 
 function signData(encodedPayload: string, secret: string): string {
-  return createHmac('sha256', secret).update(encodedPayload).digest('base64url');
+  return createHmac('sha256', secret)
+    .update(`${EMAIL_APPROVAL_SIGNING_PREFIX}${encodedPayload}`)
+    .digest('base64url');
 }
 
 export function createEmailApprovalToken(
@@ -122,17 +135,6 @@ export function verifyEmailApprovalToken(
     return { ok: false, reason: 'invalid_signature' };
   }
 
-  const a = Buffer.from(providedSig, 'utf8');
-  const matchedSecret = candidateSecrets.some((secret) => {
-    const expectedSig = signData(encodedPayload, secret);
-    const b = Buffer.from(expectedSig, 'utf8');
-    return a.length === b.length && timingSafeEqual(a, b);
-  });
-
-  if (!matchedSecret) {
-    return { ok: false, reason: 'invalid_signature' };
-  }
-
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
@@ -146,6 +148,17 @@ export function verifyEmailApprovalToken(
   const p = parsed as Record<string, unknown>;
   if (!isValidTokenPayloadShape(p)) {
     return { ok: false, reason: 'invalid_format' };
+  }
+
+  const a = Buffer.from(providedSig, 'utf8');
+  const matchedSecret = candidateSecrets.some((secret) => {
+    const expectedSig = signData(encodedPayload, secret);
+    const b = Buffer.from(expectedSig, 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+
+  if (!matchedSecret) {
+    return { ok: false, reason: 'invalid_signature' };
   }
 
   if (p.exp <= now) {

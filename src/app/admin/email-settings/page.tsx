@@ -10,7 +10,7 @@ export default async function AdminEmailSettingsPage() {
   if (!employee) redirect('/login?returnTo=/admin/email-settings');
   // ISS-017: 信箱金鑰／模板僅限系統管理員；不得以 ADMIN_NAV_PERMISSIONS 放行財會
   if (employee.role !== 'admin') {
-    redirect('/dashboard');
+    redirect('/applications');
   }
 
   const rawConfig = await getEmailSystemConfig();

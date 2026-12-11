@@ -10,7 +10,7 @@ export default async function AssetFieldsPage() {
   if (!employee) redirect('/login');
   const allowed =
     (await actorHas(employee, 'finance.assets_fields')) || (await actorHas(employee, 'finance.assets'));
-  if (!allowed) redirect('/dashboard');
+  if (!allowed) redirect('/assets/mine');
 
   const fields = await listAssetFieldDefinitions({ includeHidden: true, includeDeleted: false });
   const withCounts = await Promise.all(

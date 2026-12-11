@@ -145,7 +145,6 @@ function MobileMenu({
     {
       title: '常用',
       links: [
-        { label: '工作台', href: '/dashboard' },
         {
           label:
             pendingApprovalCount > 0
@@ -196,11 +195,9 @@ export function TopNav({ employee, pendingApprovalCount = 0, categories }: TopNa
   return (
     <header className="sticky top-0 z-40 border-b border-td-blue-dark/10 bg-td-blue-dark shadow-nav print:hidden">
       <div className="relative mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        <BrandLogo variant="light" href="/dashboard" />
+        <BrandLogo variant="light" href="/" />
 
         <nav className="hidden items-center gap-0.5 md:flex">
-          <NavItem href="/dashboard" label="工作台" />
-
           <NavMenu label="申請表單" active={isNewFormPage(pathname)} wide>
             <div className="grid grid-cols-2 gap-x-2 gap-y-4 p-4 lg:grid-cols-4">
               {categories.map((c) => (

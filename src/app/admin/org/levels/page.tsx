@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function OrgLevelsPage() {
   const data = await getOrgDirectory();
-  if (!data) redirect('/dashboard');
+  if (!data) redirect('/applications');
   return <LevelsManager levels={data.levels} inUse={data.inUse.levels} />;
 }

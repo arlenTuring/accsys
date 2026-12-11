@@ -12,7 +12,7 @@ export default async function CompanyAdminPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
   if (!employee.permissions.includes('master_data.manage') && employee.role !== 'admin') {
-    redirect('/dashboard');
+    redirect('/applications');
   }
 
   const db = getDb();

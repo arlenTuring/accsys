@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import {
+  synthesizeEnterpriseCloudTtsMp3,
+  translateEnterpriseSpeechText,
+} from '@/lib/tts/enterprise-translate';
 import {
   adaptTextForSpeechLocaleSync,
   cleanTextForSpeech,
@@ -10,96 +15,7 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/**
- * Translates text into the target language via Google GTX (<300ms).
- */
-async function translateViaGoogleGtx(
-  text: string,
-  targetLang: SpeechLangCode
-): Promise<string | null> {
-  const tl = targetLang === 'ja-JP' ? 'ja' : targetLang === 'en-US' ? 'en' : 'zh-TW';
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(
-    text.slice(0, 2500)
-  )}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as unknown;
-    if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
-    const pieces = (data[0] as Array<unknown>)
-      .map((item) => (Array.isArray(item) && typeof item[0] === 'string' ? item[0] : ''))
-      .join('')
-      .trim();
-    return pieces || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Splits text into natural sentence chunks <= maxLen characters for Google TTS synthesis.
- */
-function splitIntoTtsChunks(text: string, maxLen = 160): string[] {
-  const cleaned = text.replace(/\s+/g, ' ').trim();
-  if (!cleaned) return [];
-  if (cleaned.length <= maxLen) return [cleaned];
-
-  const rawSentences = cleaned.split(/(?<=[。！？.!?\n；;，,])\s*/);
-  const chunks: string[] = [];
-  let current = '';
-
-  for (const part of rawSentences) {
-    const s = part.trim();
-    if (!s) continue;
-    if ((current ? `${current} ${s}` : s).length <= maxLen) {
-      current = current ? `${current} ${s}` : s;
-    } else {
-      if (current) chunks.push(current);
-      if (s.length <= maxLen) {
-        current = s;
-      } else {
-        for (let i = 0; i < s.length; i += maxLen) {
-          chunks.push(s.slice(i, i + maxLen));
-        }
-        current = '';
-      }
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks.slice(0, 12);
-}
-
-async function fetchTtsMp3Chunk(chunk: string, tl: string): Promise<Buffer | null> {
-  const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(
-    tl
-  )}&q=${encodeURIComponent(chunk)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const arr = await res.arrayBuffer();
-    if (arr.byteLength < 256) return null;
-    return Buffer.from(arr);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const MAX_TTS_TEXT_CHARS = 3000;
 
 export async function POST(request: Request) {
   const employee = await getCurrentEmployee();
@@ -134,7 +50,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 403 });
   }
 
-  const rawText = cleanTextForSpeech(body.text ?? '');
+  // SEC-15: Per-employee TTS rate limit
+  const rate = await hitRateLimit(`tts_audio:${employee.id}`, RATE_LIMITS.ttsPerEmployee);
+  if (!rate.allowed) {
+    return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429 });
+  }
+
+  const rawInput = typeof body.text === 'string' ? body.text : '';
+  if (rawInput.length > MAX_TTS_TEXT_CHARS * 2) {
+    return NextResponse.json({ ok: false, error: 'text_too_long' }, { status: 413 });
+  }
+
+  const rawText = cleanTextForSpeech(rawInput).slice(0, MAX_TTS_TEXT_CHARS);
   const targetLang: SpeechLangCode =
     body.targetLang === 'en-US' || body.targetLang === 'ja-JP' ? body.targetLang : 'zh-TW';
 
@@ -143,40 +70,33 @@ export async function POST(request: Request) {
   }
 
   try {
-    // 1. Ensure the text is in the target language (zh-TW, en-US, or ja-JP)
+    // 1. SEC-10: Translate exclusively via enterprise GCP Cloud Translation v3 / Vertex AI
     let localizedText = rawText;
     if (needsSpeechTranslation(rawText, targetLang)) {
-      const gtx = await translateViaGoogleGtx(rawText, targetLang);
-      localizedText = gtx
-        ? adaptTextForSpeechLocaleSync(gtx, targetLang)
+      const enterpriseTx = await translateEnterpriseSpeechText(rawText, targetLang);
+      localizedText = enterpriseTx
+        ? adaptTextForSpeechLocaleSync(enterpriseTx, targetLang)
         : adaptTextForSpeechLocaleSync(rawText, targetLang);
     } else {
       localizedText = adaptTextForSpeechLocaleSync(rawText, targetLang);
     }
 
-    // 2. Synthesize natural female voice MP3 in the exact target language
-    const tl = targetLang === 'ja-JP' ? 'ja' : targetLang === 'en-US' ? 'en' : 'zh-TW';
-    const chunks = splitIntoTtsChunks(localizedText, 160);
-    if (chunks.length === 0) {
-      return NextResponse.json({ ok: false, error: 'No speakable chunks' }, { status: 400 });
-    }
-
-    const buffers: Buffer[] = [];
-    for (const chunk of chunks) {
-      const buf = await fetchTtsMp3Chunk(chunk, tl);
-      if (buf) buffers.push(buf);
-    }
-
-    if (buffers.length === 0) {
+    // 2. SEC-10: Synthesize via official Google Cloud Text-to-Speech v1 API (no consumer translate_tts)
+    const mp3Buffer = await synthesizeEnterpriseCloudTtsMp3(localizedText, targetLang);
+    if (!mp3Buffer) {
+      // Client `speech.ts` gracefully falls back to on-device Web Speech API when Cloud TTS is unavailable
       return NextResponse.json(
-        { ok: false, error: 'Audio synthesis failed', text: localizedText },
-        { status: 502 }
+        {
+          ok: false,
+          error: 'enterprise_tts_unavailable',
+          fallbackToBrowserSpeech: true,
+          text: localizedText,
+        },
+        { status: 503 }
       );
     }
 
-    const combined = Buffer.concat(buffers);
-    const audioBase64 = combined.toString('base64');
-
+    const audioBase64 = mp3Buffer.toString('base64');
     return NextResponse.json({
       ok: true,
       targetLang,

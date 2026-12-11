@@ -7,10 +7,22 @@ export const RATE_LIMITS = {
   loginStartPerIp: { limit: 30, windowSeconds: 600 },
   loginCallbackPerIp: { limit: 30, windowSeconds: 600 },
   qaLoginPerIp: { limit: 15, windowSeconds: 600 },
+  /** SEC-07: Per-persona/account lockout (5 attempts per 15 min) regardless of IP rotation or missing proxy headers. */
+  qaLoginPerAccount: { limit: 5, windowSeconds: 900 },
+  /** SEC-07: Separate ceiling when client IP header is absent so 15 requests cannot DoS all users while per-account lockout still enforces 5 tries. */
+  qaLoginUnknownIpFallback: { limit: 60, windowSeconds: 600 },
   adminActionPerEmployee: { limit: 60, windowSeconds: 600 },
   orgAdminActionPerEmployee: { limit: 300, windowSeconds: 600 },
   formBuilderActionPerEmployee: { limit: 300, windowSeconds: 600 },
   teachingAiPerEmployee: { limit: 20, windowSeconds: 60 },
+  /** SEC-12: Live bidirectional voice input streaming chunks per employee (real-time PCM chunks). */
+  liveVoiceInputPerEmployee: { limit: 240, windowSeconds: 60 },
+  /** SEC-15: Speech-to-text transcription requests per employee. */
+  transcribePerEmployee: { limit: 30, windowSeconds: 60 },
+  /** SEC-15: Text-to-speech & translation requests per employee. */
+  ttsPerEmployee: { limit: 40, windowSeconds: 60 },
+  /** SEC-15: Staged upload session creation per employee. */
+  uploadSessionPerEmployee: { limit: 40, windowSeconds: 600 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

@@ -9,7 +9,7 @@ const ORG_AREA = ['org.manage', 'org.directory'] as const;
 export default async function OrgAdminLayout({ children }: { children: ReactNode }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login?returnTo=/admin/org');
-  if (!hasAnyPermission(employee.permissions, ORG_AREA)) redirect('/dashboard');
+  if (!hasAnyPermission(employee.permissions, ORG_AREA)) redirect('/applications');
   return (
     <main className="page-shell space-y-5">
       <section>

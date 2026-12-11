@@ -1,7 +1,7 @@
 import { FORM_LABELS } from '@/lib/procurement/form-registry';
 
 // Single source for every "where do I file / find this form" entry point:
-// the top nav menus, the /forms hub and the dashboard all render from here.
+// the navigation menus and the /forms hub render from here.
 
 /** `legacyType`: form_type of a hard-coded form a designer form may replace (migration batches). */
 export type FormEntry = { title: string; description: string; href: string; legacyType?: string };

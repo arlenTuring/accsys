@@ -24,6 +24,22 @@ function inflatedSize(data: Uint8Array, method: number, cap: number): number | n
   }
 }
 
+function isUnsafeZipEntryPath(rawPath: Uint8Array): boolean {
+  if (rawPath.length === 0 || rawPath.length > 512) return true;
+  const decoded = new TextDecoder('utf-8', { fatal: false }).decode(rawPath);
+  if (
+    decoded.includes('\0') ||
+    decoded.includes('\\') ||
+    decoded.startsWith('/') ||
+    decoded.includes(':') ||
+    /[\u0000-\u001f]/.test(decoded)
+  ) {
+    return true;
+  }
+  const segments = decoded.split('/');
+  return segments.some((seg) => seg === '..' || seg === '.');
+}
+
 export function checkZipArchive(buf: Uint8Array, limits: ZipLimits = XLSX_LIMITS): ZipCheck {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const minEocd = 22;
@@ -45,7 +61,14 @@ export function checkZipArchive(buf: Uint8Array, limits: ZipLimits = XLSX_LIMITS
   if (entries > limits.maxEntries) return { ok: false, reason: 'too_many_entries' };
   if (cdOffset + cdSize > eocd) return { ok: false, reason: 'corrupt' };
 
-  type Entry = { flags: number; method: number; compressed: number; uncompressed: number; localOffset: number };
+  type Entry = {
+    flags: number;
+    method: number;
+    compressed: number;
+    uncompressed: number;
+    localOffset: number;
+    nameBytes: Uint8Array;
+  };
   const list: Entry[] = [];
   let total = 0;
   let p = cdOffset;
@@ -53,6 +76,12 @@ export function checkZipArchive(buf: Uint8Array, limits: ZipLimits = XLSX_LIMITS
     if (p + 46 > eocd || view.getUint32(p, true) !== 0x02014b50) return { ok: false, reason: 'corrupt' };
     const compressed = view.getUint32(p + 20, true);
     const uncompressed = view.getUint32(p + 24, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const extraLen = view.getUint16(p + 30, true);
+    const commentLen = view.getUint16(p + 32, true);
+    if (p + 46 + nameLen + extraLen + commentLen > eocd) return { ok: false, reason: 'corrupt' };
+    const nameBytes = buf.subarray(p + 46, p + 46 + nameLen);
+    if (isUnsafeZipEntryPath(nameBytes)) return { ok: false, reason: 'unsafe_path' };
     if (compressed === 0xffffffff || uncompressed === 0xffffffff) return { ok: false, reason: 'zip64' };
     total += uncompressed;
     if (total > limits.maxUncompressedBytes) return { ok: false, reason: 'too_large' };
@@ -65,15 +94,22 @@ export function checkZipArchive(buf: Uint8Array, limits: ZipLimits = XLSX_LIMITS
       compressed,
       uncompressed,
       localOffset: view.getUint32(p + 42, true),
+      nameBytes,
     });
-    p += 46 + view.getUint16(p + 28, true) + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+    p += 46 + nameLen + extraLen + commentLen;
   }
 
   for (const entry of list) {
     if (entry.flags & 0x1) return { ok: false, reason: 'encrypted' };
     const lh = entry.localOffset;
     if (lh + 30 > cdOffset || view.getUint32(lh, true) !== 0x04034b50) return { ok: false, reason: 'corrupt' };
-    const start = lh + 30 + view.getUint16(lh + 26, true) + view.getUint16(lh + 28, true);
+    const localNameLen = view.getUint16(lh + 26, true);
+    const localExtraLen = view.getUint16(lh + 28, true);
+    if (lh + 30 + localNameLen + localExtraLen > cdOffset) return { ok: false, reason: 'corrupt' };
+    if (isUnsafeZipEntryPath(buf.subarray(lh + 30, lh + 30 + localNameLen))) {
+      return { ok: false, reason: 'unsafe_path' };
+    }
+    const start = lh + 30 + localNameLen + localExtraLen;
     if (start + entry.compressed > cdOffset) return { ok: false, reason: 'corrupt' };
     const size = inflatedSize(buf.subarray(start, start + entry.compressed), entry.method, entry.uncompressed);
     if (size !== entry.uncompressed) return { ok: false, reason: 'size_mismatch' };

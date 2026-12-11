@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function OrgDepartmentsPage() {
   const data = await getOrgDirectory();
-  if (!data) redirect('/dashboard');
+  if (!data) redirect('/applications');
   return <DepartmentsManager data={data} />;
 }
