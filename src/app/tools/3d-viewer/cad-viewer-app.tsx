@@ -692,6 +692,8 @@ export function CadViewerApp({
   const [measurements, setMeasurements] = useState<CadMeasurement[]>([]);
   const measurementsRef = useRef<CadMeasurement[]>([]);
   const [rightPanelTab, setRightPanelTab] = useState<'bom' | 'measure'>('bom');
+  const [flashingItemId, setFlashingItemId] = useState<string | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
 
   // Stage 2: Dynamic X / Y / Z Section Plane
   const [sectionPlane, setSectionPlane] = useState<CadSectionPlaneState>(
@@ -772,6 +774,9 @@ export function CadViewerApp({
     return () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
       }
     };
   }, []);
@@ -1329,6 +1334,30 @@ export function CadViewerApp({
     }
   }, []);
 
+  const handleFocusMeasurement = useCallback((measurementId: string) => {
+    viewportRef.current?.focusMeasurement(measurementId);
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    setFlashingItemId(measurementId);
+    flashTimerRef.current = window.setTimeout(() => {
+      setFlashingItemId((cur) => (cur === measurementId ? null : cur));
+      flashTimerRef.current = null;
+    }, 1000);
+  }, []);
+
+  const handleFocusMeasurePoint = useCallback((pointId: string) => {
+    viewportRef.current?.focusMeasurePoint(pointId);
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    setFlashingItemId(pointId);
+    flashTimerRef.current = window.setTimeout(() => {
+      setFlashingItemId((cur) => (cur === pointId ? null : cur));
+      flashTimerRef.current = null;
+    }, 1000);
+  }, []);
+
   const clearAllMeasurements = useCallback(() => {
     pointSeqRef.current = 0;
     measureSeqRef.current = 0;
@@ -1780,6 +1809,8 @@ export function CadViewerApp({
         cumulativeMm: runningMm,
       };
     });
+    const newestFirstSegments = [...segmentsWithCumulative].reverse();
+    const newestFirstPoints = [...measurePoints].reverse();
 
     return (
       <div className="flex min-h-0 flex-1 flex-col divide-y divide-td-border">
@@ -1881,13 +1912,13 @@ export function CadViewerApp({
                   <span className="font-mono text-[10px] text-td-muted">單位：mm</span>
                 </div>
 
-                {segmentsWithCumulative.length === 0 ? (
+                {newestFirstSegments.length === 0 ? (
                   <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-td-muted">
                     已沾黏起點 <strong>{activeAnchorPoint?.label ?? 'P1'}</strong>，請旋轉或按住 Shift 左鍵點擊下一個元件位置以建立線段。
                   </p>
                 ) : (
                   <ul aria-label="量測線段距離清單" className="space-y-1.5">
-                    {segmentsWithCumulative.map(
+                    {newestFirstSegments.map(
                       ({
                         m,
                         idx,
@@ -1897,98 +1928,131 @@ export function CadViewerApp({
                         p1Color,
                         p2Color,
                         cumulativeMm,
-                      }) => (
-                        <li
-                          key={m.id}
-                          className="rounded-lg border border-td-border bg-white p-2.5 shadow-sm"
-                          style={{
-                            borderLeftWidth: '4px',
-                            borderLeftColor: segColor,
-                          }}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
-                                  style={{ backgroundColor: segColor }}
+                      }) => {
+                        const isFlashing = flashingItemId === m.id;
+                        return (
+                          <li
+                            key={m.id}
+                            role="button"
+                            tabIndex={0}
+                            title={`點擊聚焦至線段 #${idx + 1} 並閃亮提示`}
+                            onClick={() => handleFocusMeasurement(m.id)}
+                            onKeyDown={(ev) => {
+                              if (ev.key === 'Enter' || ev.key === ' ') {
+                                ev.preventDefault();
+                                handleFocusMeasurement(m.id);
+                              }
+                            }}
+                            className={`cursor-pointer rounded-lg border p-2.5 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+                              isFlashing
+                                ? 'border-td-blue bg-td-blue-light/50 ring-2 ring-td-blue/35'
+                                : 'border-td-border bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                            }`}
+                            style={{
+                              borderLeftWidth: '4px',
+                              borderLeftColor: segColor,
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                                    style={{ backgroundColor: segColor }}
+                                  >
+                                    #{idx + 1}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                    <span
+                                      className="h-2 w-2 rounded-full"
+                                      style={{ backgroundColor: p1Color }}
+                                      aria-hidden="true"
+                                    />
+                                    {p1Label}
+                                  </span>
+                                  <span className="text-[11px] text-td-muted">→</span>
+                                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                    <span
+                                      className="h-2 w-2 rounded-full"
+                                      style={{ backgroundColor: p2Color }}
+                                      aria-hidden="true"
+                                    />
+                                    {p2Label}
+                                  </span>
+                                </div>
+
+                                <p className="truncate text-[11px] text-td-muted">
+                                  {m.part1Name === m.part2Name
+                                    ? m.part1Name
+                                    : `${m.part1Name} → ${m.part2Name}`}
+                                </p>
+                              </div>
+
+                              <div className="flex shrink-0 items-start gap-1">
+                                <div className="text-right">
+                                  <p className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
+                                    {formatMm(m.distanceMm)} mm
+                                  </p>
+                                  <p className="font-mono text-[10px] tabular-nums text-td-muted">
+                                    累計 {formatMm(cumulativeMm)} mm
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    removeMeasurement(m.id);
+                                  }}
+                                  aria-label={`刪除線段 #${idx + 1}`}
+                                  className="rounded p-1 text-xs text-td-muted hover:bg-slate-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
                                 >
-                                  #{idx + 1}
-                                </span>
-                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
-                                  <span
-                                    className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: p1Color }}
-                                    aria-hidden="true"
-                                  />
-                                  {p1Label}
-                                </span>
-                                <span className="text-[11px] text-td-muted">→</span>
-                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
-                                  <span
-                                    className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: p2Color }}
-                                    aria-hidden="true"
-                                  />
-                                  {p2Label}
-                                </span>
+                                  ✕
+                                </button>
                               </div>
-
-                              <p className="truncate text-[11px] text-td-muted">
-                                {m.part1Name === m.part2Name
-                                  ? m.part1Name
-                                  : `${m.part1Name} → ${m.part2Name}`}
-                              </p>
                             </div>
 
-                            <div className="flex shrink-0 items-start gap-1">
-                              <div className="text-right">
-                                <p className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
-                                  {formatMm(m.distanceMm)} mm
-                                </p>
-                                <p className="font-mono text-[10px] tabular-nums text-td-muted">
-                                  累計 {formatMm(cumulativeMm)} mm
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => removeMeasurement(m.id)}
-                                aria-label={`刪除線段 #${idx + 1}`}
-                                className="rounded p-1 text-xs text-td-muted hover:bg-slate-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          </div>
-
-                          <p className="mt-1.5 border-t border-slate-100 pt-1 font-mono text-[10px] tabular-nums text-td-muted">
-                            ΔX {formatMm(m.deltaMm[0])} · ΔY {formatMm(m.deltaMm[1])} · ΔZ{' '}
-                            {formatMm(m.deltaMm[2])} mm
-                          </p>
-                        </li>
-                      ),
+                            <p className="mt-1.5 border-t border-slate-100 pt-1 font-mono text-[10px] tabular-nums text-td-muted">
+                              ΔX {formatMm(m.deltaMm[0])} · ΔY {formatMm(m.deltaMm[1])} · ΔZ{' '}
+                              {formatMm(m.deltaMm[2])} mm
+                            </p>
+                          </li>
+                        );
+                      },
                     )}
                   </ul>
                 )}
               </div>
 
-              {/* Snapped Points List (each point has a distinct cycling color) */}
-              {measurePoints.length > 0 && (
+              {/* Snapped Points List (newest first, each point has a distinct cycling color) */}
+              {newestFirstPoints.length > 0 && (
                 <div className="space-y-1.5 pt-1">
                   <h3 className="text-[11px] font-semibold uppercase tracking-wider text-td-muted">
                     沾黏點位清單（{measurePoints.length}）
                   </h3>
                   <ul aria-label="沾黏點位清單" className="space-y-1">
-                    {measurePoints.map((pt) => {
+                    {newestFirstPoints.map((pt) => {
                       const isAnchor =
                         measureMode && activeAnchorPoint?.id === pt.id;
+                      const isFlashing = flashingItemId === pt.id;
                       return (
                         <li
                           key={pt.id}
-                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                            isAnchor
-                              ? 'border-td-blue/40 bg-td-blue-light/40'
-                              : 'border-slate-200 bg-slate-50/70'
+                          role="button"
+                          tabIndex={0}
+                          title={`點擊聚焦至點位 ${pt.label} 並閃亮提示`}
+                          onClick={() => handleFocusMeasurePoint(pt.id)}
+                          onKeyDown={(ev) => {
+                            if (ev.key === 'Enter' || ev.key === ' ') {
+                              ev.preventDefault();
+                              handleFocusMeasurePoint(pt.id);
+                            }
+                          }}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+                            isFlashing
+                              ? 'border-td-blue bg-td-blue-light/60 ring-2 ring-td-blue/35'
+                              : isAnchor
+                                ? 'border-td-blue/40 bg-td-blue-light/40'
+                                : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">

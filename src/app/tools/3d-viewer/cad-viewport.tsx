@@ -37,6 +37,8 @@ export type PendingMeasureHit = {
 export type CadViewportHandle = {
   fitToView: (occurrenceIds?: string[]) => void;
   setStandardView: (view: StandardViewId) => void;
+  focusMeasurement: (measurementId: string) => void;
+  focusMeasurePoint: (pointId: string) => void;
   exportPngDataUrl: (background: 'white' | 'transparent') => string | null;
 };
 
@@ -107,6 +109,8 @@ type CadThreeController = {
   applyMeasurements: (params: MeasureVisualParams) => void;
   fitToView: (occurrenceIds?: string[]) => void;
   setStandardView: (view: StandardViewId) => void;
+  focusMeasurement: (measurementId: string) => void;
+  focusMeasurePoint: (pointId: string) => void;
   exportPngDataUrl: (background: 'white' | 'transparent') => string;
   dispose: () => void;
 };
@@ -388,8 +392,69 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
   let userCameraTouched = false;
   let batches: InstancedBatch[] = [];
 
+  type SegmentVisualEntry = {
+    haloLineMat: LineMaterial;
+    segLineMat: LineMaterial;
+    baseColor: THREE.Color;
+    badgeSprite: THREE.Sprite;
+    baseBadgeScale: THREE.Vector3;
+    p1Label?: string;
+    p2Label?: string;
+  };
+
+  type PointVisualEntry = {
+    haloMesh: THREE.Mesh;
+    ptMesh: THREE.Mesh;
+    ptMat: THREE.MeshBasicMaterial;
+    baseColor: THREE.Color;
+    badgeSprite: THREE.Sprite;
+    baseBadgeScale: THREE.Vector3;
+  };
+
+  type CameraTweenState = {
+    startTimeMs: number;
+    durationMs: number;
+    startPos: THREE.Vector3;
+    endPos: THREE.Vector3;
+    startTarget: THREE.Vector3;
+    endTarget: THREE.Vector3;
+    startOrthoZoom: number;
+    endOrthoZoom: number;
+  };
+
+  type FlashHighlightState = {
+    kind: 'segment' | 'point';
+    id: string;
+    startTimeMs: number;
+    durationMs: number;
+  };
+
+  let cameraTween: CameraTweenState | null = null;
+  let flashState: FlashHighlightState | null = null;
+  const segmentVisualMap = new Map<string, SegmentVisualEntry>();
+  const pointVisualMap = new Map<string, PointVisualEntry>();
+  const pointLabelVisualMap = new Map<string, PointVisualEntry>();
+
+  const resetActiveFlashVisuals = () => {
+    for (const seg of segmentVisualMap.values()) {
+      seg.haloLineMat.linewidth = 5.2;
+      seg.haloLineMat.color.setHex(0xffffff);
+      seg.haloLineMat.opacity = 0.85;
+      seg.segLineMat.linewidth = 3.2;
+      seg.segLineMat.color.copy(seg.baseColor);
+      seg.badgeSprite.scale.copy(seg.baseBadgeScale);
+    }
+    for (const pt of pointVisualMap.values()) {
+      pt.haloMesh.scale.setScalar(1);
+      pt.ptMesh.scale.setScalar(1);
+      pt.ptMat.color.copy(pt.baseColor);
+      pt.badgeSprite.scale.copy(pt.baseBadgeScale);
+    }
+  };
+
   const handleControlsStart = () => {
     userCameraTouched = true;
+    cameraTween = null;
   };
   controls.addEventListener('start', handleControlsStart);
   let currentEdgeMaterial: THREE.LineBasicMaterial | null = null;
@@ -736,6 +801,86 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
 
   const tick = () => {
     animFrameId = window.requestAnimationFrame(tick);
+    const now = performance.now();
+
+    if (cameraTween) {
+      const elapsed = now - cameraTween.startTimeMs;
+      const u = Math.min(Math.max(elapsed / cameraTween.durationMs, 0), 1);
+      const ease = 1 - Math.pow(1 - u, 3);
+
+      controls.target.lerpVectors(
+        cameraTween.startTarget,
+        cameraTween.endTarget,
+        ease,
+      );
+      activeCamera.position.lerpVectors(
+        cameraTween.startPos,
+        cameraTween.endPos,
+        ease,
+      );
+      if (activeCamera === orthoCamera) {
+        orthoCamera.zoom =
+          cameraTween.startOrthoZoom +
+          (cameraTween.endOrthoZoom - cameraTween.startOrthoZoom) * ease;
+        orthoCamera.updateProjectionMatrix();
+      }
+      if (u >= 1) {
+        cameraTween = null;
+      }
+      needsRender = true;
+    }
+
+    if (flashState) {
+      const elapsed = now - flashState.startTimeMs;
+      const t = elapsed / flashState.durationMs;
+      if (t >= 1) {
+        resetActiveFlashVisuals();
+        flashState = null;
+        needsRender = true;
+      } else {
+        resetActiveFlashVisuals();
+        // 3 vivid bright flashes within 1.0 second
+        const wave = 0.5 - 0.5 * Math.cos(t * Math.PI * 6);
+        if (flashState.kind === 'segment') {
+          const seg = segmentVisualMap.get(flashState.id);
+          if (seg) {
+            seg.haloLineMat.linewidth = 5.2 + wave * 11;
+            seg.haloLineMat.color.setHex(wave > 0.35 ? 0xfef08a : 0xffffff);
+            seg.haloLineMat.opacity = 0.88 + wave * 0.12;
+            seg.segLineMat.linewidth = 3.2 + wave * 4.6;
+            seg.segLineMat.color
+              .copy(seg.baseColor)
+              .lerp(COLOR_WHITE, wave * 0.72);
+            seg.badgeSprite.scale
+              .copy(seg.baseBadgeScale)
+              .multiplyScalar(1 + wave * 0.24);
+
+            for (const lbl of [seg.p1Label, seg.p2Label]) {
+              const pt = lbl ? pointLabelVisualMap.get(lbl) : undefined;
+              if (pt) {
+                pt.haloMesh.scale.setScalar(1 + wave * 0.85);
+                pt.ptMesh.scale.setScalar(1 + wave * 0.45);
+                pt.ptMat.color
+                  .copy(pt.baseColor)
+                  .lerp(COLOR_WHITE, wave * 0.55);
+              }
+            }
+          }
+        } else {
+          const pt = pointVisualMap.get(flashState.id);
+          if (pt) {
+            pt.haloMesh.scale.setScalar(1 + wave * 1.1);
+            pt.ptMesh.scale.setScalar(1 + wave * 0.55);
+            pt.ptMat.color.copy(pt.baseColor).lerp(COLOR_WHITE, wave * 0.65);
+            pt.badgeSprite.scale
+              .copy(pt.baseBadgeScale)
+              .multiplyScalar(1 + wave * 0.26);
+          }
+        }
+        needsRender = true;
+      }
+    }
+
     const updated = controls.update();
     if (updated || needsRender) {
       needsRender = false;
@@ -1080,6 +1225,9 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     for (const d of measureDisposables) d.dispose();
     measureDisposables = [];
     activeLineMaterials = [];
+    segmentVisualMap.clear();
+    pointVisualMap.clear();
+    pointLabelVisualMap.clear();
 
     if (!currentModel) {
       updateMeasureHudOverlay(false);
@@ -1130,6 +1278,17 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
         });
         ptBadge.sprite.position.set(sp[0], sp[1] + markerRadius * 2.1, sp[2]);
         measureDisposables.push({ dispose: ptBadge.dispose });
+
+        const ptEntry: PointVisualEntry = {
+          haloMesh,
+          ptMesh,
+          ptMat,
+          baseColor: new THREE.Color(ptColor),
+          badgeSprite: ptBadge.sprite,
+          baseBadgeScale: ptBadge.sprite.scale.clone(),
+        };
+        pointVisualMap.set(pt.id, ptEntry);
+        pointLabelVisualMap.set(pt.label, ptEntry);
 
         measureGroup.add(haloMesh, ptMesh, ptBadge.sprite);
       });
@@ -1197,6 +1356,16 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
         );
         badge.sprite.position.set(midX, midY, midZ);
         measureDisposables.push({ dispose: badge.dispose });
+
+        segmentVisualMap.set(m.id, {
+          haloLineMat,
+          segLineMat,
+          baseColor: new THREE.Color(segColor),
+          badgeSprite: badge.sprite,
+          baseBadgeScale: badge.sprite.scale.clone(),
+          p1Label: m.p1Label,
+          p2Label: m.p2Label,
+        });
 
         measureGroup.add(haloLine, segLine, badge.sprite);
       });
@@ -1490,6 +1659,114 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     requestRender();
   };
 
+  const glideCameraToTargetAndRadius = (
+    center: THREE.Vector3,
+    radius: number,
+    preferredDir: THREE.Vector3,
+  ) => {
+    const aspect =
+      container.clientHeight > 0
+        ? Math.max(container.clientWidth, 1) / container.clientHeight
+        : 1.4;
+    const fovRad = THREE.MathUtils.degToRad(perspCamera.fov);
+    const fitHeightDist = radius / Math.sin(fovRad / 2);
+    const fitWidthDist = fitHeightDist / Math.max(aspect, 0.45);
+    const targetDist = Math.max(fitHeightDist, fitWidthDist) * 1.18;
+
+    const dir = preferredDir.clone().normalize();
+    const endPos = center.clone().addScaledVector(dir, targetDist);
+    const endOrthoZoom = Math.max(
+      orthoFrustumHeight / Math.max(radius * 2.4, 1e-3),
+      0.02,
+    );
+
+    userCameraTouched = true;
+    cameraTween = {
+      startTimeMs: performance.now(),
+      durationMs: 320,
+      startPos: activeCamera.position.clone(),
+      endPos,
+      startTarget: controls.target.clone(),
+      endTarget: center.clone(),
+      startOrthoZoom: orthoCamera.zoom,
+      endOrthoZoom,
+    };
+    requestRender();
+  };
+
+  const focusMeasurement = (measurementId: string) => {
+    const m = latestMeasureParams.measurements.find(
+      (item) => item.id === measurementId,
+    );
+    if (!m) return;
+
+    const s1Arr = cadPointToScenePoint(m.p1, currentUpAxis);
+    const s2Arr = cadPointToScenePoint(m.p2, currentUpAxis);
+    const s1 = new THREE.Vector3(s1Arr[0], s1Arr[1], s1Arr[2]);
+    const s2 = new THREE.Vector3(s2Arr[0], s2Arr[1], s2Arr[2]);
+    const center = s1.clone().add(s2).multiplyScalar(0.5);
+    const segVec = s2.clone().sub(s1);
+    const segLen = segVec.length();
+    const radius = Math.max(segLen * 0.68, sceneSphereRadius * 0.1, 1e-3);
+
+    const currentDir = activeCamera.position.clone().sub(controls.target);
+    let viewDir =
+      currentDir.lengthSq() > 1e-6
+        ? currentDir.normalize()
+        : new THREE.Vector3(1, 0.72, 1).normalize();
+
+    // If looking almost straight end-on down the segment, tilt ~35 deg sideways so the full segment is clearly visible
+    if (segLen > 1e-4) {
+      const segDir = segVec.clone().divideScalar(segLen);
+      if (Math.abs(viewDir.dot(segDir)) > 0.88) {
+        let perp = new THREE.Vector3().crossVectors(segDir, activeCamera.up);
+        if (perp.lengthSq() < 1e-4) {
+          perp = new THREE.Vector3().crossVectors(
+            segDir,
+            new THREE.Vector3(1, 0, 0),
+          );
+        }
+        viewDir = viewDir.addScaledVector(perp.normalize(), 0.7).normalize();
+      }
+    }
+
+    glideCameraToTargetAndRadius(center, radius, viewDir);
+    resetActiveFlashVisuals();
+    flashState = {
+      kind: 'segment',
+      id: measurementId,
+      startTimeMs: performance.now(),
+      durationMs: 1000,
+    };
+    requestRender();
+  };
+
+  const focusMeasurePoint = (pointId: string) => {
+    const pt = latestMeasureParams.measurePoints.find(
+      (item) => item.id === pointId,
+    );
+    if (!pt) return;
+
+    const sp = cadPointToScenePoint(pt.point, currentUpAxis);
+    const center = new THREE.Vector3(sp[0], sp[1], sp[2]);
+    const radius = Math.max(sceneSphereRadius * 0.16, 1e-3);
+    const currentDir = activeCamera.position.clone().sub(controls.target);
+    const viewDir =
+      currentDir.lengthSq() > 1e-6
+        ? currentDir.normalize()
+        : new THREE.Vector3(1, 0.72, 1).normalize();
+
+    glideCameraToTargetAndRadius(center, radius, viewDir);
+    resetActiveFlashVisuals();
+    flashState = {
+      kind: 'point',
+      id: pointId,
+      startTimeMs: performance.now(),
+      durationMs: 1000,
+    };
+    requestRender();
+  };
+
   const fitToView = (occurrenceIds?: string[]) => {
     const currentDir = activeCamera.position
       .clone()
@@ -1620,6 +1897,8 @@ function createCadThreeController(container: HTMLDivElement): CadThreeController
     applyMeasurements,
     fitToView,
     setStandardView,
+    focusMeasurement,
+    focusMeasurePoint,
     exportPngDataUrl,
     dispose,
   };
@@ -1715,6 +1994,12 @@ export function CadViewport({
     },
     setStandardView: (view: StandardViewId) => {
       controllerRef.current?.setStandardView(view);
+    },
+    focusMeasurement: (measurementId: string) => {
+      controllerRef.current?.focusMeasurement(measurementId);
+    },
+    focusMeasurePoint: (pointId: string) => {
+      controllerRef.current?.focusMeasurePoint(pointId);
     },
     exportPngDataUrl: (background: 'white' | 'transparent') => {
       return controllerRef.current?.exportPngDataUrl(background) ?? null;
