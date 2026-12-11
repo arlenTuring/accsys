@@ -61,7 +61,7 @@
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
-    "google-auth-library": "^9.15.1",
+    "google-auth-library": "^11.4.0",
     "heic-convert": "^2.1.0",
     "iron-session": "^8.0.4",
     "next": "^16.4.0",
