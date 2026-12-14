@@ -284,6 +284,28 @@ if [ ! -L /root/.docker ]; then
   ln -s /srv/accsys/root-docker /root/.docker
 fi
 
+# 確保 compose.prod.yml 所需的獨立簽章與加密機密檔皆已建立（僅補齊缺漏，絕不覆寫既有金鑰）
+SECRETS_DIR="$(grep -E '^ACCSYS_SECRETS_DIR=' /etc/accsys/accsys.env 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
+SECRETS_DIR="${SECRETS_DIR:-/etc/accsys/secrets}"
+install -d -m 0711 "$SECRETS_DIR"
+for sec in session_secret email_approval_secret cad_share_secret credential_encryption_key; do
+  sec_path="${SECRETS_DIR}/${sec}"
+  if [ ! -s "$sec_path" ]; then
+    echo "  -> 自動初始化缺少的正式機機密檔: ${sec_path}"
+    openssl rand -base64 48 | tr -d '\n' | install -m 0400 -o 10001 -g 10001 /dev/stdin "$sec_path"
+  fi
+done
+
+APP_STOPPED_FOR_SYNC=0
+recover_app_on_exit() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ "$APP_STOPPED_FOR_SYNC" -eq 1 ]; then
+    echo "⚠️  同步途中發生錯誤 (exit ${rc})，自動嘗試恢復啟動 app 容器以避免網站 502 中斷..." >&2
+    $DC up -d app || true
+  fi
+}
+trap recover_app_on_exit EXIT
+
 # 2) 拉取最新 Git 程式碼並建置 Docker 映像
 if [ "${DO_CODE_SYNC}" = "1" ]; then
   echo "  -> 拉取最新 Git main 程式碼至 /opt/accsys..."
@@ -368,6 +390,7 @@ if [ "${DO_DB_SYNC}" = "1" ] && [ -f /tmp/.accsys-sync.dump ]; then
   fi
 
   echo "  -> 暫停 Web App 容器並將本機資料庫完整寫入 GCP PostgreSQL..."
+  APP_STOPPED_FOR_SYNC=1
   $DC stop app >/dev/null 2>&1 || true
 
   $DC exec -T db psql -X -U postgres -d accsys -v ON_ERROR_STOP=1 <<'RESET_SQL'
@@ -487,6 +510,7 @@ fi
 # 8) 啟動容器並驗證服務健康度與 Vertex AI
 echo "  -> 啟動／更新 GCP 服務容器 (proxy, app, db, clamav)..."
 $DC up -d --remove-orphans
+APP_STOPPED_FOR_SYNC=0
 
 echo "  -> 等待 Web App 容器通過健康檢查..."
 for i in $(seq 1 30); do
