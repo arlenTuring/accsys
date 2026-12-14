@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
 
 function sanitizeSameOriginPath(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
-    return '/applications';
+    return '/tools/ai-chat';
   }
   return rawUrl;
 }

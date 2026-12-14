@@ -72,6 +72,41 @@ export function cardsFromPendingApprovals(
   });
 }
 
+/** Build interactive progress cards for the current user's own active / returned submissions on initial entry. */
+export function cardsFromMyInProgress(
+  items: Array<InboxItem & { snapshot?: ApprovalSnapshot | null }>,
+): AiMessageBlock[] {
+  return items.slice(0, 12).map((i) => {
+    const lines: Array<{ label: string; value: string }> = [];
+    if (i.summary) lines.push({ label: '摘要', value: i.summary });
+    lines.push({ label: '狀態', value: statusLabel(i.status || 'pending_approval') });
+    if (i.currentNodeLabel) lines.push({ label: '目前關卡', value: i.currentNodeLabel });
+    if (i.pendingApproverNames && i.pendingApproverNames.length > 0) {
+      lines.push({ label: '待簽核人', value: i.pendingApproverNames.join('、') });
+    }
+    if (i.waitingFor) lines.push({ label: '已等待', value: i.waitingFor });
+    const amt = money(i.totalAmount);
+    if (amt) lines.push({ label: '金額', value: amt });
+    const progress = cardProgress(i.snapshot, i.status);
+    return {
+      kind: 'submission_card' as const,
+      id: `sc_myprog_${i.id}`,
+      formType: i.formType,
+      formId: i.id,
+      formKey: i.formKey,
+      formNumber: i.caseNumber,
+      formName: i.label,
+      mode: 'mine' as const,
+      status: i.status || 'pending_approval',
+      summary: i.summary || i.label,
+      lines,
+      canApprove: false,
+      href: i.href,
+      progress,
+    };
+  });
+}
+
 /** Build interactive outline cards for the owner's own submissions (or queried documents). */
 export function cardsFromMySubmissions(
   items: Array<

@@ -25,7 +25,6 @@ import {
 import { streamAssistantTurnClient } from '@/lib/ai-chat/sse-turn-client';
 import {
   RealtimeCallDock,
-  RealtimeModeControls,
   type ActiveVoiceMode,
 } from './realtime-voice-bar';
 import {
@@ -36,21 +35,10 @@ import {
   loadOlderMessagesAction,
   presentFormChoicesAction,
   purgeStagedAiChatImageAction,
-  refreshWelcomeAction,
 } from '@/lib/ai-chat/actions';
 import { attachStagedFilesToDraftAction, listPendingStagedAction } from '@/lib/ai-chat/actions-staged-invoice';
 import type { AiMessageBlock } from '@/lib/ai-chat/blocks';
 import type { OpenResourceEvent } from '@/lib/ai-chat/open-resource';
-import {
-  ConversationSidebar,
-  SIDEBAR_WIDTH_DEFAULT,
-  SIDEBAR_WIDTH_MAX,
-  SIDEBAR_WIDTH_MIN,
-  loadSidebarCollapsedPref,
-  loadSidebarWidthPref,
-  saveSidebarCollapsedPref,
-  saveSidebarWidthPref,
-} from './conversation-sidebar';
 import { ChatComposer } from './chat-composer';
 import {
   AI_CHAT_IMAGE_MAX_BYTES,
@@ -100,7 +88,6 @@ type UiMessage = {
 
 const CONV_PREF = 'accsys.ai.activeConversation';
 const BOUND_DRAFT_PREF = 'accsys.ai.boundDraft';
-const SIDEBAR_PREF_USER = 'local';
 
 function newClientId(): string {
   return crypto.randomUUID();
@@ -144,7 +131,6 @@ function restoredStatus(
 export function AiChatApp() {
   const { locale, t, tr } = useI18n();
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [title, setTitle] = useState('AI 助手');
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [input, setInput] = useState('');
@@ -158,10 +144,6 @@ export function AiChatApp() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [navPending, startNav] = useTransition();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH_DEFAULT);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [drawerRefresh, setDrawerRefresh] = useState(0);
   /** Bumps when chat tools write a draft so the right panel reloads even if version looks unchanged. */
   const [draftSyncTick, setDraftSyncTick] = useState(0);
   const [docsCollapsed, setDocsCollapsed] = useState(false);
@@ -173,12 +155,10 @@ export function AiChatApp() {
     title: string;
     version?: number;
   } | null>(null);
-  const [mobilePane, setMobilePane] = useState<'chat' | 'docs'>('chat');
   const [statusMeta, setStatusMeta] = useState<{ model: string; ok: boolean } | null>(null);
   const [inboxHint, setInboxHint] = useState<string | null>(null);
   const [turnSteps, setTurnSteps] = useState<ChatProgressStep[]>([]);
   const [streamingReplyText, setStreamingReplyText] = useState('');
-  const [autoSpeakReplies, setAutoSpeakReplies] = useState(false);
   const [voiceMode, setVoiceMode] = useState<ActiveVoiceMode>('off');
   const [liveStatus, setLiveStatus] = useState<LiveCallStatus>('ended');
   const [handsFreeState, setHandsFreeState] = useState<HandsFreeState>('listening');
@@ -197,7 +177,6 @@ export function AiChatApp() {
   const pendingRef = useRef(false);
   const bootGen = useRef(0);
   const docsDragRef = useRef<{ startX: number; startW: number } | null>(null);
-  const sidebarDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const attachmentsRef = useRef(attachments);
   const conversationIdRef = useRef(conversationId);
@@ -369,7 +348,6 @@ export function AiChatApp() {
       }
       setActiveTabId(active);
       setDocsCollapsed(false);
-      setMobilePane('docs');
       saveDocTabsPref(next, active);
       return next;
     });
@@ -445,14 +423,24 @@ export function AiChatApp() {
     requestAnimationFrame(step);
   }, []);
 
-  // Follow the newest message (sent, answered, or added by a card) — older pages loaded above do not move it.
+  // Follow the newest message (or align to the top of the live approval briefing on initial entry).
   useEffect(() => {
-    const el = messagesRef.current;
-    if (el) {
+    const frame = requestAnimationFrame(() => {
+      const el = messagesRef.current;
+      if (!el) return;
+      if (lastMessageId === 'live-inbox-briefing') {
+        const briefingEl = document.getElementById('msg-live-inbox-briefing');
+        if (briefingEl) {
+          el.scrollTop = Math.max(0, briefingEl.offsetTop - 16);
+          updateScrollToBottomState();
+          return;
+        }
+      }
       el.scrollTop = el.scrollHeight;
       setShowScrollToBottom(false);
-    }
-  }, [lastMessageId]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lastMessageId, updateScrollToBottomState]);
 
   const loadConversation = useCallback(
     (opts?: { conversationId?: string | null; forceNew?: boolean }) => {
@@ -469,7 +457,6 @@ export function AiChatApp() {
           return;
         }
         setConversationId(boot.conversationId);
-        setTitle(boot.title);
         setMessages(
           boot.messages.map((m) => ({
             id: m.id,
@@ -481,7 +468,6 @@ export function AiChatApp() {
           }))
         );
         setHasOlder(boot.hasOlder);
-        setDrawerRefresh((n) => n + 1);
         if (!boot.conversationId) {
           try {
             sessionStorage.removeItem(CONV_PREF);
@@ -534,8 +520,6 @@ export function AiChatApp() {
     const frame = requestAnimationFrame(() => {
       let preferred: string | null = null;
       try {
-        setSidebarCollapsed(loadSidebarCollapsedPref(SIDEBAR_PREF_USER));
-        setSidebarWidth(loadSidebarWidthPref(SIDEBAR_PREF_USER));
         preferred = sessionStorage.getItem(CONV_PREF);
         const bound = sessionStorage.getItem(BOUND_DRAFT_PREF);
         if (bound) {
@@ -554,6 +538,9 @@ export function AiChatApp() {
           }));
           setTabs(restored);
           setActiveTabId(pref.activeKey ?? restored[0]?.tabId ?? null);
+          if (window.innerWidth < 768) {
+            setDocsCollapsed(true);
+          }
         }
       } catch {
         /* ignore */
@@ -694,7 +681,6 @@ export function AiChatApp() {
         activeTabId === tabId ? (next[next.length - 1]?.tabId ?? null) : activeTabId;
       setActiveTabId(nextActive);
       saveDocTabsPref(next, nextActive);
-      if (next.length === 0) setMobilePane('chat');
       return next;
     });
   }
@@ -726,8 +712,6 @@ export function AiChatApp() {
         return;
       }
       setConversationId(created.conversationId);
-      setTitle(created.title);
-      setDrawerRefresh((n) => n + 1);
       try {
         sessionStorage.setItem(CONV_PREF, created.conversationId);
       } catch {
@@ -1085,7 +1069,6 @@ export function AiChatApp() {
           if (meta?.model) setLiveModelName(meta.model);
           if (meta?.conversationId && meta.conversationId !== conversationIdRef.current) {
             setConversationId(meta.conversationId);
-            setDrawerRefresh((n) => n + 1);
           }
           if (st === 'ended') {
             setVoiceMode((prev) => (prev === 'gemini_live' ? 'off' : prev));
@@ -1099,7 +1082,6 @@ export function AiChatApp() {
         onUiPatch: (patch) => {
           if (patch.openResources.length) applyOpenResources(patch.openResources);
           setDraftSyncTick((n) => n + 1);
-          setDrawerRefresh((n) => n + 1);
         },
         onTurnSaved: (saved) => {
           setMessages((prev) => {
@@ -1122,22 +1104,14 @@ export function AiChatApp() {
           });
           if (saved.openResources.length) applyOpenResources(saved.openResources);
           setDraftSyncTick((n) => n + 1);
-          setDrawerRefresh((n) => n + 1);
           window.setTimeout(() => setTurnSteps([]), 2200);
         },
         onFallbackHandsFree: ({ conversationId: fallbackConvId }) => {
           liveCallRef.current = null;
           if (fallbackConvId && fallbackConvId !== conversationIdRef.current) {
             setConversationId(fallbackConvId);
-            setDrawerRefresh((n) => n + 1);
           }
-          const fallbackMsg =
-            locale === 'en'
-              ? 'Gemini Live native audio endpoint is unavailable in this environment — seamlessly switched to Hands-Free Streaming Duplex.'
-              : locale === 'ja'
-                ? 'この環境では Gemini Live ネイティブ音声エンドポイントが未設定のため、自動的にハンズフリー連続音声対話へ切り替えました。'
-                : '此環境尚未開啟 Vertex Gemini Live 原生音訊端點，已自動無縫切換為「免持連續語音對話（逐字串流 ＋ 分句即時朗讀 ＋ 開口即打斷）」。';
-          void startHandsFreeMode(fallbackMsg);
+          void startHandsFreeMode();
         },
         onError: (msg) => {
           setError(msg);
@@ -1303,8 +1277,6 @@ export function AiChatApp() {
         }
         expectedConversation = created.conversationId;
         setConversationId(created.conversationId);
-        setTitle(created.title);
-        setDrawerRefresh((n) => n + 1);
         try {
           sessionStorage.setItem(CONV_PREF, created.conversationId);
         } catch {
@@ -1344,8 +1316,7 @@ export function AiChatApp() {
                     : t
                 )
               );
-              setDrawerRefresh((n) => n + 1);
-              setMobilePane('docs');
+              setDocsCollapsed(false);
             } else if (attached.error !== 'version_conflict') {
               setError(attached.message ?? attached.error);
             }
@@ -1355,7 +1326,7 @@ export function AiChatApp() {
 
       const turnAbort = new AbortController();
       turnAbortRef.current = turnAbort;
-      const shouldSpeakStream = autoSpeakReplies || voiceMode === 'handsfree';
+      const shouldSpeakStream = voiceMode === 'handsfree';
       const turnSpeaker = shouldSpeakStream
         ? createStreamingSentenceSpeaker({
             uiLocale: locale,
@@ -1461,7 +1432,6 @@ export function AiChatApp() {
       // missing when the model only describes/patches without emitting events,
       // and CustomForm must remount from DB data.
       setDraftSyncTick((n) => n + 1);
-      setDrawerRefresh((n) => n + 1);
       // Keep the finished timeline briefly, then clear so the next turn starts fresh.
       window.setTimeout(() => setTurnSteps([]), 2500);
     });
@@ -1486,257 +1456,74 @@ export function AiChatApp() {
 
   return (
     <SubmissionActionsProvider>
-    <main className="flex h-screen w-full max-w-none flex-col overflow-hidden text-base">
+    <main className="flex h-full min-h-0 w-full max-w-none flex-col overflow-hidden bg-white text-base">
       <div className="flex min-h-0 flex-1 flex-row gap-0">
-        <ConversationSidebar
-          collapsed={sidebarCollapsed}
-          width={sidebarWidth}
-          onCollapsedChange={(collapsed) => {
-            setSidebarCollapsed(collapsed);
-            saveSidebarCollapsedPref(SIDEBAR_PREF_USER, collapsed);
-          }}
-          mobileOpen={mobileDrawerOpen}
-          onMobileOpenChange={setMobileDrawerOpen}
-          activeId={conversationId}
-          refreshKey={drawerRefresh}
-          onSelect={(id) => {
-            bootGen.current += 1;
-            loadConversation({ conversationId: id });
-          }}
-          onDeleted={(deletedId) => {
-            if (deletedId === conversationId) {
-              try {
-                sessionStorage.removeItem(CONV_PREF);
-              } catch {
-                /* ignore */
-              }
-              bootGen.current += 1;
-              loadConversation({});
-            }
-          }}
-          onNew={() => {
-            if (pending || navPending) return;
-            setMobileDrawerOpen(false);
-            startNav(async () => {
-              const res = await createConversationAction();
-              if (!res.ok) {
-                setError(res.error);
-                return;
-              }
-              bootGen.current += 1;
-              loadConversation({ conversationId: res.conversationId });
-            });
-          }}
-        />
-        {!sidebarCollapsed && (
-          <div
-            className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-td-blue/20 md:block"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="調整對話清單寬度"
-            title="拖曳調整左側寬度"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              sidebarDragRef.current = { startX: e.clientX, startW: sidebarWidth };
-              const prevSelect = document.body.style.userSelect;
-              document.body.style.userSelect = 'none';
-              const onMove = (ev: MouseEvent) => {
-                if (!sidebarDragRef.current) return;
-                const next = sidebarDragRef.current.startW + (ev.clientX - sidebarDragRef.current.startX);
-                setSidebarWidth(Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, next)));
-              };
-              const onUp = () => {
-                sidebarDragRef.current = null;
-                document.body.style.userSelect = prevSelect;
-                setSidebarWidth((w) => {
-                  saveSidebarWidthPref(SIDEBAR_PREF_USER, w);
-                  return w;
-                });
-                window.removeEventListener('mousemove', onMove);
-                window.removeEventListener('mouseup', onUp);
-              };
-              window.addEventListener('mousemove', onMove);
-              window.addEventListener('mouseup', onUp);
-            }}
-          />
-        )}
-
-        <div className={`flex min-w-0 flex-1 flex-col px-3 pt-3 sm:px-4 ${showDocs ? '' : 'items-center'}`}>
-      {/* No docs pane: keep the whole thread (title + messages + composer) centered like Codex/Gemini. */}
-      <div className={`flex min-h-0 w-full flex-1 flex-col ${showDocs ? '' : 'max-w-[60rem]'}`}>
-      <header className="mb-3 flex flex-wrap items-center gap-2 border-b border-td-border pb-3">
-        <button
-          type="button"
-          className="btn-secondary text-base md:hidden"
-          aria-expanded={mobileDrawerOpen}
-          onClick={() => setMobileDrawerOpen(true)}
-        >
-          {t.aiChat.chatListTitle}
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold text-td-blue-dark">
-          {title === 'AI 助手' || title === '新對話' ? tr(title) : title}
-        </h1>
-        <RealtimeModeControls
-          locale={locale}
-          voiceMode={voiceMode}
-          autoSpeakReplies={autoSpeakReplies}
-          disabled={!statusMeta?.ok}
-          onToggleAutoSpeak={() => {
-            setAutoSpeakReplies((prev) => {
-              const next = !prev;
-              if (!next) {
-                sentenceSpeakerRef.current?.interrupt();
-                stopActiveSpeech();
-              }
-              return next;
-            });
-          }}
-          onToggleHandsFree={() => {
-            if (voiceMode === 'handsfree') {
-              stopAllRealtimeVoice();
-            } else {
-              void startHandsFreeMode();
-            }
-          }}
-          onToggleGeminiLive={() => {
-            if (voiceMode === 'gemini_live') {
-              stopAllRealtimeVoice();
-            } else {
-              void startGeminiLiveMode();
-            }
-          }}
-        />
-        {conversationId && (
-          <button
-            type="button"
-            className="rounded-lg border border-td-border bg-white px-3 py-1.5 text-xs font-semibold text-td-blue transition hover:bg-slate-50"
-            disabled={pending}
-            title={t.aiChat.briefingTitle}
-            onClick={() => {
-              startNav(async () => {
-                const res = await refreshWelcomeAction({ conversationId });
-                if (res.ok) {
-                  loadConversation({ conversationId });
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${showDocs ? '' : 'items-center'}`}>
+          <div className={`flex min-h-0 w-full flex-1 flex-col ${showDocs ? '' : 'max-w-[56rem]'}`}>
+            <div className="flex min-h-0 flex-1 gap-0">
+              <section
+                className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+                  showDocs ? 'w-full md:w-[min(100%,calc(100%-320px))] md:max-w-[var(--chat-max)]' : 'w-full'
+                }`}
+                style={
+                  showDocs
+                    ? ({ flex: '1 1 auto', '--chat-max': `calc(100% - ${docsWidth}px)` } as React.CSSProperties)
+                    : undefined
                 }
-              });
-            }}
-          >
-            {t.aiChat.briefingButton}
-          </button>
-        )}
-        {docsCollapsed && tabs.length > 0 && (
-          <button
-            type="button"
-            className="btn-secondary text-base"
-            onClick={() => setDocsCollapsed(false)}
-          >
-            顯示文件
-          </button>
-        )}
-      </header>
-
-      <div className="mb-2 flex gap-2 md:hidden">
-        <button
-          type="button"
-          className={mobilePane === 'chat' ? 'btn-primary' : 'btn-secondary'}
-          onClick={() => setMobilePane('chat')}
-        >
-          對話
-        </button>
-        <button
-          type="button"
-          className={mobilePane === 'docs' ? 'btn-primary' : 'btn-secondary'}
-          onClick={() => setMobilePane('docs')}
-          disabled={tabs.length === 0}
-        >
-          文件{tabs.length ? `（${tabs.length}）` : ''}
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 gap-0">
-        <section
-          className={`flex min-w-0 flex-col ${showDocs ? 'w-full md:w-[min(100%,calc(100%-320px))] md:max-w-[var(--chat-max)]' : 'w-full'} ${
-            mobilePane === 'chat' ? 'flex' : 'hidden md:flex'
-          }`}
-          // The docs pane only sits beside the chat from md up; on phones each pane is full width.
-          style={showDocs ? ({ flex: '1 1 auto', '--chat-max': `calc(100% - ${docsWidth}px)` } as React.CSSProperties) : undefined}
-        >
-          <div className="mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-td-border bg-white">
-            {voiceMode !== 'off' && (
-              <RealtimeCallDock
-                locale={locale}
-                voiceMode={voiceMode}
-                liveStatus={liveStatus}
-                handsFreeState={handsFreeState}
-                liveModelName={liveModelName}
-                fallbackNotice={fallbackNotice}
-                muted={callMuted}
-                micLevel={micLevel}
-                aiLevel={aiLevel}
-                userTranscript={liveUserTranscript}
-                aiTranscript={liveAiTranscript}
-                onToggleMute={toggleCallMute}
-                onSwitchMode={() => {
-                  if (voiceMode === 'gemini_live') {
-                    void startHandsFreeMode();
-                  } else {
-                    void startGeminiLiveMode();
-                  }
-                }}
-                onHangup={stopAllRealtimeVoice}
-              />
-            )}
-            {hasOlder && conversationId && messages[0] && (
-              <button
-                type="button"
-                className="border-b border-td-border px-3 py-2 text-base text-td-blue underline"
-                onClick={() => {
-                  const first = messages[0]!;
-                  startNav(async () => {
-                    const res = await loadOlderMessagesAction({
-                      conversationId,
-                      beforeCreatedAt: first.createdAt || new Date().toISOString(),
-                      beforeId: first.id,
-                    });
-                    if (!res.ok) {
-                      setError(res.error);
-                      return;
-                    }
-                    setHasOlder(res.hasOlder);
-                    setMessages((prev) => [
-                      ...res.messages.map((m) => ({
-                        id: m.id,
-                        role: m.role,
-                        text: m.text,
-                        toolsUsed: m.toolsUsed,
-                        blocks: m.blocks,
-                        createdAt: m.createdAt,
-                      })),
-                      ...prev,
-                    ]);
-                  });
-                }}
               >
-                載入更早訊息
-              </button>
-            )}
-            <div
-              ref={messagesRef}
-              onScroll={updateScrollToBottomState}
-              className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6"
-            >
-              {messages.map((m) => {
-                const isUser = m.role === 'user';
-                const isModel = m.role === 'model';
-                return (
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+                  {hasOlder && conversationId && messages[0] && (
+                    <button
+                      type="button"
+                      className="shrink-0 border-b border-td-border px-3 py-2 text-sm text-td-blue underline"
+                      onClick={() => {
+                        const first = messages[0]!;
+                        startNav(async () => {
+                          const res = await loadOlderMessagesAction({
+                            conversationId,
+                            beforeCreatedAt: first.createdAt || new Date().toISOString(),
+                            beforeId: first.id,
+                          });
+                          if (!res.ok) {
+                            setError(res.error);
+                            return;
+                          }
+                          setHasOlder(res.hasOlder);
+                          setMessages((prev) => [
+                            ...res.messages.map((m) => ({
+                              id: m.id,
+                              role: m.role,
+                              text: m.text,
+                              toolsUsed: m.toolsUsed,
+                              blocks: m.blocks,
+                              createdAt: m.createdAt,
+                            })),
+                            ...prev,
+                          ]);
+                        });
+                      }}
+                    >
+                      載入更早訊息
+                    </button>
+                  )}
                   <div
-                    key={m.id}
-                    className={
-                      isUser
-                        ? 'ml-auto flex w-fit max-w-[min(100%,45rem)] flex-col items-end gap-1'
-                        : 'mr-auto flex w-full max-w-[60rem] flex-col items-start gap-1'
-                    }
+                    ref={messagesRef}
+                    onScroll={updateScrollToBottomState}
+                    className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-y-contain px-3.5 py-4 sm:px-6 sm:py-5"
                   >
+                    {messages.map((m) => {
+                      const isUser = m.role === 'user';
+                      const isModel = m.role === 'model';
+                      return (
+                        <div
+                          key={m.id}
+                          id={m.id === 'live-inbox-briefing' ? 'msg-live-inbox-briefing' : undefined}
+                          className={
+                            isUser
+                              ? 'ml-auto flex w-fit max-w-[min(100%,45rem)] flex-col items-end gap-1'
+                              : 'mr-auto flex w-full max-w-[56rem] flex-col items-start gap-1'
+                          }
+                        >
                     <article
                       className={
                         isUser
@@ -1962,322 +1749,353 @@ export function AiChatApp() {
               {pending && turnSteps.length === 0 && !streamingReplyText && <ClaudeThinkingFallback />}
             </div>
 
-            <div className="relative border-t border-td-border p-3">
-              {showScrollToBottom && (
-                <button
-                  type="button"
-                  onClick={scrollToBottomFast}
-                  aria-label={t.aiChat.scrollToBottom}
-                  title={t.aiChat.scrollToBottom}
-                  className="
-                    absolute -top-11 left-1/2 z-20 flex h-9 w-9 -translate-x-1/2
-                    items-center justify-center rounded-full border
-                    border-slate-200/90 bg-white text-slate-800 shadow-md
-                    transition duration-150 hover:scale-105
-                    hover:border-slate-300 hover:bg-slate-50 active:scale-95
-                  "
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-4.5 w-4.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    aria-hidden
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 5v14m0 0l-6-6m6 6l6-6"
-                    />
-                  </svg>
-                </button>
-              )}
-              {boundDraft && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDraftMeta(boundDraft.draftId, {
-                        title: boundDraft.title,
-                        version: boundDraft.version,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full bg-td-blue-light/60 px-2.5 py-1 text-left font-medium text-td-blue-dark transition hover:bg-td-blue-light"
-                    title="點擊於右側開啟此草稿詳情"
-                  >
-                    <span>AI 目標草稿：{boundDraft.title}</span>
-                    <span className="rounded bg-white/90 px-1.5 py-0.5 text-xs font-semibold text-td-blue">
-                      詳情
-                    </span>
-                  </button>
-                  <button type="button" className="underline" onClick={() => setBoundDraft(null)}>
-                    解除
-                  </button>
-                  {activeTab?.resourceType === 'application_draft' &&
-                    activeTab.resourceId !== boundDraft.draftId && (
+                  {/* Permanently Bottom-Docked Gemini-Style Composer Area */}
+                  <div className="relative shrink-0 border-t border-slate-100 bg-white/95 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur sm:px-5">
+                    {showScrollToBottom && (
                       <button
                         type="button"
-                        className="underline"
-                        onClick={() =>
-                          setBoundDraft({
-                            draftId: activeTab.resourceId,
-                            title: activeTab.title,
-                            version: activeTab.version,
-                          })
-                        }
+                        onClick={scrollToBottomFast}
+                        aria-label={t.aiChat.scrollToBottom}
+                        title={t.aiChat.scrollToBottom}
+                        className="absolute -top-11 left-1/2 z-20 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-800 shadow-md transition duration-150 hover:scale-105 hover:border-slate-300 hover:bg-slate-50 active:scale-95"
                       >
-                        改以目前頁籤繼續
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4.5 w-4.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          aria-hidden
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 5v14m0 0l-6-6m6 6l6-6"
+                          />
+                        </svg>
                       </button>
                     )}
-                </div>
-              )}
-              {attachNotice && (
-                <p role="status" className="mb-1 text-sm text-emerald-800">
-                  {attachNotice}
-                </p>
-              )}
-              <ImageAttachmentStrip
-                items={attachments}
-                conversationId={conversationId}
-                draftId={boundDraft?.draftId ?? (activeTab?.resourceType === 'application_draft' ? activeTab.resourceId : null)}
-                draftTitle={boundDraft?.title ?? (activeTab?.resourceType === 'application_draft' ? activeTab.title : null)}
-                draftVersion={boundDraft?.version ?? (activeTab?.resourceType === 'application_draft' ? activeTab.version : null)}
-                onRemove={removeAttachment}
-                onRetry={retryAttachment}
-                onPatch={patchAttachment}
-                onEdit={setEditingPhoto}
-                onAttachedToDraft={({ draftId, version, clientAttachmentIds, notice }) => {
-                  // Only the files the server linked leave the strip; the rest stay visible.
-                  setAttachments((prev) => prev.filter((a) => !clientAttachmentIds.includes(a.clientAttachmentId)));
-                  setAttachNotice(notice);
-                  setBoundDraft((prev) => (prev && prev.draftId === draftId ? { ...prev, version } : prev));
-                  setTabs((prev) =>
-                    prev.map((t) => (t.resourceType === 'application_draft' && t.resourceId === draftId ? { ...t, version } : t))
-                  );
-                  setDrawerRefresh((n) => n + 1);
-                  setMobilePane('docs');
-                }}
-              />
-              {error && <p className="mb-2 text-base text-amber-800">{error}</p>}
-              {!statusMeta?.ok && (
-                <p className="mb-2 text-sm text-td-muted">語言模型尚未就緒時仍可查看對話與草稿庫。</p>
-              )}
-              {editingMessageId && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-3 py-1.5 text-sm text-td-blue-dark">
-                  <span>正在編輯先前訊息，送出後會再問一次助手</span>
-                  <button type="button" className="underline" onClick={cancelEdit}>
-                    取消
-                  </button>
-                </div>
-              )}
-              {replyingTo && !editingMessageId && (
-                <div className="mb-2 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-3 py-1.5 text-sm text-td-blue-dark">
-                  <div className="min-w-0">
-                    <p className="font-semibold">正在回覆助手訊息</p>
-                    <p className="mt-0.5 truncate text-td-muted">{replyingTo.preview}</p>
-                  </div>
-                  <button type="button" className="shrink-0 underline" onClick={cancelReply}>
-                    取消
-                  </button>
-                </div>
-              )}
-              <ChatComposer
-                inputRef={inputRef}
-                value={input}
-                onChange={setInput}
-                onSend={(overrideText) => onSend(overrideText)}
-                onFilesSelected={(files) => void onFilesSelected(files)}
-                disabled={pending || navPending}
-                pending={pending}
-                attachmentsBusy={attachmentsBusy}
-                sendDisabled={
-                  !conversationId ||
-                  pending ||
-                  attachmentsBusy ||
-                  (attachments.length > 0 && attachments.every((a) => a.status === 'failed' || a.status === 'blocked'))
-                }
-                sendTitle={attachmentsBusy ? '請等待檔案處理完成' : undefined}
-                placeholder={
-                  replyingTo
-                    ? t.aiChat.composerPlaceholder
-                    : editingMessageId
-                      ? t.aiChat.composerPlaceholder
-                      : t.aiChat.composerPlaceholder
-                }
-                sendLabel={
-                  pending
-                    ? t.common.processing
-                    : attachmentsBusy
-                      ? t.common.processing
-                      : t.aiChat.sendButton
-                }
-                modelLabel={statusMeta?.model ? String(statusMeta.model) : tr('AI 助手')}
-              />
-            </div>
-          </div>
-        </section>
 
-        {editingPhoto?.stagedId && (
-          <PhotoEditor
-            target={{
-              kind: 'staged',
-              sourceId: editingPhoto.stagedId,
-              fileName: editingPhoto.fileName,
-              originalUrl: `/api/ai-chat/staged/${editingPhoto.stagedId}?original=1&preview=1`,
-            }}
-            onClose={() => setEditingPhoto(null)}
-            onSaved={() => {
-              // The AI result described the previous picture: back to waiting for 確認並檢查.
-              patchAttachment(editingPhoto.clientAttachmentId, { status: 'scanned', invoice: null, edited: (editingPhoto.edited ?? 0) + 1, error: undefined });
-              setEditingPhoto(null);
-            }}
-          />
-        )}
+                    {voiceMode !== 'off' && (
+                      <RealtimeCallDock
+                        locale={locale}
+                        voiceMode={voiceMode}
+                        liveStatus={liveStatus}
+                        handsFreeState={handsFreeState}
+                        liveModelName={liveModelName}
+                        fallbackNotice={fallbackNotice}
+                        muted={callMuted}
+                        micLevel={micLevel}
+                        aiLevel={aiLevel}
+                        userTranscript={liveUserTranscript}
+                        aiTranscript={liveAiTranscript}
+                        onToggleMute={toggleCallMute}
+                        onHangup={stopAllRealtimeVoice}
+                      />
+                    )}
 
-        {showDocs && (
-          <>
-            <div
-              className="hidden w-1 cursor-col-resize bg-td-border md:block"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="調整文件區寬度"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                docsDragRef.current = { startX: e.clientX, startW: docsWidth };
-                const prevSelect = document.body.style.userSelect;
-                document.body.style.userSelect = 'none';
-                const onMove = (ev: MouseEvent) => {
-                  if (!docsDragRef.current) return;
-                  const delta = docsDragRef.current.startX - ev.clientX;
-                  setDocsWidth(Math.min(720, Math.max(280, docsDragRef.current.startW + delta)));
-                };
-                const onUp = () => {
-                  docsDragRef.current = null;
-                  document.body.style.userSelect = prevSelect;
-                  window.removeEventListener('mousemove', onMove);
-                  window.removeEventListener('mouseup', onUp);
-                };
-                window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', onUp);
-              }}
-            />
-            <aside
-              className={`w-full min-w-0 flex-col border border-td-border bg-white md:w-[var(--docs-w)] md:min-w-[280px] ${
-                mobilePane === 'docs' ? 'flex' : 'hidden md:flex'
-              }`}
-              style={{ '--docs-w': `${docsWidth}px` } as React.CSSProperties}
-              aria-label="文件工作區"
-            >
-              <div className="flex items-center gap-1 border-b border-td-border p-1" role="tablist">
-                <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-                  {tabs.map((t) => (
-                    <div key={t.tabId} className="flex shrink-0 items-center">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={t.tabId === activeTabId}
-                        className={`max-w-[10rem] truncate rounded px-2 py-1 text-sm ${
-                          t.tabId === activeTabId ? 'bg-td-blue-light font-semibold' : 'hover:bg-slate-50'
-                        }`}
-                        onClick={() => {
-                          setActiveTabId(t.tabId);
-                          saveDocTabsPref(tabs, t.tabId);
-                        }}
-                      >
-                        {t.title}
-                        {t.saveState === 'dirty' ? ' •' : ''}
-                      </button>
-                      <button
-                        type="button"
-                        className="px-1 text-td-muted"
-                        aria-label={`關閉 ${t.title}`}
-                        onClick={() => closeTab(t.tabId)}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 rounded px-2 py-1 text-sm text-td-muted hover:bg-slate-50"
-                  aria-label="收合文件區"
-                  title="收合文件區"
-                  onClick={() => setDocsCollapsed(true)}
-                >
-                  »
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {activeTab?.resourceType === 'application_draft' && conversationId && (
-                  <DraftPanel
-                    draftId={activeTab.resourceId}
-                    conversationId={conversationId}
-                    refreshKey={`${activeTab.version ?? 0}:${draftSyncTick}`}
-                    allowRemoteRefresh={activeTab.saveState === 'clean'}
-                    onDirtyChange={(dirty) =>
-                      setTabs((prev) =>
-                        prev.map((t) =>
-                          t.tabId === activeTab.tabId
-                            ? { ...t, saveState: dirty ? 'dirty' : 'clean' }
-                            : t
-                        )
-                      )
-                    }
-                    onLoadState={(state, err) =>
-                      setTabs((prev) =>
-                        prev.map((t) =>
-                          t.tabId === activeTab.tabId
-                            ? {
-                                ...t,
-                                loadState: state,
-                                errorMessage: err,
+                    {docsCollapsed && tabs.length > 0 && !boundDraft && (
+                      <div className="mb-2 flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setDocsCollapsed(false)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-td-blue-dark transition hover:bg-td-blue-light hover:text-td-blue"
+                        >
+                          <span>開啟單據詳情（{activeTab?.title ?? tabs[0]?.title}）</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {boundDraft && (
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDraftMeta(boundDraft.draftId, {
+                              title: boundDraft.title,
+                              version: boundDraft.version,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-full bg-td-blue-light/60 px-2.5 py-1 text-left font-medium text-td-blue-dark transition hover:bg-td-blue-light"
+                          title="點擊開啟此草稿詳情"
+                        >
+                          <span>AI 目標草稿：{boundDraft.title}</span>
+                          <span className="rounded bg-white/90 px-1.5 py-0.5 text-xs font-semibold text-td-blue">
+                            詳情
+                          </span>
+                        </button>
+                        <button type="button" className="underline" onClick={() => setBoundDraft(null)}>
+                          解除
+                        </button>
+                        {activeTab?.resourceType === 'application_draft' &&
+                          activeTab.resourceId !== boundDraft.draftId && (
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={() =>
+                                setBoundDraft({
+                                  draftId: activeTab.resourceId,
+                                  title: activeTab.title,
+                                  version: activeTab.version,
+                                })
                               }
-                            : t
-                        )
-                      )
-                    }
-                    onVersionChange={(draft) =>
-                      setTabs((prev) =>
-                        prev.map((t) =>
-                          t.tabId === activeTab.tabId
-                            ? { ...t, version: draft.version, saveState: 'clean' }
-                            : t
-                        )
-                      )
-                    }
-                    onSubmitted={(info) => {
-                      setBoundDraft(null);
-                      applyOpenResources([
-                        {
-                          type: 'open_resource',
-                          resourceType: 'form_submission',
-                          resourceId: info.submissionId,
-                          title: info.formNumber,
-                          operation: 'submitted',
-                          formKey: info.formKey,
-                          status: 'submitted',
-                        },
-                      ]);
-                      setTabs((prev) => prev.filter((t) => t.tabId !== activeTab.tabId));
+                            >
+                              改以目前頁籤繼續
+                            </button>
+                          )}
+                      </div>
+                    )}
+                    {attachNotice && (
+                      <p role="status" className="mb-1 text-sm text-emerald-800">
+                        {attachNotice}
+                      </p>
+                    )}
+                    <ImageAttachmentStrip
+                      items={attachments}
+                      conversationId={conversationId}
+                      draftId={boundDraft?.draftId ?? (activeTab?.resourceType === 'application_draft' ? activeTab.resourceId : null)}
+                      draftTitle={boundDraft?.title ?? (activeTab?.resourceType === 'application_draft' ? activeTab.title : null)}
+                      draftVersion={boundDraft?.version ?? (activeTab?.resourceType === 'application_draft' ? activeTab.version : null)}
+                      onRemove={removeAttachment}
+                      onRetry={retryAttachment}
+                      onPatch={patchAttachment}
+                      onEdit={setEditingPhoto}
+                      onAttachedToDraft={({ draftId, version, clientAttachmentIds, notice }) => {
+                        setAttachments((prev) => prev.filter((a) => !clientAttachmentIds.includes(a.clientAttachmentId)));
+                        setAttachNotice(notice);
+                        setBoundDraft((prev) => (prev && prev.draftId === draftId ? { ...prev, version } : prev));
+                        setTabs((prev) =>
+                          prev.map((t) => (t.resourceType === 'application_draft' && t.resourceId === draftId ? { ...t, version } : t))
+                        );
+                        setDocsCollapsed(false);
+                      }}
+                    />
+                    {error && <p className="mb-2 text-sm text-amber-800">{error}</p>}
+                    {!statusMeta?.ok && statusMeta !== null && (
+                      <p className="mb-2 text-xs text-td-muted">語言模型尚未就緒時仍可查看待簽核單據與草稿庫。</p>
+                    )}
+                    {editingMessageId && (
+                      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-3 py-1.5 text-sm text-td-blue-dark">
+                        <span>正在編輯先前訊息，送出後會再問一次助手</span>
+                        <button type="button" className="underline" onClick={cancelEdit}>
+                          取消
+                        </button>
+                      </div>
+                    )}
+                    {replyingTo && !editingMessageId && (
+                      <div className="mb-2 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-3 py-1.5 text-sm text-td-blue-dark">
+                        <div className="min-w-0">
+                          <p className="font-semibold">正在回覆助手訊息</p>
+                          <p className="mt-0.5 truncate text-td-muted">{replyingTo.preview}</p>
+                        </div>
+                        <button type="button" className="shrink-0 underline" onClick={cancelReply}>
+                          取消
+                        </button>
+                      </div>
+                    )}
+                    <ChatComposer
+                      inputRef={inputRef}
+                      value={input}
+                      onChange={setInput}
+                      onSend={(overrideText) => onSend(overrideText)}
+                      onFilesSelected={(files) => void onFilesSelected(files)}
+                      disabled={pending || navPending}
+                      pending={pending}
+                      attachmentsBusy={attachmentsBusy}
+                      hasAttachments={attachments.length > 0}
+                      liveCallActive={voiceMode !== 'off'}
+                      liveCallDisabled={statusMeta !== null && !statusMeta.ok}
+                      onToggleLiveCall={() => {
+                        if (voiceMode !== 'off') {
+                          stopAllRealtimeVoice();
+                        } else {
+                          void startGeminiLiveMode();
+                        }
+                      }}
+                      sendDisabled={
+                        !conversationId ||
+                        pending ||
+                        attachmentsBusy ||
+                        (attachments.length > 0 && attachments.every((a) => a.status === 'failed' || a.status === 'blocked'))
+                      }
+                      sendTitle={attachmentsBusy ? '請等待檔案處理完成' : undefined}
+                      placeholder={t.aiChat.composerPlaceholder}
+                      sendLabel={
+                        pending
+                          ? t.common.processing
+                          : attachmentsBusy
+                            ? t.common.processing
+                            : t.aiChat.sendButton
+                      }
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {editingPhoto?.stagedId && (
+                <PhotoEditor
+                  target={{
+                    kind: 'staged',
+                    sourceId: editingPhoto.stagedId,
+                    fileName: editingPhoto.fileName,
+                    originalUrl: `/api/ai-chat/staged/${editingPhoto.stagedId}?original=1&preview=1`,
+                  }}
+                  onClose={() => setEditingPhoto(null)}
+                  onSaved={() => {
+                    patchAttachment(editingPhoto.clientAttachmentId, { status: 'scanned', invoice: null, edited: (editingPhoto.edited ?? 0) + 1, error: undefined });
+                    setEditingPhoto(null);
+                  }}
+                />
+              )}
+
+              {showDocs && (
+                <>
+                  <div
+                    className="hidden w-1 cursor-col-resize bg-td-border md:block"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="調整文件區寬度"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      docsDragRef.current = { startX: e.clientX, startW: docsWidth };
+                      const prevSelect = document.body.style.userSelect;
+                      document.body.style.userSelect = 'none';
+                      const onMove = (ev: MouseEvent) => {
+                        if (!docsDragRef.current) return;
+                        const delta = docsDragRef.current.startX - ev.clientX;
+                        setDocsWidth(Math.min(720, Math.max(280, docsDragRef.current.startW + delta)));
+                      };
+                      const onUp = () => {
+                        docsDragRef.current = null;
+                        document.body.style.userSelect = prevSelect;
+                        window.removeEventListener('mousemove', onMove);
+                        window.removeEventListener('mouseup', onUp);
+                      };
+                      window.addEventListener('mousemove', onMove);
+                      window.addEventListener('mouseup', onUp);
                     }}
                   />
-                )}
-                {activeTab?.resourceType === 'form_submission' && (
-                  <SubmissionPanel
-                    submissionId={activeTab.resourceId}
-                    focusApprove={activeTab.status === 'approve'}
-                    conversationId={conversationId}
-                    onDraftOpened={openDraftMeta}
-                  />
-                )}
-              </div>
-            </aside>
-          </>
-        )}
-      </div>
-      </div>
+                  <aside
+                    className="fixed inset-0 z-50 flex w-full min-w-0 flex-col bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[var(--docs-w)] md:min-w-[280px] md:border-l md:border-td-border md:pb-0 md:pt-0"
+                    style={{ '--docs-w': `${docsWidth}px` } as React.CSSProperties}
+                    aria-label="單據詳情工作區"
+                  >
+                    <div className="flex items-center gap-1.5 border-b border-td-border px-2 py-1.5" role="tablist">
+                      <button
+                        type="button"
+                        onClick={() => setDocsCollapsed(true)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark hover:bg-slate-50 md:hidden"
+                      >
+                        ← 返回對話
+                      </button>
+                      <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                        {tabs.map((t) => (
+                          <div key={t.tabId} className="flex shrink-0 items-center">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={t.tabId === activeTabId}
+                              className={`max-w-[10rem] truncate rounded px-2 py-1 text-sm ${
+                                t.tabId === activeTabId ? 'bg-td-blue-light font-semibold' : 'hover:bg-slate-50'
+                              }`}
+                              onClick={() => {
+                                setActiveTabId(t.tabId);
+                                saveDocTabsPref(tabs, t.tabId);
+                              }}
+                            >
+                              {t.title}
+                              {t.saveState === 'dirty' ? ' •' : ''}
+                            </button>
+                            <button
+                              type="button"
+                              className="px-1 text-td-muted"
+                              aria-label={`關閉 ${t.title}`}
+                              onClick={() => closeTab(t.tabId)}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="hidden shrink-0 rounded px-2 py-1 text-sm text-td-muted hover:bg-slate-50 md:inline-flex"
+                        aria-label="收合詳情區"
+                        title="收合詳情區"
+                        onClick={() => setDocsCollapsed(true)}
+                      >
+                        »
+                      </button>
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                      {activeTab?.resourceType === 'application_draft' && conversationId && (
+                        <DraftPanel
+                          draftId={activeTab.resourceId}
+                          conversationId={conversationId}
+                          refreshKey={`${activeTab.version ?? 0}:${draftSyncTick}`}
+                          allowRemoteRefresh={activeTab.saveState === 'clean'}
+                          onDirtyChange={(dirty) =>
+                            setTabs((prev) =>
+                              prev.map((t) =>
+                                t.tabId === activeTab.tabId
+                                  ? { ...t, saveState: dirty ? 'dirty' : 'clean' }
+                                  : t
+                              )
+                            )
+                          }
+                          onLoadState={(state, err) =>
+                            setTabs((prev) =>
+                              prev.map((t) =>
+                                t.tabId === activeTab.tabId
+                                  ? {
+                                      ...t,
+                                      loadState: state,
+                                      errorMessage: err,
+                                    }
+                                  : t
+                              )
+                            )
+                          }
+                          onVersionChange={(draft) =>
+                            setTabs((prev) =>
+                              prev.map((t) =>
+                                t.tabId === activeTab.tabId
+                                  ? { ...t, version: draft.version, saveState: 'clean' }
+                                  : t
+                              )
+                            )
+                          }
+                          onSubmitted={(info) => {
+                            setBoundDraft(null);
+                            applyOpenResources([
+                              {
+                                type: 'open_resource',
+                                resourceType: 'form_submission',
+                                resourceId: info.submissionId,
+                                title: info.formNumber,
+                                operation: 'submitted',
+                                formKey: info.formKey,
+                                status: 'submitted',
+                              },
+                            ]);
+                            setTabs((prev) => prev.filter((t) => t.tabId !== activeTab.tabId));
+                          }}
+                        />
+                      )}
+                      {activeTab?.resourceType === 'form_submission' && (
+                        <SubmissionPanel
+                          submissionId={activeTab.resourceId}
+                          focusApprove={activeTab.status === 'approve'}
+                          conversationId={conversationId}
+                          onDraftOpened={openDraftMeta}
+                        />
+                      )}
+                    </div>
+                  </aside>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </main>

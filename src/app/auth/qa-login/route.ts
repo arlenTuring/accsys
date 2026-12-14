@@ -275,7 +275,7 @@ export async function POST(request: NextRequest) {
     return noStore(qaErrorRedirect(cfg.appOrigin, outcome.kind, returnTo));
   }
 
-  const destination = returnTo && returnTo !== DEFAULT_AFTER_LOGIN ? returnTo : '/approvals';
+  const destination = returnTo || DEFAULT_AFTER_LOGIN;
   const res = redirectTo(cfg, destination);
   setSessionCookie(res, cfg, outcome.token);
   return noStore(res);

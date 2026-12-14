@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'ACCSYS 電子採購與簽核系統',
     short_name: 'ACCSYS',
     description: '台灣智慧駕駛（Turing Drive）內部電子採購、表單簽核與 AI 協作平台',
-    start_url: '/applications',
+    start_url: '/tools/ai-chat',
     scope: '/',
     display: 'standalone',
     orientation: 'any',

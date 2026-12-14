@@ -103,6 +103,10 @@ type Props = {
   sendLabel?: string;
   modelLabel?: string;
   quickPrompts?: Array<{ id: string; label: string; prompt: string }>;
+  hasAttachments?: boolean;
+  liveCallActive?: boolean;
+  liveCallDisabled?: boolean;
+  onToggleLiveCall?: () => void;
 };
 
 export function ChatComposer({
@@ -118,8 +122,10 @@ export function ChatComposer({
   attachmentsBusy = false,
   placeholder = '輸入訊息或拖入檔案…',
   sendLabel = '傳送',
-  modelLabel = 'Gemini',
-  quickPrompts,
+  hasAttachments = false,
+  liveCallActive = false,
+  liveCallDisabled = false,
+  onToggleLiveCall,
 }: Props) {
   const { t, locale } = useI18n();
   const [dragging, setDragging] = useState(false);
@@ -127,7 +133,6 @@ export function ChatComposer({
   const [transcribing, setTranscribing] = useState(false);
   const [speechHint, setSpeechHint] = useState<string | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const [quickPromptsOpen, setQuickPromptsOpen] = useState(false);
   const isComposingRef = useRef(false);
   const lastCompositionEndAtRef = useRef(0);
   const dragDepthRef = useRef(0);
@@ -152,7 +157,13 @@ export function ChatComposer({
   useLayoutEffect(() => {
     latestValueRef.current = value;
     onSendRef.current = onSend;
-  }, [value, onSend]);
+    const el = inputRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      const nextH = Math.max(40, Math.min(136, el.scrollHeight));
+      el.style.height = `${nextH}px`;
+    }
+  }, [value, onSend, inputRef]);
   const WAVE_SLOTS = 64;
   const [waveBars, setWaveBars] = useState<number[]>(() => Array.from({ length: WAVE_SLOTS }, () => 0));
   const [waveTick, setWaveTick] = useState(0);
@@ -691,9 +702,22 @@ export function ChatComposer({
     }
   }
 
+  const hasSendableContent = Boolean(value.trim()) || hasAttachments;
+  const liveButtonTitle = liveCallActive
+    ? locale === 'en'
+      ? 'End Live Voice Call'
+      : locale === 'ja'
+        ? 'Live 通話を終了'
+        : '結束即時語音通話'
+    : locale === 'en'
+      ? 'Start Live Voice Call'
+      : locale === 'ja'
+        ? 'Live リアルタイム音声通話'
+        : '開啟即時語音通話';
+
   return (
     <div
-      className={`relative rounded-2xl border bg-white shadow-[0_8px_28px_rgba(15,23,42,0.08)] transition-[box-shadow,border-color,background-color] ${
+      className={`relative rounded-[1.85rem] border bg-white px-2.5 py-1.5 shadow-[0_6px_24px_rgba(15,23,42,0.08)] transition-[box-shadow,border-color,background-color] ${
         dragging
           ? 'border-td-blue bg-td-blue-light/40 shadow-[0_8px_28px_rgba(37,99,235,0.18)]'
           : 'border-td-border'
@@ -704,7 +728,7 @@ export function ChatComposer({
       onDrop={handleDrop}
     >
       {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-td-blue bg-td-blue-light/50">
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[1.85rem] border-2 border-dashed border-td-blue bg-td-blue-light/50">
           <p className="text-base font-medium text-td-blue-dark">放開以上傳檔案</p>
         </div>
       )}
@@ -763,63 +787,23 @@ export function ChatComposer({
         </div>
       )}
 
-      <textarea
-        ref={inputRef}
-        className="min-h-[3.25rem] w-full resize-none border-0 bg-transparent px-4 pb-2 pt-3 text-base text-td-blue-dark outline-none placeholder:text-td-muted"
-        rows={2}
-        value={value}
-        onCompositionStart={() => {
-          isComposingRef.current = true;
-        }}
-        onCompositionEnd={(e) => {
-          isComposingRef.current = false;
-          lastCompositionEndAtRef.current = e.timeStamp;
-        }}
-        onChange={(e) => {
-          const next = e.target.value;
-          const caret = e.target.selectionStart;
-          if (listening) {
-            // Treat manual edits/deletions while recording as the new baseline and ignore prior speech segments.
-            baseBeforeSpeechRef.current = next;
-            skipBelowIndexRef.current = Math.max(0, lastResultLenRef.current - 1);
-            skippedLeadingTextRef.current = latestRowTranscriptRef.current;
-          }
-          onChange(next);
-          refreshMentionFromTextarea(next, caret);
-        }}
-        onFocus={(e) => {
-          ensureRosterLoaded();
-          refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
-        }}
-        onClick={(e) => {
-          ensureRosterLoaded();
-          refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
-        }}
-        onKeyUp={(e) => {
-          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-            refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
-          }
-        }}
-        onBlur={() => {
-          isComposingRef.current = false;
-          setTimeout(() => setMentionState(null), 150);
-        }}
-        onPaste={handlePaste}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        aria-label="訊息"
-        disabled={disabled}
-      />
-
       {listening ? (
         <div
           role="status"
           aria-label="語音錄製中"
-          className="flex items-center gap-2.5 border-t border-td-border px-3 py-2"
+          className="flex min-h-10 items-center gap-2 px-1 py-0.5"
         >
+          <textarea
+            ref={inputRef}
+            className="sr-only"
+            rows={1}
+            value={value}
+            readOnly
+            aria-hidden
+          />
           <button
             type="button"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-td-blue-dark hover:bg-slate-200"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-td-blue-dark hover:bg-slate-200"
             aria-label="取消語音輸入"
             title="取消這次語音輸入"
             onClick={() => stopListening({ cancel: true })}
@@ -839,8 +823,6 @@ export function ChatComposer({
             aria-hidden
           >
             {waveBars.map((lvl, idx) => {
-              // Gentle travelling ripple on the right half so the user always sees live motion,
-              // plus strong vertical bars whenever the microphone picks up speech.
               const tailWeight = Math.max(0, (idx - WAVE_SLOTS * 0.35) / (WAVE_SLOTS * 0.65));
               const idleWave =
                 tailWeight * (0.14 + 0.1 * Math.sin(waveTick * 0.45 - idx * 0.55));
@@ -849,23 +831,8 @@ export function ChatComposer({
               const h = isActive ? Math.max(4, Math.min(24, Math.round(3 + effective * 21))) : 3;
               const y = (28 - h) / 2;
               const x = idx * 6 + 1.5;
-              const fill =
-                lvl > 0.06
-                  ? '#334155'
-                  : isActive
-                    ? '#64748b'
-                    : '#cbd5e1';
-              return (
-                <rect
-                  key={idx}
-                  x={x}
-                  y={y}
-                  width={3}
-                  height={h}
-                  rx={1.5}
-                  fill={fill}
-                />
-              );
+              const fill = lvl > 0.06 ? '#334155' : isActive ? '#64748b' : '#cbd5e1';
+              return <rect key={idx} x={x} y={y} width={3} height={h} rx={1.5} fill={fill} />;
             })}
           </svg>
 
@@ -876,7 +843,7 @@ export function ChatComposer({
 
           <button
             type="button"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-td-blue-dark hover:bg-slate-300"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-td-blue-dark hover:bg-slate-300"
             aria-label="停止錄音"
             title="停止錄音（保留文字）"
             onClick={() => stopListening()}
@@ -888,7 +855,7 @@ export function ChatComposer({
 
           <button
             type="button"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-td-blue-dark text-white hover:opacity-90 disabled:opacity-40"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-td-blue text-white hover:bg-[#0F4BC4] disabled:opacity-40"
             aria-label={t.aiChat.voiceStopTitle}
             title={t.aiChat.voiceStopTitle}
             disabled={disabled || pending}
@@ -903,141 +870,194 @@ export function ChatComposer({
           </button>
         </div>
       ) : (
-        <div className="space-y-2 px-2 pb-2">
-          {/* Expandable Quick Prompts Panel */}
-          {quickPromptsOpen && (
-            <div className="rounded-card border border-td-border bg-[#F8FAFC] p-2.5">
-              <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-td-blue-dark">
-                  {t.aiChat.quickPromptsHeader}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuickPromptsOpen(false)}
-                  className="rounded px-1.5 py-0.5 text-xs text-td-muted hover:bg-slate-200/60 hover:text-td-blue-dark"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(quickPrompts ?? t.aiChat.quickPrompts).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={disabled || pending || attachmentsBusy}
-                    onClick={() => {
-                      setQuickPromptsOpen(false);
-                      onSend(item.prompt);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:bg-[#EFF6FF] hover:text-td-blue disabled:opacity-50"
-                  >
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+        <div className="flex items-end gap-1.5">
+          {/* Left: Gemini-style + Attachment button */}
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-td-blue-dark transition hover:bg-slate-100 disabled:opacity-50"
+            aria-label={t.aiChat.attachFileTitle}
+            title={t.aiChat.attachFileTitle}
+            disabled={disabled}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+              <path
+                fill="currentColor"
+                d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"
+              />
+            </svg>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            multiple
+            disabled={disabled}
+            onChange={(e) => {
+              onFilesSelected(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
+          {/* Center: Auto-growing input field */}
+          <textarea
+            ref={inputRef}
+            className="max-h-36 min-h-10 min-w-0 flex-1 resize-none border-0 bg-transparent px-1.5 py-2 text-base leading-6 text-td-blue-dark outline-none placeholder:text-td-muted"
+            rows={1}
+            value={value}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              lastCompositionEndAtRef.current = e.timeStamp;
+            }}
+            onChange={(e) => {
+              const next = e.target.value;
+              const caret = e.target.selectionStart;
+              if (listening) {
+                baseBeforeSpeechRef.current = next;
+                skipBelowIndexRef.current = Math.max(0, lastResultLenRef.current - 1);
+                skippedLeadingTextRef.current = latestRowTranscriptRef.current;
+              }
+              onChange(next);
+              refreshMentionFromTextarea(next, caret);
+            }}
+            onFocus={(e) => {
+              ensureRosterLoaded();
+              refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
+            }}
+            onClick={(e) => {
+              ensureRosterLoaded();
+              refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
+            }}
+            onKeyUp={(e) => {
+              if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+                refreshMentionFromTextarea(e.currentTarget.value, e.currentTarget.selectionStart);
+              }
+            }}
+            onBlur={() => {
+              isComposingRef.current = false;
+              setTimeout(() => setMentionState(null), 150);
+            }}
+            onPaste={handlePaste}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            aria-label="訊息"
+            disabled={disabled}
+          />
+
+          {/* Right 1: Voice Input (Speech-to-Text Microphone) */}
+          <button
+            type="button"
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+              transcribing
+                ? 'bg-td-blue-light text-td-blue'
+                : 'text-td-blue-dark hover:bg-slate-100'
+            } disabled:opacity-40`}
+            aria-label={t.aiChat.voiceStartTitle}
+            aria-pressed={false}
+            title={t.aiChat.voiceStartTitle}
+            disabled={disabled || pending || transcribing || liveCallActive}
+            onClick={() => void requestMicAndStart()}
+          >
+            {transcribing ? (
+              <span
+                className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                aria-hidden
+              />
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                <path
+                  fill="currentColor"
+                  d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
+                />
+              </svg>
+            )}
+          </button>
+
+          {/* Right 2 (Right next to Voice Input, Gemini-style): Single Live Voice Call button (or Send when text/files entered) */}
+          {hasSendableContent && (
+            <button
+              type="button"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-td-blue text-white shadow-xs transition hover:bg-[#0F4BC4] disabled:cursor-wait disabled:opacity-50"
+              disabled={sendDisabled}
+              aria-label={sendLabel}
+              title={sendTitle || sendLabel}
+              onClick={() => onSend()}
+            >
+              {pending || attachmentsBusy ? (
+                <span
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
+                  aria-hidden
+                />
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                  <path
+                    fill="currentColor"
+                    d="M11 19V7.83l-4.88 4.88L4.7 11.3 12 4l7.3 7.3-1.42 1.41L13 7.83V19z"
+                  />
+                </svg>
+              )}
+            </button>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-muted transition hover:border-td-blue hover:bg-[#F8FAFC] hover:text-td-blue-dark disabled:opacity-50"
-                aria-label={t.aiChat.attachFileTitle}
-                title={t.aiChat.attachFileTitle}
-                disabled={disabled}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-                  <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+          {(!hasSendableContent || liveCallActive) && onToggleLiveCall && (
+            <button
+              type="button"
+              aria-pressed={liveCallActive}
+              aria-label={liveButtonTitle}
+              title={liveButtonTitle}
+              disabled={!liveCallActive && (disabled || liveCallDisabled)}
+              onClick={onToggleLiveCall}
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-xs transition disabled:opacity-45 ${
+                liveCallActive
+                  ? 'bg-red-600 text-white ring-4 ring-red-600/20 hover:bg-red-700'
+                  : 'bg-td-blue text-white hover:bg-[#0F4BC4]'
+              }`}
+            >
+              {liveCallActive ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4.5 w-4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                multiple
-                disabled={disabled}
-                onChange={(e) => {
-                  onFilesSelected(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-
-              {/* Quick Prompts Toggle Icon Button (Structured Template List) */}
-              <button
-                type="button"
-                aria-expanded={quickPromptsOpen}
-                aria-label={t.aiChat.quickPromptsTitle}
-                title={t.aiChat.quickPromptsTitle}
-                disabled={disabled}
-                onClick={() => setQuickPromptsOpen((v) => !v)}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition disabled:opacity-50 ${
-                  quickPromptsOpen
-                    ? 'border-td-blue bg-td-blue text-white'
-                    : 'border-[#CBD5E1] bg-white text-td-muted hover:border-td-blue hover:bg-[#F8FAFC] hover:text-td-blue'
-                }`}
-              >
-                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h12M4 10h12M4 14h8" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="hidden rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-medium text-td-muted sm:inline">
-                {modelLabel}
-              </span>
-              <button
-                type="button"
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
-                  transcribing
-                    ? 'bg-td-blue-light text-td-blue-dark'
-                    : 'text-td-muted hover:bg-slate-100 hover:text-td-blue-dark'
-                } disabled:opacity-50`}
-                aria-label={t.aiChat.voiceStartTitle}
-                aria-pressed={false}
-                title={t.aiChat.voiceStartTitle}
-                disabled={disabled || pending || transcribing}
-                onClick={() => void requestMicAndStart()}
-              >
-                {transcribing ? (
-                  <span
-                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-                    aria-hidden
+              ) : (
+                /* Gemini-style Live Voice Speaking Waveform Icon */
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M4 12h1.5M8.5 7.5v9M12.5 5v14M16.5 8.5v7M20 12h-1"
                   />
-                ) : (
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-                    <path
-                      fill="currentColor"
-                      d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
-                    />
-                  </svg>
-                )}
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-8 min-w-9 items-center justify-center rounded-md bg-td-blue px-3.5 text-xs font-semibold text-white transition hover:bg-td-blue-hover disabled:cursor-wait disabled:opacity-50"
-                disabled={sendDisabled}
-                title={sendTitle}
-                onClick={() => onSend()}
-              >
-                {pending ? '…' : attachmentsBusy ? t.common.processing : sendLabel}
-              </button>
-            </div>
-          </div>
+                </svg>
+              )}
+            </button>
+          )}
         </div>
       )}
 
       {transcribing && (
-        <p role="status" className="border-t border-td-border px-3 py-1.5 text-xs text-td-blue-dark">
+        <p role="status" className="mt-1 border-t border-slate-100 px-3 pt-1.5 text-xs text-td-blue-dark">
           正在透過 Gemini 將語音轉成文字…
         </p>
       )}
       {speechHint && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border px-3 py-1.5 text-xs text-td-muted"
+          className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 pt-1.5 text-xs text-td-muted"
         >
           <span>{speechHint}</span>
           {permissionDenied && (

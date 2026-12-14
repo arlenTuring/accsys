@@ -45,7 +45,11 @@ import {
   type AiChatActionResult,
   type AssistantTurnInput,
 } from './turn';
-import { buildWelcomeSummary, welcomeClientMessageId } from './welcome';
+import {
+  buildWelcomeSummary,
+  WELCOME_CLIENT_MESSAGE_ID_PREFIX,
+  welcomeClientMessageId,
+} from './welcome';
 import { saveDraftFromPanel, summarizeDrafts, type PanelSaveResult } from './draft-work';
 import {
   chooseFormCard,
@@ -208,7 +212,7 @@ export async function bootstrapAssistantConversation(input?: {
 
   let conversation: ConversationRow | null = null;
   if (input?.forceNew) {
-    conversation = await getOrReuseBlankConversation(employee.id, { ensureWelcome: true });
+    conversation = await getOrReuseBlankConversation(employee.id, { ensureWelcome: false });
   } else if (input?.conversationId) {
     const owned = await getOwnedConversation(employee.id, input.conversationId);
     conversation = owned ?? (await listRecentConversation(employee.id));
@@ -217,32 +221,47 @@ export async function bootstrapAssistantConversation(input?: {
   }
 
   if (!conversation) {
-    return {
-      ok: true,
-      conversationId: null,
-      title: '新對話',
-      messages: [],
-      hasOlder: false,
-      welcomeInserted: false,
-    };
+    conversation = await createConversation(employee.id, 'AI 助手');
   }
 
-  const firstPage = await listMessages(conversation.id, employee.id, 40);
+  const [firstPage, liveSummary] = await Promise.all([
+    listMessages(conversation.id, employee.id, 40),
+    buildWelcomeSummary(conversation.id),
+  ]);
 
-  return {
-    ok: true,
-    conversationId: conversation.id,
-    title: conversation.title,
-    messages: firstPage.messages.map((m) => ({
+  const historyMessages = firstPage.messages
+    .filter(
+      (m) =>
+        !(
+          typeof m.clientMessageId === 'string' &&
+          m.clientMessageId.startsWith(WELCOME_CLIENT_MESSAGE_ID_PREFIX)
+        ),
+    )
+    .map((m) => ({
       id: m.id,
       role: m.role,
       text: m.contentText,
       toolsUsed: m.toolsUsed,
       blocks: sanitizeBlocks(m.blocks, conversation.id),
       createdAt: m.createdAt.toISOString(),
-    })),
+    }));
+
+  const liveBriefingMessage = {
+    id: 'live-inbox-briefing',
+    role: 'model' as const,
+    text: liveSummary.text,
+    toolsUsed: [] as string[],
+    blocks: sanitizeBlocks(liveSummary.blocks, conversation.id),
+    createdAt: liveSummary.fetchedAt,
+  };
+
+  return {
+    ok: true,
+    conversationId: conversation.id,
+    title: conversation.title,
+    messages: [...historyMessages, liveBriefingMessage],
     hasOlder: firstPage.hasOlder,
-    welcomeInserted: false,
+    welcomeInserted: true,
   };
 }
 

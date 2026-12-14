@@ -166,7 +166,6 @@ export function RealtimeCallDock({
   userTranscript,
   aiTranscript,
   onToggleMute,
-  onSwitchMode,
   onHangup,
 }: {
   locale: Locale;
@@ -181,7 +180,6 @@ export function RealtimeCallDock({
   userTranscript: string;
   aiTranscript: string;
   onToggleMute: () => void;
-  onSwitchMode: () => void;
   onHangup: () => void;
 }) {
   const [elapsedState, setElapsedState] = useState<{ mode: ActiveVoiceMode; sec: number }>({
@@ -254,40 +252,23 @@ export function RealtimeCallDock({
         : '全雙工聆聽中 — 請直接說話即可建單、改欄位、簽核或查詢公司規章';
   })();
 
-  const modeBadge = isLive
-    ? locale === 'en'
-      ? 'Gemini Live Full-Duplex'
+  const modeBadge =
+    locale === 'en'
+      ? 'Live Voice Call'
       : locale === 'ja'
-        ? 'Gemini Live 双方向通話'
-        : 'Gemini Live 原生全雙工通話'
-    : locale === 'en'
-      ? 'Hands-Free Streaming Duplex'
-      : locale === 'ja'
-        ? 'ハンズフリー連続音声対話'
-        : '免持連續語音對話（串流 ＋ 即時朗讀）';
-
-  const switchLabel = isLive
-    ? locale === 'en'
-      ? 'Switch to Hands-Free'
-      : locale === 'ja'
-        ? 'ハンズフリーへ切替'
-        : '改用免持串流模式'
-    : locale === 'en'
-      ? 'Try Gemini Live'
-      : locale === 'ja'
-        ? 'Gemini Live へ切替'
-        : '切換 Live 原生通話';
+        ? 'Live リアルタイム通話'
+        : '即時語音通話中';
 
   const muteLabel =
-    locale === 'en' ? 'Mute Mic' : locale === 'ja' ? 'マイク消音' : '麥克風靜音';
+    locale === 'en' ? 'Mute' : locale === 'ja' ? '消音' : '靜音';
   const endLabel =
-    locale === 'en' ? 'End Call' : locale === 'ja' ? '通話終了' : '結束通話';
+    locale === 'en' ? 'End' : locale === 'ja' ? '終了' : '結束通話';
 
   return (
     <div
       role="region"
       aria-label={modeBadge}
-      className="mx-3 mt-3 rounded-xl border border-td-blue/30 bg-[#F8FAFC] px-3.5 py-2.5 shadow-xs"
+      className="mb-2 rounded-2xl border border-td-blue/30 bg-[#F8FAFC] px-3.5 py-2 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -386,14 +367,6 @@ export function RealtimeCallDock({
               )}
             </svg>
             <span>{muteLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onSwitchMode}
-            className="hidden min-h-9 items-center rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue sm:inline-flex"
-          >
-            {switchLabel}
           </button>
 
           <button

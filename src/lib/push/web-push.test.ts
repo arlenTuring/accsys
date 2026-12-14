@@ -154,7 +154,7 @@ describe('PWA Web App Manifest & Icons', () => {
   it('exposes standalone display mode and verified square/maskable PNG icons', () => {
     const m = manifest();
     expect(m.display).toBe('standalone');
-    expect(m.start_url).toBe('/applications');
+    expect(m.start_url).toBe('/tools/ai-chat');
     expect(m.icons?.length).toBeGreaterThanOrEqual(3);
     for (const icon of m.icons ?? []) {
       const rel = icon.src.replace(/^\//, '');

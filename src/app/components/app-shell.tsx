@@ -337,7 +337,7 @@ function EmployeeAccountPopover({
                   return (
                     <a
                       key={p.id}
-                      href={`/auth/dev?as=${p.id}&returnTo=/applications`}
+                      href={`/auth/dev?as=${p.id}&returnTo=/tools/ai-chat`}
                       className={`rounded border px-2 py-0.5 text-xs font-medium transition ${
                         active
                           ? 'border-td-blue bg-td-blue text-white'
@@ -950,9 +950,15 @@ export function AppShell({
           <div className="hidden md:block">
             <LanguageSwitcher variant="rail" />
           </div>
-          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與手機底部導覽列上方固定入口 */}
+          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與非對話頁手機左下角快捷入口 */}
           {flags.global_floating_assistant && (
-            <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3.5 z-40 print:hidden md:static md:z-auto md:print:hidden">
+            <div
+              className={`${
+                pathname.startsWith('/tools/ai-chat')
+                  ? 'hidden md:block'
+                  : 'fixed bottom-4 left-4 z-40 print:hidden'
+              } md:static md:z-auto md:print:hidden`}
+            >
               <GlobalAssistant enabled={flags.global_floating_assistant} />
             </div>
           )}
@@ -1058,19 +1064,13 @@ export function AppShell({
 
         <PwaMobileInstallBanner />
 
-        {/* Mobile Drawer */}
+        {/* Mobile Drawer (opens from top-left menu) */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 flex md:hidden">
-            <button
-              type="button"
-              className="flex-1 bg-td-blue-dark/40"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label={t.common.closeMenu}
-            />
-            <div className="flex h-full w-72 flex-col bg-white p-4 shadow-xl">
+            <div className="flex h-full w-72 flex-col bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl">
               <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
                 <Link
-                  href={flags.company_info_hub ? '/announcements' : '/applications'}
+                  href={flags.ai_chat ? '/tools/ai-chat' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="ACCSYS"
                   className="flex items-center gap-1.5 hover:opacity-85"
@@ -1123,6 +1123,18 @@ export function AppShell({
                       )}
                     </Link>
                   ))}
+                <Link
+                  href="/notifications"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
+                  className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold ${
+                    pathname.startsWith('/notifications')
+                      ? 'bg-td-blue-light text-td-blue'
+                      : 'text-td-blue-dark hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{tr('個人通知與推播設定')}</span>
+                </Link>
               </div>
               <div
                 className="mt-3 flex-1 overflow-y-auto"
@@ -1133,154 +1145,25 @@ export function AppShell({
                 {renderSecondaryContent()}
               </div>
             </div>
+            <button
+              type="button"
+              className="flex-1 bg-td-blue-dark/40"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label={t.common.closeMenu}
+            />
           </div>
         )}
 
         {/* Main Viewport */}
-        <div className="flex-1 overflow-y-auto overscroll-y-contain md:pb-0 print:overflow-visible">
+        <div
+          className={`flex-1 min-h-0 ${
+            pathname.startsWith('/tools/ai-chat')
+              ? 'overflow-hidden'
+              : 'overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] md:pb-0'
+          } print:overflow-visible`}
+        >
           {blockedGuardView ?? children}
         </div>
-
-        {/* Mobile Native Bottom Thumb Tab Bar (PWA & Mobile Web) */}
-        <nav
-          aria-label="行動版底部快速導覽"
-          className="shrink-0 border-t border-td-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
-        >
-          <div className="grid h-14 grid-cols-5 items-stretch px-1">
-            <Link
-              href="/applications"
-              aria-current={activeSection === 'tasks' && !pathname.startsWith('/notifications') ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                activeSection === 'tasks' && !pathname.startsWith('/notifications')
-                  ? 'font-semibold text-td-blue'
-                  : 'text-td-muted hover:text-td-blue-dark'
-              }`}
-            >
-              <span className="relative flex h-6 w-10 items-center justify-center rounded-full">
-                <NavRailIcon
-                  name="tasks"
-                  active={activeSection === 'tasks' && !pathname.startsWith('/notifications')}
-                />
-                {counts.total > 0 && (
-                  <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-white">
-                    {counts.total > 99 ? '99+' : counts.total}
-                  </span>
-                )}
-              </span>
-              <span className="text-[11px] leading-tight">
-                {locale === 'en' ? 'Tasks' : locale === 'ja' ? '待辦' : '待辦簽核'}
-              </span>
-            </Link>
-
-            <Link
-              href="/forms"
-              aria-current={activeSection === 'approvals' ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                activeSection === 'approvals'
-                  ? 'font-semibold text-td-blue'
-                  : 'text-td-muted hover:text-td-blue-dark'
-              }`}
-            >
-              <span className="flex h-6 w-10 items-center justify-center rounded-full">
-                <NavRailIcon name="approvals" active={activeSection === 'approvals'} />
-              </span>
-              <span className="text-[11px] leading-tight">
-                {locale === 'en' ? 'Forms' : locale === 'ja' ? '申請' : '申請填單'}
-              </span>
-            </Link>
-
-            {flags.ai_chat ? (
-              <Link
-                href="/tools/ai-chat"
-                aria-current={activeSection === 'ai' ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                  activeSection === 'ai'
-                    ? 'font-semibold text-td-blue'
-                    : 'text-td-muted hover:text-td-blue-dark'
-                }`}
-              >
-                <span
-                  className={`flex h-6 w-10 items-center justify-center rounded-full ${
-                    activeSection === 'ai' ? 'bg-td-blue/12 text-td-blue' : ''
-                  }`}
-                >
-                  <NavRailIcon name="ai" active={activeSection === 'ai'} />
-                </span>
-                <span className="text-[11px] leading-tight">
-                  {locale === 'en' ? 'AI' : locale === 'ja' ? 'AI' : 'AI 助手'}
-                </span>
-              </Link>
-            ) : (
-              <Link
-                href="/tools"
-                aria-current={activeSection === 'tools' ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                  activeSection === 'tools'
-                    ? 'font-semibold text-td-blue'
-                    : 'text-td-muted hover:text-td-blue-dark'
-                }`}
-              >
-                <span className="flex h-6 w-10 items-center justify-center rounded-full">
-                  <NavRailIcon name="tools" active={activeSection === 'tools'} />
-                </span>
-                <span className="text-[11px] leading-tight">
-                  {locale === 'en' ? 'Tools' : locale === 'ja' ? '工具' : '工具區'}
-                </span>
-              </Link>
-            )}
-
-            <Link
-              href="/notifications"
-              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                pathname.startsWith('/notifications')
-                  ? 'font-semibold text-td-blue'
-                  : 'text-td-muted hover:text-td-blue-dark'
-              }`}
-            >
-              <span className="flex h-6 w-10 items-center justify-center rounded-full">
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={pathname.startsWith('/notifications') ? 2.1 : 1.75}
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
-                  />
-                </svg>
-              </span>
-              <span className="text-[11px] leading-tight">
-                {locale === 'en' ? 'Alerts' : locale === 'ja' ? '通知' : '通知設定'}
-              </span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-expanded={mobileMenuOpen}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
-                mobileMenuOpen ||
-                activeSection === 'finance' ||
-                activeSection === 'admin' ||
-                activeSection === 'company'
-                  ? 'font-semibold text-td-blue'
-                  : 'text-td-muted hover:text-td-blue-dark'
-              }`}
-            >
-              <span className="flex h-6 w-10 items-center justify-center rounded-full">
-                <IconMenu className="h-5 w-5" />
-              </span>
-              <span className="text-[11px] leading-tight">
-                {locale === 'en' ? 'More' : locale === 'ja' ? 'メニュー' : '更多選單'}
-              </span>
-            </button>
-          </div>
-        </nav>
       </div>
 
       <CommandPalette
