@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BrandLogo } from '@/app/components/brand-logo';
+import { PwaInstallButton } from '@/app/components/pwa-install-guide';
 import { QaTestLoginCard } from '@/app/login/qa-test-login-card';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { DEV_PERSONAS, isDevLoginAllowed } from '@/lib/auth/dev-personas';
@@ -73,6 +74,8 @@ export default async function LoginPage({
             {t.loginPage.workspaceNotice}
           </p>
         </div>
+
+        <PwaInstallButton variant="login-card" />
 
         {qaPersonas.length > 0 && (
           <QaTestLoginCard

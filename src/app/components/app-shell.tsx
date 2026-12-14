@@ -9,6 +9,7 @@ import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
 import { PersonalSignatureSection } from '@/app/components/personal-signature-manager';
 import { PushNotificationControls } from '@/app/components/push-notification-controls';
+import { PwaInstallButton, PwaMobileInstallBanner } from '@/app/components/pwa-install-guide';
 import mark from '@/app/components/turing-drive-mark.png';
 import {
   IconClose,
@@ -936,6 +937,7 @@ export function AppShell({
 
         {/* Bottom Controls */}
         <div className="contents md:flex md:flex-col md:items-center md:gap-2.5">
+          <PwaInstallButton variant="rail-icon" />
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
@@ -1040,6 +1042,7 @@ export function AppShell({
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            <PwaInstallButton variant="mobile-pill" />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -1052,6 +1055,8 @@ export function AppShell({
             <EmployeeAccountPopover profile={profile} featureFlags={flags} />
           </div>
         </header>
+
+        <PwaMobileInstallBanner />
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (

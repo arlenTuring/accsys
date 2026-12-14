@@ -10,6 +10,22 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Pass-through fetch handler for static public PWA icons only so Chromium browsers
+// always enable 1-click `beforeinstallprompt` immediately, while authenticated HTML
+// and /api/* requests bypass Service Worker caching completely.
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (
+    event.request.method === 'GET' &&
+    url.origin === self.location.origin &&
+    (url.pathname === '/pwa-icon-192.png' ||
+      url.pathname === '/pwa-icon-512.png' ||
+      url.pathname === '/pwa-maskable-512.png')
+  ) {
+    event.respondWith(fetch(event.request));
+  }
+});
+
 function sanitizeSameOriginPath(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
     return '/applications';

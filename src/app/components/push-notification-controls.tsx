@@ -1,14 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { PwaInstallButton } from '@/app/components/pwa-install-guide';
 import {
   detectDeviceLabel,
   detectIsIosDevice,
   detectIsStandalone,
-  getDeferredInstallPrompt,
-  setDeferredInstallPrompt,
-  subscribePwaStore,
   urlBase64ToUint8Array,
 } from '@/app/components/pwa-store';
 
@@ -71,12 +69,6 @@ type Props = {
 };
 
 export function PushNotificationControls({ variant, onNavigate }: Props) {
-  const installPrompt = useSyncExternalStore(
-    subscribePwaStore,
-    getDeferredInstallPrompt,
-    () => null,
-  );
-
   const [mounted, setMounted] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -385,18 +377,6 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
     }
   }
 
-  async function handleInstallApp() {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice.catch(() => null);
-      if (choice?.outcome === 'accepted') {
-        setDeferredInstallPrompt(null);
-      }
-      return;
-    }
-    setShowIosGuide((v) => !v);
-  }
-
   if (variant === 'compact') {
     return (
       <div className="border-b border-slate-100 px-4 py-3 text-xs">
@@ -463,15 +443,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
             推播過濾與勿擾設定 →
           </Link>
 
-          {mounted && !isStandalone && (installPrompt || isIos) && (
-            <button
-              type="button"
-              onClick={handleInstallApp}
-              className="inline-flex items-center gap-1 rounded border border-td-border bg-[#F8FAFC] px-2 py-1 text-[11px] font-semibold text-td-blue-dark transition hover:border-td-blue hover:bg-white hover:text-td-blue"
-            >
-              {installPrompt ? '📲 安裝到手機桌面' : '📲 iPhone 加入主畫面教學'}
-            </button>
-          )}
+          <PwaInstallButton variant="menu-row" />
         </div>
 
         {showIosGuide && !isStandalone && (
@@ -548,15 +520,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
             </button>
           )}
 
-          {mounted && !isStandalone && (installPrompt || isIos) && (
-            <button
-              type="button"
-              onClick={handleInstallApp}
-              className="btn-secondary !min-h-9 !px-3 text-xs"
-            >
-              {installPrompt ? '安裝到主畫面（App 模式）' : 'iPhone 加入主畫面說明'}
-            </button>
-          )}
+          <PwaInstallButton variant="menu-row" />
         </div>
       </div>
 
