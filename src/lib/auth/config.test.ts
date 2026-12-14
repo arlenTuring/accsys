@@ -17,7 +17,7 @@ describe('loadAuthConfig', () => {
     expect(cfg.redirectUri).toBe('https://accsys.example.com/auth/callback');
     expect(cfg.sessionCookieName).toBe('__Host-accsys_sid');
     expect(cfg.secureCookies).toBe(true);
-    expect(cfg.sessionTtlMs).toBe(8 * 3600_000);
+    expect(cfg.sessionTtlMs).toBe(720 * 3600_000);
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe('loadAuthConfig', () => {
     ['missing domains', { ALLOWED_GOOGLE_DOMAINS: '' }],
     ['bad domain', { ALLOWED_GOOGLE_DOMAINS: 'example.com, *' }],
     ['short session secret', { SESSION_SECRET: 'short' }],
-    ['session longer than 12h', { SESSION_TTL_HOURS: '24' }],
+    ['session longer than 720h (30d)', { SESSION_TTL_HOURS: '721' }],
   ])('refuses %s instead of falling back', (_label, patch) => {
     expect(() => loadAuthConfig({ ...base, ...patch })).toThrow(AuthConfigError);
   });

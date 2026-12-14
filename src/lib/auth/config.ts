@@ -30,7 +30,9 @@ export type AuthConfig = {
 export class AuthConfigError extends Error {}
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-const MAX_SESSION_HOURS = 12;
+/** Up to 30 days (720h) for mobile/desktop PWA sliding sessions; sensitive admin actions still enforce `recentAuthMs` (15m). */
+export const MAX_SESSION_HOURS = 720;
+export const DEFAULT_SESSION_HOURS = 720;
 
 type Env = Record<string, string | undefined>;
 
@@ -96,7 +98,7 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
     throw new AuthConfigError('ALLOWED_GOOGLE_DOMAINS must be a comma-separated list of domain names');
   }
 
-  const hours = Number(env.SESSION_TTL_HOURS?.trim() || '8');
+  const hours = Number(env.SESSION_TTL_HOURS?.trim() || String(DEFAULT_SESSION_HOURS));
   if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_SESSION_HOURS) {
     throw new AuthConfigError(`SESSION_TTL_HOURS must be between 0 and ${MAX_SESSION_HOURS}`);
   }

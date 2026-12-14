@@ -14,6 +14,7 @@ import { I18nProvider } from '@/lib/i18n/context';
 import { getServerI18n } from '@/lib/i18n/server';
 import { AppShell } from '@/app/components/app-shell';
 import { DialogHost } from '@/app/components/dialog';
+import { PwaRuntimeManager } from '@/app/components/pwa-runtime-manager';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -27,6 +28,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t.common.appName,
     description: t.common.companyName,
+    applicationName: 'ACCSYS',
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'default',
+      title: 'ACCSYS',
+    },
+    icons: {
+      apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+      icon: [
+        { url: '/pwa-icon-192.png', sizes: '192x192', type: 'image/png' },
+        { url: '/pwa-icon-512.png', sizes: '512x512', type: 'image/png' },
+      ],
+    },
     // ISS-088 / ISS-091: 禁止行動版 Safari 自動將單號或日期轉換為 tel:/date 巢狀 <a> 導致 Hydration Mismatch
     formatDetection: {
       telephone: false,
@@ -80,6 +94,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           ) : (
             children
           )}
+          <PwaRuntimeManager
+            authenticated={Boolean(sidebarProfile)}
+            pendingBadgeCount={taskCounts.total}
+          />
           <DialogHost />
         </I18nProvider>
       </body>

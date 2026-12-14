@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PushNotificationControls } from '@/app/components/push-notification-controls';
 import { resolveLauncherHref } from '@/lib/ai-chat/launcher-events';
 import { getMyNotificationsPage } from '@/lib/notifications/queries';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
@@ -36,6 +37,8 @@ export default async function NotificationsPage({
       </div>
 
       <main className="page-shell max-w-4xl space-y-4">
+        <PushNotificationControls variant="full" />
+
         {notifications.length === 0 ? (
           <div className="card !py-10 text-center text-xs text-td-muted">
             目前沒有任何通知紀錄。

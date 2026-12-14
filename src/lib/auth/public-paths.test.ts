@@ -22,6 +22,14 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/admin-guide/07-accounts-binding.png')).toBe(true);
   });
 
+  it('treats PWA manifest, service worker, and home-screen icons as public', () => {
+    expect(isPublicPath('/manifest.webmanifest')).toBe(true);
+    expect(isPublicPath('/sw.js')).toBe(true);
+    expect(isPublicPath('/pwa-icon-192.png')).toBe(true);
+    expect(isPublicPath('/pwa-icon-512.png')).toBe(true);
+    expect(isPublicPath('/apple-touch-icon.png')).toBe(true);
+  });
+
   it('treats the applications hub as protected', () => {
     expect(isPublicPath('/applications')).toBe(false);
   });

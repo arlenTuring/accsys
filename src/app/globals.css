@@ -13,9 +13,25 @@
     --font-noto: 'Noto Sans TC';
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-td-surface text-td-blue-dark antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overscroll-behavior-y: none;
+  }
+
+  /* Prevent iOS Safari forced viewport zoom when focusing form controls (< 16px triggers auto-zoom on iPhone) */
+  @media (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   a {

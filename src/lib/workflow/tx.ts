@@ -21,6 +21,7 @@ import {
   clearFormStepSignatures,
   snapshotEmployeeSignatureForStep,
 } from '@/lib/signatures/service';
+import { deliverWebPushNotifications } from '@/lib/push/service';
 
 /**
  * Transaction building blocks shared by the four form modules. Each module's
@@ -103,7 +104,22 @@ export async function runInTransaction<T extends { ok: true }>(
 }
 
 async function deliverOutbox(outbox: Outbox): Promise<void> {
-  if (outbox.length === 0 || !(await isEmailDeliveryConfigured())) return;
+  if (outbox.length === 0) return;
+
+  // Best-effort mobile/desktop Web Push (respects user opt-out, category filter & Taipei quiet hours)
+  await deliverWebPushNotifications(
+    outbox.map((m) => ({
+      recipientEmployeeId: m.recipientEmployeeId,
+      title: m.subject,
+      body: m.text,
+      type: m.type,
+      formType: m.formType,
+      formId: m.formId,
+      caseNumber: m.caseNumber,
+    })),
+  );
+
+  if (!(await isEmailDeliveryConfigured())) return;
   const ids = [...new Set(outbox.map((m) => m.recipientEmployeeId))];
   // The bound Google identity's address follows Workspace renames (login and
   // directory sync update it); employees.google_email is only the original

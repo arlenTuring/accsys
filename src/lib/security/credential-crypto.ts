@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-export type CredentialPurpose = 'oauth-token' | 'gmail-service-account';
+export type CredentialPurpose = 'oauth-token' | 'gmail-service-account' | 'web-push';
 export type CredentialCryptoEnv = Record<string, string | undefined>;
 
 const ENVELOPE_PREFIX = 'enc:v1:';

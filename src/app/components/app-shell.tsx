@@ -8,6 +8,7 @@ import { AccsysWordmark } from '@/app/components/brand-logo';
 import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
 import { PersonalSignatureSection } from '@/app/components/personal-signature-manager';
+import { PushNotificationControls } from '@/app/components/push-notification-controls';
 import mark from '@/app/components/turing-drive-mark.png';
 import {
   IconClose,
@@ -269,6 +270,9 @@ function EmployeeAccountPopover({
               </dd>
             </div>
           </dl>
+
+          {/* Mobile / Desktop Web Push & Home-Screen App Controls */}
+          <PushNotificationControls variant="compact" onNavigate={() => setOpen(false)} />
 
           {/* Electronic Handwritten Signature Section */}
           <PersonalSignatureSection initialSignatures={profile.signatures ?? []} />
@@ -944,9 +948,9 @@ export function AppShell({
           <div className="hidden md:block">
             <LanguageSwitcher variant="rail" />
           </div>
-          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與手機左下角固定入口 */}
+          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與手機底部導覽列上方固定入口 */}
           {flags.global_floating_assistant && (
-            <div className="fixed bottom-4 left-4 z-40 print:hidden md:static md:z-auto md:print:hidden">
+            <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3.5 z-40 print:hidden md:static md:z-auto md:print:hidden">
               <GlobalAssistant enabled={flags.global_floating_assistant} />
             </div>
           )}
@@ -1009,8 +1013,8 @@ export function AppShell({
 
       {/* Column 3: Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
-        {/* Mobile Top Bar */}
-        <header className="flex h-12 items-center justify-between border-b border-td-border bg-white px-4 md:hidden print:hidden">
+        {/* Mobile Top Bar (supports iOS standalone status bar safe area) */}
+        <header className="flex min-h-12 shrink-0 items-center justify-between border-b border-td-border bg-white px-4 pt-[env(safe-area-inset-top)] md:hidden print:hidden">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -1128,9 +1132,150 @@ export function AppShell({
         )}
 
         {/* Main Viewport */}
-        <div className="flex-1 overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] md:pb-0 print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overscroll-y-contain md:pb-0 print:overflow-visible">
           {blockedGuardView ?? children}
         </div>
+
+        {/* Mobile Native Bottom Thumb Tab Bar (PWA & Mobile Web) */}
+        <nav
+          aria-label="行動版底部快速導覽"
+          className="shrink-0 border-t border-td-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+        >
+          <div className="grid h-14 grid-cols-5 items-stretch px-1">
+            <Link
+              href="/applications"
+              aria-current={activeSection === 'tasks' && !pathname.startsWith('/notifications') ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                activeSection === 'tasks' && !pathname.startsWith('/notifications')
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span className="relative flex h-6 w-10 items-center justify-center rounded-full">
+                <NavRailIcon
+                  name="tasks"
+                  active={activeSection === 'tasks' && !pathname.startsWith('/notifications')}
+                />
+                {counts.total > 0 && (
+                  <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-white">
+                    {counts.total > 99 ? '99+' : counts.total}
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] leading-tight">
+                {locale === 'en' ? 'Tasks' : locale === 'ja' ? '待辦' : '待辦簽核'}
+              </span>
+            </Link>
+
+            <Link
+              href="/forms"
+              aria-current={activeSection === 'approvals' ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                activeSection === 'approvals'
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span className="flex h-6 w-10 items-center justify-center rounded-full">
+                <NavRailIcon name="approvals" active={activeSection === 'approvals'} />
+              </span>
+              <span className="text-[11px] leading-tight">
+                {locale === 'en' ? 'Forms' : locale === 'ja' ? '申請' : '申請填單'}
+              </span>
+            </Link>
+
+            {flags.ai_chat ? (
+              <Link
+                href="/tools/ai-chat"
+                aria-current={activeSection === 'ai' ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                  activeSection === 'ai'
+                    ? 'font-semibold text-td-blue'
+                    : 'text-td-muted hover:text-td-blue-dark'
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                    activeSection === 'ai' ? 'bg-td-blue/12 text-td-blue' : ''
+                  }`}
+                >
+                  <NavRailIcon name="ai" active={activeSection === 'ai'} />
+                </span>
+                <span className="text-[11px] leading-tight">
+                  {locale === 'en' ? 'AI' : locale === 'ja' ? 'AI' : 'AI 助手'}
+                </span>
+              </Link>
+            ) : (
+              <Link
+                href="/tools"
+                aria-current={activeSection === 'tools' ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                  activeSection === 'tools'
+                    ? 'font-semibold text-td-blue'
+                    : 'text-td-muted hover:text-td-blue-dark'
+                }`}
+              >
+                <span className="flex h-6 w-10 items-center justify-center rounded-full">
+                  <NavRailIcon name="tools" active={activeSection === 'tools'} />
+                </span>
+                <span className="text-[11px] leading-tight">
+                  {locale === 'en' ? 'Tools' : locale === 'ja' ? '工具' : '工具區'}
+                </span>
+              </Link>
+            )}
+
+            <Link
+              href="/notifications"
+              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                pathname.startsWith('/notifications')
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span className="flex h-6 w-10 items-center justify-center rounded-full">
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={pathname.startsWith('/notifications') ? 2.1 : 1.75}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
+                  />
+                </svg>
+              </span>
+              <span className="text-[11px] leading-tight">
+                {locale === 'en' ? 'Alerts' : locale === 'ja' ? '通知' : '通知設定'}
+              </span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-expanded={mobileMenuOpen}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                mobileMenuOpen ||
+                activeSection === 'finance' ||
+                activeSection === 'admin' ||
+                activeSection === 'company'
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span className="flex h-6 w-10 items-center justify-center rounded-full">
+                <IconMenu className="h-5 w-5" />
+              </span>
+              <span className="text-[11px] leading-tight">
+                {locale === 'en' ? 'More' : locale === 'ja' ? 'メニュー' : '更多選單'}
+              </span>
+            </button>
+          </div>
+        </nav>
       </div>
 
       <CommandPalette

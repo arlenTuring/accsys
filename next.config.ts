@@ -36,6 +36,28 @@ const nextConfig: NextConfig = {
     return [
       { source: '/:path*', headers: STATIC_SECURITY_HEADERS },
       {
+        source: '/sw.js',
+        headers: [
+          ...STATIC_SECURITY_HEADERS,
+          {
+            key: 'Content-Type',
+            value: 'application/javascript; charset=utf-8',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+          {
+            key: 'Service-Worker-Allowed',
+            value: '/',
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'",
+          },
+        ],
+      },
+      {
         source: '/occt-step-worker.js',
         headers: [
           ...STATIC_SECURITY_HEADERS,

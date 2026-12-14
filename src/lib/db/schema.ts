@@ -3126,6 +3126,65 @@ export const employeeOauthTokens = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// PWA & Web Push Notifications (RFC 8291 / 8292 VAPID + User Anti-Spam Controls)
+// ---------------------------------------------------------------------------
+
+export const systemVapidKeys = pgTable('system_vapid_keys', {
+  code: text('code').primaryKey().default('default'),
+  publicKey: text('public_key').notNull(),
+  encryptedPrivateKey: text('encrypted_private_key').notNull(),
+  updatedAt: updatedAt(),
+});
+
+export const employeePushPreferences = pgTable(
+  'employee_push_preferences',
+  {
+    employeeId: uuid('employee_id').primaryKey(),
+    /** Master opt-in/opt-out switch. False guarantees zero Web Push deliveries across all devices. */
+    enabled: boolean('enabled').notNull().default(false),
+    /** Actionable items: pending approval assigned to user, returned for revision, pending seal task. */
+    notifyActionRequired: boolean('notify_action_required').notNull().default(true),
+    /** Informational updates: approved FYI, seal delivered, announcements, surveys (default off to avoid noise). */
+    notifyGeneralUpdates: boolean('notify_general_updates').notNull().default(false),
+    /** Taipei-time quiet hours (default 20:00–08:00 muted so off-hours submissions stay in-app only). */
+    quietHoursEnabled: boolean('quiet_hours_enabled').notNull().default(true),
+    quietStartHour: integer('quiet_start_hour').notNull().default(20),
+    quietEndHour: integer('quiet_end_hour').notNull().default(8),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('employee_push_preferences_employee_fkey', t.employeeId, employees.id).onDelete('cascade'),
+    check(
+      'employee_push_preferences_hours_check',
+      sql`${t.quietStartHour} between 0 and 23 and ${t.quietEndHour} between 0 and 23`,
+    ),
+  ],
+);
+
+export const webPushSubscriptions = pgTable(
+  'web_push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    employeeId: uuid('employee_id').notNull(),
+    endpoint: text('endpoint').notNull().unique('web_push_subscriptions_endpoint_key'),
+    p256dh: text('p256dh').notNull(),
+    encryptedAuth: text('encrypted_auth').notNull(),
+    deviceLabel: text('device_label').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+    failureCount: integer('failure_count').notNull().default(0),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    fk('web_push_subscriptions_employee_fkey', t.employeeId, employees.id).onDelete('cascade'),
+    check('web_push_subscriptions_endpoint_https_check', sql`left(${t.endpoint}, 8) = 'https://'`),
+    index('web_push_subscriptions_employee_active_idx').on(t.employeeId, t.active),
+  ],
+);
+
+
 
 
 

@@ -69,7 +69,7 @@ services:
       AUTH_MODE: manual
       ALLOWED_GOOGLE_DOMAINS: ${ALLOWED_GOOGLE_DOMAINS:?set ALLOWED_GOOGLE_DOMAINS}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-8}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-720}
       # Set by the proxy from the TCP peer; anything the client sends is overwritten.
       TRUSTED_CLIENT_IP_HEADER: x-real-ip
       ENABLE_HSTS: ${ENABLE_HSTS:-true}

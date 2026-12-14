@@ -76,7 +76,7 @@ export function proxy(request: NextRequest) {
   }
 
   res.headers.set('Content-Security-Policy', csp);
-  res.headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()');
+  res.headers.set('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
   const hsts = hstsHeader();
   if (hsts) res.headers.set('Strict-Transport-Security', hsts);
   // Pre-P2 cookies carried only an email; they are never honoured again.
@@ -85,5 +85,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|pdf.worker.min.mjs|occt-import-js\\.wasm|occt-import-js\\.js|occt-step-worker\\.js|pcm-capture-worklet\\.js|admin-guide/|guide/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|sw\\.js|pwa-icon-192\\.png|pwa-icon-512\\.png|pwa-maskable-512\\.png|apple-touch-icon\\.png|pdf.worker.min.mjs|occt-import-js\\.wasm|occt-import-js\\.js|occt-step-worker\\.js|pcm-capture-worklet\\.js|admin-guide/|guide/).*)'],
 };
