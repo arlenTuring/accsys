@@ -72,9 +72,10 @@ function parseAllowedQaIps(env: Env): string[] {
  * SEC-07:
  * 1. In `NODE_ENV === 'production'`, QA password login is HARD-DISABLED by default
  *    even if `QA_TEST_LOGIN_ENABLED=true` is accidentally present in `.env`.
- *    Emergency break-glass in production requires BOTH:
+ *    Enabling UAT / break-glass QA login in production requires BOTH:
  *      - `QA_TEST_LOGIN_ALLOW_IN_PRODUCTION=I_ACCEPT_PROD_QA_RISK`
- *      - Non-empty `QA_TEST_LOGIN_ALLOWED_IPS` (explicit source IP allowlist)
+ *      - Non-empty `QA_TEST_LOGIN_ALLOWED_IPS` (explicit comma-separated IP allowlist,
+ *        or `*` when authorized multi-network UAT testers are signing in)
  * 2. Requires at least one strong password (>= 10 chars) configured on the server.
  */
 export function isQaTestLoginEnabled(env: Env = process.env): boolean {
@@ -93,12 +94,15 @@ export function isQaTestLoginEnabled(env: Env = process.env): boolean {
 
 /**
  * SEC-07: Validates client IP against `QA_TEST_LOGIN_ALLOWED_IPS` when configured
- * (mandatory whenever emergency production break-glass is active).
+ * (mandatory whenever production UAT / break-glass is active; `*` explicitly allows all source IPs).
  */
 export function isQaTestLoginIpAllowed(clientIpAddr: string, env: Env = process.env): boolean {
   const allowedIps = parseAllowedQaIps(env);
   if (allowedIps.length === 0) {
     return env.NODE_ENV !== 'production';
+  }
+  if (allowedIps.includes('*')) {
+    return true;
   }
   const normalized = clientIpAddr.trim();
   if (!normalized || normalized === 'unknown') return false;

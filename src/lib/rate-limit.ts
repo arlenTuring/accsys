@@ -43,3 +43,20 @@ export async function hitRateLimit(key: string, rule: RateLimitRule): Promise<{ 
   }
   return { allowed: hits <= rule.limit, hits };
 }
+
+/**
+ * Checks the current hit count in the active fixed window without incrementing it.
+ * Used for per-account brute-force lockout checks so successful password logins
+ * do not consume the failed-attempt lockout quota.
+ */
+export async function peekRateLimit(key: string, rule: RateLimitRule): Promise<{ allowed: boolean; hits: number }> {
+  const db = getDb();
+  const rows = await db.execute<{ hits: number }>(sql`
+    select hits
+      from rate_limit_buckets
+     where bucket_key = ${key}
+       and window_start = date_bin(make_interval(secs => ${rule.windowSeconds}), now(), timestamptz 'epoch')
+     limit 1`);
+  const hits = Number(rows[0]?.hits ?? 0);
+  return { allowed: hits < rule.limit, hits };
+}

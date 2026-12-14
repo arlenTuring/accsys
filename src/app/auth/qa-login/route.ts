@@ -21,7 +21,7 @@ import { DEFAULT_AFTER_LOGIN, safeReturnTo } from '@/lib/auth/redirect';
 import { createSession, revokeSessionToken } from '@/lib/auth/sessions';
 import { getDb } from '@/lib/db';
 import { employeeAccessRoles, employees, notifications } from '@/lib/db/schema';
-import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { hitRateLimit, peekRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,14 +97,15 @@ export async function POST(request: NextRequest) {
   const returnTo = safeReturnTo(typeof rawReturnTo === 'string' ? rawReturnTo : null, cfg.appOrigin);
 
   // SEC-07: Enforce BOTH per-IP rate limit (without letting a missing IP header create a
-  // 15-request global DoS bucket) AND per-target-account lockout (5 attempts / 15m across all aliases & IPs).
-  // Checking IP first prevents an already rate-limited IP from burning a target account's 5-attempt quota.
+  // 15-request global DoS bucket) AND per-target-account failed-attempt lockout (5 failed attempts / 15m
+  // across all aliases & IPs). Successful password logins do not increment the failed-attempt bucket
+  // so legitimate QA testers switching roles repeatedly are never falsely locked out.
   const ipLimit =
     ip !== 'unknown'
       ? await hitRateLimit(`qa-login:ip:${ip}`, RATE_LIMITS.qaLoginPerIp)
       : await hitRateLimit('qa-login:ip-unknown-fallback', RATE_LIMITS.qaLoginUnknownIpFallback);
   const accountLimit = ipLimit.allowed
-    ? await hitRateLimit(`qa-login:acct:${accountRateKey}`, RATE_LIMITS.qaLoginPerAccount)
+    ? await peekRateLimit(`qa-login:acct:${accountRateKey}`, RATE_LIMITS.qaLoginPerAccount)
     : { allowed: true, hits: 0 };
 
   if (!ipLimit.allowed || !accountLimit.allowed) {
@@ -132,6 +133,11 @@ export async function POST(request: NextRequest) {
 
   const matchedPersona = verifyQaTestCredentials(rawUsername, rawPassword);
   if (!matchedPersona) {
+    const failedHit = await hitRateLimit(
+      `qa-login:acct:${accountRateKey}`,
+      RATE_LIMITS.qaLoginPerAccount,
+    );
+    const failureCode = failedHit.allowed ? 'invalid_test_credentials' : 'rate_limited';
     await getDb().transaction(async (tx) => {
       await recordAudit(tx, {
         actorEmployeeId: null,
@@ -141,11 +147,13 @@ export async function POST(request: NextRequest) {
         requestId,
         details: {
           attemptedAccount: sanitizedAccount,
-          reason: 'invalid_test_credentials',
+          ip,
+          reason: failureCode,
+          ...(!failedHit.allowed ? { rateLimitScope: 'account' } : {}),
         },
       });
     });
-    return noStore(qaErrorRedirect(cfg.appOrigin, 'invalid_test_credentials', returnTo));
+    return noStore(qaErrorRedirect(cfg.appOrigin, failureCode, returnTo));
   }
 
   const previousToken = sessionCookieNames()

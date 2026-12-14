@@ -57,6 +57,15 @@ describe('qa-test-login', () => {
     expect(isQaTestLoginIpAllowed('203.0.113.10', breakGlassEnv)).toBe(true);
     expect(isQaTestLoginIpAllowed('203.0.113.99', breakGlassEnv)).toBe(false);
     expect(isQaTestLoginIpAllowed('unknown', breakGlassEnv)).toBe(false);
+
+    const wildcardUatEnv = {
+      ...VALID_ENV,
+      NODE_ENV: 'production',
+      QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
+      QA_TEST_LOGIN_ALLOWED_IPS: '*',
+    };
+    expect(isQaTestLoginEnabled(wildcardUatEnv)).toBe(true);
+    expect(isQaTestLoginIpAllowed('203.0.113.99', wildcardUatEnv)).toBe(true);
   });
 
   it('SEC-07: collapses all aliases of a QA persona into one canonical rate-limit bucket', () => {
