@@ -16,7 +16,7 @@ export const RATE_LIMITS = {
   formBuilderActionPerEmployee: { limit: 300, windowSeconds: 600 },
   teachingAiPerEmployee: { limit: 20, windowSeconds: 60 },
   /** SEC-12: Live bidirectional voice input streaming chunks per employee (real-time PCM chunks). */
-  liveVoiceInputPerEmployee: { limit: 240, windowSeconds: 60 },
+  liveVoiceInputPerEmployee: { limit: 1200, windowSeconds: 60 },
   /** SEC-15: Speech-to-text transcription requests per employee. */
   transcribePerEmployee: { limit: 30, windowSeconds: 60 },
   /** SEC-15: Text-to-speech & translation requests per employee. */

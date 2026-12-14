@@ -14,7 +14,6 @@ import {
 } from '@/lib/tts/streaming-speech';
 import {
   startHandsFreeVadSession,
-  type HandsFreeState,
   type HandsFreeVadHandle,
 } from '@/lib/ai-chat/handsfree-vad-client';
 import {
@@ -23,10 +22,7 @@ import {
   type LiveCallStatus,
 } from '@/lib/ai-chat/live-call-client';
 import { streamAssistantTurnClient } from '@/lib/ai-chat/sse-turn-client';
-import {
-  RealtimeCallDock,
-  type ActiveVoiceMode,
-} from './realtime-voice-bar';
+import type { ActiveVoiceMode } from './realtime-voice-bar';
 import {
   bootstrapAssistantConversation,
   createConversationAction,
@@ -161,19 +157,14 @@ export function AiChatApp() {
   const [streamingReplyText, setStreamingReplyText] = useState('');
   const [voiceMode, setVoiceMode] = useState<ActiveVoiceMode>('off');
   const [liveStatus, setLiveStatus] = useState<LiveCallStatus>('ended');
-  const [handsFreeState, setHandsFreeState] = useState<HandsFreeState>('listening');
-  const [liveModelName, setLiveModelName] = useState<string | null>(null);
-  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [callMuted, setCallMuted] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [aiLevel, setAiLevel] = useState(0);
-  const [liveUserTranscript, setLiveUserTranscript] = useState('');
-  const [liveAiTranscript, setLiveAiTranscript] = useState('');
   const turnAbortRef = useRef<AbortController | null>(null);
   const sentenceSpeakerRef = useRef<StreamingSentenceSpeaker | null>(null);
   const handsFreeRef = useRef<HandsFreeVadHandle | null>(null);
   const liveCallRef = useRef<LiveCallHandle | null>(null);
-  const onSendRef = useRef<(override?: string) => void>(() => {});
+  const onSendRef = useRef<(override?: string, opts?: { hideUserBubble?: boolean }) => void>(() => {});
   const pendingRef = useRef(false);
   const bootGen = useRef(0);
   const docsDragRef = useRef<{ startX: number; startW: number } | null>(null);
@@ -972,12 +963,11 @@ export function AiChatApp() {
     sentenceSpeakerRef.current?.interrupt();
     sentenceSpeakerRef.current = null;
     setVoiceMode('off');
+    setLiveStatus('ended');
     setCallMuted(false);
     setMicLevel(0);
     setAiLevel(0);
-    setLiveUserTranscript('');
-    setLiveAiTranscript('');
-    setFallbackNotice(null);
+    setStreamingReplyText('');
   }, []);
 
   useEffect(() => {
@@ -989,55 +979,47 @@ export function AiChatApp() {
     };
   }, []);
 
-  const startHandsFreeMode = useCallback(
-    async (notice?: string) => {
-      liveCallRef.current?.hangup();
-      liveCallRef.current = null;
-      handsFreeRef.current?.stop();
-      handsFreeRef.current = null;
-      setCallMuted(false);
-      setFallbackNotice(notice ?? null);
-      setLiveUserTranscript('');
-      setLiveAiTranscript('');
-      setVoiceMode('handsfree');
-      setError(null);
-      try {
-        const handle = await startHandsFreeVadSession({
-          locale,
-          isAiBusyOrSpeaking: () =>
-            pendingRef.current || Boolean(sentenceSpeakerRef.current?.isSpeaking()),
-          onStateChange: (st) => setHandsFreeState(st),
-          onMicLevel: (lvl) => setMicLevel(lvl),
-          onInterimTranscript: (txt) => setLiveUserTranscript(txt),
-          onBargeIn: () => {
-            sentenceSpeakerRef.current?.interrupt();
-            turnAbortRef.current?.abort();
-            setStreamingReplyText('');
-            setLiveAiTranscript('');
-            setTurnSteps([]);
-          },
-          onUtteranceCommit: (spokenText) => {
-            setLiveUserTranscript('');
-            onSendRef.current(spokenText);
-          },
-          onError: (msg) => {
-            setError(msg);
-          },
-        });
-        handsFreeRef.current = handle;
-      } catch {
-        setVoiceMode('off');
-        setError(
-          locale === 'en'
-            ? 'Microphone permission is required for hands-free voice conversation.'
-            : locale === 'ja'
-              ? 'ハンズフリー音声対話を利用するにはマイクの権限を許可してください。'
-              : '無法開啟麥克風，請確認瀏覽器已允許麥克風權限。'
-        );
-      }
-    },
-    [locale]
-  );
+  const startHandsFreeMode = useCallback(async () => {
+    liveCallRef.current?.hangup();
+    liveCallRef.current = null;
+    handsFreeRef.current?.stop();
+    handsFreeRef.current = null;
+    setCallMuted(false);
+    setVoiceMode('handsfree');
+    setError(null);
+    try {
+      const handle = await startHandsFreeVadSession({
+        locale,
+        isAiBusyOrSpeaking: () =>
+          pendingRef.current || Boolean(sentenceSpeakerRef.current?.isSpeaking()),
+        onStateChange: () => undefined,
+        onMicLevel: (lvl) => setMicLevel(lvl),
+        onInterimTranscript: () => undefined,
+        onBargeIn: () => {
+          sentenceSpeakerRef.current?.interrupt();
+          turnAbortRef.current?.abort();
+          setStreamingReplyText('');
+          setTurnSteps([]);
+        },
+        onUtteranceCommit: (spokenText) => {
+          onSendRef.current(spokenText, { hideUserBubble: true });
+        },
+        onError: (msg) => {
+          setError(msg);
+        },
+      });
+      handsFreeRef.current = handle;
+    } catch {
+      setVoiceMode('off');
+      setError(
+        locale === 'en'
+          ? 'Microphone permission is required for Live Voice Call.'
+          : locale === 'ja'
+            ? 'Live 通話を利用するにはマイクの権限を許可してください。'
+            : '無法開啟麥克風，請確認瀏覽器已允許麥克風權限。'
+      );
+    }
+  }, [locale]);
 
   const startGeminiLiveMode = useCallback(async () => {
     handsFreeRef.current?.stop();
@@ -1046,9 +1028,7 @@ export function AiChatApp() {
     liveCallRef.current?.hangup();
     liveCallRef.current = null;
     setCallMuted(false);
-    setFallbackNotice(null);
-    setLiveUserTranscript('');
-    setLiveAiTranscript('');
+    setStreamingReplyText('');
     setVoiceMode('gemini_live');
     setLiveStatus('connecting');
     setError(null);
@@ -1066,7 +1046,6 @@ export function AiChatApp() {
         source: 'page',
         onStatusChange: (st, meta) => {
           setLiveStatus(st);
-          if (meta?.model) setLiveModelName(meta.model);
           if (meta?.conversationId && meta.conversationId !== conversationIdRef.current) {
             setConversationId(meta.conversationId);
           }
@@ -1076,32 +1055,25 @@ export function AiChatApp() {
         },
         onMicLevel: (lvl) => setMicLevel(lvl),
         onAiLevel: (lvl) => setAiLevel(lvl),
-        onInputTranscript: (txt) => setLiveUserTranscript(txt),
-        onOutputTranscript: (txt) => setLiveAiTranscript(txt),
+        onInputTranscript: () => undefined,
+        onOutputTranscript: (txt) => setStreamingReplyText(txt),
         onStep: (step) => setTurnSteps((prev) => upsertProgressStep(prev, step)),
         onUiPatch: (patch) => {
           if (patch.openResources.length) applyOpenResources(patch.openResources);
           setDraftSyncTick((n) => n + 1);
         },
         onTurnSaved: (saved) => {
-          setMessages((prev) => {
-            const next = [...prev];
-            if (saved.userText) {
-              next.push({
-                id: saved.userMessageId ?? newClientId(),
-                role: 'user',
-                text: saved.userText,
-              });
-            }
-            next.push({
+          setStreamingReplyText('');
+          setMessages((prev) => [
+            ...prev,
+            {
               id: saved.modelMessageId ?? newClientId(),
               role: 'model',
               text: saved.replyText,
               toolsUsed: saved.toolsUsed,
               blocks: saved.blocks,
-            });
-            return next;
-          });
+            },
+          ]);
           if (saved.openResources.length) applyOpenResources(saved.openResources);
           setDraftSyncTick((n) => n + 1);
           window.setTimeout(() => setTurnSteps([]), 2200);
@@ -1120,6 +1092,7 @@ export function AiChatApp() {
       liveCallRef.current = handle;
     } catch {
       setVoiceMode('off');
+      setLiveStatus('ended');
       setError(
         locale === 'en'
           ? 'Microphone permission is required for Live Voice Call.'
@@ -1187,8 +1160,8 @@ export function AiChatApp() {
     return label || justNow;
   }
 
-  /** `override`: text from a choice card, sent exactly as if typed (attachments are not included). */
-  function onSend(override?: string) {
+  /** `override`: text from a choice card or voice turn (attachments are not included). */
+  function onSend(override?: string, opts?: { hideUserBubble?: boolean }) {
     if (pending) return;
     const text = (override ?? input).trim();
     if (!text && attachments.length === 0) return;
@@ -1217,7 +1190,12 @@ export function AiChatApp() {
         setReplyingTo(null);
         setEditingMessageId(null);
       }
-      setLiveUserTranscript(text);
+      if (!opts?.hideUserBubble) {
+        setMessages((prev) => [
+          ...prev,
+          { id: newClientId(), role: 'user', text },
+        ]);
+      }
       void liveCallRef.current.sendTextInCall(text);
       return;
     }
@@ -1245,12 +1223,15 @@ export function AiChatApp() {
       1;
     const clientMessageId = newClientId();
     const replyToMessageId = override === undefined ? replyingTo?.id ?? null : null;
+    const hideBubble = Boolean(opts?.hideUserBubble);
     const optimistic: UiMessage = {
       id: clientMessageId,
       role: 'user',
       text: text || `（上傳 ${attachments.length} 張圖片）`,
     };
-    setMessages((prev) => [...prev, optimistic]);
+    if (!hideBubble) {
+      setMessages((prev) => [...prev, optimistic]);
+    }
     setError(null);
     setTurnSteps([]);
     const initialConversation = conversationId;
@@ -1355,9 +1336,6 @@ export function AiChatApp() {
           onStep: (step) => setTurnSteps((prev) => upsertProgressStep(prev, step)),
           onTextDelta: (_delta, snapshot, round) => {
             setStreamingReplyText(snapshot);
-            if (voiceMode === 'handsfree') {
-              setLiveAiTranscript(snapshot.slice(-220));
-            }
             turnSpeaker?.pushSnapshot(snapshot, round);
           },
         }
@@ -1366,7 +1344,6 @@ export function AiChatApp() {
         turnAbortRef.current = null;
       }
       setStreamingReplyText('');
-      setLiveAiTranscript('');
       if (bootGen.current && expectedConversation !== conversationId) {
         // Stale response for a previous conversation — ignore UI open side-effects.
       }
@@ -1374,7 +1351,6 @@ export function AiChatApp() {
         turnSpeaker?.interrupt();
         if (result.error === 'interrupted') {
           setTurnSteps([]);
-          if (voiceMode === 'handsfree') setHandsFreeState('listening');
           return;
         }
         setError(result.error);
@@ -1384,19 +1360,13 @@ export function AiChatApp() {
         setReplyingTo(keptReplyingTo);
         setEditingMessageId(keptEditingId);
         setTurnSteps([]);
-        if (voiceMode === 'handsfree') setHandsFreeState('listening');
         return;
       }
       if (result.conversationId !== expectedConversation) return;
       turnSpeaker?.finish(result.reply);
-      if (voiceMode === 'handsfree' && !turnSpeaker?.isSpeaking()) {
-        setHandsFreeState('listening');
-      }
       setInput('');
       setEditingMessageId(null);
       setReplyingTo(null);
-      // Clear strip after attach / send so the composer stays usable.
-      // Keep only unresolved business-reminder cards when attach did not complete.
       if (attachedOk) {
         setAttachments([]);
       } else {
@@ -1404,20 +1374,25 @@ export function AiChatApp() {
       }
       setMessages((prev) => {
         const withoutOptimistic = prev.filter((m) => m.id !== clientMessageId);
+        const userEntry: UiMessage[] = hideBubble
+          ? []
+          : [
+              {
+                id: result.userMessageId,
+                role: 'user',
+                text: optimistic.text,
+                blocks: stagedAttachmentIds.map((id, i) => ({
+                  kind: 'attachment_status' as const,
+                  id: `staged_${id}`,
+                  fileName: keptAttachments.find((a) => a.stagedId === id)?.fileName ?? `檔案 ${i + 1}`,
+                  state: 'ready' as const,
+                  detail: `staged:${id}`,
+                })),
+              },
+            ];
         return [
           ...withoutOptimistic,
-          {
-            id: result.userMessageId,
-            role: 'user',
-            text: optimistic.text,
-            blocks: stagedAttachmentIds.map((id, i) => ({
-              kind: 'attachment_status' as const,
-              id: `staged_${id}`,
-              fileName: keptAttachments.find((a) => a.stagedId === id)?.fileName ?? `檔案 ${i + 1}`,
-              state: 'ready' as const,
-              detail: `staged:${id}`,
-            })),
-          },
+          ...userEntry,
           {
             id: result.modelMessageId,
             role: 'model',
@@ -1776,24 +1751,6 @@ export function AiChatApp() {
                       </button>
                     )}
 
-                    {voiceMode !== 'off' && (
-                      <RealtimeCallDock
-                        locale={locale}
-                        voiceMode={voiceMode}
-                        liveStatus={liveStatus}
-                        handsFreeState={handsFreeState}
-                        liveModelName={liveModelName}
-                        fallbackNotice={fallbackNotice}
-                        muted={callMuted}
-                        micLevel={micLevel}
-                        aiLevel={aiLevel}
-                        userTranscript={liveUserTranscript}
-                        aiTranscript={liveAiTranscript}
-                        onToggleMute={toggleCallMute}
-                        onHangup={stopAllRealtimeVoice}
-                      />
-                    )}
-
                     {docsCollapsed && tabs.length > 0 && !boundDraft && (
                       <div className="mb-2 flex items-center gap-2 text-xs">
                         <button
@@ -1904,7 +1861,11 @@ export function AiChatApp() {
                       attachmentsBusy={attachmentsBusy}
                       hasAttachments={attachments.length > 0}
                       liveCallActive={voiceMode !== 'off'}
+                      liveCallConnecting={voiceMode === 'gemini_live' && liveStatus === 'connecting'}
+                      liveCallMuted={callMuted}
+                      liveEnergy={Math.max(micLevel, aiLevel)}
                       liveCallDisabled={statusMeta !== null && !statusMeta.ok}
+                      onToggleLiveMute={toggleCallMute}
                       onToggleLiveCall={() => {
                         if (voiceMode !== 'off') {
                           stopAllRealtimeVoice();

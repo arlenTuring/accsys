@@ -123,13 +123,7 @@ export function buildVertexBidiWsUrl(liveLocation: string, apiVersion: 'v1beta1'
 }
 
 export function buildCandidateLiveModels(configuredModel: string): string[] {
-  const candidates = [
-    configuredModel,
-    'gemini-live-2.5-flash-native-audio',
-    'gemini-live-2.5-flash-preview-native-audio-09-2025',
-    'gemini-2.0-flash-live-preview-04-09',
-    'gemini-live-2.5-flash',
-  ];
+  const candidates = [configuredModel, 'gemini-live-2.5-flash-native-audio'];
   return [...new Set(candidates.map((m) => m.trim()).filter(Boolean))];
 }
 
@@ -145,20 +139,20 @@ function buildLiveVoiceSystemPrompt(
           '[LIVE REAL-TIME VOICE CALL MODE]',
           'You are currently on a live, full-duplex voice call with the employee.',
           '1. Keep spoken answers concise, warm, natural, and conversational (typically 1 to 3 clear sentences). Do NOT read out raw UUIDs, JSON keys, or URLs aloud.',
-          '2. Whenever the employee asks to create/edit an application draft, check approvals, approve/return a document, or look up company regulations/announcements, immediately call the corresponding tool so the right-side screen updates live while you speak a brief confirmation.',
+          '2. Whenever the employee asks to create/edit an application draft, check approvals, approve/return a document, or look up company regulations/announcements, immediately call the corresponding tool so the screen updates live while you speak a brief confirmation.',
         ].join('\n')
       : locale === 'ja'
         ? [
             '【リアルタイム双方向音声通話モード】',
             '現在、社員とリアルタイムの音声通話中です。',
             '1. 音声での回答は自然で簡潔な話し言葉（1〜3文程度）にしてください。UUIDやURL、記号をそのまま読み上げないでください。',
-            '2. 申請書の下書き作成・修正、承認待ち確認、代理承認・差戻し、社内規程や社内報の照会を求められた場合は、直ちに対応するツールを呼び出して画面右側のパネルをリアルタイム更新し、音声で簡潔に結果をお伝えください。',
+            '2. 申請書の下書き作成・修正、承認待ち確認、代理承認・差戻し、社内規程や社内報の照会を求められた場合は、直ちに対応するツールを呼び出して画面をリアルタイム更新し、音声で簡潔に結果をお伝えください。',
           ].join('\n')
         : [
             '【即時全雙工語音通話模式（Gemini Live）】',
             '你目前正在與這位同仁進行即時雙向語音通話（可隨時插話互動）。',
-            '1. 口語回覆請保持自然、親切、精簡扼要（每次以 1 到 3 句重點口語說明為原則），絕對不要在語音中逐字唸出 UUID、網址路徑或排版符號。',
-            '2. 當同仁口頭要求建立或修改申請單草稿、查詢待簽核／個人單據、代為核准／退回、或查詢公司規章與公告時，請立即呼叫對應工具，讓同仁畫面右側的表單面板或單據卡片即時同步彈出與更新，再用簡短口語告知已填入哪些欄位或還缺哪一項資訊。',
+            '1. 請一律使用台灣繁體中文（Traditional Chinese, zh-TW）進行自然、親切、精簡扼要的口語回覆（每次以 1 到 3 句重點口語說明為原則），絕對不要在語音中逐字唸出 UUID、網址路徑或排版符號。',
+            '2. 當同仁口頭要求建立或修改申請單草稿、查詢待簽核／個人單據、代為核准／退回、或查詢公司規章與公告時，請立即呼叫對應工具，讓畫面上的表單或單據卡片即時同步更新，再用簡短口語告知結果。',
           ].join('\n');
 
   const blocks = [base, voiceGuidance, workState];
@@ -293,7 +287,6 @@ async function tryOpenModelBidiSocket(params: {
               parts: [{ text: params.systemPrompt }],
             },
             tools: [{ functionDeclarations: AI_CHAT_TOOL_DECLARATIONS }],
-            inputAudioTranscription: {},
             outputAudioTranscription: {},
           },
         });
@@ -414,7 +407,6 @@ export async function startLiveBidiSession(params: {
   };
 
   const flushCompletedTurnToDb = () => {
-    const uText = userTranscriptBuf.trim();
     const mText = (modelTranscriptBuf.trim() || modelTextFallbackBuf.trim()).replace(/\*\*/g, '');
     const blocksSnapshot = [...turnBlocks];
     const openSnapshot = [...turnOpenResources];
@@ -428,53 +420,37 @@ export async function startLiveBidiSession(params: {
     turnToolsUsed = [];
     turnToolsSet.clear();
 
-    if (!uText && !mText && blocksSnapshot.length === 0) return;
+    if (!mText && blocksSnapshot.length === 0) return;
 
     const targetConvId = conversationId!;
     persistingChain = persistingChain
       .then(async () => {
-        let userMsgId: string | undefined;
-        let modelMsgId: string | undefined;
-        if (uText) {
-          const u = await appendMessage({
-            conversationId: targetConvId,
-            ownerEmployeeId: employee.id,
-            role: 'user',
-            contentText: uText,
-            clientMessageId: `live_u_${randomUUID()}`,
-          });
-          userMsgId = u.id;
-        }
-        if (mText || blocksSnapshot.length > 0) {
-          const safeBlocks = sanitizeBlocks(blocksSnapshot, targetConvId);
-          const mergedOpen = mergeOpenResources(openSnapshot);
-          const fallbackLabel =
-            locale === 'en'
-              ? '(Voice response completed)'
-              : locale === 'ja'
-                ? '（音声で回答しました）'
-                : '（已透過即時語音回覆）';
-          const m = await appendMessage({
-            conversationId: targetConvId,
-            ownerEmployeeId: employee.id,
-            role: 'model',
-            contentText: mText || fallbackLabel,
-            toolsUsed: toolsSnapshot,
-            blocks: safeBlocks,
-          });
-          modelMsgId = m.id;
-          emit({
-            type: 'turn_saved',
-            conversationId: targetConvId,
-            userMessageId: userMsgId,
-            modelMessageId: modelMsgId,
-            userText: uText,
-            replyText: mText || fallbackLabel,
-            blocks: safeBlocks,
-            openResources: mergedOpen,
-            toolsUsed: toolsSnapshot,
-          });
-        }
+        const safeBlocks = sanitizeBlocks(blocksSnapshot, targetConvId);
+        const mergedOpen = mergeOpenResources(openSnapshot);
+        const fallbackLabel =
+          locale === 'en'
+            ? '(Voice response completed)'
+            : locale === 'ja'
+              ? '（音声で回答しました）'
+              : '（已透過即時語音回覆）';
+        const m = await appendMessage({
+          conversationId: targetConvId,
+          ownerEmployeeId: employee.id,
+          role: 'model',
+          contentText: mText || fallbackLabel,
+          toolsUsed: toolsSnapshot,
+          blocks: safeBlocks,
+        });
+        emit({
+          type: 'turn_saved',
+          conversationId: targetConvId,
+          modelMessageId: m.id,
+          userText: '',
+          replyText: mText || fallbackLabel,
+          blocks: safeBlocks,
+          openResources: mergedOpen,
+          toolsUsed: toolsSnapshot,
+        });
       })
       .catch((err) => {
         console.error('[ai-chat/live] failed to persist voice turn', err);

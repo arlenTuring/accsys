@@ -72,6 +72,14 @@ export async function POST(request: Request) {
     async start(controller) {
       let streamClosed = false;
 
+      // Immediately flush an SSE comment preamble so HTTP 200 headers and stream open
+      // reach the browser in <10ms through reverse proxies (Nginx / HTTP2).
+      try {
+        controller.enqueue(encoder.encode(': live-stream-open\n\n'));
+      } catch {
+        streamClosed = true;
+      }
+
       const send = (ev: LiveClientEvent) => {
         if (streamClosed) return;
         try {
@@ -142,6 +150,7 @@ export async function POST(request: Request) {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
     },
   });
 }

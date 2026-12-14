@@ -76,6 +76,21 @@ server {
         proxy_pass http://accsys_app;
     }
 
+    location /api/ai-chat/live/ {
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 960s;
+        proxy_send_timeout 960s;
+        proxy_pass http://accsys_app;
+    }
+
+    location = /api/ai-chat/send {
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_pass http://accsys_app;
+    }
+
     location / {
         proxy_pass http://accsys_app;
     }

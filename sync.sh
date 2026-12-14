@@ -519,6 +519,8 @@ for i in $(seq 1 30); do
   [ "$health" = "healthy" ] && break
   sleep 3
 done
+$DC restart proxy >/dev/null 2>&1 || true
+sleep 1
 
 echo "  -> 確認預設公司規章資料已就緒..."
 $DC run --rm admin-cli -e '

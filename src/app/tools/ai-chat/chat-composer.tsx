@@ -105,8 +105,12 @@ type Props = {
   quickPrompts?: Array<{ id: string; label: string; prompt: string }>;
   hasAttachments?: boolean;
   liveCallActive?: boolean;
+  liveCallConnecting?: boolean;
+  liveCallMuted?: boolean;
+  liveEnergy?: number;
   liveCallDisabled?: boolean;
   onToggleLiveCall?: () => void;
+  onToggleLiveMute?: () => void;
 };
 
 export function ChatComposer({
@@ -124,8 +128,12 @@ export function ChatComposer({
   sendLabel = '傳送',
   hasAttachments = false,
   liveCallActive = false,
+  liveCallConnecting = false,
+  liveCallMuted = false,
+  liveEnergy = 0,
   liveCallDisabled = false,
   onToggleLiveCall,
+  onToggleLiveMute,
 }: Props) {
   const { t, locale } = useI18n();
   const [dragging, setDragging] = useState(false);
@@ -717,16 +725,35 @@ export function ChatComposer({
 
   return (
     <div
-      className={`relative rounded-[1.85rem] border bg-white px-2.5 py-1.5 shadow-[0_6px_24px_rgba(15,23,42,0.08)] transition-[box-shadow,border-color,background-color] ${
+      className={`relative rounded-[1.85rem] border bg-white px-2.5 py-1.5 transition-[box-shadow,border-color,background-color] ${
         dragging
           ? 'border-td-blue bg-td-blue-light/40 shadow-[0_8px_28px_rgba(37,99,235,0.18)]'
-          : 'border-td-border'
+          : liveCallActive
+            ? 'border-td-blue/55 shadow-[0_8px_32px_rgba(21,94,239,0.22)]'
+            : 'border-td-border shadow-[0_6px_24px_rgba(15,23,42,0.08)]'
       } ${disabled ? 'opacity-70' : ''}`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
+      {/* Gemini-style clean bottom voice aura during active Live Call (Image #4) */}
+      {liveCallActive && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-4 bottom-0 h-1.5 overflow-hidden rounded-full"
+        >
+          <div
+            style={{
+              opacity: liveCallMuted ? 0.2 : Math.min(1, 0.45 + liveEnergy * 0.65),
+              transform: `scaleX(${liveCallMuted ? 0.4 : Math.min(1, 0.65 + liveEnergy * 0.45)})`,
+            }}
+            className={`h-full w-full rounded-full bg-gradient-to-r from-sky-400 via-td-blue to-indigo-500 blur-[1px] transition-all duration-100 ${
+              liveCallConnecting ? 'animate-pulse' : ''
+            }`}
+          />
+        </div>
+      )}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[1.85rem] border-2 border-dashed border-td-blue bg-td-blue-light/50">
           <p className="text-base font-medium text-td-blue-dark">放開以上傳檔案</p>
@@ -947,36 +974,76 @@ export function ChatComposer({
             disabled={disabled}
           />
 
-          {/* Right 1: Voice Input (Speech-to-Text Microphone) */}
-          <button
-            type="button"
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-              transcribing
-                ? 'bg-td-blue-light text-td-blue'
-                : 'text-td-blue-dark hover:bg-slate-100'
-            } disabled:opacity-40`}
-            aria-label={t.aiChat.voiceStartTitle}
-            aria-pressed={false}
-            title={t.aiChat.voiceStartTitle}
-            disabled={disabled || pending || transcribing || liveCallActive}
-            onClick={() => void requestMicAndStart()}
-          >
-            {transcribing ? (
-              <span
-                className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                aria-hidden
-              />
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
-                <path
-                  fill="currentColor"
-                  d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
+          {/* Right 1: Voice Input (or Mic Mute toggle during active Live Call, matching Image #4) */}
+          {liveCallActive ? (
+            <button
+              type="button"
+              onClick={() => onToggleLiveMute?.()}
+              aria-pressed={liveCallMuted}
+              aria-label={
+                liveCallMuted
+                  ? locale === 'en'
+                    ? 'Unmute microphone'
+                    : '取消麥克風靜音'
+                  : locale === 'en'
+                    ? 'Mute microphone'
+                    : '麥克風靜音'
+              }
+              title={liveCallMuted ? '取消麥克風靜音' : '麥克風靜音'}
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                liveCallMuted
+                  ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                  : 'text-td-blue hover:bg-td-blue-light/60'
+              }`}
+            >
+              {liveCallMuted ? (
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3 3l18 18M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V6a3 3 0 0 0-5.94-.6M17 16.95A7 7 0 0 1 5 12m7 7v3m-3 0h6"
+                  />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                  <path
+                    fill="currentColor"
+                    d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
+                  />
+                </svg>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                transcribing
+                  ? 'bg-td-blue-light text-td-blue'
+                  : 'text-td-blue-dark hover:bg-slate-100'
+              } disabled:opacity-40`}
+              aria-label={t.aiChat.voiceStartTitle}
+              aria-pressed={false}
+              title={t.aiChat.voiceStartTitle}
+              disabled={disabled || pending || transcribing}
+              onClick={() => void requestMicAndStart()}
+            >
+              {transcribing ? (
+                <span
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                  aria-hidden
                 />
-              </svg>
-            )}
-          </button>
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                  <path
+                    fill="currentColor"
+                    d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
+                  />
+                </svg>
+              )}
+            </button>
+          )}
 
-          {/* Right 2 (Right next to Voice Input, Gemini-style): Single Live Voice Call button (or Send when text/files entered) */}
+          {/* Right 2 (Right next to Voice Input, Gemini-style): Single Live Voice Call button -> morphs cleanly into ✕ Hangup in-place */}
           {hasSendableContent && (
             <button
               type="button"
@@ -1010,19 +1077,25 @@ export function ChatComposer({
               title={liveButtonTitle}
               disabled={!liveCallActive && (disabled || liveCallDisabled)}
               onClick={onToggleLiveCall}
-              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-xs transition disabled:opacity-45 ${
+              className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-45 ${
                 liveCallActive
-                  ? 'bg-red-600 text-white ring-4 ring-red-600/20 hover:bg-red-700'
-                  : 'bg-td-blue text-white hover:bg-[#0F4BC4]'
+                  ? 'bg-slate-100 text-td-blue-dark hover:bg-red-50 hover:text-red-600'
+                  : 'bg-td-blue text-white shadow-xs hover:bg-[#0F4BC4]'
               }`}
             >
+              {liveCallConnecting && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 animate-spin rounded-full border-2 border-td-blue border-t-transparent"
+                />
+              )}
               {liveCallActive ? (
                 <svg
                   viewBox="0 0 24 24"
-                  className="h-4.5 w-4.5"
+                  className="h-5 w-5"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.2"
+                  strokeWidth="2.1"
                   aria-hidden="true"
                 >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

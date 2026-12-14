@@ -138,20 +138,41 @@ export async function startGeminiLiveCall(
   cb.onStatusChange?.('connecting');
   const activeLocale = getClientActiveLocale(cb.locale);
 
-  // Acquire echo-cancelled microphone first so user grants permission inside user gesture
-  const micStream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
-  });
-
+  // CRITICAL for iOS Safari & Standalone PWA: instantiate and unlock AudioContext
+  // SYNCHRONOUSLY inside the user's tap gesture BEFORE awaiting getUserMedia(),
+  // otherwise iOS leaves AudioContext suspended/muted so Gemini Live output is silent.
   const AudioCtx =
     window.AudioContext ||
     (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const audioCtx = new AudioCtx();
+  try {
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => undefined);
+    }
+    const unlockBuf = audioCtx.createBuffer(1, 1, 22050);
+    const unlockSrc = audioCtx.createBufferSource();
+    unlockSrc.buffer = unlockBuf;
+    unlockSrc.connect(audioCtx.destination);
+    unlockSrc.start(0);
+  } catch {
+    /* ignore unlock probe errors */
+  }
+
+  let micStream: MediaStream;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+  } catch (err) {
+    void audioCtx.close().catch(() => undefined);
+    throw err;
+  }
+
   if (audioCtx.state === 'suspended') {
     await audioCtx.resume().catch(() => undefined);
   }
@@ -185,6 +206,9 @@ export async function startGeminiLiveCall(
 
   const schedulePcmPlayback = (pcmBase64: string, mimeType: string) => {
     if (closed) return;
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => undefined);
+    }
     const samples = base64ToFloat32Pcm(pcmBase64);
     if (samples.length === 0) return;
 
@@ -220,34 +244,41 @@ export async function startGeminiLiveCall(
     src.start(startAt);
   };
 
-  // Uplink batching buffer (1600 samples @ 16kHz = 100ms frames)
-  const TARGET_CHUNK_SAMPLES = 1600;
+  // Uplink batching buffer (2400 samples @ 16kHz = 150ms frames, coalesced into 1 POST per batch)
+  const TARGET_CHUNK_SAMPLES = 2400;
   let pendingPcm = new Int16Array(0);
   let uplinkInFlight = false;
-  const uplinkQueue: string[] = [];
+  const uplinkQueue: Int16Array[] = [];
 
   const pumpUplink = async () => {
     if (uplinkInFlight || closed || !sessionId) return;
     uplinkInFlight = true;
     while (!closed && sessionId && uplinkQueue.length > 0) {
-      // Coalesce up to 3 chunks if network briefly jittered so latency never builds up
-      const batch = uplinkQueue.splice(0, 3);
-      for (const b64 of batch) {
-        try {
-          await fetch('/api/ai-chat/live/input', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              sessionId,
-              kind: 'audio',
-              pcmBase64: b64,
-              mimeType: 'audio/pcm;rate=16000',
-            }),
-            credentials: 'same-origin',
-          });
-        } catch {
-          /* transient frame drop ok for real-time audio */
-        }
+      // Merge up to 6 queued frames into ONE HTTP POST so mobile jitter never builds up a request queue
+      const batch = uplinkQueue.splice(0, 6);
+      let totalLen = 0;
+      for (const arr of batch) totalLen += arr.length;
+      const merged = new Int16Array(totalLen);
+      let pos = 0;
+      for (const arr of batch) {
+        merged.set(arr, pos);
+        pos += arr.length;
+      }
+      const b64 = int16PcmToBase64(merged);
+      try {
+        await fetch('/api/ai-chat/live/input', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId,
+            kind: 'audio',
+            pcmBase64: b64,
+            mimeType: 'audio/pcm;rate=16000',
+          }),
+          credentials: 'same-origin',
+        });
+      } catch {
+        /* transient frame drop ok for real-time audio */
       }
     }
     uplinkInFlight = false;
@@ -274,9 +305,9 @@ export async function startGeminiLiveCall(
 
     let offset = 0;
     while (combined.length - offset >= TARGET_CHUNK_SAMPLES) {
-      const slice = combined.subarray(offset, offset + TARGET_CHUNK_SAMPLES);
-      if (uplinkQueue.length < 15) {
-        uplinkQueue.push(int16PcmToBase64(slice));
+      const slice = combined.slice(offset, offset + TARGET_CHUNK_SAMPLES);
+      if (uplinkQueue.length < 20) {
+        uplinkQueue.push(slice);
       }
       offset += TARGET_CHUNK_SAMPLES;
     }
