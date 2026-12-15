@@ -1246,6 +1246,8 @@ export async function getDraftPanelAction(draftId: string): Promise<
   if (!employee) return { ok: false, error: publicError('unauthenticated') };
   const ctx = await loadDraftFormContext(draftId, employee.id);
   if (!ctx) return { ok: false, error: '找不到草稿或無權限。' };
+  const formGate = await checkFeatureEnabledForFormKey(ctx.formKey);
+  if (!formGate.ok) return { ok: false, error: formGate.error };
   const { listDraftFiles } = await import('./attach-staged');
   const files = await listDraftFiles(draftId, employee.id);
   const { listDraftSnapshots } = await import('./attach-approved');

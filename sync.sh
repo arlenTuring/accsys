@@ -136,6 +136,17 @@ if ! ssh "${SSH_OPTS[@]}" "$GCP_HOST" "echo ok" >/dev/null; then
   exit 1
 fi
 
+# 同步本機 ACCSYS_LICENSE 簽發金鑰至正式機（使本機 127.0.0.1:3005 簽發的授權碼可直接套用於 GCP 正式機，且密鑰不進 Git）
+if [[ -f "$ROOT/.env.local" ]]; then
+  LOCAL_LIC_SECRET="$(grep -E '^ACCSYS_LICENSE_SECRET=' "$ROOT/.env.local" | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r\n' || true)"
+  if [[ -z "$LOCAL_LIC_SECRET" ]]; then
+    LOCAL_LIC_SECRET="$(openssl rand -base64 48 | tr -d '\r\n')"
+    printf '\nACCSYS_LICENSE_SECRET=%s\n' "$LOCAL_LIC_SECRET" >> "$ROOT/.env.local"
+  fi
+  printf '%s' "$LOCAL_LIC_SECRET" | ssh "${SSH_OPTS[@]}" "$GCP_HOST" \
+    "sudo install -d -m 0711 /etc/accsys/secrets && sudo install -m 0400 -o 10001 -g 10001 /dev/stdin /etc/accsys/secrets/accsys_license_secret"
+fi
+
 # 同步 Gmail Service Account 金鑰（若本機存在）
 GMAIL_SA_FILE="$ROOT/deploy/secrets/gmail-service-account.json"
 if [[ -f "$GMAIL_SA_FILE" ]]; then
@@ -288,7 +299,7 @@ fi
 SECRETS_DIR="$(grep -E '^ACCSYS_SECRETS_DIR=' /etc/accsys/accsys.env 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
 SECRETS_DIR="${SECRETS_DIR:-/etc/accsys/secrets}"
 install -d -m 0711 "$SECRETS_DIR"
-for sec in session_secret email_approval_secret cad_share_secret credential_encryption_key; do
+for sec in session_secret accsys_license_secret email_approval_secret cad_share_secret credential_encryption_key; do
   sec_path="${SECRETS_DIR}/${sec}"
   if [ ! -s "$sec_path" ]; then
     echo "  -> 自動初始化缺少的正式機機密檔: ${sec_path}"

@@ -4,6 +4,7 @@ import { completeUploadSession } from '@/lib/attachments/upload-sessions';
 import { uploadAttachmentFor } from '@/lib/attachments/service';
 import { ensurePreviewDerivative } from '@/lib/attachments/derivatives';
 import { runInvoiceCheckForAttachment } from '@/lib/attachments/invoice-check';
+import { checkFeatureEnabledForFormTarget } from '@/lib/feature-flags/assert-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     formId?: string;
     runInvoiceCheck?: boolean;
   };
+
+  if (body.formType) {
+    const featureGate = await checkFeatureEnabledForFormTarget(body.formType, body.formId);
+    if (!featureGate.ok) {
+      return NextResponse.json({ ok: false, error: featureGate.error }, { status: 403 });
+    }
+  }
 
   const assembled = await completeUploadSession({
     actor: { id: employee.id, role: employee.role },

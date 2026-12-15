@@ -78,6 +78,7 @@ services:
       STORAGE_LOCAL_PATH: /data/attachments
       DATABASE_URL_FILE: /run/secrets/app_database_url
       SESSION_SECRET_FILE: /run/secrets/session_secret
+      ACCSYS_LICENSE_SECRET_FILE: /run/secrets/accsys_license_secret
       EMAIL_APPROVAL_SECRET_FILE: /run/secrets/email_approval_secret
       CAD_SHARE_SECRET_FILE: /run/secrets/cad_share_secret
       CREDENTIAL_ENCRYPTION_KEY_FILE: /run/secrets/credential_encryption_key
@@ -100,6 +101,7 @@ services:
     secrets:
       - app_database_url
       - session_secret
+      - accsys_license_secret
       - email_approval_secret
       - cad_share_secret
       - credential_encryption_key
@@ -298,6 +300,8 @@ secrets:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/app_database_url
   session_secret:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/session_secret
+  accsys_license_secret:
+    file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/accsys_license_secret
   email_approval_secret:
     file: ${ACCSYS_SECRETS_DIR:-/etc/accsys/secrets}/email_approval_secret
   cad_share_secret:

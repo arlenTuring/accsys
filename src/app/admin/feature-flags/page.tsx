@@ -14,8 +14,8 @@ export default async function AdminFeatureFlagsPage() {
     redirect('/login');
   }
 
-  // ISS-017: 系統授權碼僅限系統管理員；不得以 ADMIN_NAV_PERMISSIONS（含 finance.cases）放行財會
-  if (employee.role !== 'admin') {
+  // ISS-017: 系統授權碼僅限系統管理員（含複數角色 admin）；不得以 ADMIN_NAV_PERMISSIONS（含 finance.cases）放行財會
+  if (employee.role !== 'admin' && !employee.roles?.includes('admin')) {
     redirect('/applications');
   }
 

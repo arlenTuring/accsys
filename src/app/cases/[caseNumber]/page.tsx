@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { IconCheck, IconLock } from '@/app/components/ui-icons';
 import { getCaseOverview } from '@/lib/cases/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import type { ProcurementFormType } from '@/lib/procurement/form-registry';
 
 const STAGE_DESCRIPTIONS: Record<ProcurementFormType, string> = {
@@ -25,6 +26,7 @@ export default async function CaseOverviewPage({
   params: Promise<{ caseNumber: string }>;
 }) {
   const { caseNumber } = await params;
+  await assertFeatureEnabledForPath(`/cases/${encodeURIComponent(caseNumber)}`);
   const overview = await getCaseOverview(caseNumber);
   if (!overview) notFound();
 

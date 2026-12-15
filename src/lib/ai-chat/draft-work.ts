@@ -1,6 +1,9 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { activateDueScheduled, listVisibleAnnouncements } from '@/lib/announcements/service';
 import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
+import { checkFeatureEnabledForFormKey } from '@/lib/feature-flags/assert-path';
+import { resolveFeatureFlagForFormKey } from '@/lib/feature-flags/definitions';
+import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import { ensureAllCoreFormsSynced, getPickerOptions, LEGACY_SPLIT_EXPENSE_KEYS, type PickerOptions } from '@/lib/custom-forms/queries';
@@ -186,6 +189,10 @@ export async function fillDraft(input: {
   const ctx = await loadDraftFormContext(input.draftId, input.ownerEmployeeId);
   if (!ctx || !(await isDraftInConversation(input.draftId, input.conversationId, input.ownerEmployeeId))) {
     return { ok: false, error: 'not_found_or_forbidden', message: '找不到這張草稿，或它不屬於本對話（可從草稿庫開啟後再修改）。' };
+  }
+  const formGate = await checkFeatureEnabledForFormKey(ctx.formKey);
+  if (!formGate.ok) {
+    return { ok: false, error: 'feature_disabled', message: formGate.error, draftId: ctx.draft.id, version: ctx.draft.version };
   }
   if (ctx.draft.status !== 'draft') {
     return { ok: false, error: 'not_editable', message: '這張草稿已送出或已放棄，不能再修改。', draftId: ctx.draft.id, version: ctx.draft.version };
@@ -461,6 +468,7 @@ type CachedFormEntry = {
   key: string;
   name: string;
   description: string;
+  categoryKey?: string;
   fieldLine: string;
   searchTokens: string[];
 };
@@ -565,6 +573,7 @@ async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]
         key: formDefinitions.key,
         name: formDefinitions.name,
         description: formDefinitions.description,
+        categoryKey: formCategories.key,
         versionId: formDefinitions.publishedVersionId,
       })
       .from(formDefinitions)
@@ -594,6 +603,7 @@ async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]
           key: d.key,
           name: d.name,
           description: d.description,
+          categoryKey: d.categoryKey,
           fieldLine: `${d.key}（${d.name}）`,
           searchTokens: extractSchemaSearchTokens(d, null),
         };
@@ -625,6 +635,7 @@ async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]
         key: d.key,
         name: d.name,
         description: d.description,
+        categoryKey: d.categoryKey,
         fieldLine: `form_key="${d.key}"（${d.name}）欄位：${fieldBriefs.join('、')}`,
         searchTokens: extractSchemaSearchTokens(d, parsed.schema),
       };
@@ -635,13 +646,21 @@ async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]
     }
   }
 
+  const featureFlags = await getSystemFeatureFlags().catch(() => null);
+  let visibleEntries = featureFlags
+    ? allEntries.filter((e) => {
+        const flag = resolveFeatureFlagForFormKey(e.key, e.categoryKey);
+        return !flag || Boolean(featureFlags[flag]);
+      })
+    : allEntries;
+
   if (actorId) {
     const dispatched = await hasBudgetDispatchTask(actorId, db).catch(() => false);
     if (!dispatched) {
-      return allEntries.filter((e) => e.key !== BUDGET_REQUEST_KEY);
+      visibleEntries = visibleEntries.filter((e) => e.key !== BUDGET_REQUEST_KEY);
     }
   }
-  return allEntries;
+  return visibleEntries;
 }
 
 /** Immediately clear the in-memory form catalog cache when forms or schemas are published/updated. */

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loadSecretFiles } from '@/lib/secret-files';
 import {
   ALL_FEATURE_FLAG_KEYS,
   DEFAULT_FEATURE_FLAGS,
@@ -27,6 +28,16 @@ const PERMANENT_DAY_VALUE = 0xffff;
 const PAYLOAD_MAGIC = 0xa000;
 
 export function getLicenseSigningSecret(): string {
+  if (
+    !process.env.ACCSYS_LICENSE_SECRET?.trim() &&
+    (process.env.ACCSYS_LICENSE_SECRET_FILE?.trim() || process.env.SESSION_SECRET_FILE?.trim())
+  ) {
+    try {
+      loadSecretFiles(process.env);
+    } catch {
+      /* fallback below */
+    }
+  }
   return (
     process.env.ACCSYS_LICENSE_SECRET?.trim() ||
     process.env.LICENSE_SIGNING_SECRET?.trim() ||

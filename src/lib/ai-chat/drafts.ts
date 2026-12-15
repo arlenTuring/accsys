@@ -13,6 +13,7 @@ import {
 import { MIGRATION_BATCHES } from '@/lib/custom-forms/migrated';
 import { UNIFIED_EXPENSE_CLAIM_FORM, UNIFIED_EXPENSE_CLAIM_KEY } from '@/lib/custom-forms/migrated/expense-claims';
 import { hasBudgetDispatchTask, isBudgetRequestFormKey } from '@/lib/budget-codes/dispatch-authz';
+import { checkFeatureEnabledForFormKey } from '@/lib/feature-flags/assert-path';
 import { allFields, isDisplayOnly, type FormSchema } from '@/lib/custom-forms/schema';
 import { validateSubmission } from '@/lib/custom-forms/validate';
 import { canFile, parseVisibility } from '@/lib/custom-forms/visibility';
@@ -494,6 +495,8 @@ export async function resolvePublishedForm(
   }
 
   if (!row?.versionId) return null;
+  const featureGate = await checkFeatureEnabledForFormKey(row.key);
+  if (!featureGate.ok) return null;
   const roleRows = await db
     .select({ code: jobRoles.code })
     .from(employeeJobRoles)

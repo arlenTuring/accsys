@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDraftForOwner } from '@/lib/ai-chat/drafts';
+import { checkFeatureEnabledForFormKey } from '@/lib/feature-flags/assert-path';
 import { DraftFullEditor } from './draft-full-editor';
 
 export default async function ApplicationDraftEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -10,6 +11,10 @@ export default async function ApplicationDraftEditPage({ params }: { params: Pro
   const { id } = await params;
   const draft = await getDraftForOwner(id, employee.id);
   if (!draft) notFound();
+  const formGate = await checkFeatureEnabledForFormKey(draft.formDefinitionKey);
+  if (!formGate.ok) {
+    redirect(`/feature-blocked?from=${encodeURIComponent(`/applications/drafts/${id}`)}`);
+  }
 
   return (
     <main className="page-shell space-y-4">

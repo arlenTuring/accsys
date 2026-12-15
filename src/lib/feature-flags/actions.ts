@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { invalidateAiCatalogCache } from '@/lib/ai-chat/draft-work';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { auditEvents } from '@/lib/db/schema';
@@ -25,10 +26,13 @@ export type FeatureFlagActionResult =
     }
   | { ok: false; error: string };
 
-/** ISS-017: 僅系統管理員可變更授權碼／功能開關（不得用 ADMIN_NAV_PERMISSIONS 放行財會） */
+/** ISS-017: 僅系統管理員（含複數角色指派 admin 者）可變更授權碼／功能開關（不得用 ADMIN_NAV_PERMISSIONS 放行財會） */
 async function assertAdminPermission() {
   const employee = await getCurrentEmployee();
-  if (!employee || employee.role !== 'admin') {
+  if (
+    !employee ||
+    (employee.role !== 'admin' && !employee.roles?.includes('admin'))
+  ) {
     return null;
   }
   return employee;
@@ -81,6 +85,7 @@ export async function applySystemLicenseKey(input: {
     };
   }
 
+  invalidateAiCatalogCache();
   revalidatePath('/', 'layout');
   revalidatePath('/admin/feature-flags');
   revalidatePath('/tools');
@@ -149,6 +154,7 @@ export async function toggleSystemFeatureFlag(input: {
     };
   }
 
+  invalidateAiCatalogCache();
   revalidatePath('/', 'layout');
   revalidatePath('/admin/feature-flags');
   revalidatePath('/tools');
@@ -193,6 +199,7 @@ export async function resetSystemFeatureFlagsToDefault(): Promise<FeatureFlagAct
     };
   }
 
+  invalidateAiCatalogCache();
   revalidatePath('/', 'layout');
   revalidatePath('/admin/feature-flags');
   revalidatePath('/tools');

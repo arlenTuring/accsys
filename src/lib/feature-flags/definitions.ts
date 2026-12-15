@@ -327,8 +327,10 @@ export function resolveFeatureFlagForPath(
     return 'asset_management_module';
   }
 
-  // 7. 採購流程模組（請購、採購、驗收、採購付款）
+  // 7. 採購流程模組（請購、採購、驗收、採購付款與四階段案件串聯總覽 /cases/*）
   if (
+    pathname === '/cases' ||
+    pathname.startsWith('/cases/') ||
     pathname === '/requests' ||
     pathname.startsWith('/requests/') ||
     pathname === '/purchase-orders' ||
@@ -366,13 +368,14 @@ export function resolveFeatureFlagForPath(
     return 'expense_claim_module';
   }
 
-  // 9. 用印申請模組（含簽核後用印工作台、版次下載與已用印附件合成下載 API）
+  // 9. 用印申請模組（含簽核後用印工作台、版次下載、已用印附件合成下載 API 與 NDA/MOU 注意事項文件）
   if (
     pathname === '/seal-requests' ||
     pathname.startsWith('/seal-requests/') ||
     pathname === '/seal-workbench' ||
     pathname.startsWith('/seal-workbench/') ||
     pathname.startsWith('/api/seal-editions/') ||
+    pathname === '/docs/nda-mou-review-notes.pdf' ||
     /^\/api\/attachments\/[^/]+\/stamped\/?$/.test(pathname) ||
     pathname.startsWith('/f/contract-seal') ||
     pathname.startsWith('/f/general-seal') ||

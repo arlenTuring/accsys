@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react';
-import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
+import { redirect } from 'next/navigation';
+import {
+  assertFeatureEnabledForPath,
+  checkFeatureEnabledForFormKey,
+} from '@/lib/feature-flags/assert-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +15,11 @@ export default async function DesignerFormKeyLayout({
   params: Promise<{ key: string }>;
 }) {
   const { key } = await params;
-  await assertFeatureEnabledForPath(`/f/${encodeURIComponent(key)}`);
+  const path = `/f/${encodeURIComponent(key)}`;
+  await assertFeatureEnabledForPath(path);
+  const formGate = await checkFeatureEnabledForFormKey(key);
+  if (!formGate.ok) {
+    redirect(`/feature-blocked?from=${encodeURIComponent(path)}`);
+  }
   return children;
 }

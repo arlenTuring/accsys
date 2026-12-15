@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { contentDisposition, contentDispositionInline } from '@/lib/attachments/validate';
 import { isFormType, isUuid } from '@/lib/authz/forms';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { checkFeatureEnabledForFormTarget } from '@/lib/feature-flags/assert-path';
 import { exportFormDocumentPdf } from '@/lib/pdf/form-export-service';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,14 @@ export async function GET(req: Request) {
 
   if (!isFormType(formType) || !isUuid(formId)) {
     return new NextResponse('Bad Request', { status: 400 });
+  }
+
+  const featureGate = await checkFeatureEnabledForFormTarget(formType, formId);
+  if (!featureGate.ok) {
+    return NextResponse.json(
+      { ok: false, error: featureGate.error },
+      { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+    );
   }
 
   const result = await exportFormDocumentPdf({
