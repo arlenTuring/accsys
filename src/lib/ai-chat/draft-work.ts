@@ -1,7 +1,9 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { activateDueScheduled, listVisibleAnnouncements } from '@/lib/announcements/service';
+import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from '@/lib/custom-forms/definition';
-import { ensureUnifiedExpenseClaimPublished, getPickerOptions, LEGACY_SPLIT_EXPENSE_KEYS, type PickerOptions } from '@/lib/custom-forms/queries';
+import { BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
+import { ensureAllCoreFormsSynced, getPickerOptions, LEGACY_SPLIT_EXPENSE_KEYS, type PickerOptions } from '@/lib/custom-forms/queries';
 import { UNIFIED_EXPENSE_CLAIM_KEY } from '@/lib/custom-forms/migrated/expense-claims';
 import { allFields, isDisplayOnly, type FieldDef, type FormSchema } from '@/lib/custom-forms/schema';
 import { getDb } from '@/lib/db';
@@ -127,6 +129,17 @@ async function usage(ownerEmployeeId: string, schema: FormSchema, data: Record<s
   }
 }
 
+function initialFormDefaults(schema: FormSchema): Record<string, unknown> {
+  const defaults: Record<string, unknown> = {};
+  for (const f of allFields(schema)) {
+    if (isDisplayOnly(f)) continue;
+    if ('default' in f && f.default !== undefined && f.default !== '') {
+      defaults[f.id] = f.default;
+    }
+  }
+  return defaults;
+}
+
 /** Always a new draft (a retry of the same turn returns the same one via the idempotency key). */
 export async function createDraftWithFill(input: {
   conversationId: string;
@@ -138,7 +151,8 @@ export async function createDraftWithFill(input: {
 }): Promise<DraftFillResult> {
   const form = await loadFilableForm(input.formKey, input.ownerEmployeeId);
   if (!form) return { ok: false, error: 'form_not_filable', message: '此表單不存在或您不能填寫。' };
-  const plan = planFill(form.schema, form.picker, {}, input.request, form.today);
+  const baseDefaults = initialFormDefaults(form.schema);
+  const plan = planFill(form.schema, form.picker, baseDefaults, input.request, form.today);
   if (faultRequested(input.options)) return { ok: false, error: 'write_failed', message: '草稿儲存失敗（測試故障注入），沒有建立草稿。' };
   const { draft, created } = await createApplicationDraft({
     conversationId: input.conversationId,
@@ -356,22 +370,39 @@ export function formSpec(schema: FormSchema, picker: PickerOptions): Record<stri
         return { ...base, format: '新臺幣數字，例如 120' };
       case 'text':
       case 'textarea':
-        return { ...base, maxLength: f.maxLength };
+        return {
+          ...base,
+          maxLength: f.maxLength,
+          ...('default' in f && f.default !== undefined ? { default: f.default } : {}),
+        };
+      case 'boolean':
+        return { ...base, options: [`true=${f.trueLabel}`, `false=${f.falseLabel}`] };
       case 'select':
       case 'radio':
       case 'checkboxes':
-        return { ...base, options: f.options.map((o) => o.label) };
+        return {
+          ...base,
+          options: f.options.map((o) => (o.value === o.label ? o.label : `${o.value}（${o.label}）`)),
+          ...('default' in f && f.default !== undefined ? { default: f.default } : {}),
+        };
       case 'table':
         return {
           ...base,
-          howToEdit: '用 rows 操作：add（新增一列）／update、delete（需 row_id）。不要用 set 整批覆寫。',
+          howToEdit: '用 rows 操作：add（新增一列）／update、delete（需 row_id）；cells 的 column 必須填下方 columns 的 id。不要用 set 整批覆寫。',
           totalColumn: f.totalColumn,
           columns: f.columns.map((c) => ({
             id: c.id,
             label: c.label,
             type: c.type,
             required: c.required,
-            ...(c.options ? { options: c.options.map((o) => o.label), default: c.default } : {}),
+            ...(c.options
+              ? {
+                  options: c.options.map((o) =>
+                    o.value === o.label ? o.label : `${o.value}（${o.label}）`,
+                  ),
+                  default: c.default,
+                }
+              : {}),
             ...(c.formula ? { computed: '系統計算，不可填' } : {}),
             ...(c.financeFill ? { computed: '財會填寫，不可填' } : {}),
             ...(c.rateFor ? { note: '新臺幣固定 1，可省略' } : {}),
@@ -401,80 +432,186 @@ type CachedFormEntry = {
   name: string;
   description: string;
   fieldLine: string;
+  searchTokens: string[];
 };
 
-let cachedFormsIndex: { entries: CachedFormEntry[]; expiresAt: number } | null = null;
+let cachedFormsIndex: { signature: string; entries: CachedFormEntry[] } | null = null;
+
+const GENERIC_SCHEMA_TOKENS = new Set([
+  '附件',
+  '備註',
+  '說明',
+  '日期',
+  '金額',
+  '類別',
+  '幣別',
+  '匯率',
+  '小計',
+  '合計',
+  '新臺幣',
+  '其他',
+  '一般',
+]);
+
+function extractSchemaSearchTokens(
+  def: { key: string; name: string; description: string },
+  schema: FormSchema | null,
+): string[] {
+  const raw = new Set<string>();
+  const pushClean = (val: string | undefined | null) => {
+    if (!val) return;
+    const trimmed = val.trim().toLowerCase();
+    if (trimmed.length >= 2 && !GENERIC_SCHEMA_TOKENS.has(trimmed)) {
+      raw.add(trimmed);
+    }
+    const stripped = trimmed.replace(/[（(][^）)]*[）)]/g, '').trim();
+    if (stripped.length >= 2 && !GENERIC_SCHEMA_TOKENS.has(stripped)) {
+      raw.add(stripped);
+    }
+  };
+
+  pushClean(def.key);
+  pushClean(def.name);
+  pushClean(def.name.replace(/申請單|報支單|單$/, ''));
+
+  if (schema) {
+    for (const sec of schema.sections) {
+      pushClean(sec.title);
+      for (const f of sec.fields) {
+        if (isDisplayOnly(f)) continue;
+        pushClean(f.label);
+        if ('options' in f && f.options) {
+          for (const opt of f.options) {
+            pushClean(opt.label);
+            pushClean(opt.value);
+          }
+        }
+        if (f.type === 'table') {
+          for (const col of f.columns) {
+            if (col.formula || col.financeFill) continue;
+            pushClean(col.label);
+            if (col.options) {
+              for (const opt of col.options) {
+                pushClean(opt.label);
+                pushClean(opt.value);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return [...raw];
+}
 
 /**
- * In-memory cached catalog of published forms.
- * L1 uses only `key=name` (~80 tokens total);
- * L2 selectively expands `fieldLine` ONLY for the 1-2 forms matching the user's message intent.
+ * Live DB-versioned catalog of all published forms.
+ * Uses a lightweight DB signature (`count + sum(version) + published_version_id` per form)
+ * so ANY form created, modified, renamed, or republished in Form Builder or DB migrations
+ * is reflected immediately on the very next AI turn across all processes with zero manual sync.
  */
 async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]> {
-  const now = Date.now();
-  if (cachedFormsIndex && cachedFormsIndex.expiresAt > now) {
-    return cachedFormsIndex.entries;
-  }
   if (actorId) {
-    await ensureUnifiedExpenseClaimPublished(actorId).catch(() => {});
+    await ensureAllCoreFormsSynced(actorId).catch(() => {});
   }
   const db = getDb();
-  const rawDefs = await db
-    .select({
-      key: formDefinitions.key,
-      name: formDefinitions.name,
-      description: formDefinitions.description,
-      versionId: formDefinitions.publishedVersionId,
-    })
-    .from(formDefinitions)
-    .innerJoin(formCategories, eq(formCategories.id, formDefinitions.categoryId))
-    .where(and(eq(formDefinitions.status, 'published'), eq(formCategories.active, true)))
-    .orderBy(asc(formCategories.sortOrder), asc(formDefinitions.sortOrder), asc(formDefinitions.name));
 
-  const hasUnifiedExpense = rawDefs.some((d) => d.key === UNIFIED_EXPENSE_CLAIM_KEY);
-  const defs = hasUnifiedExpense
-    ? rawDefs.filter((d) => !LEGACY_SPLIT_EXPENSE_KEYS.has(d.key))
-    : rawDefs;
+  const sigRows = await db
+    .execute<{ sig: string }>(
+      sql`select count(*)::text || ':' || coalesce(sum(version)::text, '0') || ':' ||
+          coalesce(string_agg(key || '=' || coalesce(published_version_id::text, '') || ':' || name, '|' order by key), '') as sig
+          from form_definitions
+          where status = 'published'`,
+    )
+    .catch(() => [] as Array<{ sig: string }>);
+  const currentSig = sigRows[0]?.sig ?? '';
 
-  const verIds = defs.map((d) => d.versionId).filter((x): x is string => Boolean(x));
-  const verRows = verIds.length
-    ? await db
-        .select({ id: formDefinitionVersions.id, schema: formDefinitionVersions.schema, flow: formDefinitionVersions.flow })
-        .from(formDefinitionVersions)
-        .where(inArray(formDefinitionVersions.id, verIds))
-    : [];
-  const verMap = new Map(verRows.map((v) => [v.id, v]));
+  let allEntries: CachedFormEntry[];
+  if (cachedFormsIndex && currentSig && cachedFormsIndex.signature === currentSig) {
+    allEntries = cachedFormsIndex.entries;
+  } else {
+    const rawDefs = await db
+      .select({
+        key: formDefinitions.key,
+        name: formDefinitions.name,
+        description: formDefinitions.description,
+        versionId: formDefinitions.publishedVersionId,
+      })
+      .from(formDefinitions)
+      .innerJoin(formCategories, eq(formCategories.id, formDefinitions.categoryId))
+      .where(and(eq(formDefinitions.status, 'published'), eq(formCategories.active, true)))
+      .orderBy(asc(formCategories.sortOrder), asc(formDefinitions.sortOrder), asc(formDefinitions.name));
 
-  const entries: CachedFormEntry[] = defs.map((d) => {
-    const ver = d.versionId ? verMap.get(d.versionId) : undefined;
-    const parsed = ver ? parseDefinition(ver.schema, ver.flow) : null;
-    if (!parsed?.ok) {
-      return { key: d.key, name: d.name, description: d.description, fieldLine: `${d.key}（${d.name}）` };
-    }
-    const writable = allFields(parsed.schema).filter((f) => !isDisplayOnly(f));
-    const fieldBriefs = writable.map((f) => {
-      if (f.type === 'table') {
-        const cols = f.columns
-          .filter((c) => !c.formula && !c.financeFill)
-          .map((c) => `${c.id}(${c.label}${c.options ? `:${c.options.map((o) => o.label).join('/')}` : ''})`)
-          .join(', ');
-        return `${f.id}[表格:${cols}]`;
+    const hasUnifiedExpense = rawDefs.some((d) => d.key === UNIFIED_EXPENSE_CLAIM_KEY);
+    const defs = hasUnifiedExpense
+      ? rawDefs.filter((d) => !LEGACY_SPLIT_EXPENSE_KEYS.has(d.key))
+      : rawDefs;
+
+    const verIds = defs.map((d) => d.versionId).filter((x): x is string => Boolean(x));
+    const verRows = verIds.length
+      ? await db
+          .select({ id: formDefinitionVersions.id, schema: formDefinitionVersions.schema, flow: formDefinitionVersions.flow })
+          .from(formDefinitionVersions)
+          .where(inArray(formDefinitionVersions.id, verIds))
+      : [];
+    const verMap = new Map(verRows.map((v) => [v.id, v]));
+
+    allEntries = defs.map((d) => {
+      const ver = d.versionId ? verMap.get(d.versionId) : undefined;
+      const parsed = ver ? parseDefinition(ver.schema, ver.flow) : null;
+      if (!parsed?.ok) {
+        return {
+          key: d.key,
+          name: d.name,
+          description: d.description,
+          fieldLine: `${d.key}（${d.name}）`,
+          searchTokens: extractSchemaSearchTokens(d, null),
+        };
       }
-      if ('options' in f && f.options) {
-        return `${f.id}(${f.label}:${f.options.map((o) => o.label).join('/')})`;
-      }
-      return `${f.id}(${f.label})`;
+      const writable = allFields(parsed.schema).filter((f) => !isDisplayOnly(f));
+      const fieldBriefs = writable.map((f) => {
+        if (f.type === 'table') {
+          const cols = f.columns
+            .filter((c) => !c.formula && !c.financeFill)
+            .map(
+              (c) =>
+                `${c.id}(${c.label}${
+                  c.options
+                    ? `:${c.options.map((o) => (o.value === o.label ? o.label : `${o.value}=${o.label}`)).join('/')}`
+                    : ''
+                })`,
+            )
+            .join(', ');
+          return `${f.id}[明細表欄位id:${cols}]`;
+        }
+        if ('options' in f && f.options) {
+          return `${f.id}(${f.label}:${f.options
+            .map((o) => (o.value === o.label ? o.label : `${o.value}=${o.label}`))
+            .join('/')})`;
+        }
+        return `${f.id}(${f.label})`;
+      });
+      return {
+        key: d.key,
+        name: d.name,
+        description: d.description,
+        fieldLine: `form_key="${d.key}"（${d.name}）欄位：${fieldBriefs.join('、')}`,
+        searchTokens: extractSchemaSearchTokens(d, parsed.schema),
+      };
     });
-    return {
-      key: d.key,
-      name: d.name,
-      description: d.description,
-      fieldLine: `form_key="${d.key}"（${d.name}）欄位：${fieldBriefs.join('、')}`,
-    };
-  });
 
-  cachedFormsIndex = { entries, expiresAt: now + 60_000 };
-  return entries;
+    if (currentSig) {
+      cachedFormsIndex = { signature: currentSig, entries: allEntries };
+    }
+  }
+
+  if (actorId) {
+    const dispatched = await hasBudgetDispatchTask(actorId, db).catch(() => false);
+    if (!dispatched) {
+      return allEntries.filter((e) => e.key !== BUDGET_REQUEST_KEY);
+    }
+  }
+  return allEntries;
 }
 
 /** Immediately clear the in-memory form catalog cache when forms or schemas are published/updated. */
@@ -482,10 +619,13 @@ export function invalidateAiCatalogCache(): void {
   cachedFormsIndex = null;
 }
 
-/** Match user query to relevant form_keys so we only inject field schemas for relevant forms (saves ~85% tokens). */
+/**
+ * Dynamically matches user query against ALL published forms (including brand-new or
+ * admin-customized forms in Form Builder via `searchTokens` extracted from live DB schemas).
+ */
 export function matchRelevantFormKeys(
   msg: string,
-  entries: Array<{ key: string; name: string }>
+  entries: Array<{ key: string; name: string; searchTokens?: string[] }>
 ): Set<string> {
   const q = msg.toLowerCase();
   const matched = new Set<string>();
@@ -494,11 +634,11 @@ export function matchRelevantFormKeys(
   const rules: Array<{ re: RegExp; keys: string[] }> = [
     { re: /資產|財產|設備|轉給|轉移|移交|保管人|借出|報廢|合併|出售|macbook|dell|螢幕|筆電|光達|電腦/, keys: ['asset-transfer'] },
     { re: /公出|出差申請|差旅申請|拜訪客戶|外出/, keys: ['business-trip'] },
-    { re: /旅費|出差報支|差旅報支|高鐵|機票|住宿|油資|車資/, keys: ['travel-expense'] },
+    { re: /旅費|出差報支|差旅報支|高鐵|台鐵|捷運|客運|計程車|uber|機票|住宿|日支|油資|車資|過路費|停車/, keys: ['travel-expense'] },
     { re: /請購|採購|買|報價|廠商|供應商|驗收|預付/, keys: ['purchase-request', 'purchase-order', 'acceptance', 'procurement-payment', 'expense-claim'] },
     { re: /報支|請款|核銷|發票|收據|費用|代墊|三萬|小額/, keys: ['expense-claim', 'procurement-payment', 'travel-expense'] },
     { re: /用印|蓋章|大小章|合約用印|印鑑|nda|mou|協議書/, keys: ['contract-seal', 'general-seal', 'invoice-seal'] },
-    { re: /預算申請|編列預算|新增預算|年度預算|預算變更|追加預算|追減預算|流用|預算代號/, keys: ['budget-request', 'budget-change'] },
+    { re: /預算申請|編列預算|新增預算|專案預算|部門預算|年度預算|預算變更|追加預算|追減預算|流用|預算代號/, keys: ['budget-plan-request', 'budget-request', 'budget-change'] },
   ];
   for (const r of rules) {
     if (r.re.test(q)) {
@@ -506,7 +646,14 @@ export function matchRelevantFormKeys(
     }
   }
   for (const e of entries) {
-    if (q.includes(e.key.toLowerCase()) || q.includes(e.name.toLowerCase().replace(/申請單|單$/, ''))) {
+    if (
+      q.includes(e.key.toLowerCase()) ||
+      q.includes(e.name.toLowerCase().replace(/申請單|報支單|單$/, ''))
+    ) {
+      matched.add(e.key);
+      continue;
+    }
+    if (e.searchTokens?.some((tok) => tok.length >= 2 && q.includes(tok))) {
       matched.add(e.key);
     }
   }
@@ -559,6 +706,7 @@ export async function buildWorkState(input: {
     matchedFormKeys.has('purchase-order') ||
     matchedFormKeys.has('acceptance') ||
     matchedFormKeys.has('procurement-payment') ||
+    matchedFormKeys.has('budget-plan-request') ||
     matchedFormKeys.has('budget-request') ||
     matchedFormKeys.has('budget-change') ||
     matchedFormKeys.has('asset-transfer') ||
@@ -757,7 +905,7 @@ export async function buildWorkState(input: {
       const rows = (t?.rows ?? []).map((r, n) => {
         const cells = f.columns
           .filter((c) => r[c.id] !== null && r[c.id] !== undefined && r[c.id] !== '')
-          .map((c) => `${c.label}=${String(r[c.id])}`)
+          .map((c) => `${c.id}（${c.label}）=${String(r[c.id])}`)
           .join('、');
         return `    row_id=${typeof r[ROW_ID_KEY] === 'string' ? r[ROW_ID_KEY] : `#${n + 1}`}：${cells}`;
       });
@@ -765,7 +913,7 @@ export async function buildWorkState(input: {
     }
     lines.push(`  尚缺必填：${status.missing.length ? status.missing.map((m) => `${m.field}（${m.label}）`).join('、') : '無'}`);
     if (status.invalid.length) lines.push(`  不合法：${status.invalid.map((x) => `${x.label}：${x.message}`).join('；')}`);
-    if (i === 0) lines.push(`  欄位規格：${JSON.stringify(formSpec(ctx.schema, ctx.options))}`);
+    lines.push(`  欄位規格：${JSON.stringify(formSpec(ctx.schema, ctx.options))}`);
   }
   return lines.join('\n');
 }

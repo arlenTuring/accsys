@@ -564,6 +564,26 @@ export async function ensureTravelExpensePublished(actorId: string): Promise<voi
   });
 }
 
+let lastCoreFormsSyncedAt = 0;
+
+/**
+ * Ensures every built-in / migrated form definition (`expense-claim`, `budget-plan-request`,
+ * `budget-request`, `budget-change`, `asset-transfer`, `travel-expense`, etc.) is published and
+ * upgraded to the latest schema version so both `/forms` and the AI Assistant always see identical schemas.
+ */
+export async function ensureAllCoreFormsSynced(actorId: string): Promise<void> {
+  const now = Date.now();
+  if (now - lastCoreFormsSyncedAt < 15_000) return;
+  await ensureObsoleteFormsPurged().catch(() => undefined);
+  await Promise.all([
+    ensureUnifiedExpenseClaimPublished(actorId).catch(() => undefined),
+    ensureBudgetFormsPublished(actorId).catch(() => undefined),
+    ensureAssetTransferPublished(actorId).catch(() => undefined),
+    ensureTravelExpensePublished(actorId).catch(() => undefined),
+  ]);
+  lastCoreFormsSyncedAt = Date.now();
+}
+
 /** Published forms the current employee may file, in menu order. */
 export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   await ensureObsoleteFormsPurged();

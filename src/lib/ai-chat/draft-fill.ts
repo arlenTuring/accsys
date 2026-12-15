@@ -164,12 +164,50 @@ class CoerceError extends Error {
   }
 }
 
+function stripParens(s: string): string {
+  return s.replace(/[（(][^）)]*[）)]/g, '').trim();
+}
+
+function normId(s: string): string {
+  return norm(s).replace(/[_-]/g, '');
+}
+
+function optionMatchesToken(opt: { value: string; label: string }, rawNorm: string): boolean {
+  if (!rawNorm) return false;
+  if (norm(opt.value) === rawNorm || norm(opt.label) === rawNorm) return true;
+  const stripped = norm(stripParens(opt.label));
+  if (stripped && stripped === rawNorm) return true;
+  const parts = opt.label
+    .split(/[｜|/／]/)
+    .flatMap((seg) => [seg.trim(), ...seg.trim().split(/\s+/)])
+    .map((seg) => norm(stripParens(seg)))
+    .filter(Boolean);
+  return parts.includes(rawNorm);
+}
+
 function pickOption(raw: unknown, options: { value: string; label: string }[]): string {
   const s = asText(raw);
   if (s === null) throw new CoerceError('invalid', '需為選項之一');
-  const hit = options.find((o) => o.value === s) ?? options.find((o) => norm(o.label) === norm(s) || norm(o.value) === norm(s));
-  if (!hit) throw new CoerceError('invalid', `不是合法選項（可選：${options.map((o) => o.label).join('、')}）`, options.map((o) => ({ id: o.value, label: o.label })));
-  return hit.value;
+  const ns = norm(s);
+  const exact =
+    options.find((o) => o.value === s) ??
+    options.find((o) => norm(o.label) === ns || norm(o.value) === ns);
+  if (exact) return exact.value;
+
+  const byToken = options.filter((o) => optionMatchesToken(o, ns));
+  if (byToken.length === 1) return byToken[0]!.value;
+
+  const partial =
+    ns.length >= 2
+      ? options.filter((o) => norm(o.label).includes(ns) || norm(stripParens(o.label)).includes(ns))
+      : [];
+  if (partial.length === 1) return partial[0]!.value;
+
+  throw new CoerceError(
+    'invalid',
+    `不是合法選項（可選：${options.map((o) => o.label).join('、')}）`,
+    options.map((o) => ({ id: o.value, label: o.label })),
+  );
 }
 
 function coerceMoney(raw: unknown): string {
@@ -179,7 +217,16 @@ function coerceMoney(raw: unknown): string {
 }
 
 /** Turns one model-supplied value into what the form stores (before the shared validator runs). */
-function coerce(type: string, raw: unknown, opts: { options?: { value: string; label: string }[]; picker: PickerOptions }): unknown {
+function coerce(
+  type: string,
+  raw: unknown,
+  opts: {
+    options?: { value: string; label: string }[];
+    picker: PickerOptions;
+    trueLabel?: string;
+    falseLabel?: string;
+  },
+): unknown {
   if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return null;
   switch (type) {
     case 'datetime': {
@@ -202,8 +249,8 @@ function coerce(type: string, raw: unknown, opts: { options?: { value: string; l
     case 'boolean': {
       if (typeof raw === 'boolean') return raw;
       const s = norm(String(raw));
-      if (['true', '是', 'yes', '1'].includes(s)) return true;
-      if (['false', '否', 'no', '0'].includes(s)) return false;
+      if (['true', '是', 'yes', '1'].includes(s) || (opts.trueLabel && s === norm(opts.trueLabel))) return true;
+      if (['false', '否', 'no', '0'].includes(s) || (opts.falseLabel && s === norm(opts.falseLabel))) return false;
       throw new CoerceError('invalid', '需為是或否');
     }
     case 'select':
@@ -303,17 +350,105 @@ const errorField = (key: string) => key.split('.')[0];
  * reported; valid ones are kept, so known information is never lost because
  * of one bad value.
  */
+const CATEGORY_COLUMN_SYNONYMS = new Set([
+  'costtype',
+  'expensetype',
+  'itemtype',
+  'categorytype',
+  'type',
+  '費用類別',
+  '項目類別',
+  '報支類別',
+  '科目類別',
+]);
+
+function resolveTableColumn(
+  columns: TableColumn[],
+  rawColName: string,
+  rawCellValue: unknown,
+): TableColumn | undefined {
+  const exact = columns.find((c) => c.id === rawColName);
+  if (exact) return exact;
+
+  const targetId = normId(rawColName);
+  if (!targetId) return undefined;
+
+  const byNormId = columns.filter((c) => normId(c.id) === targetId);
+  if (byNormId.length === 1) return byNormId[0];
+
+  const targetLabel = norm(rawColName);
+  const byLabel = columns.filter(
+    (c) => norm(c.label) === targetLabel || norm(stripParens(c.label)) === targetLabel,
+  );
+  if (byLabel.length === 1) return byLabel[0];
+
+  // If the value itself uniquely matches an option of exactly one writable select column in this table
+  // (e.g. `{ column: "costType", value: "車資" }` -> uniquely matches `category` in `costItems`), resolve to it!
+  const valStr = asText(rawCellValue);
+  if (valStr) {
+    const valNorm = norm(valStr);
+    const writableSelects = columns.filter((c) => c.type === 'select' && !c.formula && !c.financeFill && c.options?.length);
+    const matchingSelects = writableSelects.filter((c) =>
+      c.options!.some((o) => optionMatchesToken(o, valNorm)),
+    );
+    if (matchingSelects.length === 1) {
+      return matchingSelects[0];
+    }
+  }
+
+  // Common category/type column synonyms when the table has a single non-currency select column
+  if (CATEGORY_COLUMN_SYNONYMS.has(targetId) || CATEGORY_COLUMN_SYNONYMS.has(targetLabel)) {
+    const nonCurrencySelects = columns.filter(
+      (c) =>
+        c.type === 'select' &&
+        !c.formula &&
+        !c.financeFill &&
+        !/currency|幣/i.test(`${c.id} ${c.label}`),
+    );
+    if (nonCurrencySelects.length === 1) {
+      return nonCurrencySelects[0];
+    }
+  }
+
+  return undefined;
+}
+
 export function planFill(schema: FormSchema, picker: PickerOptions, current: Record<string, unknown>, req: FillRequest, today: string): FillPlan {
-  const fields = new Map(allFields(schema).map((f) => [f.id, f]));
+  const allSchemaFields = allFields(schema);
+  const fields = new Map(allSchemaFields.map((f) => [f.id, f]));
+  const writableFieldHints = allSchemaFields
+    .filter((f) => !isDisplayOnly(f))
+    .map((f) => `${f.id}(${f.label})`)
+    .join('、');
   const data: Record<string, unknown> = { ...current };
   const touched = new Set<string>();
   const rejected: FillIssue[] = [];
   const labelOf = (id: string) => fields.get(id)?.label ?? id;
 
+  const resolveFieldDef = (rawId: string): FieldDef | undefined => {
+    const exact = fields.get(rawId);
+    if (exact) return exact;
+    const tid = normId(rawId);
+    if (!tid) return undefined;
+    const byId = allSchemaFields.filter((f) => normId(f.id) === tid);
+    if (byId.length === 1) return byId[0];
+    const tLabel = norm(rawId);
+    const byLabel = allSchemaFields.filter(
+      (f) => norm(f.label) === tLabel || norm(stripParens(f.label)) === tLabel,
+    );
+    if (byLabel.length === 1) return byLabel[0];
+    return undefined;
+  };
+
   const writable = (id: string): FieldDef | null => {
-    const f = fields.get(id);
+    const f = resolveFieldDef(id);
     if (!f) {
-      rejected.push({ field: id, label: id, code: 'unknown_field', message: '此表單沒有這個欄位' });
+      rejected.push({
+        field: id,
+        label: id,
+        code: 'unknown_field',
+        message: `此表單沒有「${id}」欄位（可用欄位 id：${writableFieldHints}）`,
+      });
       return null;
     }
     if (isDisplayOnly(f)) {
@@ -335,7 +470,11 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
         const list = s.values ?? (s.value === undefined || s.value === null ? [] : String(s.value).split(/[,、，]/));
         data[f.id] = list.map((v) => pickOption(v, f.options));
       } else {
-        data[f.id] = coerce(f.type, s.value, { options: 'options' in f ? f.options : undefined, picker });
+        data[f.id] = coerce(f.type, s.value, {
+          options: 'options' in f ? f.options : undefined,
+          picker,
+          ...(f.type === 'boolean' ? { trueLabel: f.trueLabel, falseLabel: f.falseLabel } : {}),
+        });
       }
       touched.add(f.id);
     } catch (err) {
@@ -358,11 +497,19 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
       continue;
     }
     const table = withRowIds(tableValue(data[f.id]));
-    const cols = new Map(f.columns.map((c) => [c.id, c]));
+    const validColHints = f.columns
+      .filter((c) => !c.formula && !c.financeFill)
+      .map((c) => `${c.id}(${c.label})`)
+      .join('、');
     const applyCells = (row: Record<string, unknown>) => {
       for (const cell of op.cells ?? []) {
-        const col = cols.get(String(cell.column));
-        if (!col) throw new CoerceError('unknown_field', `明細沒有「${cell.column}」欄`);
+        const col = resolveTableColumn(f.columns, String(cell.column), cell.value);
+        if (!col) {
+          throw new CoerceError(
+            'unknown_field',
+            `明細沒有「${cell.column}」欄（可用明細欄 id：${validColHints}）`,
+          );
+        }
         if (col.formula) throw new CoerceError('read_only', `「${col.label}」由系統計算`);
         try {
           row[col.id] = coerce(col.type, cell.value, { options: col.options, picker });

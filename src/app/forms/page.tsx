@@ -33,14 +33,9 @@ export default async function FormsHubPage() {
                   className="group flex flex-col justify-between rounded-md border border-td-border bg-white p-3.5 transition hover:border-td-blue hover:bg-[#F8FAFC]"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-td-blue-dark group-hover:text-td-blue">
-                        {f.title}
-                      </span>
-                      <span className="shrink-0 text-xs font-semibold text-td-blue opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                        建立 →
-                      </span>
-                    </div>
+                    <span className="block text-sm font-semibold text-td-blue-dark group-hover:text-td-blue">
+                      {f.title}
+                    </span>
                     <p className="mt-1 text-xs leading-5 text-td-muted">{f.description}</p>
                   </div>
                 </Link>

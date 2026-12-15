@@ -7,13 +7,10 @@ import * as customService from '@/lib/custom-forms/service';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { publishDefinition } from '@/lib/custom-forms/publish';
 import {
-  ensureAssetTransferPublished,
-  ensureTravelExpensePublished,
-  ensureUnifiedExpenseClaimPublished,
+  ensureAllCoreFormsSynced,
   getPickerOptions,
 } from '@/lib/custom-forms/queries';
 import { MIGRATION_BATCHES } from '@/lib/custom-forms/migrated';
-import { ASSET_TRANSFER_FORM } from '@/lib/custom-forms/migrated/asset-transfer';
 import { UNIFIED_EXPENSE_CLAIM_FORM, UNIFIED_EXPENSE_CLAIM_KEY } from '@/lib/custom-forms/migrated/expense-claims';
 import { hasBudgetDispatchTask, isBudgetRequestFormKey } from '@/lib/budget-codes/dispatch-authz';
 import { allFields, isDisplayOnly, type FormSchema } from '@/lib/custom-forms/schema';
@@ -425,6 +422,9 @@ export const FORM_KEY_ALIASES: Record<string, string> = {
   'contract-seal-request': 'contract-seal',
   'general-seal-request': 'general-seal',
   'invoice-seal-request': 'invoice-seal',
+  'budget-application': 'budget-plan-request',
+  'budget-plan': 'budget-plan-request',
+  'travel-reimbursement': 'travel-expense',
 };
 
 const ALL_MIGRATED_BY_KEY = new Map(
@@ -452,16 +452,9 @@ export async function resolvePublishedForm(
     .limit(1);
   if (!emp) return null;
 
-  if (resolvedKey === UNIFIED_EXPENSE_CLAIM_KEY) {
-    await ensureUnifiedExpenseClaimPublished(ownerEmployeeId);
-  }
-  if (resolvedKey === ASSET_TRANSFER_FORM.key) {
-    await ensureAssetTransferPublished(ownerEmployeeId);
-  }
-  if (resolvedKey === 'travel-expense') {
-    await ensureTravelExpensePublished(ownerEmployeeId);
-  }
-  // ISS-089 (merged R1 ISS-045): 未獲財會派發年度預算任務者，不得透過 AI 對話建立或填報預算申請單草稿
+  await ensureAllCoreFormsSynced(ownerEmployeeId);
+
+  // ISS-089 (merged R1 ISS-045): 未獲財會派發年度預算任務者，不得透過 AI 對話建立或填報年度預算表填報草稿
   if (isBudgetRequestFormKey(resolvedKey)) {
     const dispatched = await hasBudgetDispatchTask(ownerEmployeeId, db);
     if (!dispatched) return null;
@@ -790,16 +783,43 @@ export async function loadDraftFormContext(draftId: string, ownerEmployeeId: str
   const draft = await getDraftForOwner(draftId, ownerEmployeeId);
   if (!draft) return null;
 
-  const published = await resolvePublishedForm(draft.formDefinitionKey, ownerEmployeeId);
-  // A correction stays on the version the submission was filed under.
-  const versionMismatch =
-    !draft.resubmitOfSubmissionId && Boolean(draft.formVersionId && published?.versionId && draft.formVersionId !== published.versionId);
-
-  // Prefer pinned version schema for editing; submit path re-checks published.
   const db = getDb();
+  const published = await resolvePublishedForm(draft.formDefinitionKey, ownerEmployeeId);
+
+  // Auto-rebase unsent AI drafts (non-resubmission) onto the latest published form version
+  // whenever an admin updates/publishes the form in Form Designer, so newly added fields,
+  // columns, and options are immediately available to both the AI Assistant and Draft Panel.
+  let effectiveVersionId = draft.formVersionId;
+  if (
+    draft.status === 'draft' &&
+    !draft.resubmitOfSubmissionId &&
+    published?.versionId &&
+    draft.formVersionId !== published.versionId
+  ) {
+    effectiveVersionId = published.versionId;
+    draft.formVersionId = published.versionId;
+    if (draft.source !== 'form') {
+      await db
+        .update(aiApplicationDrafts)
+        .set({ formVersionId: published.versionId })
+        .where(
+          and(
+            eq(aiApplicationDrafts.id, draft.id),
+            eq(aiApplicationDrafts.ownerEmployeeId, ownerEmployeeId),
+            eq(aiApplicationDrafts.status, 'draft'),
+          ),
+        )
+        .catch(() => undefined);
+    }
+  }
+
+  const versionMismatch =
+    !draft.resubmitOfSubmissionId &&
+    Boolean(effectiveVersionId && published?.versionId && effectiveVersionId !== published.versionId);
+
   let schemaFlow: { schema: unknown; flow: unknown; name: string; description: string | null } | null =
     null;
-  if (draft.formVersionId) {
+  if (effectiveVersionId) {
     const [ver] = await db
       .select({
         schema: formDefinitionVersions.schema,
@@ -809,7 +829,7 @@ export async function loadDraftFormContext(draftId: string, ownerEmployeeId: str
       })
       .from(formDefinitionVersions)
       .innerJoin(formDefinitions, eq(formDefinitions.id, formDefinitionVersions.definitionId))
-      .where(eq(formDefinitionVersions.id, draft.formVersionId))
+      .where(eq(formDefinitionVersions.id, effectiveVersionId))
       .limit(1);
     if (ver) schemaFlow = ver;
   }

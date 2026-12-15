@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PickerOptions } from '@/lib/custom-forms/queries';
 import { parseFormSchema, type FormSchema } from '@/lib/custom-forms/schema';
+import { BUDGET_PLAN_REQUEST_FORM } from '@/lib/custom-forms/migrated/budget';
 import { BUSINESS_TRIP_FORM } from '@/lib/custom-forms/migrated/business-trip';
 import { TRAVEL_EXPENSE_FORM } from '@/lib/custom-forms/migrated/travel';
+import { matchRelevantFormKeys } from './draft-work';
 import { draftStatus, normalizeDateTime, planFill, resolveReference, ROW_ID_KEY } from './draft-fill';
 
 const TODAY = '2026-10-30';
@@ -174,5 +176,98 @@ describe('planFill — expense rows', () => {
     );
     expect(plan.rejected.map((r) => r.code)).toEqual(['invalid', 'row_not_found']);
     expect(plan.changed).toEqual([]);
+  });
+
+  it('resolves 車資 on travel-expense costItems via category, Chinese label, or costType alias without error', () => {
+    const p = planFill(
+      travel,
+      picker,
+      {},
+      {
+        rows: [
+          {
+            op: 'add',
+            table: 'costItems',
+            cells: [
+              { column: 'expenseDate', value: '2026-11-04' },
+              { column: 'costType', value: '車資' },
+              { column: '備註說明', value: '高鐵站至客戶端計程車' },
+              { column: '金額', value: '380' },
+            ],
+          },
+        ],
+      },
+      TODAY,
+    );
+    expect(p.rejected).toEqual([]);
+    const tbl = p.data.costItems as { rows: Record<string, unknown>[]; total: unknown };
+    expect(tbl.rows).toHaveLength(1);
+    expect(tbl.rows[0]).toMatchObject({
+      expenseDate: '2026-11-04',
+      category: '車資',
+      summary: '高鐵站至客戶端計程車',
+      amount: '380.00',
+    });
+    expect(Number(tbl.total)).toBe(380);
+  });
+
+  it('fills newly designed budget-plan-request form including parenthetical and pipe-formatted options', () => {
+    const budgetPlan = schemaOf(BUDGET_PLAN_REQUEST_FORM.schema);
+    const p = planFill(
+      budgetPlan,
+      picker,
+      {},
+      {
+        set: [
+          { field: 'budgetScope', value: '專案預算' },
+          { field: 'fiscalYear', value: '116' },
+          { field: 'newProjectCode', value: 'AD2027' },
+          { field: 'newProjectName', value: '次世代自駕感知專案' },
+          { field: 'newProjectKind', value: '產品／研發專案' },
+          { field: 'ownerEmployeeId', value: '測試主管' },
+          { field: 'planTitle', value: '116 年度次世代自駕感知專案預算' },
+        ],
+      },
+      TODAY,
+    );
+    expect(p.rejected).toEqual([]);
+    expect(p.data).toMatchObject({
+      budgetScope: 'project',
+      fiscalYear: '116',
+      newProjectCode: 'AD2027',
+      newProjectName: '次世代自駕感知專案',
+      newProjectKind: 'product',
+      ownerEmployeeId: '20000000-0000-0000-0000-000000000002',
+    });
+  });
+
+  it('dynamically matches brand-new Form Builder custom forms via schema searchTokens and returns self-healing column IDs on unknown column', () => {
+    const matched = matchRelevantFormKeys('我要申請下午茶點心補助', [
+      {
+        key: 'team-snack-subsidy',
+        name: '部門聚餐與下午茶申請單',
+        searchTokens: ['部門聚餐與下午茶', '下午茶點心補助', '聚餐人數'],
+      },
+    ]);
+    expect(matched.has('team-snack-subsidy')).toBe(true);
+
+    const badCol = planFill(
+      travel,
+      picker,
+      {},
+      {
+        rows: [
+          {
+            op: 'add',
+            table: 'costItems',
+            cells: [{ column: 'nonExistentFieldXYZ', value: '12345' }],
+          },
+        ],
+      },
+      TODAY,
+    );
+    expect(badCol.rejected).toHaveLength(1);
+    expect(badCol.rejected[0]?.code).toBe('unknown_field');
+    expect(badCol.rejected[0]?.message).toContain('category(類別)');
   });
 });
