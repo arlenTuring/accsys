@@ -408,13 +408,43 @@ export function formSpec(schema: FormSchema, picker: PickerOptions): Record<stri
             ...(c.rateFor ? { note: '新臺幣固定 1，可省略' } : {}),
           })),
         };
+      case 'budget_code': {
+        const list = picker.budgetCodes.filter((b) => !f.budgetScope || b.scope === f.budgetScope);
+        return {
+          ...base,
+          value: refHint(f.type),
+          ...(list.length > 0 && list.length <= 50
+            ? { choices: list.map((b) => b.label) }
+            : {}),
+        };
+      }
+      case 'supplier':
+        return {
+          ...base,
+          value: refHint(f.type),
+          ...(picker.suppliers.length > 0 && picker.suppliers.length <= 40
+            ? { choices: picker.suppliers.map((s) => s.label) }
+            : {}),
+        };
+      case 'department':
+        return {
+          ...base,
+          value: refHint(f.type),
+          ...(picker.departments.length > 0 && picker.departments.length <= 40
+            ? { choices: picker.departments.map((d) => d.label) }
+            : {}),
+        };
+      case 'source':
+        return {
+          ...base,
+          value: refHint(f.type),
+          ...(picker.sources.length > 0 && picker.sources.length <= 25
+            ? { choices: picker.sources.map((s) => s.label) }
+            : { note: '目前無可接續之已核准來源單據' }),
+        };
       case 'employee':
       case 'project':
-      case 'department':
-      case 'budget_code':
-      case 'supplier':
       case 'asset':
-      case 'source':
         return { ...base, value: refHint(f.type) };
       default:
         return base;
@@ -745,13 +775,15 @@ export async function buildWorkState(input: {
             code: budgetCodes.code,
             category: budgetCodes.category,
             departmentId: budgetCodes.departmentId,
+            departmentName: departments.name,
             projectName: projects.name,
           })
           .from(budgetCodes)
+          .leftJoin(departments, eq(departments.id, budgetCodes.departmentId))
           .leftJoin(projects, eq(projects.id, budgetCodes.projectId))
           .where(eq(budgetCodes.active, true))
           .orderBy(asc(budgetCodes.code))
-          .limit(20)
+          .limit(60)
       : Promise.resolve([]),
   ]);
 
@@ -857,12 +889,19 @@ export async function buildWorkState(input: {
       : '【本人名下保管資產】目前無個人保管資產。'
     : '';
 
-  const myDeptBudgets = empRow
-    ? deptBudgets.filter((b) => b.departmentId === empRow.departmentId || b.projectName)
+  const sortedBudgets = empRow
+    ? [...deptBudgets].sort(
+        (a, b) =>
+          Number(b.departmentId === empRow.departmentId) -
+          Number(a.departmentId === empRow.departmentId),
+      )
     : deptBudgets;
   const budgetLine =
-    matchedFormKeys.size > 0 && myDeptBudgets.length > 0
-      ? `【本人部門與專案常用預算代碼】${myDeptBudgets.slice(0, 10).map((b) => `${b.code}（${b.projectName || b.category}）`).join('、')}`
+    matchedFormKeys.size > 0 && sortedBudgets.length > 0
+      ? `【全公司可選預算來源（部門／專案｜科目｜代碼）】${sortedBudgets
+          .slice(0, 40)
+          .map((b) => `${b.projectName || b.departmentName || '通用'}｜${b.category}｜${b.code}`)
+          .join('、')}`
       : '';
 
   const lines: string[] = [

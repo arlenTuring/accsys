@@ -25,7 +25,19 @@
     overscroll-behavior-y: none;
   }
 
-  /* Prevent iOS Safari forced viewport zoom when focusing form controls (< 16px triggers auto-zoom on iPhone) */
+  /* Prevent iOS Safari forced viewport zoom (< 16px) and prevent WebKit native date/time controls from overflowing cards */
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='month'],
+  input[type='time'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
   @media (max-width: 767px) {
     input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
     select,

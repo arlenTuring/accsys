@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { PickerOptions } from '@/lib/custom-forms/queries';
-import { allFields, isDisplayOnly, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
+import {
+  allFields,
+  isDisplayOnly,
+  sourceFieldOf,
+  sourceTargets,
+  type BudgetScope,
+  type FieldDef,
+  type FormSchema,
+  type TableColumn,
+} from '@/lib/custom-forms/schema';
 import { isUntouchedRow, validateSubmission, type TableValue } from '@/lib/custom-forms/validate';
 
 /**
@@ -43,7 +52,11 @@ type Choice = { id: string; label: string };
 
 const norm = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 
-function referenceChoices(type: string, options: PickerOptions): Choice[] | null {
+function referenceChoices(
+  type: string,
+  options: PickerOptions,
+  budgetScope?: BudgetScope,
+): Choice[] | null {
   switch (type) {
     case 'employee':
       return options.employees;
@@ -54,7 +67,9 @@ function referenceChoices(type: string, options: PickerOptions): Choice[] | null
     case 'supplier':
       return options.suppliers;
     case 'budget_code':
-      return options.budgetCodes;
+      return budgetScope
+        ? options.budgetCodes.filter((b) => b.scope === budgetScope)
+        : options.budgetCodes;
     case 'asset':
       return options.assets;
     case 'source':
@@ -87,17 +102,88 @@ type Resolved = { ok: true; value: string } | { ok: false; code: 'ambiguous' | '
  * Resolves when a single choice matches unambiguously:
  * 1) Exact id match
  * 2) Exact alias match with no other wider match
- * 3) Single partial match when query is specific enough (>= 3 normalized chars)
+ * 3) Multi-token / compound-alias intersection (e.g. "管理部 職工福利" or "管理部職工福利" -> 管理部：吳旭東（職工福利｜115ADSE01）)
+ * 4) Single partial match when query is specific enough (>= 3 normalized chars)
  */
 export function resolveReference(raw: string, choices: Choice[]): Resolved {
   const q = raw.trim().replace(/^[@＠]+/, '').trim();
   const byId = choices.find((c) => c.id.toLowerCase() === q.toLowerCase());
   if (byId) return { ok: true, value: byId.id };
   const nq = norm(q);
+  if (!nq) return { ok: false, code: 'not_found', candidates: choices.slice(0, 8) };
+
   const exact = choices.filter((c) => aliases(c).includes(nq));
-  const partial = choices.filter((c) => aliases(c).some((a) => a.includes(nq) || (nq.length >= 2 && nq.includes(a))));
   const wider = choices.filter((c) => !exact.includes(c) && aliases(c).some((a) => a.includes(nq)));
   if (exact.length === 1 && wider.length === 0) return { ok: true, value: exact[0].id };
+
+  // Multi-token intersection when user specifies multiple parts (e.g. "管理部 職工福利", "管理部的職工福利", "自動駕駛部 - 差旅費")
+  const tokens = q
+    .split(/[\s,、，/／｜|：:（）()\-]+|(?<=.{2,})的(?=.{2,})/)
+    .map(norm)
+    .filter((t) => t.length >= 2);
+  if (tokens.length >= 2) {
+    const tokenMatches = choices.filter((c) => {
+      const als = aliases(c);
+      return tokens.every((tok) => als.some((a) => a.includes(tok)));
+    });
+    if (tokenMatches.length === 1) {
+      return { ok: true, value: tokenMatches[0]!.id };
+    }
+    if (tokenMatches.length > 1) {
+      // Check if one matches every token as an exact alias with no wider match
+      const exactAllTokens = tokenMatches.filter((c) => {
+        const als = aliases(c);
+        return tokens.every((tok) => als.includes(tok));
+      });
+      const widerTokens = tokenMatches.filter((c) => !exactAllTokens.includes(c));
+      if (exactAllTokens.length === 1 && widerTokens.length === 0) {
+        return { ok: true, value: exactAllTokens[0]!.id };
+      }
+      return { ok: false, code: 'ambiguous', candidates: tokenMatches.slice(0, 8) };
+    }
+  }
+
+  // Unspaced compound Chinese query (e.g. "管理部職工福利" where "管理部" and "職工福利" are two distinct aliases of the same budget code)
+  if (exact.length === 0 && nq.length >= 4) {
+    const compoundScored = choices
+      .map((c) => {
+        const subAliases = [...new Set(aliases(c))].filter(
+          (a) => a.length >= 2 && a.length < nq.length && nq.includes(a),
+        );
+        // Greedily pick non-overlapping sub-aliases contained in `nq`
+        const sorted = subAliases.sort((a, b) => b.length - a.length);
+        let remaining = nq;
+        let matchedCount = 0;
+        let coveredChars = 0;
+        for (const a of sorted) {
+          if (remaining.includes(a)) {
+            remaining = remaining.replace(a, ' ');
+            matchedCount += 1;
+            coveredChars += a.length;
+          }
+        }
+        const strippedRest = remaining.replace(/[\s的之項科目預算編號來源]+/g, '');
+        return { choice: c, matchedCount, coveredChars, cleanCover: strippedRest.length === 0 };
+      })
+      .filter((x) => x.matchedCount >= 2 && x.cleanCover);
+
+    if (compoundScored.length === 1) {
+      return { ok: true, value: compoundScored[0]!.choice.id };
+    }
+    if (compoundScored.length > 1) {
+      compoundScored.sort((a, b) => b.coveredChars - a.coveredChars);
+      if (compoundScored[0]!.coveredChars > compoundScored[1]!.coveredChars) {
+        return { ok: true, value: compoundScored[0]!.choice.id };
+      }
+      return {
+        ok: false,
+        code: 'ambiguous',
+        candidates: compoundScored.map((x) => x.choice).slice(0, 8),
+      };
+    }
+  }
+
+  const partial = choices.filter((c) => aliases(c).some((a) => a.includes(nq) || (nq.length >= 2 && nq.includes(a))));
   if (partial.length === 1 && nq.length >= 3) return { ok: true, value: partial[0].id };
   if (partial.length > 0) return { ok: false, code: 'ambiguous', candidates: [...exact, ...partial.filter((c) => !exact.includes(c))].slice(0, 8) };
   // No containment either way: offer choices sharing a two-character run so the user can still pick.
@@ -172,11 +258,33 @@ function normId(s: string): string {
   return norm(s).replace(/[_-]/g, '');
 }
 
+const OPTION_VALUE_SYNONYMS: Record<string, string[]> = {
+  applicant: ['本人', '自己', '我自己', '申請人', '申請人本人', '員工', '員工本人', '員工代墊', '個人', '個人代墊', '代墊'],
+  employee: ['本人', '自己', '我自己', '申請人', '申請人本人', '員工', '員工本人', '員工代墊', '個人', '個人代墊', '代墊'],
+  supplier: ['廠商', '外部廠商', '供應商', '廠商匯款', '直接付廠商', '公司廠商'],
+  transfer: ['匯款', '銀行匯款', '轉帳', '銀行轉帳', '電匯'],
+  cash: ['現金', '付現'],
+  check: ['支票', '開票'],
+  normal: ['一般', '一般件', '普通', '普通件'],
+  urgent: ['急件', '緊急', '趕件', '特急'],
+  pass: ['合格', '通過', '驗收合格', 'ok'],
+  fail: ['不合格', '不通過', '驗收不合格', 'ng'],
+  department: ['部門', '部門預算', '部門預算表'],
+  project: ['專案', '專案預算', '專案預算表', '建立新專案'],
+  product: ['產品', '產品專案', '研發專案', '產品研發專案'],
+  revenue: ['營收', '客戶專案', '客戶營收專案', '營收專案'],
+  registration_seal: ['大小章', '公司大小章', '大章', '公司大章', '登記章', '公司登記章'],
+  contract_seal: ['合約專用章', '契約章'],
+  perforation: ['騎縫章', '騎縫'],
+};
+
 function optionMatchesToken(opt: { value: string; label: string }, rawNorm: string): boolean {
   if (!rawNorm) return false;
   if (norm(opt.value) === rawNorm || norm(opt.label) === rawNorm) return true;
   const stripped = norm(stripParens(opt.label));
   if (stripped && stripped === rawNorm) return true;
+  const syns = OPTION_VALUE_SYNONYMS[opt.value.toLowerCase()];
+  if (syns && syns.some((syn) => norm(syn) === rawNorm)) return true;
   const parts = opt.label
     .split(/[｜|/／]/)
     .flatMap((seg) => [seg.trim(), ...seg.trim().split(/\s+/)])
@@ -225,6 +333,7 @@ function coerce(
     picker: PickerOptions;
     trueLabel?: string;
     falseLabel?: string;
+    budgetScope?: BudgetScope;
   },
 ): unknown {
   if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return null;
@@ -263,7 +372,7 @@ function coerce(
       return s.trim();
     }
     default: {
-      const choices = referenceChoices(type, opts.picker);
+      const choices = referenceChoices(type, opts.picker, opts.budgetScope);
       if (!choices) throw new CoerceError('invalid', '此欄位不能由助手填寫');
       const s = asText(raw);
       if (!s) throw new CoerceError('invalid', '需為名稱或代碼');
@@ -458,6 +567,10 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
     return f;
   };
 
+  const sourceField = sourceFieldOf(schema);
+  const sourceTargetTableIds = sourceTargets(schema);
+  const assetLink = schema.assetRegister;
+
   for (const s of req.set ?? []) {
     const f = writable(String(s.field));
     if (!f) continue;
@@ -467,16 +580,169 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
     }
     try {
       if (f.type === 'checkboxes') {
-        const list = s.values ?? (s.value === undefined || s.value === null ? [] : String(s.value).split(/[,、，]/));
-        data[f.id] = list.map((v) => pickOption(v, f.options));
+        const rawList =
+          s.values ??
+          (s.value === undefined || s.value === null ? [] : String(s.value).split(/[,、，]/));
+        const normalizedTokens = rawList.map((v) => norm(String(v ?? ''))).filter(Boolean);
+        if (
+          normalizedTokens.length === 1 &&
+          ['all', '全部', '全選', '全勾', '全部勾選', '已全數確認', '皆已確認', '都確認'].includes(normalizedTokens[0]!)
+        ) {
+          data[f.id] = f.options.map((o) => o.value);
+        } else if (
+          f.options.length === 1 &&
+          normalizedTokens.length === 1 &&
+          ['true', '是', 'yes', '1', '已確認', '已審閱', '同意', '勾選'].includes(normalizedTokens[0]!)
+        ) {
+          data[f.id] = [f.options[0]!.value];
+        } else {
+          data[f.id] = [...new Set(rawList.map((v) => pickOption(v, f.options)))];
+        }
+      } else if (f.id === 'payeeType' && (f.type === 'select' || f.type === 'radio')) {
+        // Smart `付款對象` handling: accepts option labels/synonyms, OR a specific supplier name
+        // (auto-setting payeeType='supplier' + payeeSupplierId), OR an employee name (auto-setting applicant/employee).
+        try {
+          const chosen = pickOption(s.value, f.options);
+          data[f.id] = chosen;
+          if (chosen !== 'supplier' && fields.has('payeeSupplierId') && data.payeeSupplierId) {
+            data.payeeSupplierId = null;
+          }
+        } catch {
+          const rawStr = asText(s.value)?.trim() ?? '';
+          const supplierOpt = f.options.find((o) => o.value === 'supplier');
+          const selfOpt = f.options.find((o) => o.value === 'applicant' || o.value === 'employee');
+          let handled = false;
+
+          if (rawStr && supplierOpt && picker.suppliers.length > 0) {
+            const supMatch = resolveReference(rawStr, picker.suppliers);
+            if (supMatch.ok) {
+              data[f.id] = supplierOpt.value;
+              touched.add(f.id);
+              if (fields.has('payeeSupplierId')) {
+                data.payeeSupplierId = supMatch.value;
+                touched.add('payeeSupplierId');
+              }
+              handled = true;
+            }
+          }
+          if (!handled && rawStr && selfOpt && picker.employees.length > 0) {
+            const empMatch = resolveReference(rawStr, picker.employees);
+            if (empMatch.ok) {
+              data[f.id] = selfOpt.value;
+              if (fields.has('payeeSupplierId') && data.payeeSupplierId) {
+                data.payeeSupplierId = null;
+              }
+              handled = true;
+            }
+          }
+          if (!handled) {
+            const supHint =
+              picker.suppliers.length > 0
+                ? `；若要直接匯款給已建檔外部廠商，可選廠商：${picker.suppliers
+                    .slice(0, 8)
+                    .map((sup) => sup.label)
+                    .join('、')}；若是員工先行代墊消費，付款對象請選「${selfOpt?.label ?? '申請人'}」`
+                : '';
+            throw new CoerceError(
+              'invalid',
+              `付款對象需選「${f.options.map((o) => o.label).join('」或「')}」${supHint}`,
+              f.options.map((o) => ({ id: o.value, label: o.label })),
+            );
+          }
+        }
       } else {
         data[f.id] = coerce(f.type, s.value, {
           options: 'options' in f ? f.options : undefined,
           picker,
           ...(f.type === 'boolean' ? { trueLabel: f.trueLabel, falseLabel: f.falseLabel } : {}),
+          ...(f.type === 'budget_code' ? { budgetScope: f.budgetScope } : {}),
         });
       }
       touched.add(f.id);
+
+      // Auto-switch payeeType = 'supplier' whenever payeeSupplierId is validly filled
+      if (f.id === 'payeeSupplierId' && data[f.id] && fields.has('payeeType')) {
+        const payeeField = fields.get('payeeType');
+        if (
+          payeeField &&
+          (payeeField.type === 'select' || payeeField.type === 'radio') &&
+          payeeField.options.some((o) => o.value === 'supplier') &&
+          data.payeeType !== 'supplier'
+        ) {
+          data.payeeType = 'supplier';
+          touched.add('payeeType');
+        }
+      }
+
+      // Source document carry-over (採購單 / 驗收單 / 採購付款單): auto-populate linked table rows
+      if (sourceField?.id === f.id) {
+        const pickedSource = picker.sources.find((o) => o.id === data[f.id]);
+        for (const tf of allSchemaFields) {
+          if (tf.type !== 'table' || !sourceTargetTableIds.has(tf.id)) continue;
+          if (pickedSource && pickedSource.table === tf.id) {
+            data[tf.id] = withRowIds({
+              rows: pickedSource.rows.map((r) => ({ ...newRow(tf.columns), ...r })),
+              total: null,
+            });
+            touched.add(tf.id);
+          }
+        }
+      }
+
+      // Checkboxes -> pickFrom table column follow-up (mirrors custom-form.tsx withFollowUps)
+      if (f.type === 'checkboxes' && Array.isArray(data[f.id])) {
+        const tickedValues = data[f.id] as string[];
+        for (const tf of allSchemaFields) {
+          if (tf.type !== 'table') continue;
+          const pickCols = tf.columns.filter((c) => c.pickFrom?.field === f.id);
+          if (pickCols.length === 0) continue;
+          const curTbl = tableValue(data[tf.id]);
+          if (curTbl.rows.length === 0) continue;
+          let tblChanged = false;
+          const nextRows = curTbl.rows.map((r) => {
+            const nextRow = { ...r };
+            for (const pc of pickCols) {
+              const curCell = typeof nextRow[pc.id] === 'string' ? (nextRow[pc.id] as string) : '';
+              if (curCell && !tickedValues.includes(curCell)) {
+                nextRow[pc.id] = tickedValues.length === 1 ? tickedValues[0]! : '';
+                tblChanged = true;
+              } else if (!curCell && tickedValues.length === 1) {
+                nextRow[pc.id] = tickedValues[0]!;
+                tblChanged = true;
+              }
+            }
+            return nextRow;
+          });
+          if (tblChanged) {
+            data[tf.id] = withRowIds({ ...curTbl, rows: nextRows });
+            touched.add(tf.id);
+          }
+        }
+      }
+
+      // Asset register follow-up: propagate newCustodian onto rows whose newCustodian was blank or matched previous top-level custodian
+      if (assetLink && f.id === assetLink.custodians.new && data[f.id]) {
+        const prevCust = typeof current[f.id] === 'string' ? (current[f.id] as string) : '';
+        const curTbl = tableValue(data[assetLink.table]);
+        if (curTbl.rows.length > 0) {
+          let rowUpdated = false;
+          const nextRows = curTbl.rows.map((r) => {
+            const curRowCust =
+              typeof r[assetLink.columns.newCustodian] === 'string'
+                ? (r[assetLink.columns.newCustodian] as string)
+                : '';
+            if (!curRowCust || curRowCust === prevCust) {
+              rowUpdated = true;
+              return { ...r, [assetLink.columns.newCustodian]: data[f.id] };
+            }
+            return r;
+          });
+          if (rowUpdated) {
+            data[assetLink.table] = withRowIds({ ...curTbl, rows: nextRows });
+            touched.add(assetLink.table);
+          }
+        }
+      }
     } catch (err) {
       rejected.push(issue(f.id, f.label, err));
     }
@@ -526,6 +792,21 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
           throw err;
         }
       }
+      if (assetLink && f.id === assetLink.table && typeof row[assetLink.columns.asset] === 'string') {
+        const pickedAsset = picker.assets.find((a) => a.id === row[assetLink.columns.asset]);
+        if (pickedAsset) {
+          if (!row[assetLink.columns.newLocation] && pickedAsset.location) {
+            row[assetLink.columns.newLocation] = pickedAsset.location;
+          }
+          if (!row[assetLink.columns.newCustodian] && data[assetLink.custodians.new]) {
+            row[assetLink.columns.newCustodian] = data[assetLink.custodians.new];
+          }
+          if (!data[assetLink.custodians.original] && pickedAsset.custodianId) {
+            data[assetLink.custodians.original] = pickedAsset.custodianId;
+            touched.add(assetLink.custodians.original);
+          }
+        }
+      }
     };
     try {
       if (op.op === 'add') {
@@ -537,6 +818,21 @@ export function planFill(schema: FormSchema, picker: PickerOptions, current: Rec
         if (idx === -1) throw new CoerceError('row_not_found', `找不到明細列 ${op.row_id ?? '(未指定)'}`);
         if (op.op === 'delete') table.rows.splice(idx, 1);
         else applyCells(table.rows[idx]);
+      }
+      for (const col of f.columns) {
+        if (col.pickFrom?.coverAll && table.rows.length > 0) {
+          const activeVals = [
+            ...new Set(
+              table.rows
+                .map((r) => (typeof r[col.id] === 'string' ? (r[col.id] as string) : ''))
+                .filter(Boolean),
+            ),
+          ];
+          if (activeVals.length > 0) {
+            data[col.pickFrom.field] = activeVals;
+            touched.add(col.pickFrom.field);
+          }
+        }
       }
       data[f.id] = table;
       touched.add(f.id);

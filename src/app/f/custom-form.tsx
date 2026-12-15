@@ -96,8 +96,8 @@ export function initialValues(schema: FormSchema, initial?: Values): Values {
       out[f.id] = { rows: rows.length > 0 ? rows.map((r) => ({ ...r })) : [newRow(f)], total: null };
     } else if (f.type === 'boolean') out[f.id] = v === true;
     else if (f.type === 'checkboxes') out[f.id] = Array.isArray(v) ? v : [];
-    else if ((f.type === 'select' || f.type === 'radio') && initial === undefined) out[f.id] = f.default ?? '';
-    else if ((f.type === 'text' || f.type === 'number') && initial === undefined) out[f.id] = f.default === undefined ? '' : String(f.default);
+    else if ((f.type === 'select' || f.type === 'radio') && v === undefined) out[f.id] = f.default ?? '';
+    else if ((f.type === 'text' || f.type === 'number') && v === undefined) out[f.id] = f.default === undefined ? '' : String(f.default);
     else out[f.id] = v === null || v === undefined ? '' : String(v);
   }
   return out;
@@ -1216,7 +1216,7 @@ export function CustomForm({
   ]);
 
   return (
-    <div className="card !p-0">
+    <div className="card max-w-full overflow-hidden !p-0">
       {formKey === 'budget-request' && budgetHeaderSummary ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1518,7 +1518,7 @@ export function CustomForm({
             </div>
           )}
           <div
-            className={`grid gap-x-5 gap-y-4 px-5 ${
+            className={`grid grid-cols-1 gap-x-5 gap-y-4 px-3.5 sm:px-5 ${
               isBudgetItemsSection ? 'py-4' : mergedLeadHeader ? 'pt-3 pb-5' : 'py-4'
             } md:grid-cols-4`}
           >

@@ -1035,8 +1035,9 @@ export function AiChatApp() {
 
     const activeTabNow = tabs.find((t) => t.tabId === activeTabId) ?? null;
     const targetDraftId =
+      (activeTabNow?.resourceType === 'application_draft' ? activeTabNow.resourceId : null) ??
       boundDraft?.draftId ??
-      (activeTabNow?.resourceType === 'application_draft' ? activeTabNow.resourceId : null);
+      null;
 
     try {
       const handle = await startGeminiLiveCall({
@@ -1215,11 +1216,12 @@ export function AiChatApp() {
       .filter((a) => a.stagedId && (canAttachToDraft(a.status) || a.status === 'scanned'))
       .map((a) => a.stagedId!);
     const draftTargetId =
+      (activeTab?.resourceType === 'application_draft' ? activeTab.resourceId : null) ??
       boundDraft?.draftId ??
-      (activeTab?.resourceType === 'application_draft' ? activeTab.resourceId : null);
+      null;
     const draftTargetVersion =
-      boundDraft?.version ??
       (activeTab?.resourceType === 'application_draft' ? activeTab.version : undefined) ??
+      boundDraft?.version ??
       1;
     const clientMessageId = newClientId();
     const replyToMessageId = override === undefined ? replyingTo?.id ?? null : null;
@@ -1961,6 +1963,13 @@ export function AiChatApp() {
                               }`}
                               onClick={() => {
                                 setActiveTabId(t.tabId);
+                                if (t.resourceType === 'application_draft') {
+                                  setBoundDraft({
+                                    draftId: t.resourceId,
+                                    title: t.title,
+                                    version: t.version,
+                                  });
+                                }
                                 saveDocTabsPref(tabs, t.tabId);
                               }}
                             >

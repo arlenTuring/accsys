@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
 export const inputCls =
-  'h-10 md:h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-base md:text-sm text-td-blue-dark transition-colors placeholder:text-slate-400 hover:border-[#94A3B8] focus:border-td-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-td-blue/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
+  'block h-10 md:h-9 w-full max-w-full min-w-0 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-base md:text-sm text-td-blue-dark transition-colors placeholder:text-slate-400 hover:border-[#94A3B8] focus:border-td-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-td-blue/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
 export const readOnlyCls =
-  'h-10 md:h-9 w-full rounded-md border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-base md:text-sm text-td-muted focus:outline-none';
+  'block h-10 md:h-9 w-full max-w-full min-w-0 rounded-md border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-base md:text-sm text-td-muted focus:outline-none';
 
 export function Req() {
   return <span className="ml-0.5 text-red-600">*</span>;

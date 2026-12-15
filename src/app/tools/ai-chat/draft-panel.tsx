@@ -265,7 +265,7 @@ export function DraftPanel({
 
   return (
     <div
-      className="space-y-3"
+      className="min-w-0 max-w-full space-y-3 overflow-x-hidden p-2.5 sm:p-3.5"
       onInput={() => {
         if (!dirty) {
           setDirty(true);

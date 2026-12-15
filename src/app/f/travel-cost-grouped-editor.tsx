@@ -145,9 +145,9 @@ export function TravelCostGroupedEditor({
   const tagColWidthPct = `${(81 / totalTagColumns).toFixed(2)}%`;
 
   return (
-    <div className="space-y-4">
+    <div className="w-full max-w-full min-w-0 space-y-4">
       {/* 1. 各類別費用統計總表（等寬欄位 + 兩大類別群組 + 6 個細項標籤 + 報支總額） */}
-      <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3.5">
+      <div className="max-w-full overflow-hidden rounded-lg border border-td-border bg-[#FAFBFD] p-3 sm:p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-block h-3.5 w-1 rounded-full bg-td-blue" />
@@ -309,19 +309,19 @@ export function TravelCostGroupedEditor({
               ref={(el) => {
                 sectionRefs.current[secKey] = el;
               }}
-              className={`rounded-lg border transition-colors ${
+              className={`max-w-full overflow-hidden rounded-lg border transition-colors ${
                 hasEntries
                   ? 'border-td-border bg-white shadow-sm'
                   : 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
               }`}
             >
-              {/* 類別區塊標題列：左側標題＋說明，右側小計＋快速新增按鈕，在 1280px 螢幕保持單列不折行 */}
+              {/* 類別區塊標題列：左側標題＋說明，右側小計＋快速新增按鈕；手機版自動折行不超出邊框 */}
               <div
-                className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
+                className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 sm:gap-3 sm:px-4 ${
                   hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
                 }`}
               >
-                <div className="min-w-[220px] flex-1">
+                <div className="min-w-0 flex-1 basis-52">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-td-blue-dark">{secLabel}</span>
                     <span
@@ -352,8 +352,8 @@ export function TravelCostGroupedEditor({
                   <p className="mt-0.5 text-xs text-td-muted">{secMeta.subtitle}</p>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-3">
-                  <div className="text-right text-xs whitespace-nowrap">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:gap-3">
+                  <div className="text-left text-xs whitespace-nowrap sm:text-right">
                     <span className="text-td-muted">{secLabel}小計：</span>
                     <span
                       className={`font-mono text-sm tabular-nums ${
@@ -385,15 +385,15 @@ export function TravelCostGroupedEditor({
 
               {/* 該大類別統一格式明細表（無資料時自動自然收合） */}
               {hasEntries && (
-                <div className="overflow-x-auto p-3">
-                  <table className="w-full min-w-[860px] border-collapse text-sm">
+                <div className="w-full max-w-full overflow-x-auto p-2.5 sm:p-3">
+                  <table className="w-full min-w-[900px] border-collapse text-sm">
                     <thead>
                       <tr className="bg-slate-50 text-xs text-td-muted">
                         <th className="w-9 border border-td-border px-2 py-2 text-center font-semibold">#</th>
                         <th className="w-28 min-w-[6.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                           項目標籤<Req />
                         </th>
-                        <th className="w-36 min-w-[9.25rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
+                        <th className="w-44 min-w-[10.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                           日期<Req />
                         </th>
                         {secMeta.hasRoute && (
