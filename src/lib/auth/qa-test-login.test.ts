@@ -47,25 +47,40 @@ describe('qa-test-login', () => {
       }),
     ).toBe(false);
 
+    const futureExpiry = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
+    const pastExpiry = new Date(Date.now() - 60_000).toISOString();
+
     const breakGlassEnv = {
       ...VALID_ENV,
       NODE_ENV: 'production',
       QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
-      QA_TEST_LOGIN_ALLOWED_IPS: '203.0.113.10, 198.51.100.5',
+      QA_TEST_LOGIN_ALLOWED_IPS: '203.0.113.10, 198.51.100.0/24',
+      QA_TEST_LOGIN_EXPIRES_AT: futureExpiry,
     };
     expect(isQaTestLoginEnabled(breakGlassEnv)).toBe(true);
     expect(isQaTestLoginIpAllowed('203.0.113.10', breakGlassEnv)).toBe(true);
+    expect(isQaTestLoginIpAllowed('198.51.100.42', breakGlassEnv)).toBe(true);
     expect(isQaTestLoginIpAllowed('203.0.113.99', breakGlassEnv)).toBe(false);
     expect(isQaTestLoginIpAllowed('unknown', breakGlassEnv)).toBe(false);
 
+    // R-02: Wildcard `*` is strictly rejected in production
     const wildcardUatEnv = {
       ...VALID_ENV,
       NODE_ENV: 'production',
       QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
       QA_TEST_LOGIN_ALLOWED_IPS: '*',
+      QA_TEST_LOGIN_EXPIRES_AT: futureExpiry,
     };
-    expect(isQaTestLoginEnabled(wildcardUatEnv)).toBe(true);
-    expect(isQaTestLoginIpAllowed('203.0.113.99', wildcardUatEnv)).toBe(true);
+    expect(isQaTestLoginEnabled(wildcardUatEnv)).toBe(false);
+    expect(isQaTestLoginIpAllowed('203.0.113.99', wildcardUatEnv)).toBe(false);
+
+    // R-02: Expired QA_TEST_LOGIN_EXPIRES_AT automatically disables QA login (returns 404)
+    expect(
+      isQaTestLoginEnabled({
+        ...breakGlassEnv,
+        QA_TEST_LOGIN_EXPIRES_AT: pastExpiry,
+      }),
+    ).toBe(false);
   });
 
   it('SEC-07: collapses all aliases of a QA persona into one canonical rate-limit bucket', () => {

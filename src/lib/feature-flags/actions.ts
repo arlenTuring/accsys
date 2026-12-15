@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { invalidateAiCatalogCache } from '@/lib/ai-chat/draft-work';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { checkRecentAdminAuth } from '@/lib/auth/reauth';
 import { getDb } from '@/lib/db';
 import { auditEvents } from '@/lib/db/schema';
+import { notifyActiveAdminsOfSecurityEvent } from '@/lib/security/admin-alerts';
 import {
   DEFAULT_FEATURE_FLAGS,
   FEATURE_FLAG_DEFINITIONS,
@@ -24,7 +26,12 @@ export type FeatureFlagActionResult =
       flags: FeatureFlagMap;
       license: VerifiedLicenseInfo;
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      code?: 'forbidden' | 'reauth_required' | 'validation' | 'unavailable';
+      reauthUrl?: string;
+      error: string;
+    };
 
 /** ISS-017: 僅系統管理員（含複數角色指派 admin 者）可變更授權碼／功能開關（不得用 ADMIN_NAV_PERMISSIONS 放行財會） */
 async function assertAdminPermission() {
@@ -46,15 +53,21 @@ export async function applySystemLicenseKey(input: {
 }): Promise<FeatureFlagActionResult> {
   const employee = await assertAdminPermission();
   if (!employee) {
-    return { ok: false, error: '僅限系統管理員可套用或變更系統授權碼' };
+    return { ok: false, code: 'forbidden', error: '僅限系統管理員可套用或變更系統授權碼' };
   }
+  const reauth = checkRecentAdminAuth(employee, {
+    returnTo: '/admin/feature-flags',
+    actionLabel: '變更系統授權碼',
+  });
+  if (!reauth.ok) return reauth;
 
   const verified = verifyLicenseKey(input.licenseKey);
   if (!verified.ok) {
-    return { ok: false, error: verified.error };
+    return { ok: false, code: 'validation', error: verified.error };
   }
 
   const { license, flags } = verified;
+  const actorLabel = `${employee.name}（${employee.employeeCode}）`;
 
   try {
     const db = getDb();
@@ -74,13 +87,18 @@ export async function applySystemLicenseKey(input: {
         licenseKey: license.licenseKey,
         licensedModules: license.licensedModules,
         enabled: null,
-        actorName: `${employee.name}（${employee.employeeCode}）`,
+        actorName: actorLabel,
         flags,
       },
     });
+    await notifyActiveAdminsOfSecurityEvent(db, {
+      category: 'feature_flag_change',
+      message: `【系統功能授權變更警示】${actorLabel} 已套用系統授權碼「${license.planName}」（開放 ${license.licensedModules.length} / ${FEATURE_FLAG_DEFINITIONS.length} 項功能）。`,
+    }).catch(() => {});
   } catch (e) {
     return {
       ok: false,
+      code: 'unavailable',
       error: `儲存授權碼失敗：${e instanceof Error ? e.message : String(e)}`,
     };
   }
@@ -104,12 +122,17 @@ export async function toggleSystemFeatureFlag(input: {
 }): Promise<FeatureFlagActionResult> {
   const employee = await assertAdminPermission();
   if (!employee) {
-    return { ok: false, error: '僅限系統管理員可調整系統功能開關' };
+    return { ok: false, code: 'forbidden', error: '僅限系統管理員可調整系統功能開關' };
   }
+  const reauth = checkRecentAdminAuth(employee, {
+    returnTo: '/admin/feature-flags',
+    actionLabel: '調整系統功能授權開關',
+  });
+  if (!reauth.ok) return reauth;
 
   const def = FEATURE_FLAG_DEFINITIONS.find((d) => d.key === input.key);
   if (!def) {
-    return { ok: false, error: '未知的功能開關項目' };
+    return { ok: false, code: 'validation', error: '未知的功能開關項目' };
   }
 
   const { license, flags: currentFlags } = await getSystemLicenseState();
@@ -118,6 +141,7 @@ export async function toggleSystemFeatureFlag(input: {
   if (input.enabled && !isLicensed) {
     return {
       ok: false,
+      code: 'forbidden',
       error: `「${def.title}」未包含在目前生效的授權碼（${license.planName}）中，嚴格禁止越權開啟！請透過本地授權簽發系統產生包含此功能的授權碼後再行套用。`,
     };
   }
@@ -126,6 +150,7 @@ export async function toggleSystemFeatureFlag(input: {
     ...currentFlags,
     [input.key]: isLicensed ? Boolean(input.enabled) : false,
   };
+  const actorLabel = `${employee.name}（${employee.employeeCode}）`;
 
   try {
     const db = getDb();
@@ -143,13 +168,18 @@ export async function toggleSystemFeatureFlag(input: {
         planName: license.planName,
         startsAt: license.startsAt,
         expiresAt: license.expiresAt,
-        actorName: `${employee.name}（${employee.employeeCode}）`,
+        actorName: actorLabel,
         flags: nextFlags,
       },
     });
+    await notifyActiveAdminsOfSecurityEvent(db, {
+      category: 'feature_flag_change',
+      message: `【系統功能開關變更警示】${actorLabel} 已將功能模組「${def.title}（${input.key}）」設為【${input.enabled ? '開啟' : '關閉'}】。`,
+    }).catch(() => {});
   } catch (e) {
     return {
       ok: false,
+      code: 'unavailable',
       error: `儲存功能開關失敗：${e instanceof Error ? e.message : String(e)}`,
     };
   }
@@ -166,11 +196,17 @@ export async function toggleSystemFeatureFlag(input: {
 export async function resetSystemFeatureFlagsToDefault(): Promise<FeatureFlagActionResult> {
   const employee = await assertAdminPermission();
   if (!employee) {
-    return { ok: false, error: '僅限系統管理員可調整系統功能開關' };
+    return { ok: false, code: 'forbidden', error: '僅限系統管理員可調整系統功能開關' };
   }
+  const reauth = checkRecentAdminAuth(employee, {
+    returnTo: '/admin/feature-flags',
+    actionLabel: '重設系統功能授權',
+  });
+  if (!reauth.ok) return reauth;
 
   const defaultLicense = getDefaultStandardLicense();
   const nextFlags: FeatureFlagMap = { ...DEFAULT_FEATURE_FLAGS };
+  const actorLabel = `${employee.name}（${employee.employeeCode}）`;
 
   try {
     const db = getDb();
@@ -188,13 +224,18 @@ export async function resetSystemFeatureFlagsToDefault(): Promise<FeatureFlagAct
         startsAt: defaultLicense.startsAt,
         expiresAt: defaultLicense.expiresAt,
         enabled: null,
-        actorName: `${employee.name}（${employee.employeeCode}）`,
+        actorName: actorLabel,
         flags: nextFlags,
       },
     });
+    await notifyActiveAdminsOfSecurityEvent(db, {
+      category: 'feature_flag_change',
+      message: `【系統功能授權重設警示】${actorLabel} 已將系統功能授權恢復為預設標準授權碼。`,
+    }).catch(() => {});
   } catch (e) {
     return {
       ok: false,
+      code: 'unavailable',
       error: `恢復預設值失敗：${e instanceof Error ? e.message : String(e)}`,
     };
   }

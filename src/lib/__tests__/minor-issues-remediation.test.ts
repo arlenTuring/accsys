@@ -1,35 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
-
-function loadDotEnvFiles(): void {
-  for (const file of ['.env.local', '.env']) {
-    const full = resolve(process.cwd(), file);
-    if (!existsSync(full)) continue;
-    for (const line of readFileSync(full, 'utf8').split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const idx = trimmed.indexOf('=');
-      if (idx <= 0) continue;
-      const key = trimmed.slice(0, idx).trim();
-      let val = trimmed.slice(idx + 1).trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      }
-      if (!(key in process.env)) {
-        process.env[key] = val;
-      }
-    }
-  }
-}
-
-loadDotEnvFiles();
 import {
   ACTION_LABELS,
   ENTITY_TYPE_LABELS,
@@ -52,9 +25,7 @@ import {
 import { resolveLauncherHref } from '@/lib/ai-chat/launcher-events';
 import { getDevPersonaEmail } from '@/lib/auth/dev-persona-emails';
 import { DEV_PERSONAS } from '@/lib/auth/dev-personas';
-import { ensureStageTestAccounts } from '@/lib/auth/ensure-stage-test-accounts';
 import { computeDashboardTaskMetrics } from '@/lib/dashboard/metrics';
-import { getDb } from '@/lib/db';
 import { canExecuteSealWorkbench } from '@/lib/seal-fulfillment/service';
 import { RegulationVersionHistory } from '@/app/regulations/regulation-version-history';
 
@@ -598,113 +569,39 @@ describe('Round 2 Batch B5 — 輕微等級問題修復驗證（7 題 × 3 情�
 
   // =========================================================================
   // 7. ISS-087: 本機開發角色切換器 general_affairs (0075 汪怡伶) 補綁 seal_custodian 複數角色
+  //    （PostgreSQL 16 實庫驗證已移至 tests/integration/minor-issues-db.test.ts，此處保留純單元與腳本對帳）
   // =========================================================================
   describe('ISS-087: 開發測試人設 general_affairs (0075 汪怡伶) 具備 seal_custodian 複數角色並可開啟用印工作台', () => {
-    it('Scenario 1: PostgreSQL 16 實庫執行 ensureStageTestAccounts() 後，0075 汪怡伶同時持有 general_affairs 簽核職務、seal_custodian 角色與 seals.execute 權限', async () => {
-      await ensureStageTestAccounts();
-      const db = getDb();
-
-      const rows = await db.execute<{
-        id: string;
-        employee_code: string;
-        name: string;
-        primary_role: string;
-        roles: string[];
-        permissions: string[];
-        job_roles: string[];
-      }>(sql`
-        select
-          e.id,
-          e.employee_code,
-          e.name,
-          e.role as primary_role,
-          coalesce(
-            array_agg(distinct ear.role_code) filter (where ear.role_code is not null),
-            array[]::text[]
-          ) as roles,
-          coalesce(
-            array_agg(distinct arp.permission) filter (where arp.permission is not null),
-            array[]::text[]
-          ) as permissions,
-          coalesce(
-            array_agg(distinct jr.code) filter (where jr.code is not null and ejr.is_primary = true),
-            array[]::text[]
-          ) as job_roles
-        from employees e
-        left join employee_access_roles ear on ear.employee_id = e.id
-        left join access_roles ar on ar.code = ear.role_code and ar.active = true
-        left join access_role_permissions arp on arp.role_id = ar.id
-        left join employee_job_roles ejr on ejr.employee_id = e.id
-        left join job_roles jr on jr.id = ejr.job_role_id and jr.active = true
-        where e.employee_code = '0075'
-        group by e.id, e.employee_code, e.name, e.role
-      `);
-
-      expect(rows).toHaveLength(1);
-      const ellen = rows[0]!;
-      expect(ellen.name).toBe('汪怡伶');
-      expect(ellen.roles).toEqual(expect.arrayContaining(['finance', 'seal_custodian']));
-      expect(ellen.permissions).toContain('seals.execute');
-      expect(ellen.job_roles).toContain('general_affairs');
-
+    it('Scenario 1: canExecuteSealWorkbench 對具備 seal_custodian / seals.execute 之複數角色放行，對純財會／總經理／董事長阻擋', () => {
       expect(
         canExecuteSealWorkbench({
-          id: ellen.id,
-          name: ellen.name,
-          role: ellen.primary_role,
-          roles: ellen.roles,
-          permissions: ellen.permissions,
+          id: 'emp-0075',
+          name: '汪怡伶',
+          role: 'finance',
+          roles: ['finance', 'seal_custodian'],
+          permissions: ['seals.execute'],
         }),
       ).toBe(true);
-    });
 
-    it('Scenario 2: 權限最小化隔離驗證——0009 許雲茹（純財會）、0002 沈大維（總經理）與 0001 陳維隆（董事長）不誤獲 seal_custodian 或 admin', async () => {
-      await ensureStageTestAccounts();
-      const db = getDb();
-
-      const rows = await db.execute<{
-        id: string;
-        employee_code: string;
-        primary_role: string;
-        roles: string[];
-        permissions: string[];
-      }>(sql`
-        select
-          e.id,
-          e.employee_code,
-          e.role as primary_role,
-          coalesce(
-            array_agg(distinct ear.role_code) filter (where ear.role_code is not null),
-            array[]::text[]
-          ) as roles,
-          coalesce(
-            array_agg(distinct arp.permission) filter (where arp.permission is not null),
-            array[]::text[]
-          ) as permissions
-        from employees e
-        left join employee_access_roles ear on ear.employee_id = e.id
-        left join access_roles ar on ar.code = ear.role_code and ar.active = true
-        left join access_role_permissions arp on arp.role_id = ar.id
-        where e.employee_code in ('0001', '0002', '0009')
-        group by e.id, e.employee_code, e.role
-        order by e.employee_code asc
-      `);
-
-      expect(rows).toHaveLength(3);
-      for (const emp of rows) {
-        expect(emp.roles, `${emp.employee_code} 不應持有 admin`).not.toContain('admin');
-        expect(emp.roles, `${emp.employee_code} 不應誤綁 seal_custodian`).not.toContain(
-          'seal_custodian',
-        );
+      for (const code of ['0001', '0002', '0009']) {
         expect(
           canExecuteSealWorkbench({
-            id: emp.id,
-            role: emp.primary_role,
-            roles: emp.roles,
-            permissions: emp.permissions,
+            id: `emp-${code}`,
+            name: code,
+            role: code === '0009' ? 'finance' : 'staff',
+            roles: [code === '0009' ? 'finance' : 'staff'],
+            permissions: [],
           }),
         ).toBe(false);
       }
+    });
+
+    it('Scenario 2: ensure-stage-test-accounts.ts 明確為 0075 綁定 seal_custodian + seals.execute 且移除 0001 / 0002 之 admin 角色', () => {
+      const ensureSrc = readRel('src/lib/auth/ensure-stage-test-accounts.ts');
+      expect(ensureSrc).toContain("'seal_custodian'");
+      expect(ensureSrc).toContain("'seals.execute'");
+      expect(ensureSrc).toContain("where e.employee_code = '0075'");
+      expect(ensureSrc).toContain("where employee_code in ('0001', '0002')");
     });
 
     it('Scenario 3: DEV_PERSONAS 10 大測試人設完整性與 db/seed-local-dev.sql 種子腳本同步驗證', () => {

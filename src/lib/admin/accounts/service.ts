@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db';
 import { accessRolePermissions, accessRoles, employeeAccessRoles, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
 import { revokeAndDeleteEmployeeDriveOAuthTokens } from '@/lib/projects/oauth-token-store';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { notifyActiveAdminsOfSecurityEvent } from '@/lib/security/admin-alerts';
 
 export type AdminActor = { id: string; role: string; roles?: readonly string[]; permissions?: readonly string[]; authenticatedAt: Date };
 
@@ -300,6 +301,12 @@ export async function setEmployeeAccess(
       entityId: input.employeeId,
       details: input.enabled ? {} : { reason, sessionsRevoked: sessions },
     });
+    await notifyActiveAdminsOfSecurityEvent(tx, {
+      category: 'role_change',
+      entityId: input.employeeId,
+      dedupeKey: `${input.employeeId}:${input.enabled ? 'enabled' : 'disabled'}:${Date.now()}`,
+      message: `【帳號存取權限異動警示】管理員已將員工（ID：${input.employeeId.slice(0, 8)}）系統存取狀態變更為【${input.enabled ? '啟用' : `停用（原因：${reason}）`}】。`,
+    });
     return {
       result: { ok: true } as AccountActionResult,
       googleEmail: rows[0]?.googleEmail ?? null,
@@ -393,6 +400,12 @@ export async function setEmployeeRoles(
       entityType: 'employee',
       entityId: input.employeeId,
       details: { from: [...prevSet], to: normalized, primaryRole },
+    });
+    await notifyActiveAdminsOfSecurityEvent(tx, {
+      category: 'role_change',
+      entityId: input.employeeId,
+      dedupeKey: `${input.employeeId}:${normalized.join('+')}:${Date.now()}`,
+      message: `【員工權限角色異動警示】員工（ID：${input.employeeId.slice(0, 8)}）之系統角色已由 [${[...prevSet].join(', ')}] 變更為 [${normalized.join(', ')}]。`,
     });
     return { ok: true };
   });

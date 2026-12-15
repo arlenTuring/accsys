@@ -78,14 +78,15 @@ describe('P4a purchase requests: concurrency with two database sessions', () => 
 
   it('approve / withdraw at the same time: exactly one succeeds', async () => {
     const id = await create();
+    expect(await svc.approvePurchaseRequestStep(MGR, id, 1)).toEqual({ ok: true });
     const results = await Promise.all([
-      svc.approvePurchaseRequestStep(MGR, id, 1),
+      svc.approvePurchaseRequestStep(GM, id, 2),
       svc.withdrawPurchaseRequest(STAFF, id),
     ]);
     expect(oks(results)).toBe(1);
     const s = await state(id);
     if (results[1].ok) expect(s.pr.status).toBe('withdrawn');
-    else expect(s.pr.current_step_order).toBe(2);
+    else expect(s.pr).toMatchObject({ status: 'approved', current_step_order: null });
   });
 
   it('duplicate create with the same key returns the same request once; a different payload is refused', async () => {

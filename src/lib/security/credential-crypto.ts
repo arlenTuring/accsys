@@ -12,36 +12,43 @@ const HKDF_SALT = Buffer.from('accsys-credential-crypto-salt-v1', 'utf8');
 // Per-process ephemeral fallback key ONLY for non-production unit tests when no env secret is present.
 const EPHEMERAL_NON_PROD_MASTER_KEY = randomBytes(32).toString('base64url');
 
-function getCandidateMasterKeys(env: CredentialCryptoEnv = process.env): string[] {
+function getPrimaryMasterKey(env: CredentialCryptoEnv = process.env): string | null {
   const primary = env.CREDENTIAL_ENCRYPTION_KEY?.trim();
-  const previous = env.CREDENTIAL_ENCRYPTION_KEY_PREVIOUS?.trim();
+  const sessionSecret = env.SESSION_SECRET?.trim();
+  const isProd = env.NODE_ENV === 'production';
 
-  const keys: string[] = [];
-  if (primary && primary.length >= MIN_MASTER_KEY_LENGTH) {
-    keys.push(primary);
+  if (
+    primary &&
+    primary.length >= MIN_MASTER_KEY_LENGTH &&
+    (!isProd || !sessionSecret || primary !== sessionSecret)
+  ) {
+    return primary;
   }
+
+  // R-04: Production strictly requires a dedicated CREDENTIAL_ENCRYPTION_KEY (>= 32 chars)
+  // distinct from SESSION_SECRET. Non-production development/test may fall back cleanly.
+  if (!isProd) {
+    if (sessionSecret && sessionSecret.length >= MIN_MASTER_KEY_LENGTH) {
+      return sessionSecret;
+    }
+    return EPHEMERAL_NON_PROD_MASTER_KEY;
+  }
+
+  return null;
+}
+
+function getCandidateMasterKeys(env: CredentialCryptoEnv = process.env): string[] {
+  const primary = getPrimaryMasterKey(env);
+  if (!primary) {
+    // R-04: Never decrypt in production unless a valid dedicated CREDENTIAL_ENCRYPTION_KEY is configured
+    return [];
+  }
+  const keys = [primary];
+  const previous = env.CREDENTIAL_ENCRYPTION_KEY_PREVIOUS?.trim();
   if (previous && previous.length >= MIN_MASTER_KEY_LENGTH && !keys.includes(previous)) {
     keys.push(previous);
   }
-
-  if (keys.length > 0) {
-    return keys;
-  }
-
-  // Fallback to SESSION_SECRET (>= 32 chars) when CREDENTIAL_ENCRYPTION_KEY has not yet been
-  // provisioned separately (e.g. `./start.sh --prod` or rolling upgrade); `derivePurposeKey`
-  // always passes this through one-way HKDF-SHA256 with purpose-specific salt & info.
-  const sessionFallback = env.SESSION_SECRET?.trim();
-  if (sessionFallback && sessionFallback.length >= MIN_MASTER_KEY_LENGTH) {
-    return [sessionFallback];
-  }
-
-  // Non-production ephemeral fallback for unit tests when no env secret is present
-  if (env.NODE_ENV !== 'production') {
-    return [EPHEMERAL_NON_PROD_MASTER_KEY];
-  }
-
-  return [];
+  return keys;
 }
 
 function derivePurposeKey(masterSecret: string, purpose: CredentialPurpose): Buffer {

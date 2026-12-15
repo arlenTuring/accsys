@@ -23,6 +23,8 @@ export const RATE_LIMITS = {
   ttsPerEmployee: { limit: 40, windowSeconds: 60 },
   /** SEC-15: Staged upload session creation per employee. */
   uploadSessionPerEmployee: { limit: 40, windowSeconds: 600 },
+  /** R-09 / SEC-15: Asset inventory evidence photo uploads per employee (40 per 10 min). */
+  inventoryPhotoUploadPerEmployee: { limit: 40, windowSeconds: 600 },
   /** Web Push test notification dispatch per employee (10 per 5 min). */
   pushTestPerEmployee: { limit: 10, windowSeconds: 300 },
 } satisfies Record<string, RateLimitRule>;

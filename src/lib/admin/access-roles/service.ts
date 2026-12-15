@@ -5,6 +5,7 @@ import { isUuid } from '@/lib/authz/forms';
 import { ALL_PERMISSIONS, SYSTEM_ROLE_PERMISSIONS } from '@/lib/authz/permissions';
 import { accessRolePermissions, accessRoles, employeeAccessRoles, employees } from '@/lib/db/schema';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { notifyActiveAdminsOfSecurityEvent } from '@/lib/security/admin-alerts';
 import { abort, runInTransaction, type ErrorCode, type Tx } from '@/lib/workflow/tx';
 import { parseAccessRole, type Parsed } from './validate';
 
@@ -18,7 +19,7 @@ export type AccessRoleActor = { id: string; role: string; permissions?: readonly
 export type AccessRoleFailure = { ok: false; code: ErrorCode | 'reauth_required' | 'rate_limited'; error: string };
 export type AccessRoleResult<T extends object = object> = ({ ok: true } & T) | AccessRoleFailure;
 
-const RECENT_MS = 60 * 60_000;
+const RECENT_MS = 15 * 60_000;
 
 async function guard(actor: AccessRoleActor): Promise<AccessRoleFailure | null> {
   if (!actor) return { ok: false, code: 'forbidden', error: '只有具「權限角色」權限的管理員可以修改' };
@@ -26,7 +27,7 @@ async function guard(actor: AccessRoleActor): Promise<AccessRoleFailure | null> 
     return { ok: false, code: 'forbidden', error: '只有具「權限角色」權限的管理員可以修改' };
   }
   if (Date.now() - actor.authenticatedAt.getTime() > RECENT_MS) {
-    return { ok: false, code: 'reauth_required', error: '修改權限角色需要 1 小時內登入過，請重新登入後再試' };
+    return { ok: false, code: 'reauth_required', error: '修改權限角色需要 15 分鐘內登入過，請重新登入後再試' };
   }
   const limit = await hitRateLimit(`access-roles:${actor.id}`, RATE_LIMITS.orgAdminActionPerEmployee);
   return limit.allowed ? null : { ok: false, code: 'rate_limited', error: '操作過於頻繁，請稍後再試' };
@@ -100,6 +101,12 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
         .returning({ id: accessRoles.id, code: accessRoles.code });
       await replacePermissions(tx, row.id, input.permissions);
       await audit(tx, actorId, 'access_role.created', row.id, { code: row.code, name: input.name, permissions: input.permissions });
+      await notifyActiveAdminsOfSecurityEvent(tx, {
+        category: 'role_change',
+        entityId: row.id,
+        dedupeKey: `role_created:${row.id}`,
+        message: `【權限角色新增警示】系統新增權限角色「${input.name}（${row.code}）」，包含 ${input.permissions.length} 項權限。`,
+      });
       return { id: row.id };
     }
 
@@ -128,6 +135,12 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
       before: { name: row.name, description: row.description, permissions: before.map((p) => p.permission) },
       after: { name: input.name, description: input.description, permissions },
     });
+    await notifyActiveAdminsOfSecurityEvent(tx, {
+      category: 'role_change',
+      entityId: row.id,
+      dedupeKey: `role_updated:${row.id}:${row.version + 1}`,
+      message: `【權限角色變更警示】權限角色「${input.name}（${row.code}）」之授權項目已更新（共 ${permissions.length} 項權限）。`,
+    });
     return { id: row.id };
   });
 }
@@ -152,6 +165,12 @@ export function setAccessRoleActive(actor: AccessRoleActor, id: unknown, active:
       .set({ active, updatedAt: sql`now()`, version: sql`${accessRoles.version} + 1` })
       .where(eq(accessRoles.id, row.id));
     await audit(tx, actorId, active ? 'access_role.activated' : 'access_role.deactivated', row.id, { code: row.code });
+    await notifyActiveAdminsOfSecurityEvent(tx, {
+      category: 'role_change',
+      entityId: row.id,
+      dedupeKey: `role_active:${row.id}:${row.version + 1}`,
+      message: `【權限角色狀態異動警示】權限角色「${row.name}（${row.code}）」已設為【${active ? '啟用' : '停用'}】。`,
+    });
     return {};
   });
 }

@@ -97,7 +97,8 @@ describe('P4b purchase orders', () => {
     expect(oks(raced)).toBe(1);
 
     const c = await newOrder();
-    expect(oks(await Promise.all([po.approvePurchaseOrderStep(MGR, c, 1), po.withdrawPurchaseOrder(STAFF, c)]))).toBe(1);
+    expect(await po.approvePurchaseOrderStep(MGR, c, 1)).toEqual({ ok: true });
+    expect(oks(await Promise.all([po.approvePurchaseOrderStep(GM, c, 2), po.withdrawPurchaseOrder(STAFF, c)]))).toBe(1);
   });
 
   it('an edit keeps item ids (acceptances reference them) and records the previous round', async () => {

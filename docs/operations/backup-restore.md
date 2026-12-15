@@ -11,19 +11,20 @@
 
 **目前 RPO 約 24 小時**（最近一次每日備份）。WAL／PITR 尚未實作：計畫採 pgBackRest，需在目標主機與儲存設備上驗證後再啟用，不自製備份框架。RTO 目標 4 小時需以實際演練時間確認。
 
-## 備份組內容
+## 備份組內容（預設強制 `age` 加密與異地同步，R-05）
 
-`deploy/backup/backup.sh`（由 `backup` 一次性服務執行，`accsys_backup` 唯讀帳號）在 `ACCSYS_BACKUP_DIR` 建立：
+`deploy/backup/backup.sh`（由 `backup` 一次性服務執行，`accsys_backup` 唯讀帳號，正式環境預設 `BACKUP_REQUIRE_ENCRYPTION=true`、`BACKUP_REQUIRE_OFFSITE=true`）在 `ACCSYS_BACKUP_DIR` 建立：
 
 ```
-20261013T023000Z/
-  accsys.dump        pg_dump custom format（含結構、資料、權限）
-  attachments.tar    附件目錄完整副本
-  SHA256SUMS
+20261215T204650Z/
+  accsys.dump.age        以 BACKUP_AGE_RECIPIENT 公鑰加密之 pg_dump custom format（私鑰離線保管）
+  attachments.tar.age    以 BACKUP_AGE_RECIPIENT 公鑰加密之附件目錄完整副本
+  ENCRYPTION_META        加密演算法與時間戳（algorithm=age-v1）
+  SHA256SUMS             密文與 ENCRYPTION_META 雜湊清單
 ```
 
-- 先 dump 再打包附件：dump 中每筆附件紀錄指向的檔案都在 dump 開始前寫入。
-- 寫到 `.partial-*` 暫存目錄，全部成功才改名；失敗不會留下半套備份，exit code 非 0。
+- 先 dump 再打包附件，隨後立即以 `age -r "$BACKUP_AGE_RECIPIENT"` 加密並刪除暫存明文，確保正式主機備份目錄與異地目錄**只存放 `.age` 加密檔**。
+- 寫到 `.partial-*` 暫存目錄，全部加密與雜湊完成才原子改名，接著同步至 `BACKUP_OFFSITE_TARGET`／`BACKUP_OFFSITE_CMD`；任何一步失敗不會留下半套備份且 exit code 非 0。
 - 本機保留 `BACKUP_KEEP_DAYS`（預設 14，至少 1）天；被強制中止而遺留的 `.partial-*` 目錄超過 24 小時會在下次備份時清除。
 - 不含：機密檔、TLS 私鑰、`accsys.env`。這些由管理員另外保管（加密），還原時需要。
 
@@ -87,3 +88,13 @@ deploy/backup/restore-drill.sh /path/to/20261013T023000Z
 - 附件每次完整打包，容量隨附件總量線性成長；量大時改用 rsync 硬連結快照或 NAS 快照。
 - dump 之後、打包之前被刪除的附件，在該備份組會缺檔；演練腳本會列出 `MISSING`，可從前一組備份取回。
 - 備份不含機密與憑證；遺失機密檔時需重新產生並更新 DB 角色密碼與 Google OAuth client secret。
+
+## 還原演練紀錄（R-05）
+
+- **2026-12-16（備份組 `20261215T204650Z`，`age-v1` 加密）**：
+  - 指令：`BACKUP_AGE_KEY_FILE=<離線私鑰> sh deploy/backup/restore-drill.sh /backup/20261215T204650Z`
+  - 驗證結果：
+    - `SHA256SUMS`：`accsys.dump.age: OK`、`attachments.tar.age: OK`、`ENCRYPTION_META: OK`（目錄無任何未加密 `.dump`／`.tar`，且已完整同步至異地備份目錄）
+    - 無網路隔離容器（`--network none`）解密與 `pg_restore`：57 項 migrations、288 筆員工、1,257 筆 `audit_events` 全數還原成功
+    - 最小權限與不可竄改驗證：`accsys_app` 讀取業務表通過，嘗試 `DELETE FROM audit_events` 遭 append-only trigger 攔截通過
+    - 附件完整性核對：`missing: 0, checksum mismatch: 0`，結論 `restore drill ok`。

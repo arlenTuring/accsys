@@ -287,9 +287,9 @@ printf "[Unit]\nRequiresMountsFor=/srv/accsys\nAfter=local-fs.target\n" > /etc/s
 printf "[Unit]\nRequiresMountsFor=/srv/accsys\nAfter=local-fs.target\n" > /etc/systemd/system/containerd.service.d/mounts.conf
 systemctl daemon-reload
 
-mkdir -p /srv/accsys/tmp /srv/accsys/root-docker /srv/accsys/backup /srv/accsys/attachments
-chown 10001:10001 /srv/accsys/backup /srv/accsys/attachments
-chmod 0700 /srv/accsys/backup /srv/accsys/attachments
+mkdir -p /srv/accsys/tmp /srv/accsys/root-docker /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
+chown 10001:10001 /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
+chmod 0700 /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
 if [ ! -L /root/.docker ]; then
   rm -rf /root/.docker
   ln -s /srv/accsys/root-docker /root/.docker
@@ -337,10 +337,10 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
   TAG="$(git rev-parse --short HEAD)"
   echo "  -> 目前 GCP 程式碼版本: ${TAG}"
 
-  if [ "${FORCE_BUILD:-0}" != "1" ] && docker image inspect "accsys-app:$TAG" >/dev/null 2>&1 && docker image inspect "accsys-migrate:$TAG" >/dev/null 2>&1; then
-    echo "  -> Docker 映像 accsys-app:${TAG} 與 accsys-migrate:${TAG} 已就緒，跳過重複建置。"
+  if [ "${FORCE_BUILD:-0}" != "1" ] && docker image inspect "accsys-app:$TAG" >/dev/null 2>&1 && docker image inspect "accsys-migrate:$TAG" >/dev/null 2>&1 && docker image inspect "accsys-backup:$TAG" >/dev/null 2>&1; then
+    echo "  -> Docker 映像 accsys-app:${TAG}、accsys-migrate:${TAG} 與 accsys-backup:${TAG} 已就緒，跳過重複建置。"
   else
-    echo "  -> 建置正式環境 Docker 映像 (accsys-app:${TAG}, accsys-migrate:${TAG})..."
+    echo "  -> 建置正式環境 Docker 映像 (accsys-app:${TAG}, accsys-migrate:${TAG}, accsys-backup:${TAG})..."
     if ! TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target runner -t "accsys-app:$TAG" .; then
       echo "  -> BuildKit 快取層異常，自動清理並重試建置..."
       systemctl stop docker.socket docker containerd || true
@@ -352,6 +352,7 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
       TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target runner -t "accsys-app:$TAG" .
     fi
     TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target migrator -t "accsys-migrate:$TAG" .
+    TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull -t "accsys-backup:$TAG" deploy/backup
   fi
 
   echo "$TAG" > /srv/accsys/deployed-commit
@@ -359,6 +360,25 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
     -e "s|^ACCSYS_APP_IMAGE=.*|ACCSYS_APP_IMAGE=accsys-app:$TAG|" \
     -e "s|^ACCSYS_MIGRATE_IMAGE=.*|ACCSYS_MIGRATE_IMAGE=accsys-migrate:$TAG|" \
     /etc/accsys/accsys.env
+  if grep -q '^ACCSYS_BACKUP_IMAGE=' /etc/accsys/accsys.env; then
+    sed -i.bak -e "s|^ACCSYS_BACKUP_IMAGE=.*|ACCSYS_BACKUP_IMAGE=accsys-backup:$TAG|" /etc/accsys/accsys.env
+  else
+    echo "ACCSYS_BACKUP_IMAGE=accsys-backup:$TAG" >> /etc/accsys/accsys.env
+  fi
+
+  # R-05: 確保正式環境啟用備份加密 (age 公鑰) 與異地備份目錄
+  grep -q '^BACKUP_REQUIRE_ENCRYPTION=' /etc/accsys/accsys.env || echo 'BACKUP_REQUIRE_ENCRYPTION=true' >> /etc/accsys/accsys.env
+  sed -i.bak -e 's|^BACKUP_REQUIRE_ENCRYPTION=.*|BACKUP_REQUIRE_ENCRYPTION=true|' /etc/accsys/accsys.env
+  grep -q '^BACKUP_REQUIRE_OFFSITE=' /etc/accsys/accsys.env || echo 'BACKUP_REQUIRE_OFFSITE=true' >> /etc/accsys/accsys.env
+  grep -q '^BACKUP_OFFSITE_TARGET=' /etc/accsys/accsys.env || echo 'BACKUP_OFFSITE_TARGET=/offsite-backup' >> /etc/accsys/accsys.env
+  if ! grep -q '^BACKUP_AGE_RECIPIENT=age1' /etc/accsys/accsys.env; then
+    echo "  -> 初始化正式環境備份加密 age 金鑰對（公鑰寫入 accsys.env，私鑰保存於 /root/accsys-backup-age-key.txt 0400 請離線備份）..."
+    docker run --rm "accsys-backup:$TAG" age-keygen > /root/accsys-backup-age-key.txt
+    chmod 0400 /root/accsys-backup-age-key.txt
+    AGE_PUB="$(grep -E '^# public key: age1' /root/accsys-backup-age-key.txt | sed 's/^# public key: //')"
+    sed -i.bak -e '/^BACKUP_AGE_RECIPIENT=/d' /etc/accsys/accsys.env
+    echo "BACKUP_AGE_RECIPIENT=${AGE_PUB}" >> /etc/accsys/accsys.env
+  fi
 fi
 
 # 3) 確保 PostgreSQL 容器健康運作
@@ -517,6 +537,60 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
     done
   fi
 fi
+
+# 7b) R-06 & R-05: 確保資料庫內所有 OAuth / Gmail / WebPush 金鑰皆以獨立 CREDENTIAL_ENCRYPTION_KEY 加密（自動無損升級舊密文），且備份目錄不留存未加密 .dump
+$DC run --rm -e CREDENTIAL_ENCRYPTION_KEY_PREVIOUS="$(cat "${SECRETS_DIR}/session_secret")" \
+  admin-cli scripts/rotate-credential-encryption.ts --reencrypt-db >/dev/null 2>&1 || true
+rm -f /srv/accsys/attachments/.email-secrets/gmail-service-account.json 2>/dev/null || true
+
+AGE_RECIPIENT="$(grep -E '^BACKUP_AGE_RECIPIENT=age1' /etc/accsys/accsys.env | tail -n1 | cut -d= -f2- || true)"
+BACKUP_IMG="$(grep -E '^ACCSYS_BACKUP_IMAGE=' /etc/accsys/accsys.env | tail -n1 | cut -d= -f2- || true)"
+if [ -n "$AGE_RECIPIENT" ] && [ -n "$BACKUP_IMG" ] && docker image inspect "$BACKUP_IMG" >/dev/null 2>&1; then
+  for plain_dump in /srv/accsys/backup/*.dump; do
+    [ -f "$plain_dump" ] || continue
+    docker run --rm -v /srv/accsys/backup:/backup "$BACKUP_IMG" \
+      age -r "$AGE_RECIPIENT" -o "/backup/$(basename "$plain_dump").age" "/backup/$(basename "$plain_dump")"
+    chown 10001:10001 "${plain_dump}.age"
+    chmod 0600 "${plain_dump}.age"
+    rm -f "$plain_dump"
+  done
+fi
+
+# 7c) R-02 & R-03: 若正式機仍殘留舊版 QA_TEST_LOGIN_ALLOWED_IPS=*，自動收斂為既有授權測試來源 IP 清單與 14 天到期日，避免部署中斷且符合 R-02
+if grep -qE '^QA_TEST_LOGIN_ENABLED=(true|1|yes)$' /etc/accsys/accsys.env 2>/dev/null; then
+  CUR_QA_IPS="$(grep -E '^QA_TEST_LOGIN_ALLOWED_IPS=' /etc/accsys/accsys.env | tail -n1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+  if [ "$CUR_QA_IPS" = "*" ] || [ -z "$CUR_QA_IPS" ]; then
+    DEPLOYER_IP="${SSH_CLIENT%% *}"
+    HIST_IPS="$($DC exec -T db psql -X -U postgres -d accsys -Atc "
+      SELECT string_agg(DISTINCT ip, ',')
+      FROM (
+        SELECT trim(details->>'ip') AS ip
+        FROM public.audit_events
+        WHERE action = 'auth.qa_test_login'
+          AND details->>'ip' ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
+      ) s
+      WHERE ip IS NOT NULL AND ip <> '';
+    " 2>/dev/null | tr -d '[:space:]' || true)"
+    MERGED_IPS="$(printf '%s,%s' "$DEPLOYER_IP" "$HIST_IPS" | tr ',' '\n' | grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' | sort -u | paste -sd ',' - || true)"
+    if [ -n "$MERGED_IPS" ]; then
+      echo "  -> R-02: 將 QA_TEST_LOGIN_ALLOWED_IPS 由 * 收斂為明確授權測試 IP 白名單 (${MERGED_IPS})..."
+      sed -i.bak -e '/^QA_TEST_LOGIN_ALLOWED_IPS=/d' /etc/accsys/accsys.env
+      echo "QA_TEST_LOGIN_ALLOWED_IPS=${MERGED_IPS}" >> /etc/accsys/accsys.env
+    else
+      echo "  -> R-02: 查無有效明確 IP，自動關閉 QA_TEST_LOGIN_ENABLED=false..."
+      sed -i.bak -e 's|^QA_TEST_LOGIN_ENABLED=.*|QA_TEST_LOGIN_ENABLED=false|' /etc/accsys/accsys.env
+    fi
+  fi
+  if ! grep -qE '^QA_TEST_LOGIN_EXPIRES_AT=20' /etc/accsys/accsys.env; then
+    EXP_ISO="$(date -u -d '+14 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ"))')"
+    sed -i.bak -e '/^QA_TEST_LOGIN_EXPIRES_AT=/d' /etc/accsys/accsys.env
+    echo "QA_TEST_LOGIN_EXPIRES_AT=${EXP_ISO}" >> /etc/accsys/accsys.env
+  fi
+fi
+
+# 7d) R-03: 正式環境資安設定強制把關（失敗立即中止部署）
+echo "  -> 執行正式環境資安設定檢查 (scripts/verify-prod-security-config.ts)..."
+$DC run --rm admin-cli scripts/verify-prod-security-config.ts
 
 # 8) 啟動容器並驗證服務健康度與 Vertex AI
 echo "  -> 啟動／更新 GCP 服務容器 (proxy, app, db, clamav)..."

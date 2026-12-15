@@ -87,7 +87,7 @@ describe('Round 2 Severe Issues Remediation — 11 Issues × 3 Scenarios (33 Sce
           ...SAMPLE_PAYLOAD,
           env: unconfiguredProdEnv,
         })
-      ).toThrow(/EMAIL_APPROVAL_SECRET or SESSION_SECRET/);
+      ).toThrow(/EMAIL_APPROVAL_SECRET/);
 
       const forgedEncoded = Buffer.from(
         JSON.stringify({ ...SAMPLE_PAYLOAD, exp: Date.now() + 60_000 }),

@@ -40,6 +40,19 @@ export async function installMigratedForm(tx: Tx, form: MigratedForm, actorId: s
     };
   }
 
+  if (form.categoryKey === 'budget') {
+    await tx
+      .insert(formCategories)
+      .values({
+        key: 'budget',
+        title: '預算管理',
+        description: '部門或專案預算申請與變更',
+        sortOrder: 35,
+        active: true,
+      })
+      .onConflictDoNothing({ target: formCategories.key });
+  }
+
   if (mode === 'publish') {
     const r = await publishDefinition(tx, { ...form, actorId });
     return { key: form.key, outcome: 'published', note: `v${r.version}` };

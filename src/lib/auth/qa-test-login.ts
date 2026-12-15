@@ -68,22 +68,80 @@ function parseAllowedQaIps(env: Env): string[] {
     .filter(Boolean);
 }
 
+function ipv4ToUint32(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let acc = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    acc = ((acc << 8) | n) >>> 0;
+  }
+  return acc;
+}
+
+function isValidExplicitIpOrCidr(entry: string): boolean {
+  if (!entry || entry === '*') return false;
+  if (entry.includes('/')) {
+    const [addr, prefixRaw] = entry.split('/');
+    if (!addr || !prefixRaw || !/^\d{1,2}$/.test(prefixRaw)) return false;
+    const prefix = Number(prefixRaw);
+    if (ipv4ToUint32(addr) === null || prefix < 8 || prefix > 32) return false;
+    return true;
+  }
+  if (ipv4ToUint32(entry) !== null) return true;
+  // IPv6 literal (strict hex + colons, minimum 2 colons)
+  return /^[0-9a-fA-F:]{2,45}$/.test(entry) && entry.includes(':');
+}
+
+function matchesIpOrCidr(clientIp: string, rule: string): boolean {
+  if (rule.includes('/')) {
+    const [addr, prefixRaw] = rule.split('/');
+    const clientNum = ipv4ToUint32(clientIp);
+    const ruleNum = addr ? ipv4ToUint32(addr) : null;
+    const prefix = Number(prefixRaw);
+    if (clientNum === null || ruleNum === null || prefix < 8 || prefix > 32) return false;
+    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
+    return (clientNum & mask) === (ruleNum & mask);
+  }
+  return clientIp.toLowerCase() === rule.toLowerCase();
+}
+
+export function isQaTestLoginExpired(env: Env = process.env, now = Date.now()): boolean {
+  const raw = env.QA_TEST_LOGIN_EXPIRES_AT?.trim();
+  if (!raw) {
+    // R-02: Mandatory expiration timestamp in production so break-glass UAT auto-disables
+    return env.NODE_ENV === 'production';
+  }
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return true;
+  return now >= parsed;
+}
+
 /**
- * SEC-07:
+ * SEC-07 & R-02:
  * 1. In `NODE_ENV === 'production'`, QA password login is HARD-DISABLED by default
  *    even if `QA_TEST_LOGIN_ENABLED=true` is accidentally present in `.env`.
- *    Enabling UAT / break-glass QA login in production requires BOTH:
+ *    Enabling time-bounded UAT / break-glass QA login in production requires ALL THREE:
  *      - `QA_TEST_LOGIN_ALLOW_IN_PRODUCTION=I_ACCEPT_PROD_QA_RISK`
- *      - Non-empty `QA_TEST_LOGIN_ALLOWED_IPS` (explicit comma-separated IP allowlist,
- *        or `*` when authorized multi-network UAT testers are signing in)
+ *      - Explicit `QA_TEST_LOGIN_ALLOWED_IPS` (IPv4/IPv6 or IPv4 CIDR; `*` is strictly rejected)
+ *      - Future ISO-8601 `QA_TEST_LOGIN_EXPIRES_AT` (auto-disables and returns 404 once expired)
  * 2. Requires at least one strong password (>= 10 chars) configured on the server.
  */
-export function isQaTestLoginEnabled(env: Env = process.env): boolean {
+export function isQaTestLoginEnabled(env: Env = process.env, now = Date.now()): boolean {
   if (!isFlagTrue(env.QA_TEST_LOGIN_ENABLED)) return false;
+  if (env.QA_TEST_LOGIN_EXPIRES_AT?.trim() && isQaTestLoginExpired(env, now)) {
+    return false;
+  }
   if (env.NODE_ENV === 'production') {
     const confirmed = env.QA_TEST_LOGIN_ALLOW_IN_PRODUCTION?.trim() === PROD_QA_CONFIRMATION_TOKEN;
     const allowedIps = parseAllowedQaIps(env);
-    if (!confirmed || allowedIps.length === 0) {
+    const hasValidExplicitIps =
+      allowedIps.length > 0 &&
+      !allowedIps.includes('*') &&
+      allowedIps.every(isValidExplicitIpOrCidr);
+    if (!confirmed || !hasValidExplicitIps || isQaTestLoginExpired(env, now)) {
       return false;
     }
   }
@@ -93,8 +151,8 @@ export function isQaTestLoginEnabled(env: Env = process.env): boolean {
 }
 
 /**
- * SEC-07: Validates client IP against `QA_TEST_LOGIN_ALLOWED_IPS` when configured
- * (mandatory whenever production UAT / break-glass is active; `*` explicitly allows all source IPs).
+ * SEC-07 & R-02: Validates client IP against `QA_TEST_LOGIN_ALLOWED_IPS`.
+ * In production, `*` is strictly rejected; only explicit IP addresses or IPv4 CIDRs match.
  */
 export function isQaTestLoginIpAllowed(clientIpAddr: string, env: Env = process.env): boolean {
   const allowedIps = parseAllowedQaIps(env);
@@ -102,11 +160,11 @@ export function isQaTestLoginIpAllowed(clientIpAddr: string, env: Env = process.
     return env.NODE_ENV !== 'production';
   }
   if (allowedIps.includes('*')) {
-    return true;
+    return env.NODE_ENV !== 'production';
   }
   const normalized = clientIpAddr.trim();
   if (!normalized || normalized === 'unknown') return false;
-  return allowedIps.includes(normalized);
+  return allowedIps.some((rule) => isValidExplicitIpOrCidr(rule) && matchesIpOrCidr(normalized, rule));
 }
 
 /**

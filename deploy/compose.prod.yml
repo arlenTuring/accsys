@@ -70,6 +70,7 @@ services:
       ALLOWED_GOOGLE_DOMAINS: ${ALLOWED_GOOGLE_DOMAINS:?set ALLOWED_GOOGLE_DOMAINS}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-720}
+      SESSION_IDLE_TTL_HOURS: ${SESSION_IDLE_TTL_HOURS:-168}
       # Set by the proxy from the TCP peer; anything the client sends is overwritten.
       TRUSTED_CLIENT_IP_HEADER: x-real-ip
       ENABLE_HSTS: ${ENABLE_HSTS:-true}
@@ -96,8 +97,10 @@ services:
       QA_TEST_LOGIN_ENABLED: ${QA_TEST_LOGIN_ENABLED:-false}
       QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: ${QA_TEST_LOGIN_ALLOW_IN_PRODUCTION:-}
       QA_TEST_LOGIN_ALLOWED_IPS: ${QA_TEST_LOGIN_ALLOWED_IPS:-}
+      QA_TEST_LOGIN_EXPIRES_AT: ${QA_TEST_LOGIN_EXPIRES_AT:-}
       QA_GM_PASSWORD: ${QA_GM_PASSWORD:-}
       QA_CHAIRMAN_PASSWORD: ${QA_CHAIRMAN_PASSWORD:-}
+      GMAIL_SENDER_OAUTH_CLIENT_ID: ${GMAIL_SENDER_OAUTH_CLIENT_ID:-}
     secrets:
       - app_database_url
       - session_secret
@@ -214,9 +217,30 @@ services:
         condition: service_healthy
     networks: [backend, scan]
     environment:
+      NODE_ENV: production
       DATABASE_URL_FILE: /run/secrets/app_database_url
+      SESSION_SECRET_FILE: /run/secrets/session_secret
+      EMAIL_APPROVAL_SECRET_FILE: /run/secrets/email_approval_secret
+      CAD_SHARE_SECRET_FILE: /run/secrets/cad_share_secret
+      CREDENTIAL_ENCRYPTION_KEY_FILE: /run/secrets/credential_encryption_key
       ALLOWED_GOOGLE_DOMAINS: ${ALLOWED_GOOGLE_DOMAINS:?set ALLOWED_GOOGLE_DOMAINS}
-    secrets: [app_database_url]
+      ATTACHMENT_SCAN: clamav
+      TRUSTED_CLIENT_IP_HEADER: x-real-ip
+      ENABLE_HSTS: ${ENABLE_HSTS:-true}
+      QA_TEST_LOGIN_ENABLED: ${QA_TEST_LOGIN_ENABLED:-false}
+      QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: ${QA_TEST_LOGIN_ALLOW_IN_PRODUCTION:-}
+      QA_TEST_LOGIN_ALLOWED_IPS: ${QA_TEST_LOGIN_ALLOWED_IPS:-}
+      QA_TEST_LOGIN_EXPIRES_AT: ${QA_TEST_LOGIN_EXPIRES_AT:-}
+      BACKUP_REQUIRE_ENCRYPTION: ${BACKUP_REQUIRE_ENCRYPTION:-true}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_OFFSITE_CMD: ${BACKUP_OFFSITE_CMD:-}
+      BACKUP_OFFSITE_TARGET: ${BACKUP_OFFSITE_TARGET:-/offsite-backup}
+    secrets:
+      - app_database_url
+      - session_secret
+      - email_approval_secret
+      - cad_share_secret
+      - credential_encryption_key
     command: ["scripts/auth-bootstrap.ts", "--list"]
     read_only: true
     tmpfs:
@@ -252,7 +276,10 @@ services:
 
   backup:
     profiles: ["tools"]
-    image: postgres:16.15-alpine3.24@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    image: ${ACCSYS_BACKUP_IMAGE:-accsys-backup:prod}
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
     # Same uid as the app so it can read the 0600 attachment files.
     user: *runtime-user
     depends_on:
@@ -262,6 +289,11 @@ services:
     entrypoint: ["/bin/sh", "/accsys/backup.sh"]
     environment:
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_REQUIRE_ENCRYPTION: ${BACKUP_REQUIRE_ENCRYPTION:-true}
+      BACKUP_REQUIRE_OFFSITE: ${BACKUP_REQUIRE_OFFSITE:-true}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?set BACKUP_AGE_RECIPIENT (age1... public key)}
+      BACKUP_OFFSITE_CMD: ${BACKUP_OFFSITE_CMD:-}
+      BACKUP_OFFSITE_TARGET: ${BACKUP_OFFSITE_TARGET:-/offsite-backup}
     secrets: [backup_db_password]
     volumes:
       - ./backup/backup.sh:/accsys/backup.sh:ro
@@ -273,6 +305,10 @@ services:
       - type: bind
         source: ${ACCSYS_BACKUP_DIR:-/srv/accsys/backup}
         target: /backup
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${ACCSYS_OFFSITE_BACKUP_DIR:-/srv/accsys/offsite-backup}
+        target: /offsite-backup
         bind: { create_host_path: false }
     read_only: true
     tmpfs:

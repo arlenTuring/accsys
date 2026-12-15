@@ -48,14 +48,14 @@ export type OrgActor = { id: string; role: string; permissions?: readonly string
 export type OrgFailure = { ok: false; code: ErrorCode | 'reauth_required' | 'rate_limited'; error: string };
 export type OrgResult<T extends object = object> = ({ ok: true } & T) | OrgFailure;
 
-export const ORG_RECENT_AUTH_MS = 60 * 60_000;
+export const ORG_RECENT_AUTH_MS = 15 * 60_000;
 
 async function guard(actor: OrgActor, requireRecentLogin = true): Promise<OrgFailure | null> {
   if (!actor || !(await actorHas(actor, 'org.manage'))) {
     return { ok: false, code: 'forbidden', error: '只有具「組織與簽核設定」權限的人員可以修改' };
   }
   if (requireRecentLogin && Date.now() - actor.authenticatedAt.getTime() > ORG_RECENT_AUTH_MS) {
-    return { ok: false, code: 'reauth_required', error: '修改組織設定需要 1 小時內登入過，請重新登入後再試' };
+    return { ok: false, code: 'reauth_required', error: '修改組織設定需要 15 分鐘內登入過，請重新登入後再試' };
   }
   const limit = await hitRateLimit(`org-admin:${actor.id}`, RATE_LIMITS.orgAdminActionPerEmployee);
   return limit.allowed ? null : { ok: false, code: 'rate_limited', error: '操作過於頻繁，請稍後再試' };

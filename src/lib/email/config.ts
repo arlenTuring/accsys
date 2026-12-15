@@ -76,12 +76,62 @@ function encryptServiceAccountJsonForStorage(rawJson: string | null | undefined)
 
 const DEFAULT_SA_KEY_PATH = join(
   process.cwd(),
+  'deploy/secrets/gmail-service-account.enc'
+);
+const LEGACY_PLAINTEXT_SA_KEY_PATH = join(
+  process.cwd(),
   'deploy/secrets/gmail-service-account.json'
 );
 const LOCAL_CONFIG_FALLBACK_PATH = join(
   process.cwd(),
   'deploy/secrets/email-system-config.json'
 );
+
+export type SingleMailboxGmailOAuthConfig = {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  senderEmail: string;
+};
+
+/**
+ * R-06: Preferred single-mailbox OAuth 2.0 sender credential (no Workspace Domain-Wide Delegation).
+ * Cryptographically scoped by Google OAuth solely to the dedicated sender mailbox.
+ */
+export function loadSingleMailboxGmailOAuth(
+  env: Record<string, string | undefined> = process.env,
+): SingleMailboxGmailOAuthConfig | null {
+  const clientId = env.GMAIL_SENDER_OAUTH_CLIENT_ID?.trim() || env.GOOGLE_CLIENT_ID?.trim() || '';
+  const clientSecret =
+    env.GMAIL_SENDER_OAUTH_CLIENT_SECRET?.trim() ||
+    (env.GMAIL_SENDER_OAUTH_CLIENT_SECRET_FILE && existsSync(env.GMAIL_SENDER_OAUTH_CLIENT_SECRET_FILE)
+      ? readFileSync(env.GMAIL_SENDER_OAUTH_CLIENT_SECRET_FILE, 'utf8').trim()
+      : '') ||
+    env.GOOGLE_CLIENT_SECRET?.trim() ||
+    '';
+  const rawRefresh =
+    env.GMAIL_SENDER_OAUTH_REFRESH_TOKEN?.trim() ||
+    (env.GMAIL_SENDER_OAUTH_REFRESH_TOKEN_FILE && existsSync(env.GMAIL_SENDER_OAUTH_REFRESH_TOKEN_FILE)
+      ? readFileSync(env.GMAIL_SENDER_OAUTH_REFRESH_TOKEN_FILE, 'utf8').trim()
+      : '');
+  if (!clientId || !clientSecret || !rawRefresh) return null;
+
+  const refreshToken = isEncryptedCredential(rawRefresh)
+    ? (decryptCredential(rawRefresh, {
+        purpose: 'gmail-service-account',
+        aad: EMAIL_SETTINGS_AAD,
+        env,
+      }) ?? '')
+    : rawRefresh;
+  if (!refreshToken) return null;
+
+  const configuredSender = env.GMAIL_DELEGATED_USER?.trim().toLowerCase() || DEFAULT_DELEGATED_SENDER;
+  const senderEmail = isAllowedDelegatedSender(configuredSender, env)
+    ? configuredSender
+    : DEFAULT_DELEGATED_SENDER;
+
+  return { clientId, clientSecret, refreshToken, senderEmail };
+}
 
 function getStorageSecretsDir(): string | null {
   const storagePath = process.env.STORAGE_LOCAL_PATH?.trim();
@@ -163,13 +213,18 @@ let tableEnsured = false;
 async function ensureSettingsTable(): Promise<void> {
   if (tableEnsured) return;
   try {
-    await getDb().execute(sql`
-      CREATE TABLE IF NOT EXISTS system_email_settings (
-        code text PRIMARY KEY DEFAULT 'default',
-        config jsonb NOT NULL DEFAULT '{}'::jsonb,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
+    const [existing] = await getDb().execute<{ reg: string | null }>(
+      sql`select to_regclass('public.system_email_settings')::text as reg`
+    );
+    if (!existing?.reg) {
+      await getDb().execute(sql`
+        CREATE TABLE IF NOT EXISTS system_email_settings (
+          code text PRIMARY KEY DEFAULT 'default',
+          config jsonb NOT NULL DEFAULT '{}'::jsonb,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+    }
   } catch {
     // Expected in hardened prod where accsys_app has no DDL permission (table is created by migration 0045)
   } finally {
@@ -217,25 +272,54 @@ function loadDefaultServiceAccountJsonFromEnvOrDisk(): string | null {
     const valid = parseServiceAccountKey(decryptedOrRaw);
     if (valid) return JSON.stringify(valid, null, 2);
   }
+  if (process.env.GMAIL_SERVICE_ACCOUNT_JSON_FILE?.trim()) {
+    const secretFile = process.env.GMAIL_SERVICE_ACCOUNT_JSON_FILE.trim();
+    try {
+      if (existsSync(secretFile)) {
+        const decryptedOrRaw = decryptStoredServiceAccountJson(readFileSync(secretFile, 'utf8').trim());
+        const valid = parseServiceAccountKey(decryptedOrRaw);
+        if (valid) return JSON.stringify(valid, null, 2);
+      }
+    } catch {
+      // ignore unreadable secret file
+    }
+  }
   if (cachedDefaultSaJson !== undefined) {
     return cachedDefaultSaJson;
   }
-  // SEC-03: In production, only accept explicit GMAIL_SERVICE_ACCOUNT_JSON / GMAIL_SERVICE_ACCOUNT_JSON_FILE
-  // (e.g. Secret Manager / Docker secret), never repo-relative deploy/secrets/*.json plaintext files.
+  // SEC-03 & R-06: In production, only accept GMAIL_SERVICE_ACCOUNT_JSON / GMAIL_SERVICE_ACCOUNT_JSON_FILE
+  // (Docker secret / Secret Manager) or encrypted DB system_email_settings — never repo-relative plaintext files.
   const envPath = process.env.GMAIL_SERVICE_ACCOUNT_KEY_PATH?.trim();
   const candidatePaths: string[] = [];
   if (envPath) {
-    candidatePaths.push(envPath.startsWith('/') ? envPath : join(process.cwd(), envPath));
+    const resolvedEnvPath = envPath.startsWith('/') ? envPath : join(process.cwd(), envPath);
+    if (process.env.NODE_ENV !== 'production' || !resolvedEnvPath.endsWith('deploy/secrets/gmail-service-account.json')) {
+      candidatePaths.push(resolvedEnvPath);
+    }
   } else if (process.env.NODE_ENV !== 'production') {
-    candidatePaths.push(DEFAULT_SA_KEY_PATH);
+    candidatePaths.push(DEFAULT_SA_KEY_PATH, LEGACY_PLAINTEXT_SA_KEY_PATH);
   }
 
   for (const p of candidatePaths) {
     try {
       if (existsSync(p)) {
-        const content = readFileSync(p, 'utf8');
+        const content = readFileSync(p, 'utf8').trim();
         const decryptedOrRaw = decryptStoredServiceAccountJson(content);
         if (decryptedOrRaw && parseServiceAccountKey(decryptedOrRaw)) {
+          // R-06: Auto-migrate legacy plaintext deploy/secrets/gmail-service-account.json to encrypted .enc (0600)
+          if (process.env.NODE_ENV !== 'production' && !isEncryptedCredential(content) && p === LEGACY_PLAINTEXT_SA_KEY_PATH) {
+            try {
+              const enc = encryptServiceAccountJsonForStorage(decryptedOrRaw);
+              if (enc && decryptStoredServiceAccountJson(enc)) {
+                mkdirSync(dirname(DEFAULT_SA_KEY_PATH), { recursive: true, mode: 0o700 });
+                writeFileSync(DEFAULT_SA_KEY_PATH, `${enc}\n`, { encoding: 'utf8', mode: 0o600 });
+                chmodSync(DEFAULT_SA_KEY_PATH, 0o600);
+                unlinkSync(LEGACY_PLAINTEXT_SA_KEY_PATH);
+              }
+            } catch {
+              // ignore read-only fs
+            }
+          }
           cachedDefaultSaJson = decryptedOrRaw;
           return decryptedOrRaw;
         }

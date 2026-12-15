@@ -42,14 +42,14 @@ export type BuilderActor = { id: string; role: string; permissions?: readonly st
 export type BuilderFailure = { ok: false; code: ErrorCode | 'reauth_required' | 'rate_limited'; error: string };
 export type BuilderResult<T extends object = object> = ({ ok: true } & T) | BuilderFailure;
 
-export const BUILDER_RECENT_AUTH_MS = 60 * 60_000;
+export const BUILDER_RECENT_AUTH_MS = 15 * 60_000;
 
 async function guard(actor: BuilderActor, requireRecentLogin = true): Promise<BuilderFailure | null> {
   if (!actor || !(await actorHas(actor, 'forms.design'))) {
     return { ok: false, code: 'forbidden', error: '只有具「表單設計器」權限的人員可以使用表單設計器' };
   }
   if (requireRecentLogin && Date.now() - actor.authenticatedAt.getTime() > BUILDER_RECENT_AUTH_MS) {
-    return { ok: false, code: 'reauth_required', error: '修改表單需要 1 小時內登入過，請重新登入後再試' };
+    return { ok: false, code: 'reauth_required', error: '修改表單需要 15 分鐘內登入過，請重新登入後再試' };
   }
   const limit = await hitRateLimit(`form-builder:${actor.id}`, RATE_LIMITS.formBuilderActionPerEmployee);
   return limit.allowed ? null : { ok: false, code: 'rate_limited', error: '操作過於頻繁，請稍後再試' };

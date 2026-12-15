@@ -45,7 +45,19 @@ export function EmailSettingsClient({
   const [banner, setBanner] = useState<{
     type: 'success' | 'error';
     text: string;
+    reauthUrl?: string;
   } | null>(null);
+
+  function showErrorBanner(res: { error: string; code?: string; reauthUrl?: string }) {
+    const reauthUrl =
+      res.code === 'reauth_required'
+        ? res.reauthUrl || '/auth/google?returnTo=%2Fadmin%2Femail-settings'
+        : undefined;
+    setBanner({ type: 'error', text: res.error, reauthUrl });
+    if (reauthUrl) {
+      window.location.assign(reauthUrl);
+    }
+  }
 
   // Tab 1: Connection & Token File state
   const [enabled, setEnabled] = useState(config.enabled);
@@ -217,7 +229,7 @@ export function EmailSettingsClient({
         expectedVersion: config.settingsVersion,
       });
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       setConfig(res.config);
@@ -236,7 +248,7 @@ export function EmailSettingsClient({
       });
       setConfig(res.config);
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       setBanner({ type: 'success', text: res.message });
@@ -285,7 +297,7 @@ export function EmailSettingsClient({
         expectedVersion: config.settingsVersion,
       });
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       setConfig(res.config);
@@ -299,7 +311,7 @@ export function EmailSettingsClient({
     startTransition(async () => {
       const res = await resetEmailTemplateToDefaultAction(templateId, config.settingsVersion);
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       setConfig(res.config);
@@ -314,7 +326,7 @@ export function EmailSettingsClient({
       const res = await runSingleWorkScenarioEmailAction(scenarioId);
       setConfig(res.config);
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       setScenarioResults((prev) => ({
@@ -331,7 +343,7 @@ export function EmailSettingsClient({
       const res = await runAllWorkScenariosEmailAction();
       setConfig(res.config);
       if (!res.ok) {
-        setBanner({ type: 'error', text: res.error });
+        showErrorBanner(res);
         return;
       }
       const nextMap: Record<string, WorkScenarioExecutionResult> = {};
@@ -383,6 +395,14 @@ export function EmailSettingsClient({
           }`}
         >
           {banner.text}
+          {banner.reauthUrl && (
+            <>
+              {' '}
+              <a className="font-semibold underline" href={banner.reauthUrl}>
+                前往 Google 重新登入
+              </a>
+            </>
+          )}
         </div>
       )}
 

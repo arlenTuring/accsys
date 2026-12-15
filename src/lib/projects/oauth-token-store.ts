@@ -37,16 +37,21 @@ async function ensureOauthTokenTable(): Promise<void> {
   if (tableEnsured) return;
   try {
     const { sql } = await import('drizzle-orm');
-    await getDb().execute(sql`
-      CREATE TABLE IF NOT EXISTS employee_oauth_tokens (
-        email text PRIMARY KEY,
-        employee_id uuid REFERENCES employees(id) ON DELETE CASCADE,
-        encrypted_access_token text,
-        encrypted_refresh_token text,
-        expires_at timestamptz,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
+    const [existing] = await getDb().execute<{ reg: string | null }>(
+      sql`select to_regclass('public.employee_oauth_tokens')::text as reg`
+    );
+    if (!existing?.reg) {
+      await getDb().execute(sql`
+        CREATE TABLE IF NOT EXISTS employee_oauth_tokens (
+          email text PRIMARY KEY,
+          employee_id uuid REFERENCES employees(id) ON DELETE CASCADE,
+          encrypted_access_token text,
+          encrypted_refresh_token text,
+          expires_at timestamptz,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+    }
   } catch {
     // Expected in hardened prod where accsys_app has no DDL privileges (created by migration 0055)
   } finally {

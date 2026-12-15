@@ -174,6 +174,15 @@ export default async function SystemLogsIndexPage({
           <h1 className="page-title">系統日誌</h1>
           <p className="mt-1 text-sm text-td-muted">{currentTabMeta.subtitle}</p>
         </div>
+        <a
+          href={`/api/admin/system-logs/export?${new URLSearchParams({
+            ...(dateFrom ? { dateFrom } : {}),
+            ...(dateTo ? { dateTo } : {}),
+          }).toString()}`}
+          className="btn-secondary text-xs"
+        >
+          匯出稽核日誌 CSV（需 15 分鐘內驗證）
+        </a>
       </section>
 
       {/* ISS-020: 日期區間篩選（各頁籤共用） */}

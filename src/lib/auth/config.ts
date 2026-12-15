@@ -16,9 +16,14 @@ export type AuthConfig = {
   /** Lower-cased Google Workspace domains accepted in the `hd` claim and email. */
   allowedDomains: string[];
   mode: AuthMode;
+  /** Sliding idle timeout window per activity (default 7 days = 168h, max 168h). */
   sessionTtlMs: number;
+  /** Alias of `sessionTtlMs` (idle timeout before an inactive session expires). */
+  sessionIdleTtlMs: number;
+  /** Hard absolute session lifetime from `created_at` (default 30 days = 720h, max 720h), never extended past this cap. */
+  sessionMaxLifetimeMs: number;
   loginStateTtlMs: number;
-  /** Sensitive admin actions need a login at most this old. */
+  /** Sensitive admin actions need a login at most this old (15 minutes). */
   recentAuthMs: number;
   secureCookies: boolean;
   sessionCookieName: string;
@@ -30,9 +35,11 @@ export type AuthConfig = {
 export class AuthConfigError extends Error {}
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-/** Up to 30 days (720h) for mobile/desktop PWA sliding sessions; sensitive admin actions still enforce `recentAuthMs` (15m). */
+/** R-01: Hard 30-day (720h) absolute session lifetime cap from initial login (`created_at`), with a 7-day (168h) idle timeout and 15-minute `recentAuthMs` step-up re-authentication enforced on sensitive admin operations. */
 export const MAX_SESSION_HOURS = 720;
 export const DEFAULT_SESSION_HOURS = 720;
+export const MAX_IDLE_SESSION_HOURS = 168;
+export const DEFAULT_IDLE_SESSION_HOURS = 168;
 
 type Env = Record<string, string | undefined>;
 
@@ -98,9 +105,20 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
     throw new AuthConfigError('ALLOWED_GOOGLE_DOMAINS must be a comma-separated list of domain names');
   }
 
-  const hours = Number(env.SESSION_TTL_HOURS?.trim() || String(DEFAULT_SESSION_HOURS));
-  if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_SESSION_HOURS) {
+  const maxLifetimeHours = Number(
+    env.SESSION_MAX_LIFETIME_HOURS?.trim() ||
+      env.SESSION_TTL_HOURS?.trim() ||
+      String(DEFAULT_SESSION_HOURS),
+  );
+  if (!Number.isFinite(maxLifetimeHours) || maxLifetimeHours <= 0 || maxLifetimeHours > MAX_SESSION_HOURS) {
     throw new AuthConfigError(`SESSION_TTL_HOURS must be between 0 and ${MAX_SESSION_HOURS}`);
+  }
+
+  const defaultIdleHours = Math.min(maxLifetimeHours, DEFAULT_IDLE_SESSION_HOURS);
+  const idleHours = Number(env.SESSION_IDLE_TTL_HOURS?.trim() || String(defaultIdleHours));
+  const maxAllowedIdleHours = Math.min(maxLifetimeHours, MAX_IDLE_SESSION_HOURS);
+  if (!Number.isFinite(idleHours) || idleHours <= 0 || idleHours > maxAllowedIdleHours) {
+    throw new AuthConfigError(`SESSION_IDLE_TTL_HOURS must be between 0 and ${maxAllowedIdleHours}`);
   }
 
   const secret = required(env, 'SESSION_SECRET');
@@ -108,6 +126,9 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
 
   const secure = origin.protocol === 'https:';
   const clientIpHeader = env.TRUSTED_CLIENT_IP_HEADER?.trim().toLowerCase() || null;
+
+  const sessionIdleTtlMs = idleHours * 3600_000;
+  const sessionMaxLifetimeMs = maxLifetimeHours * 3600_000;
 
   return {
     appOrigin: origin.origin,
@@ -117,7 +138,9 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
     clientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || null,
     allowedDomains,
     mode: 'manual',
-    sessionTtlMs: hours * 3600_000,
+    sessionTtlMs: sessionIdleTtlMs,
+    sessionIdleTtlMs,
+    sessionMaxLifetimeMs,
     loginStateTtlMs: 10 * 60_000,
     recentAuthMs: 15 * 60_000,
     secureCookies: secure,

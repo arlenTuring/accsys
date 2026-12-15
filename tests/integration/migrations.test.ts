@@ -32,7 +32,7 @@ const LEGACY_TABLES: Record<string, { key: string; newColumns?: string[] }> = {
   employees: { key: 'id', newColumns: ['access_enabled', 'disabled_at', 'disabled_reason', 'phone', 'extension'] },
   projects: { key: 'id', newColumns: ['kind', 'restricted'] },
   budget_codes: { key: 'id', newColumns: ['active'] },
-  suppliers: { key: 'id' },
+  suppliers: { key: 'id', newColumns: ['is_active', 'version', 'updated_at'] },
   procurement_cases: { key: 'id' },
   case_number_counters: { key: 'year_month' },
   purchase_requests: { key: 'id', newColumns: ['version'] },

@@ -23,7 +23,7 @@ export type VerifyCadShareTokenResult =
       reason: 'malformed' | 'invalid_signature' | 'expired' | 'missing_secret';
     };
 
-const MIN_SECRET_LENGTH = 16;
+const MIN_SECRET_LENGTH = 32;
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MAX_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const UUID_RE =
@@ -42,6 +42,7 @@ export function getCadShareSigningSecrets(
   const previousCadSecret = env.CAD_SHARE_SECRET_PREVIOUS?.trim();
   const sessionSecret = env.SESSION_SECRET?.trim();
   const emailSecret = env.EMAIL_APPROVAL_SECRET?.trim();
+  const isProd = env.NODE_ENV === 'production';
 
   // SEC-11: Reject copy-pasting SESSION_SECRET or EMAIL_APPROVAL_SECRET verbatim into CAD_SHARE_SECRET
   if (
@@ -66,23 +67,21 @@ export function getCadShareSigningSecrets(
     return Array.from(new Set(configured));
   }
 
-  // Seamless HKDF-SHA256 derived subkey when CAD_SHARE_SECRET is not yet provisioned
-  // (e.g. `./start.sh --prod` or existing deployment with SESSION_SECRET): one-way derived
-  // key material is cryptographically independent from session & email approval keys.
-  if (sessionSecret && sessionSecret.length >= 32) {
-    const derived = Buffer.from(
-      hkdfSync(
-        'sha256',
-        Buffer.from(sessionSecret, 'utf8'),
-        Buffer.from('accsys-cad-share-salt-v1', 'utf8'),
-        Buffer.from('accsys:cad-share:hmac-sha256:v1', 'utf8'),
-        32
-      )
-    ).toString('base64url');
-    return [derived];
-  }
-
-  if (env.NODE_ENV !== 'production') {
+  // R-04: Production strictly forbids falling back to SESSION_SECRET (use CAD_SHARE_SECRET_PREVIOUS
+  // for rotation). Non-production development/test may derive or use ephemeral per-process key.
+  if (!isProd) {
+    if (sessionSecret && sessionSecret.length >= MIN_SECRET_LENGTH) {
+      const derived = Buffer.from(
+        hkdfSync(
+          'sha256',
+          Buffer.from(sessionSecret, 'utf8'),
+          Buffer.from('accsys-cad-share-salt-v1', 'utf8'),
+          Buffer.from('accsys:cad-share:hmac-sha256:v1', 'utf8'),
+          32
+        )
+      ).toString('base64url');
+      return [derived];
+    }
     return [EPHEMERAL_NON_PROD_KEY];
   }
 
@@ -174,7 +173,7 @@ export function createCadShareToken(input: {
   const primarySecret = secrets[0];
   if (!primarySecret) {
     throw new Error(
-      'CAD_SHARE_SECRET or SESSION_SECRET (min 16 chars) must be configured in production',
+      'CAD_SHARE_SECRET (min 32 chars, distinct from SESSION_SECRET and EMAIL_APPROVAL_SECRET) must be configured in production',
     );
   }
   if (!UUID_RE.test(input.createdByEmployeeId)) {

@@ -49,6 +49,7 @@ export function FeatureFlagsClient({
   >(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reauthUrl, setReauthUrl] = useState<string | null>(null);
 
   const licensedSet = useMemo(
     () => new Set<FeatureFlagKey>(license.licensedModules),
@@ -117,6 +118,7 @@ export function FeatureFlagsClient({
 
   const handleApplyLicenseKey = async () => {
     setErrorMsg(null);
+    setReauthUrl(null);
     setBannerMsg(null);
     const targetKey = licenseInput.trim();
     if (!targetKey) {
@@ -138,11 +140,17 @@ export function FeatureFlagsClient({
       router.refresh();
     } else {
       setErrorMsg(res.error);
+      if (res.code === 'reauth_required') {
+        const target = res.reauthUrl || '/auth/google?returnTo=%2Fadmin%2Ffeature-flags';
+        setReauthUrl(target);
+        window.location.assign(target);
+      }
     }
   };
 
   const handleToggle = async (key: FeatureFlagKey, nextEnabled: boolean) => {
     setErrorMsg(null);
+    setReauthUrl(null);
     setBannerMsg(null);
     const def = FEATURE_FLAG_DEFINITIONS.find((d) => d.key === key);
     if (!def) return;
@@ -167,11 +175,17 @@ export function FeatureFlagsClient({
       router.refresh();
     } else {
       setErrorMsg(res.error);
+      if (res.code === 'reauth_required') {
+        const target = res.reauthUrl || '/auth/google?returnTo=%2Fadmin%2Ffeature-flags';
+        setReauthUrl(target);
+        window.location.assign(target);
+      }
     }
   };
 
   const handleResetDefaults = async () => {
     setErrorMsg(null);
+    setReauthUrl(null);
     setBannerMsg(null);
     const ok = await confirmDialog({
       title: '是否恢復為系統預設標準授權碼？',
@@ -200,6 +214,11 @@ export function FeatureFlagsClient({
       router.refresh();
     } else {
       setErrorMsg(res.error);
+      if (res.code === 'reauth_required') {
+        const target = res.reauthUrl || '/auth/google?returnTo=%2Fadmin%2Ffeature-flags';
+        setReauthUrl(target);
+        window.location.assign(target);
+      }
     }
   };
 
@@ -228,10 +247,23 @@ export function FeatureFlagsClient({
 
       {errorMsg && (
         <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span>{errorMsg}</span>
+          <span>
+            {errorMsg}
+            {reauthUrl && (
+              <>
+                {' '}
+                <a className="font-semibold underline" href={reauthUrl}>
+                  前往 Google 重新登入
+                </a>
+              </>
+            )}
+          </span>
           <button
             type="button"
-            onClick={() => setErrorMsg(null)}
+            onClick={() => {
+              setErrorMsg(null);
+              setReauthUrl(null);
+            }}
             className="text-xs font-semibold underline"
           >
             關閉

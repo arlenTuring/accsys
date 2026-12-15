@@ -183,18 +183,34 @@ describe('ACCSYS Security Remediation Plan Verification (SEC-02 ~ SEC-17)', () =
         })
       ).toBe(false);
 
+      const futureIso = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
       const breakGlassEnv = {
         NODE_ENV: 'production',
         QA_TEST_LOGIN_ENABLED: 'true',
         QA_GM_PASSWORD: 'StrongPassword123!',
         QA_TEST_LOGIN_ALLOW_IN_PRODUCTION: 'I_ACCEPT_PROD_QA_RISK',
         QA_TEST_LOGIN_ALLOWED_IPS: '203.0.113.10, 198.51.100.25',
+        QA_TEST_LOGIN_EXPIRES_AT: futureIso,
       };
 
       expect(isQaTestLoginEnabled(breakGlassEnv)).toBe(true);
       expect(isQaTestLoginIpAllowed('203.0.113.10', breakGlassEnv)).toBe(true);
       expect(isQaTestLoginIpAllowed('192.0.2.99', breakGlassEnv)).toBe(false);
       expect(isQaTestLoginIpAllowed('unknown', breakGlassEnv)).toBe(false);
+
+      // R-02: Wildcard `*` and expired QA_TEST_LOGIN_EXPIRES_AT must be rejected in production
+      expect(
+        isQaTestLoginEnabled({
+          ...breakGlassEnv,
+          QA_TEST_LOGIN_ALLOWED_IPS: '*',
+        })
+      ).toBe(false);
+      expect(
+        isQaTestLoginEnabled({
+          ...breakGlassEnv,
+          QA_TEST_LOGIN_EXPIRES_AT: new Date(Date.now() - 1_000).toISOString(),
+        })
+      ).toBe(false);
     });
 
     it('collapses persona aliases to one rate-limit bucket and caps attempts to <= 5 per 15m', () => {
@@ -501,31 +517,38 @@ describe('ACCSYS Security Remediation Plan Verification (SEC-02 ~ SEC-17)', () =
       expect(isSameOriginRequest(externalOrigin, 'http://localhost:3001')).toBe(false);
     });
 
-    it('derives isolated HKDF keys from SESSION_SECRET when CREDENTIAL_ENCRYPTION_KEY or CAD_SHARE_SECRET are not yet separately provisioned', () => {
+    it('R-04: refuses to fall back to SESSION_SECRET in production when CREDENTIAL_ENCRYPTION_KEY, EMAIL_APPROVAL_SECRET, or CAD_SHARE_SECRET are missing', () => {
       const prodSessionOnlyEnv = {
         NODE_ENV: 'production',
         SESSION_SECRET: 'prod-session-secret-with-at-least-32-chars-entropy!!',
       };
 
-      const enc = encryptCredential('{"refresh_token":"rt-1"}', {
-        purpose: 'oauth-token',
-        aad: 'user@turing-drive.com',
-        env: prodSessionOnlyEnv,
-      });
-      expect(
-        decryptCredential(enc, {
+      expect(() =>
+        encryptCredential('{"refresh_token":"rt-1"}', {
           purpose: 'oauth-token',
           aad: 'user@turing-drive.com',
           env: prodSessionOnlyEnv,
         })
-      ).toBe('{"refresh_token":"rt-1"}');
+      ).toThrow(/CREDENTIAL_ENCRYPTION_KEY/);
 
-      const { token } = createCadShareToken({
-        source: { kind: 'sample' },
-        createdByEmployeeId: '11111111-1111-4111-8111-111111111111',
-        env: prodSessionOnlyEnv,
-      });
-      expect(verifyCadShareToken(token, { env: prodSessionOnlyEnv }).ok).toBe(true);
+      expect(() =>
+        createEmailApprovalToken({
+          formType: 'custom',
+          formId: '22222222-2222-4222-8222-222222222222',
+          stepOrder: 1,
+          version: 1,
+          approverEmployeeId: '33333333-3333-4333-8333-333333333333',
+          env: prodSessionOnlyEnv,
+        })
+      ).toThrow(/EMAIL_APPROVAL_SECRET/);
+
+      expect(() =>
+        createCadShareToken({
+          source: { kind: 'sample' },
+          createdByEmployeeId: '11111111-1111-4111-8111-111111111111',
+          env: prodSessionOnlyEnv,
+        })
+      ).toThrow(/CAD_SHARE_SECRET/);
     });
 
     it('keeps migration 0055_encrypted_oauth_tokens.sql strictly idempotent without duplicating 0052-0054 tables', () => {

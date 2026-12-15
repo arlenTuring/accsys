@@ -1,5 +1,10 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import { DEFAULT_SESSION_HOURS, MAX_SESSION_HOURS } from '@/lib/auth/config';
+import {
+  DEFAULT_IDLE_SESSION_HOURS,
+  DEFAULT_SESSION_HOURS,
+  MAX_IDLE_SESSION_HOURS,
+  MAX_SESSION_HOURS,
+} from '@/lib/auth/config';
 import { isQaTestLoginEnabled } from '@/lib/auth/qa-test-login';
 import { hashToken, randomToken } from '@/lib/auth/tokens';
 import { permissionsForRoles } from '@/lib/authz/access';
@@ -50,32 +55,128 @@ export async function createSession(
   return { token, sessionId: row.id };
 }
 
-function configuredSlidingTtlMs(): number {
-  const parsed = Number(process.env.SESSION_TTL_HOURS?.trim() || String(DEFAULT_SESSION_HOURS));
-  const hours =
-    Number.isFinite(parsed) && parsed > 0 && parsed <= MAX_SESSION_HOURS
-      ? parsed
+export function configuredSessionLimitsMs(env: Record<string, string | undefined> = process.env): {
+  idleTtlMs: number;
+  maxLifetimeMs: number;
+} {
+  const parsedMax = Number(
+    env.SESSION_MAX_LIFETIME_HOURS?.trim() ||
+      env.SESSION_TTL_HOURS?.trim() ||
+      String(DEFAULT_SESSION_HOURS),
+  );
+  const maxHours =
+    Number.isFinite(parsedMax) && parsedMax > 0 && parsedMax <= MAX_SESSION_HOURS
+      ? parsedMax
       : DEFAULT_SESSION_HOURS;
-  return hours * 3600_000;
+
+  const defaultIdle = Math.min(maxHours, DEFAULT_IDLE_SESSION_HOURS);
+  const maxAllowedIdle = Math.min(maxHours, MAX_IDLE_SESSION_HOURS);
+  const parsedIdle = Number(env.SESSION_IDLE_TTL_HOURS?.trim() || String(defaultIdle));
+  const idleHours =
+    Number.isFinite(parsedIdle) && parsedIdle > 0 && parsedIdle <= maxAllowedIdle
+      ? parsedIdle
+      : defaultIdle;
+
+  return {
+    idleTtlMs: idleHours * 3600_000,
+    maxLifetimeMs: maxHours * 3600_000,
+  };
 }
 
-/** Extends an active, non-revoked session's expiry (sliding session renewal). */
-export async function extendSessionExpiry(sessionId: string, ttlMs: number): Promise<void> {
-  const secs = Math.max(60, Math.floor(ttlMs / 1000));
+/**
+ * R-01: Pure evaluation of session validity and capped sliding expiry.
+ * - Absolute lifetime cap: `now - createdAt.getTime() >= maxLifetimeMs` -> expired, never extendable.
+ * - Idle timeout: `now >= expiresAt.getTime()` -> expired due to inactivity.
+ * - Capped renewal: `Math.min(now + idleTtlMs, createdAt.getTime() + maxLifetimeMs)`.
+ */
+export function evaluateSessionLifetimes(input: {
+  createdAt: Date;
+  expiresAt: Date;
+  idleTtlMs: number;
+  maxLifetimeMs: number;
+  now?: number;
+}): {
+  valid: boolean;
+  reason?: 'absolute_lifetime_exceeded' | 'idle_timeout';
+  absoluteDeadlineMs: number;
+  nextCappedExpiresAtMs: number;
+  shouldSlide: boolean;
+} {
+  const now = input.now ?? Date.now();
+  const createdMs = input.createdAt.getTime();
+  const expiresMs = input.expiresAt.getTime();
+  const absoluteDeadlineMs = createdMs + input.maxLifetimeMs;
+
+  if (now >= absoluteDeadlineMs) {
+    return {
+      valid: false,
+      reason: 'absolute_lifetime_exceeded',
+      absoluteDeadlineMs,
+      nextCappedExpiresAtMs: absoluteDeadlineMs,
+      shouldSlide: false,
+    };
+  }
+  if (now >= expiresMs) {
+    return {
+      valid: false,
+      reason: 'idle_timeout',
+      absoluteDeadlineMs,
+      nextCappedExpiresAtMs: expiresMs,
+      shouldSlide: false,
+    };
+  }
+
+  const nextCappedExpiresAtMs = Math.min(now + input.idleTtlMs, absoluteDeadlineMs);
+  const remainingIdleMs = expiresMs - now;
+  const shouldSlide =
+    remainingIdleMs < input.idleTtlMs * 0.75 && nextCappedExpiresAtMs > expiresMs;
+
+  return {
+    valid: true,
+    absoluteDeadlineMs,
+    nextCappedExpiresAtMs,
+    shouldSlide,
+  };
+}
+
+/**
+ * R-01: Extends an active, non-revoked, non-expired session's idle expiry,
+ * strictly clamped to `created_at + maxLifetimeMs` (30-day absolute ceiling).
+ */
+export async function extendSessionExpiry(
+  sessionId: string,
+  idleTtlMs: number,
+  maxLifetimeMs = configuredSessionLimitsMs().maxLifetimeMs,
+): Promise<void> {
+  const idleSecs = Math.max(60, Math.floor(idleTtlMs / 1000));
+  const maxSecs = Math.max(idleSecs, Math.floor(maxLifetimeMs / 1000));
   await getDb()
     .update(appSessions)
-    .set({ expiresAt: sql`now() + make_interval(secs => ${secs})` })
-    .where(and(eq(appSessions.id, sessionId), isNull(appSessions.revokedAt)));
+    .set({
+      expiresAt: sql`LEAST(now() + make_interval(secs => ${idleSecs}), ${appSessions.createdAt} + make_interval(secs => ${maxSecs}))`,
+    })
+    .where(
+      and(
+        eq(appSessions.id, sessionId),
+        isNull(appSessions.revokedAt),
+        gt(appSessions.expiresAt, sql`now()`),
+        gt(sql`${appSessions.createdAt} + make_interval(secs => ${maxSecs})`, sql`now()`),
+      ),
+    );
 }
 
 /**
  * Looks up a session token. Valid only if the session is neither revoked nor
- * expired, the employee still has access, and (for Google logins) the identity
- * binding is still active. Role and profile are read fresh on every call.
- * Automatically slides `expiresAt` forward once >= 25% of the TTL has elapsed.
+ * past its idle timeout (`expires_at`) nor past its 30-day absolute lifetime cap
+ * from `created_at`, the employee still has access, and (for Google logins) the
+ * identity binding is still active. Role and profile are read fresh on every call.
+ * Automatically slides `expiresAt` forward once >= 25% of the idle TTL has elapsed,
+ * never exceeding `created_at + maxLifetimeMs`.
  */
 export async function resolveSession(token: string | undefined | null): Promise<SessionEmployee | null> {
   if (!token || token.length > 200) return null;
+  const { idleTtlMs, maxLifetimeMs } = configuredSessionLimitsMs();
+  const maxSecs = Math.max(60, Math.floor(maxLifetimeMs / 1000));
   const rows = await getDb()
     .select({
       id: employees.id,
@@ -103,6 +204,7 @@ export async function resolveSession(token: string | undefined | null): Promise<
         eq(appSessions.tokenHash, hashToken(token)),
         isNull(appSessions.revokedAt),
         gt(appSessions.expiresAt, sql`now()`),
+        gt(sql`${appSessions.createdAt} + make_interval(secs => ${maxSecs})`, sql`now()`),
         eq(employees.accessEnabled, true),
         or(isNull(appSessions.identityId), isNull(employeeIdentities.revokedAt))
       )
@@ -116,11 +218,18 @@ export async function resolveSession(token: string | undefined | null): Promise<
     return null;
   }
 
-  // Sliding session renewal: refresh DB expiry in the background at most once per 25% of TTL
-  const ttlMs = configuredSlidingTtlMs();
-  const remainingMs = new Date(row.expiresAt).getTime() - Date.now();
-  if (remainingMs > 0 && remainingMs < ttlMs * 0.75) {
-    void extendSessionExpiry(row.sessionId, ttlMs).catch(() => {});
+  const createdAt = new Date(row.authenticatedAt);
+  const expiresAt = new Date(row.expiresAt);
+  const lifetime = evaluateSessionLifetimes({
+    createdAt,
+    expiresAt,
+    idleTtlMs,
+    maxLifetimeMs,
+  });
+  if (!lifetime.valid) return null;
+
+  if (lifetime.shouldSlide) {
+    void extendSessionExpiry(row.sessionId, idleTtlMs, maxLifetimeMs).catch(() => {});
   }
   const assignedRoleRows = await getDb()
     .select({ roleCode: employeeAccessRoles.roleCode })

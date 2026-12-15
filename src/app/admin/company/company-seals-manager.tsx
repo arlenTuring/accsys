@@ -54,7 +54,19 @@ export function CompanySealsManager({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reauthUrl, setReauthUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const handleActionFailure = (res: { error: string; code?: string; reauthUrl?: string }) => {
+    setError(res.error);
+    if (res.code === 'reauth_required') {
+      const target = res.reauthUrl || '/auth/google?returnTo=%2Fadmin%2Fcompany';
+      setReauthUrl(target);
+      window.location.assign(target);
+    } else {
+      setReauthUrl(null);
+    }
+  };
 
   useEffect(() => {
     if (!rawImageSrc) return;
@@ -120,7 +132,7 @@ export function CompanySealsManager({
     setBusy(false);
 
     if (!res.ok) {
-      setError(res.error);
+      handleActionFailure(res);
       return;
     }
 
@@ -145,7 +157,7 @@ export function CompanySealsManager({
     });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      handleActionFailure(res);
       return;
     }
     setSeals((prev) => prev.map((s) => (s.id === seal.id ? res.seal : s)));
@@ -166,7 +178,7 @@ export function CompanySealsManager({
     const res = await deleteCompanySealAction(seal.id);
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      handleActionFailure(res);
       return;
     }
     setSeals((prev) => prev.filter((s) => s.id !== seal.id));
@@ -206,6 +218,14 @@ export function CompanySealsManager({
       {error && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
           {error}
+          {reauthUrl && (
+            <>
+              {' '}
+              <a className="font-semibold underline" href={reauthUrl}>
+                前往 Google 重新登入
+              </a>
+            </>
+          )}
         </p>
       )}
       {message && (

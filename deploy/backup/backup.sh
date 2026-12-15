@@ -15,7 +15,8 @@ umask 077
 keep_days="${BACKUP_KEEP_DAYS:-14}"
 case "$keep_days" in '' | *[!0-9]* | 0*) echo "BACKUP_KEEP_DAYS must be a whole number of at least 1" >&2; exit 2 ;; esac
 
-require_enc="${BACKUP_REQUIRE_ENCRYPTION:-false}"
+require_enc="${BACKUP_REQUIRE_ENCRYPTION:-true}"
+require_offsite="${BACKUP_REQUIRE_OFFSITE:-false}"
 enc_key_file="${BACKUP_ENCRYPTION_KEY_FILE:-/run/secrets/backup_encryption_key}"
 age_recipient="${BACKUP_AGE_RECIPIENT:-}"
 
@@ -27,6 +28,11 @@ fi
 if [ "$require_enc" = "true" ] && [ "$has_key_file" != "true" ] && [ -z "$age_recipient" ]; then
   echo "SEC-14 ERROR: BACKUP_REQUIRE_ENCRYPTION=true requires BACKUP_AGE_RECIPIENT or non-empty $enc_key_file" >&2
   exit 3
+fi
+
+if [ "$require_offsite" = "true" ] && [ -z "${BACKUP_OFFSITE_CMD:-}" ] && [ -z "${BACKUP_OFFSITE_TARGET:-}" ]; then
+  echo "SEC-14 ERROR: BACKUP_REQUIRE_OFFSITE=true requires BACKUP_OFFSITE_CMD or BACKUP_OFFSITE_TARGET" >&2
+  exit 5
 fi
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)

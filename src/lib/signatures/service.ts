@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { scanBytes, scannerConfig, ScannerUnavailable } from '@/lib/attachments/scan';
 import { recordAudit } from '@/lib/audit/record';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { checkRecentAdminAuth } from '@/lib/auth/reauth';
 import { DEFAULT_COMPANY_CODE } from '@/lib/company/service';
 import { getDb, type Db } from '@/lib/db';
 import {
@@ -544,9 +545,17 @@ export async function createCompanySeal(input: {
   heightMm: number;
   imageDataUrl: string;
   autoStampInternalForms?: boolean;
-}): Promise<{ ok: true; seal: CompanySealItem } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; seal: CompanySealItem }
+  | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }
+> {
   const actor = await requireCompanyAdmin();
   if (!actor) return { ok: false, error: '需要主檔管理權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/company',
+    actionLabel: '新增公司印鑑',
+  });
+  if (!reauth.ok) return reauth;
 
   const name = input.name.trim().slice(0, 60);
   if (!name) return { ok: false, error: '請填寫印章名稱' };
@@ -621,9 +630,17 @@ export async function updateCompanySeal(input: {
   imageDataUrl?: string;
   active?: boolean;
   autoStampInternalForms?: boolean;
-}): Promise<{ ok: true; seal: CompanySealItem } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; seal: CompanySealItem }
+  | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }
+> {
   const actor = await requireCompanyAdmin();
   if (!actor) return { ok: false, error: '需要主檔管理權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/company',
+    actionLabel: '修改公司印鑑',
+  });
+  if (!reauth.ok) return reauth;
   if (!/^[0-9a-f-]{36}$/i.test(input.sealId)) return { ok: false, error: '無效的印章編號' };
 
   let nextImageDataUrl: string | undefined;
@@ -704,9 +721,14 @@ export async function updateCompanySeal(input: {
 
 export async function deleteCompanySeal(
   sealId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }> {
   const actor = await requireCompanyAdmin();
   if (!actor) return { ok: false, error: '需要主檔管理權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/company',
+    actionLabel: '刪除公司印鑑',
+  });
+  if (!reauth.ok) return reauth;
   if (!/^[0-9a-f-]{36}$/i.test(sealId)) return { ok: false, error: '無效的印章編號' };
 
   return getDb().transaction(async (tx) => {

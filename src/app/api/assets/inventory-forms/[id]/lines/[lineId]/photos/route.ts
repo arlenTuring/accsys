@@ -3,6 +3,7 @@ import { getInventoryHandoverFormDetail } from '@/lib/assets/inventory-forms';
 import { uploadInventoryLinePhoto } from '@/lib/assets/inventory-photos';
 import { extractSummaryFromDetail, sanitizeHandoverLineForViewer } from '@/lib/assets/inventory-realtime';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +26,24 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: '請先登入系統' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  // R-09 / SEC-15: Per-employee rate limit matching attachments/upload-sessions
+  const rate = await hitRateLimit(
+    `inventory_photo:${employee.id}`,
+    RATE_LIMITS.inventoryPhotoUploadPerEmployee
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: '上傳盤點照片過於頻繁，請稍後再試。', code: 'rate_limited' },
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': String(RATE_LIMITS.inventoryPhotoUploadPerEmployee.windowSeconds),
+        },
+      }
     );
   }
 

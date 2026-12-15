@@ -183,14 +183,34 @@ describe('approval flow engine (migration 0018 + workflow helpers)', () => {
       where form_type = 'general_seal_request' and form_id = ${created.sealRequestId} and type = 'approval_requested' and is_read = false`;
     expect(note.recipient_employee_id).toBe(ids.reviewer);
 
-    const withdraw = await service.withdrawGeneralSealRequest({ id: ids.staff, departmentId: ids.team }, created.sealRequestId);
-    expect(withdraw).toMatchObject({ ok: false, code: 'conflict' });
+    // Step 2 is the first a person signs: once signed, in-place editing is blocked (ISS-084 still permits withdrawal until final approval).
+    const editAfterFirstSign = await service.updateGeneralSealRequest(
+      { id: ids.staff, departmentId: ids.team },
+      created.sealRequestId,
+      {
+        expectedVersion: await versionOf(created.sealRequestId),
+        applicantEmployeeId: ids.staff,
+        departmentId: ids.team,
+        urgency: 'normal',
+        expectedCompletionDate: addDays(taipeiToday(), 10),
+        remark: '無',
+        documentType: 'quotation',
+        documentDescription: '已有人簽核後不可直接編輯',
+        seals: ['invoice_seal'],
+        lendSeal: 'no',
+        lendSealNote: '無',
+      }
+    );
+    expect(editAfterFirstSign).toMatchObject({ ok: false, code: 'conflict' });
 
     for (const approver of [ids.reviewer, ids.deptMgr]) {
       expect((await service.approveGeneralSealStep({ id: approver, departmentId: ids.team }, created.sealRequestId, await versionOf(created.sealRequestId))).ok).toBe(true);
     }
     [form] = await sql`select status, current_step_order from general_seal_requests where id = ${created.sealRequestId}`;
     expect(form).toMatchObject({ status: 'approved', current_step_order: null });
+
+    const withdrawAfterApproved = await service.withdrawGeneralSealRequest({ id: ids.staff, departmentId: ids.team }, created.sealRequestId);
+    expect(withdrawAfterApproved).toMatchObject({ ok: false, code: 'conflict' });
   });
 
   it('refuses to submit when a required approver cannot be resolved', async () => {

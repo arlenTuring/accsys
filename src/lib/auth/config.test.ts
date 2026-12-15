@@ -12,12 +12,15 @@ const base = {
 };
 
 describe('loadAuthConfig', () => {
-  it('builds a fixed redirect URI and __Host- cookies for an https origin', () => {
+  it('builds a fixed redirect URI and __Host- cookies for an https origin with 7d idle TTL and 30d absolute cap', () => {
     const cfg = loadAuthConfig(base);
     expect(cfg.redirectUri).toBe('https://accsys.example.com/auth/callback');
     expect(cfg.sessionCookieName).toBe('__Host-accsys_sid');
     expect(cfg.secureCookies).toBe(true);
-    expect(cfg.sessionTtlMs).toBe(720 * 3600_000);
+    expect(cfg.sessionTtlMs).toBe(168 * 3600_000);
+    expect(cfg.sessionIdleTtlMs).toBe(168 * 3600_000);
+    expect(cfg.sessionMaxLifetimeMs).toBe(720 * 3600_000);
+    expect(cfg.recentAuthMs).toBe(15 * 60_000);
   });
 
   it.each([

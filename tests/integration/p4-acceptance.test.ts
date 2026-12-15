@@ -75,7 +75,8 @@ describe('P4c acceptances', () => {
     const a = (await acc.createAcceptance(STAFF, input(await approvedOrder()))) as { acceptanceId: string };
     expect(oks(await Promise.all([acc.approveAcceptanceStep(MGR, a.acceptanceId, 1), acc.approveAcceptanceStep(MGR, a.acceptanceId, 1)]))).toBe(1);
     const b = (await acc.createAcceptance(STAFF, input(await approvedOrder()))) as { acceptanceId: string };
-    expect(oks(await Promise.all([acc.approveAcceptanceStep(MGR, b.acceptanceId, 1), acc.withdrawAcceptance(STAFF, b.acceptanceId)]))).toBe(1);
+    expect((await acc.approveAcceptanceStep(MGR, b.acceptanceId, 1)).ok).toBe(true);
+    expect(oks(await Promise.all([acc.approveAcceptanceStep(GM, b.acceptanceId, 2), acc.withdrawAcceptance(STAFF, b.acceptanceId)]))).toBe(1);
   });
 
   it('rejects invalid dates and forged results; rolls back an injected failure', async () => {

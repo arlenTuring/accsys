@@ -106,15 +106,15 @@ describe('Round 2 Severe Issues Re-Audit (11 Severe Issues × 3 New Adversarial 
       ).toThrow(/Invalid email approval token payload/);
     });
 
-    it('Re-Audit Scenario B: 雙金鑰平滑輪替（Key Rotation）——新增 EMAIL_APPROVAL_SECRET 後，舊 SESSION_SECRET 簽發之未過期信件仍可驗章，第三方金鑰則拒絕', () => {
+    it('Re-Audit Scenario B: 雙金鑰平滑輪替（Key Rotation）——透過 EMAIL_APPROVAL_SECRET_PREVIOUS 輪替 EMAIL_APPROVAL_SECRET 後，舊金鑰簽發之未過期信件仍可驗章，第三方金鑰與 SESSION_SECRET 則拒絕', () => {
       const beforeRotationEnv = {
         NODE_ENV: 'production',
-        SESSION_SECRET: SECONDARY_SECRET,
+        EMAIL_APPROVAL_SECRET: SECONDARY_SECRET,
       };
       const afterRotationEnv = {
         NODE_ENV: 'production',
         EMAIL_APPROVAL_SECRET: PRIMARY_SECRET,
-        SESSION_SECRET: SECONDARY_SECRET,
+        EMAIL_APPROVAL_SECRET_PREVIOUS: SECONDARY_SECRET,
       };
       const now = 1_765_500_000_000;
 

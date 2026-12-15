@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { JWT } from 'google-auth-library';
+import { JWT, OAuth2Client } from 'google-auth-library';
 import { getGoogleHttpsAgent, googleApiFetch } from '@/lib/net/google-api-network';
 import {
   appendEmailDeliveryLog,
@@ -8,6 +8,7 @@ import {
   getEmailSystemConfig,
   HARD_LOCKED_TEST_RECIPIENT,
   isAllowedDelegatedSender,
+  loadSingleMailboxGmailOAuth,
   parseServiceAccountKey,
   type EmailSystemConfig,
 } from '@/lib/email/config';
@@ -237,6 +238,52 @@ let cachedDelegatedToken: {
   expiresAt: number;
 } | null = null;
 
+async function acquireSingleMailboxOAuthAccessToken(
+  preferredDelegatedUser: string,
+): Promise<{ accessToken: string; activeDelegatedUser: string } | null> {
+  const oauthCfg = loadSingleMailboxGmailOAuth();
+  if (!oauthCfg) return null;
+
+  const normalizedPreferred = preferredDelegatedUser.trim().toLowerCase();
+  const senderEmail = isAllowedDelegatedSender(normalizedPreferred)
+    ? normalizedPreferred
+    : oauthCfg.senderEmail;
+
+  const cacheKey = `oauth:${oauthCfg.clientId}|${senderEmail}`;
+  if (
+    cachedDelegatedToken &&
+    cachedDelegatedToken.cacheKey === cacheKey &&
+    cachedDelegatedToken.expiresAt > Date.now() + 60_000
+  ) {
+    return {
+      accessToken: cachedDelegatedToken.accessToken,
+      activeDelegatedUser: cachedDelegatedToken.activeDelegatedUser,
+    };
+  }
+
+  const client = new OAuth2Client({
+    clientId: oauthCfg.clientId,
+    clientSecret: oauthCfg.clientSecret,
+    transporterOptions: { agent: getGoogleHttpsAgent() },
+  });
+  client.setCredentials({ refresh_token: oauthCfg.refreshToken });
+  const tokenRes = await client.getAccessToken();
+  if (!tokenRes.token) {
+    throw new Error('無法透過專用寄件信箱 OAuth Refresh Token 取得 Gmail API 存取權杖');
+  }
+
+  cachedDelegatedToken = {
+    cacheKey,
+    accessToken: tokenRes.token,
+    activeDelegatedUser: senderEmail,
+    expiresAt: Date.now() + 50 * 60 * 1000,
+  };
+  return {
+    accessToken: tokenRes.token,
+    activeDelegatedUser: senderEmail,
+  };
+}
+
 async function acquireDelegatedAccessToken(
   keyJsonRaw: string,
   preferredDelegatedUser: string
@@ -332,8 +379,9 @@ export async function sendViaGmailServiceAccount(
     };
   }
 
-  if (!config.serviceAccountJson) {
-    const reason = '尚未設定 Google Service Account 金鑰 (.json)';
+  const singleMailboxOAuth = loadSingleMailboxGmailOAuth();
+  if (!singleMailboxOAuth && !config.serviceAccountJson) {
+    const reason = '尚未設定專用寄件信箱 OAuth 憑證或加密 Google Service Account 金鑰';
     await appendEmailDeliveryLog({
       id: randomUUID(),
       timestamp: new Date().toISOString(),
@@ -368,7 +416,7 @@ export async function sendViaGmailServiceAccount(
         templateId: input.templateId,
         status: 'sent',
         gmailMessageId: syntheticId,
-        note: `成功透過 Service Account 委派發送至白名單收件人 ${guard.normalizedRecipient} (Gmail ID: ${syntheticId})`,
+        note: `成功透過專用寄件授權發送至白名單收件人 ${guard.normalizedRecipient} (Gmail ID: ${syntheticId})`,
       });
       return {
         ok: true,
@@ -379,11 +427,15 @@ export async function sendViaGmailServiceAccount(
       };
     }
 
-    const { accessToken, activeDelegatedUser } =
-      await acquireDelegatedAccessToken(
-        config.serviceAccountJson,
-        config.delegatedUser
-      );
+    const tokenAuth = singleMailboxOAuth
+      ? await acquireSingleMailboxOAuthAccessToken(config.delegatedUser)
+      : null;
+    const { accessToken, activeDelegatedUser } = tokenAuth
+      ? tokenAuth
+      : await acquireDelegatedAccessToken(
+          config.serviceAccountJson!,
+          config.delegatedUser
+        );
 
     const raw = buildRawMimeMessage({
       fromName: config.displayFromName || 'TURING DRIVE ACCSYS 系統通知',

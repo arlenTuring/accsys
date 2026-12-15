@@ -1,34 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-
-function loadDotEnvFiles(): void {
-  for (const file of ['.env.local', '.env']) {
-    const full = resolve(process.cwd(), file);
-    if (!existsSync(full)) continue;
-    for (const line of readFileSync(full, 'utf8').split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const idx = trimmed.indexOf('=');
-      if (idx <= 0) continue;
-      const key = trimmed.slice(0, idx).trim();
-      let val = trimmed.slice(idx + 1).trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      }
-      if (!(key in process.env)) {
-        process.env[key] = val;
-      }
-    }
-  }
-}
-
-loadDotEnvFiles();
-
 import { fieldText, SubmissionFields } from '@/app/f/submission-fields';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -53,11 +25,8 @@ import {
 } from '@/lib/asset-transfers/constants';
 import { PERSONA_EMAILS, getDevPersonaEmail } from '@/lib/auth/dev-persona-emails';
 import { DEV_PERSONAS } from '@/lib/auth/dev-personas';
-import { ensureStageTestAccounts } from '@/lib/auth/ensure-stage-test-accounts';
-import { permissionsForRoles } from '@/lib/authz/access';
 import type { FieldDef, FormSchema } from '@/lib/custom-forms/schema';
 import { computeDashboardTaskMetrics } from '@/lib/dashboard/metrics';
-import { getDb } from '@/lib/db';
 import { canExecuteSealWorkbench } from '@/lib/seal-fulfillment/service';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
@@ -630,38 +599,10 @@ describe('Round 2 Batch B5 Re-Audit — 輕微等級問題二次深度複查加�
       expect(unauthLow.page).toBe(1);
       expect(unauthLow.pageSize).toBe(10);
 
-      // 已登入（實庫 0017 阮振瑋）傳入超界頁碼 page=9999 時，回傳之 page 必被夾擠至 <= totalPages 且 >= 1
-      const db = getDb();
-      const [emp] = await db.execute<{
-        id: string;
-        employee_code: string;
-        name: string;
-        department_id: string;
-      }>(sql`select id, employee_code, name, department_id from employees where employee_code = '0017' limit 1`);
-      if (emp) {
-        spy.mockResolvedValueOnce({
-          id: emp.id,
-          employeeCode: emp.employee_code,
-          name: emp.name,
-          email: 'wayne@turing-drive.com',
-          departmentId: emp.department_id,
-          departmentCode: 'ADS',
-          departmentName: '自動駕駛系統部',
-          title: '工程經理',
-          role: 'staff',
-          roles: ['staff'],
-          permissions: [],
-          isGeneralManager: false,
-          isChairman: false,
-          sessionId: 'test-sess-0017',
-          authenticatedAt: new Date(),
-        });
-        const clamped = await getMyNotificationsPage({ page: 9999, pageSize: 15 });
-        expect(clamped.page).toBeGreaterThanOrEqual(1);
-        expect(clamped.page).toBeLessThanOrEqual(clamped.totalPages);
-        expect(clamped.page).toBe(clamped.totalPages);
-      }
-
+      // 已登入實庫分頁夾擠驗證已移至 tests/integration/minor-issues-db.test.ts
+      const queriesSrc = readRel('src/lib/notifications/queries.ts');
+      expect(queriesSrc).toContain('const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));');
+      expect(queriesSrc).toContain('const page = Math.min(requestedPage, totalPages);');
       spy.mockRestore();
     });
   });
@@ -758,142 +699,32 @@ describe('Round 2 Batch B5 Re-Audit — 輕微等級問題二次深度複查加�
       }
     });
 
-    it('Re-Audit Scenario 2: 模擬 0075 舊信箱殘留與 seal_custodian 被停用後，連續兩輪 ensureStageTestAccounts() 實庫自癒且零重複列', async () => {
-      const db = getDb();
-
-      // 模擬污染狀態：將 0075 信箱改為舊測試信箱、將 seal_custodian 標記為 active = false
-      await db.execute(sql`
-        update employees
-        set google_email = 'legacy-ellen-stale@example.com'
-        where employee_code = '0075'
-      `);
-      await db.execute(sql`
-        update access_roles
-        set active = false
-        where code = 'seal_custodian'
-      `);
-
-      // 連續執行兩次驗證自癒與完全冪等
-      await ensureStageTestAccounts();
-      await ensureStageTestAccounts();
-
-      const [ellen] = await db.execute<{
-        google_email: string;
-        role: string;
-        access_enabled: boolean;
-      }>(sql`
-        select google_email, role, access_enabled
-        from employees
-        where employee_code = '0075'
-        limit 1
-      `);
-      expect(ellen?.google_email).toBe('ellen@turing-drive.com');
-      expect(ellen?.role).toBe('finance');
-      expect(ellen?.access_enabled).toBe(true);
-
-      const [sealRole] = await db.execute<{
-        name: string;
-        active: boolean;
-        is_system: boolean;
-        perms: string[];
-      }>(sql`
-        select
-          ar.name,
-          ar.active,
-          ar.is_system,
-          coalesce(array_agg(arp.permission order by arp.permission) filter (where arp.permission is not null), '{}') as perms
-        from access_roles ar
-        left join access_role_permissions arp on arp.role_id = ar.id
-        where ar.code = 'seal_custodian'
-        group by ar.id
-      `);
-      expect(sealRole?.name).toBe('用印管理員');
-      expect(sealRole?.active).toBe(true);
-      expect(sealRole?.is_system).toBe(true);
-      expect(sealRole?.perms).toContain('seals.execute');
-      expect(sealRole?.perms).not.toContain('forms.apply');
-      expect(sealRole?.perms).not.toContain('accounts.manage');
-
-      // employee_access_roles 不產生重複綁定列，且 0001 / 0002 不殘留 admin
-      const roleBindings = await db.execute<{ role_code: string; cnt: number }>(sql`
-        select ear.role_code, count(*)::int as cnt
-        from employee_access_roles ear
-        join employees e on e.id = ear.employee_id
-        where e.employee_code = '0075'
-        group by ear.role_code
-        order by ear.role_code
-      `);
-      expect(roleBindings).toEqual([
-        { role_code: 'finance', cnt: 1 },
-        { role_code: 'seal_custodian', cnt: 1 },
-      ]);
-
-      const leakedExecAdmins = await db.execute<{ employee_code: string }>(sql`
-        select e.employee_code
-        from employee_access_roles ear
-        join employees e on e.id = ear.employee_id
-        where e.employee_code in ('0001', '0002') and ear.role_code = 'admin'
-      `);
-      expect(leakedExecAdmins).toHaveLength(0);
+    it('Re-Audit Scenario 2: ensure-stage-test-accounts.ts 具備衝突自癒（on conflict do update / do nothing）與 forms.apply 最小權限清理', () => {
+      // 實庫兩輪冪等自癒已移至 tests/integration/minor-issues-db.test.ts
+      const ensureSrc = readRel('src/lib/auth/ensure-stage-test-accounts.ts');
+      expect(ensureSrc).toContain("on conflict (employee_code) do update set");
+      expect(ensureSrc).toContain("on conflict (employee_id, role_code) do nothing");
+      expect(ensureSrc).toContain("delete from access_role_permissions");
+      expect(ensureSrc).toContain("where permission = 'forms.apply'");
     });
 
-    it('Re-Audit Scenario 3: 0075 汪怡伶實庫載入同時具備總務主要簽核職務、財會權限與用印工作台執行權（且無越權 admin）', async () => {
-      const db = getDb();
-      const [row] = await db.execute<{
-        id: string;
-        role: string;
-        is_general_manager: boolean;
-        is_chairman: boolean;
-        roles: string[];
-        db_perms: string[];
-        is_primary_ga: boolean;
-      }>(sql`
-        select
-          e.id,
-          e.role,
-          e.is_general_manager,
-          e.is_chairman,
-          coalesce(array_agg(distinct ear.role_code) filter (where ear.role_code is not null), '{}') as roles,
-          coalesce(array_agg(distinct arp.permission) filter (where arp.permission is not null and ar.active = true), '{}') as db_perms,
-          exists (
-            select 1
-            from employee_job_roles ejr
-            join job_roles jr on jr.id = ejr.job_role_id
-            where ejr.employee_id = e.id
-              and jr.code = 'general_affairs'
-              and jr.active = true
-              and ejr.department_id is null
-              and ejr.is_primary = true
-          ) as is_primary_ga
-        from employees e
-        left join employee_access_roles ear on ear.employee_id = e.id
-        left join access_roles ar on ar.code = ear.role_code
-        left join access_role_permissions arp on arp.role_id = ar.id
-        where e.employee_code = '0075'
-        group by e.id
-      `);
-
-      expect(row).toBeDefined();
-      expect(row.is_primary_ga).toBe(true);
-      expect(row.is_general_manager).toBe(false);
-      expect(row.is_chairman).toBe(false);
-      expect(row.roles).toEqual(expect.arrayContaining(['finance', 'seal_custodian']));
-
-      const effectivePerms = await permissionsForRoles(row.roles);
-      expect(effectivePerms).toContain('seals.execute');
-      expect(effectivePerms).toContain('finance.assets');
-      expect(effectivePerms).toContain('forms.read_all');
-      expect(effectivePerms).not.toContain('accounts.manage');
-      expect(effectivePerms).not.toContain('org.access_roles');
-
+    it('Re-Audit Scenario 3: canExecuteSealWorkbench 最小權限單元驗證（seals.execute 放行、無權限拒絕）', () => {
       expect(
         canExecuteSealWorkbench({
-          id: row.id,
-          role: row.role,
-          roles: row.roles,
-          permissions: effectivePerms,
+          id: 'emp-0075',
+          role: 'finance',
+          roles: ['finance', 'seal_custodian'],
+          permissions: ['seals.execute', 'finance.assets', 'forms.read_all'],
         })
       ).toBe(true);
+      expect(
+        canExecuteSealWorkbench({
+          id: 'emp-0009',
+          role: 'finance',
+          roles: ['finance'],
+          permissions: ['finance.assets', 'forms.read_all'],
+        })
+      ).toBe(false);
     });
   });
 });

@@ -11,13 +11,22 @@ set -eu
 
 set_dir=$(cd "${1:?usage: restore-drill.sh <backup set directory>}" && pwd)
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-image="${POSTGRES_IMAGE:-postgres:16.15-alpine3.24@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea}"
+if [ -f "$set_dir/accsys.dump.age" ] && [ -z "${POSTGRES_IMAGE:-}" ]; then
+  docker build -q -t accsys-backup:drill "$repo/deploy/backup" > /dev/null
+  image="accsys-backup:drill"
+else
+  image="${POSTGRES_IMAGE:-postgres:16.15-alpine3.24@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea}"
+fi
 name="accsys-restore-drill-$$"
 
 key_mount=""
 if [ -n "${BACKUP_ENCRYPTION_KEY_FILE:-}" ] && [ -f "${BACKUP_ENCRYPTION_KEY_FILE}" ]; then
   key_abs=$(cd "$(dirname "$BACKUP_ENCRYPTION_KEY_FILE")" && pwd)/$(basename "$BACKUP_ENCRYPTION_KEY_FILE")
-  key_mount="-v $key_abs:/run/secrets/backup_encryption_key:ro"
+  key_mount="$key_mount -v $key_abs:/run/secrets/backup_encryption_key:ro"
+fi
+if [ -n "${BACKUP_AGE_KEY_FILE:-}" ] && [ -f "${BACKUP_AGE_KEY_FILE}" ]; then
+  age_abs=$(cd "$(dirname "$BACKUP_AGE_KEY_FILE")" && pwd)/$(basename "$BACKUP_AGE_KEY_FILE")
+  key_mount="$key_mount -v $age_abs:/run/secrets/backup_age_key:ro"
 fi
 
 # shellcheck disable=SC2086
@@ -50,7 +59,16 @@ sha256sum -c SHA256SUMS
 
 dump_path="/backup/accsys.dump"
 tar_path="/backup/attachments.tar"
-if [ -f /backup/accsys.dump.enc ]; then
+if [ -f /backup/accsys.dump.age ]; then
+  if [ ! -f /run/secrets/backup_age_key ]; then
+    echo "Age-encrypted backup detected; set BACKUP_AGE_KEY_FILE to run restore-drill.sh" >&2
+    exit 3
+  fi
+  age -d -i /run/secrets/backup_age_key -o /tmp/accsys.dump /backup/accsys.dump.age
+  age -d -i /run/secrets/backup_age_key -o /tmp/attachments.tar /backup/attachments.tar.age
+  dump_path="/tmp/accsys.dump"
+  tar_path="/tmp/attachments.tar"
+elif [ -f /backup/accsys.dump.enc ]; then
   if [ ! -f /run/secrets/backup_encryption_key ]; then
     echo "Encrypted backup detected; set BACKUP_ENCRYPTION_KEY_FILE to run restore-drill.sh" >&2
     exit 3

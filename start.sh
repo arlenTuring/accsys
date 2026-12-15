@@ -320,9 +320,15 @@ fi
 
 # 7) 啟動 Next.js
 if [[ "$DO_PROD" -eq 1 ]]; then
+  echo "🛡️  執行正式模式資安設定檢查（scripts/verify-prod-security-config.ts）…"
+  NODE_ENV=production NEXT_PUBLIC_DEV_LOGIN="${NEXT_PUBLIC_DEV_LOGIN:-false}" QA_TEST_LOGIN_ENABLED="${QA_TEST_LOGIN_ENABLED:-false}" \
+    npx tsx scripts/verify-prod-security-config.ts --env-file "$ROOT/.env.local" --local-prod
   echo "🏗️  執行正式建置（next build）…"
   NEXT_TELEMETRY_DISABLED=1 npm run -s build
   echo "🚀 啟動正式模式 → http://localhost:${PORT}"
+  export NODE_ENV=production
+  export NEXT_PUBLIC_DEV_LOGIN="${NEXT_PUBLIC_DEV_LOGIN:-false}"
+  export QA_TEST_LOGIN_ENABLED="${QA_TEST_LOGIN_ENABLED:-false}"
   export ALLOW_HTTP_LOCALHOST=true
   export APP_ORIGIN="${APP_ORIGIN:-http://localhost:${PORT}}"
   export PORT

@@ -60,13 +60,18 @@ export function loginErrorRedirect(cfg: Pick<AuthConfig, 'appOrigin'>, code: str
   return redirectTo(cfg, `/login?error=${encodeURIComponent(code)}`);
 }
 
-export function setSessionCookie(res: NextResponse, cfg: AuthConfig, token: string): void {
+export function setSessionCookie(
+  res: NextResponse,
+  cfg: AuthConfig,
+  token: string,
+  maxAgeMs = cfg.sessionTtlMs,
+): void {
   res.cookies.set(cfg.sessionCookieName, token, {
     httpOnly: true,
     secure: cfg.secureCookies,
     sameSite: 'lax',
     path: '/',
-    maxAge: Math.floor(cfg.sessionTtlMs / 1000),
+    maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)),
   });
 }
 

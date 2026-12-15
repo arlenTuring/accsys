@@ -21,6 +21,8 @@ export const SECRET_NAMES = [
   'GWS_DRIVE_REFRESH_TOKEN',
   'GOOGLE_SERVICE_ACCOUNT_KEY_JSON',
   'GMAIL_SERVICE_ACCOUNT_JSON',
+  'GMAIL_SENDER_OAUTH_CLIENT_SECRET',
+  'GMAIL_SENDER_OAUTH_REFRESH_TOKEN',
 ] as const;
 
 type Env = Record<string, string | undefined>;

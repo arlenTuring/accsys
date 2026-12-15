@@ -2,8 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { checkRecentAdminAuth } from '@/lib/auth/reauth';
 import { getDb } from '@/lib/db';
 import { auditEvents } from '@/lib/db/schema';
+import { notifyActiveAdminsOfSecurityEvent } from '@/lib/security/admin-alerts';
 import {
   getAllowedDelegatedSenders,
   getEmailSystemConfig,
@@ -69,10 +71,15 @@ export async function updateEmailConnectionSettingsAction(input: {
   expectedVersion?: number;
 }): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
-  | { ok: false; error: string }
+  | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }
 > {
   const actor = await requireAdminActor();
   if (!actor) return { ok: false, error: '需要系統管理員權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '變更信箱連線與服務帳號金鑰設定',
+  });
+  if (!reauth.ok) return reauth;
 
   const current = await getEmailSystemConfig();
   let nextSaJson = current.serviceAccountJson;
@@ -140,6 +147,7 @@ export async function updateEmailConnectionSettingsAction(input: {
   if (!saveRes.ok) {
     return { ok: false, error: saveRes.error };
   }
+  const actorLabel = `${actor.name}（${actor.employeeCode}）`;
   await recordEmailSettingsAudit(actor.id, 'email_settings.connection_updated', {
     enabled: saveRes.config.enabled,
     delegatedUser: saveRes.config.delegatedUser,
@@ -148,8 +156,13 @@ export async function updateEmailConnectionSettingsAction(input: {
     allowedTestRecipients: saveRes.config.allowedTestRecipients,
     serviceAccountUpdated: Boolean(input.serviceAccountJsonInput?.trim()),
     settingsVersion: saveRes.config.settingsVersion,
-    actorName: `${actor.name}（${actor.employeeCode}）`,
+    actorName: actorLabel,
   });
+  await notifyActiveAdminsOfSecurityEvent(getDb(), {
+    category: 'email_config_change',
+    dedupeKey: `conn:${saveRes.config.settingsVersion}`,
+    message: `【系統信箱設定異動警示】${actorLabel} 已變更系統寄件信箱設定（委派信箱：${saveRes.config.delegatedUser}，啟用：${saveRes.config.enabled ? '是' : '否'}，金鑰更新：${input.serviceAccountJsonInput?.trim() ? '是' : '否'}）。`,
+  }).catch(() => {});
   revalidatePath('/admin/email-settings');
 
   return {
@@ -170,10 +183,15 @@ export async function updateEmailTemplatesAction(input: {
   expectedVersion?: number;
 }): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
-  | { ok: false; error: string }
+  | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }
 > {
   const actor = await requireAdminActor();
   if (!actor) return { ok: false, error: '需要系統管理員權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '變更系統信件模板設定',
+  });
+  if (!reauth.ok) return reauth;
 
   const current = await getEmailSystemConfig();
   const patchMap = new Map(input.templates.map((t) => [t.id, t]));
@@ -203,11 +221,17 @@ export async function updateEmailTemplatesAction(input: {
   if (!saveRes.ok) {
     return { ok: false, error: saveRes.error };
   }
+  const actorLabel = `${actor.name}（${actor.employeeCode}）`;
   await recordEmailSettingsAudit(actor.id, 'email_settings.template_updated', {
     templateIds: input.templates.map((t) => t.id),
     settingsVersion: saveRes.config.settingsVersion,
-    actorName: `${actor.name}（${actor.employeeCode}）`,
+    actorName: actorLabel,
   });
+  await notifyActiveAdminsOfSecurityEvent(getDb(), {
+    category: 'email_config_change',
+    dedupeKey: `tpl:${saveRes.config.settingsVersion}`,
+    message: `【系統信件模板異動警示】${actorLabel} 已更新系統通知信件模板（版本 v${saveRes.config.settingsVersion}）。`,
+  }).catch(() => {});
   revalidatePath('/admin/email-settings');
 
   return {
@@ -222,10 +246,15 @@ export async function resetEmailTemplateToDefaultAction(
   expectedVersion?: number,
 ): Promise<
   | { ok: true; config: PublicEmailSystemConfig; message: string }
-  | { ok: false; error: string }
+  | { ok: false; code?: 'reauth_required'; reauthUrl?: string; error: string }
 > {
   const actor = await requireAdminActor();
   if (!actor) return { ok: false, error: '需要系統管理員權限' };
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '還原系統信件模板設定',
+  });
+  if (!reauth.ok) return reauth;
 
   const def = DEFAULT_EMAIL_TEMPLATES.find((d) => d.id === templateId);
   if (!def) return { ok: false, error: '找不到指定的預設模板' };
@@ -246,6 +275,12 @@ export async function resetEmailTemplateToDefaultAction(
   if (!saveRes.ok) {
     return { ok: false, error: saveRes.error };
   }
+  const actorLabel = `${actor.name}（${actor.employeeCode}）`;
+  await notifyActiveAdminsOfSecurityEvent(getDb(), {
+    category: 'email_config_change',
+    dedupeKey: `tpl_reset:${templateId}:${saveRes.config.settingsVersion}`,
+    message: `【系統信件模板還原警示】${actorLabel} 已將信件模板「${def.name}」還原為預設值。`,
+  }).catch(() => {});
   revalidatePath('/admin/email-settings');
 
   return {
@@ -266,6 +301,8 @@ export async function sendTestEmailAction(input: {
     }
   | {
       ok: false;
+      code?: 'reauth_required';
+      reauthUrl?: string;
       error: string;
       config: PublicEmailSystemConfig;
     }
@@ -276,6 +313,16 @@ export async function sendTestEmailAction(input: {
     return {
       ok: false,
       error: '需要系統管理員權限',
+      config: toPublicEmailConfig(current),
+    };
+  }
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '執行信箱管理操作',
+  });
+  if (!reauth.ok) {
+    return {
+      ...reauth,
       config: toPublicEmailConfig(current),
     };
   }
@@ -354,6 +401,8 @@ export async function runSingleWorkScenarioEmailAction(
     }
   | {
       ok: false;
+      code?: 'reauth_required';
+      reauthUrl?: string;
       error: string;
       config: PublicEmailSystemConfig;
     }
@@ -364,6 +413,16 @@ export async function runSingleWorkScenarioEmailAction(
     return {
       ok: false,
       error: '需要系統管理員權限',
+      config: toPublicEmailConfig(current),
+    };
+  }
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '執行信箱管理操作',
+  });
+  if (!reauth.ok) {
+    return {
+      ...reauth,
       config: toPublicEmailConfig(current),
     };
   }
@@ -416,6 +475,8 @@ export async function runAllWorkScenariosEmailAction(): Promise<
     }
   | {
       ok: false;
+      code?: 'reauth_required';
+      reauthUrl?: string;
       error: string;
       config: PublicEmailSystemConfig;
     }
@@ -426,6 +487,16 @@ export async function runAllWorkScenariosEmailAction(): Promise<
     return {
       ok: false,
       error: '需要系統管理員權限',
+      config: toPublicEmailConfig(current),
+    };
+  }
+  const reauth = checkRecentAdminAuth(actor, {
+    returnTo: '/admin/email-settings',
+    actionLabel: '執行信箱管理操作',
+  });
+  if (!reauth.ok) {
+    return {
+      ...reauth,
       config: toPublicEmailConfig(current),
     };
   }

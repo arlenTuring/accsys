@@ -24,6 +24,22 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
+      - name: Verify production security preflight gate (R-03)
+        run: npx tsx scripts/verify-prod-security-config.ts
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_DEV_LOGIN: 'false'
+          QA_TEST_LOGIN_ENABLED: 'false'
+          ATTACHMENT_SCAN: clamav
+          TRUSTED_CLIENT_IP_HEADER: x-real-ip
+          ENABLE_HSTS: 'true'
+          BACKUP_REQUIRE_ENCRYPTION: 'true'
+          BACKUP_AGE_RECIPIENT: age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
+          BACKUP_OFFSITE_TARGET: gs://accsys-prod-offsite-backups
+          SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
+          CREDENTIAL_ENCRYPTION_KEY: ci-cred-enc-key-0123456789abcdef0123456789abcdef
+          EMAIL_APPROVAL_SECRET: ci-email-secret-0123456789abcdef0123456789abcdef
+          CAD_SHARE_SECRET: ci-cad-share-key-0123456789abcdef0123456789abcdef
       - run: npm run test:unit
       - run: npm run build
         env:
@@ -82,3 +98,4 @@ jobs:
           persist-credentials: false
       - run: docker build -t accsys-app:ci .
       - run: docker build --target migrator -t accsys-migrate:ci .
+      - run: docker build -t accsys-backup:ci deploy/backup
