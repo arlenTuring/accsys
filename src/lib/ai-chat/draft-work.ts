@@ -650,6 +650,19 @@ export function invalidateAiCatalogCache(): void {
 }
 
 /**
+ * Full compact field & column catalog across all published forms for Gemini Live voice calls
+ * (where user utterances arrive as streaming audio after session setup).
+ */
+export async function getLiveVoiceFormSchemasSummary(actorId: string): Promise<string> {
+  const entries = await getCompanyFormsIndex(actorId);
+  if (entries.length === 0) return '';
+  return [
+    '【全公司已發佈表單完整欄位與明細規格（語音建單／改欄位請直接使用對應 id）】',
+    ...entries.map((e) => `- ${e.fieldLine}`),
+  ].join('\n');
+}
+
+/**
  * Dynamically matches user query against ALL published forms (including brand-new or
  * admin-customized forms in Form Builder via `searchTokens` extracted from live DB schemas).
  */

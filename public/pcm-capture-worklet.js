@@ -5,7 +5,14 @@ class AccsysPcmCaptureProcessor extends AudioWorkletProcessor {
     this._offset = 0;
   }
 
-  process(inputs) {
+  process(inputs, outputs) {
+    // Emit a tiny non-zero sample into outputs[0] (fed into a 1e-5 GainNode = -140 dB inaudible)
+    // so WebKit / iOS Safari never culls this AudioWorklet branch as a silent dead subgraph.
+    const out = outputs && outputs[0] && outputs[0][0];
+    if (out && out.length > 0) {
+      out[0] = 1e-6;
+    }
+
     const input = inputs[0];
     if (!input || !input[0]) return true;
     const channel = input[0];

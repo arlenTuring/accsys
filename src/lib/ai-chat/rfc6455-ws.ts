@@ -163,6 +163,7 @@ export class WebSocketFrameDecoder {
 export type TlsWebSocketHandle = {
   sendJson: (value: unknown) => void;
   sendText: (text: string) => void;
+  ping: () => void;
   close: (code?: number, reason?: string) => void;
   readonly isClosed: boolean;
 };
@@ -285,6 +286,12 @@ export function connectTlsWebSocket(
 
       socketRef = socket;
       settled = true;
+      const tcpSock = socket as Duplex & {
+        setNoDelay?: (noDelay?: boolean) => void;
+        setKeepAlive?: (enable?: boolean, initialDelay?: number) => void;
+      };
+      tcpSock.setNoDelay?.(true);
+      tcpSock.setKeepAlive?.(true, 15_000);
 
       const writeRawFrame = (opcode: number, payload: Buffer) => {
         if (closed || socket.destroyed) return;
@@ -364,6 +371,9 @@ export function connectTlsWebSocket(
         },
         sendJson(value: unknown) {
           writeRawFrame(WS_OPCODE_TEXT, Buffer.from(JSON.stringify(value), 'utf8'));
+        },
+        ping() {
+          writeRawFrame(WS_OPCODE_PING, Buffer.from('ka', 'utf8'));
         },
         close(code = 1000, reason = '') {
           closeHandle(code, reason);

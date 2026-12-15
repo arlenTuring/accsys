@@ -11,7 +11,7 @@ import {
   getOwnedConversation,
   listMessages,
 } from './conversations';
-import { buildWorkState } from './draft-work';
+import { buildWorkState, getLiveVoiceFormSchemasSummary } from './draft-work';
 import { bindDraftToConversation } from './drafts';
 import {
   boundToolOutput,
@@ -104,10 +104,43 @@ type ActiveLiveSession = {
   locale: Locale;
   model: string;
   ws: TlsWebSocketHandle;
+  reconnecting: boolean;
   emit: (ev: LiveClientEvent) => void;
   closeSession: (reason: string) => void;
   touchActivity: () => void;
 };
+
+/**
+ * Ensures every `FunctionResponse.response` sent over Vertex BidiGenerateContent
+ * is a valid, bounded JSON Object (`google.protobuf.Struct`) with zero `undefined`
+ * or oversized nested blobs that could cause Vertex to close the WebSocket.
+ */
+function sanitizeForVertexStruct(raw: unknown): Record<string, unknown> {
+  try {
+    const clean = JSON.parse(JSON.stringify(raw ?? {})) as unknown;
+    const obj: Record<string, unknown> =
+      clean && typeof clean === 'object' && !Array.isArray(clean)
+        ? (clean as Record<string, unknown>)
+        : { result: clean };
+    const serialized = JSON.stringify(obj);
+    if (serialized.length <= 18_000) return obj;
+    // Trim overly large tables/arrays while keeping ok/draftId/version/saved/rejected/missing intact
+    const compact: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'tables' || k === 'spec') continue;
+      compact[k] = v;
+    }
+    const compactStr = JSON.stringify(compact);
+    if (compactStr.length <= 18_000) return compact;
+    return {
+      ok: Boolean(obj.ok),
+      summary: compactStr.slice(0, 14_000),
+      truncated: true,
+    };
+  } catch {
+    return { ok: false, error: 'serialization_failed' };
+  }
+}
 
 /** Global in-process registry (survives Next.js dev HMR module reloads). */
 const globalForLive = globalThis as unknown as {
@@ -130,6 +163,7 @@ export function buildCandidateLiveModels(configuredModel: string): string[] {
 function buildLiveVoiceSystemPrompt(
   locale: Locale,
   workState: string,
+  formSchemasSummary: string,
   recentHistorySummary: string
 ): string {
   const base = buildSystemInstructionForLocale(locale);
@@ -156,6 +190,9 @@ function buildLiveVoiceSystemPrompt(
           ].join('\n');
 
   const blocks = [base, voiceGuidance, workState];
+  if (formSchemasSummary) {
+    blocks.push(formSchemasSummary);
+  }
   if (recentHistorySummary) {
     blocks.push(`【本對話近期脈絡摘要】\n${recentHistorySummary}`);
   }
@@ -187,6 +224,7 @@ type BidiServerMessage = {
   toolCallCancellation?: {
     ids?: string[];
   };
+  goAway?: { timeLeft?: string };
   error?: { code?: number; message?: string };
 };
 
@@ -351,23 +389,26 @@ export async function startLiveBidiSession(params: {
     if (bound.ok) focusDraftId = bound.draft.id;
   }
 
-  const [workState, priorMessagesResult] = await Promise.all([
-    buildWorkState({
-      conversationId,
-      ownerEmployeeId: employee.id,
-      focusDraftId,
-      userMessage: '',
-    }),
-    listMessages(conversationId, employee.id, 8),
-  ]);
+  const buildFreshPrompt = async () => {
+    const [wsState, formsSummary, priorMsgs] = await Promise.all([
+      buildWorkState({
+        conversationId: conversationId!,
+        ownerEmployeeId: employee.id,
+        focusDraftId,
+        userMessage: '',
+      }),
+      getLiveVoiceFormSchemasSummary(employee.id).catch(() => ''),
+      listMessages(conversationId!, employee.id, 8),
+    ]);
+    const hist = priorMsgs.messages
+      .filter((m) => (m.role === 'user' || m.role === 'model') && m.contentText.trim())
+      .slice(-6)
+      .map((m) => `${m.role === 'user' ? '員工' : 'AI'}：${m.contentText.replace(/\s+/g, ' ').slice(0, 220)}`)
+      .join('\n');
+    return buildLiveVoiceSystemPrompt(locale, wsState, formsSummary, hist);
+  };
 
-  const recentHistorySummary = priorMessagesResult.messages
-    .filter((m) => (m.role === 'user' || m.role === 'model') && m.contentText.trim())
-    .slice(-6)
-    .map((m) => `${m.role === 'user' ? '員工' : 'AI'}：${m.contentText.replace(/\s+/g, ' ').slice(0, 220)}`)
-    .join('\n');
-
-  const systemPrompt = buildLiveVoiceSystemPrompt(locale, workState, recentHistorySummary);
+  const systemPrompt = await buildFreshPrompt();
   const sessionId = randomUUID();
 
   // Mutable per-turn accumulators inside this live call
@@ -381,16 +422,19 @@ export async function startLiveBidiSession(params: {
   let repeatDetector = new RepeatActionDetector(3);
   let persistingChain: Promise<void> = Promise.resolve();
   let sessionClosed = false;
+  let reconnectAttempts = 0;
 
   let wsHandle: TlsWebSocketHandle | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let maxDurationTimer: ReturnType<typeof setTimeout> | null = null;
+  let wsPingTimer: ReturnType<typeof setInterval> | null = null;
 
   const closeSession = (reason: string) => {
     if (sessionClosed) return;
     sessionClosed = true;
     if (idleTimer) clearTimeout(idleTimer);
     if (maxDurationTimer) clearTimeout(maxDurationTimer);
+    if (wsPingTimer) clearInterval(wsPingTimer);
     activeSessions.delete(sessionId);
     wsHandle?.close(1000, reason);
     try {
@@ -530,73 +574,95 @@ export async function startLiveBidiSession(params: {
         },
       });
 
-      const result = await executeAiChatTool(fc.name, args, toolCtx);
-      let resp = (result.response ?? {}) as Record<string, unknown>;
-      if (!result.ok && !resp.recovery) {
-        resp = {
-          ...resp,
-          ...formatActionableToolError({
-            toolName: fc.name,
-            errorCode: typeof resp.error === 'string' ? resp.error : 'tool_execution_failed',
-            reason:
-              typeof resp.message === 'string'
-                ? resp.message
-                : translatePhrase('工具執行失敗', locale),
-            stateChanged: false,
-          }),
-        };
-      }
-      const bounded = await boundToolOutput(fc.name, resp);
-      if (bounded.promptInjectionDetected) {
-        taintedInBatch = true;
-      }
-      resp = bounded.response;
+      let resp: Record<string, unknown>;
+      try {
+        const result = await executeAiChatTool(fc.name, args, toolCtx);
+        resp = (result.response ?? {}) as Record<string, unknown>;
+        if (!result.ok && !resp.recovery) {
+          resp = {
+            ...resp,
+            ...formatActionableToolError({
+              toolName: fc.name,
+              errorCode: typeof resp.error === 'string' ? resp.error : 'tool_execution_failed',
+              reason:
+                typeof resp.message === 'string'
+                  ? resp.message
+                  : translatePhrase('工具執行失敗', locale),
+              stateChanged: false,
+            }),
+          };
+        }
+        const bounded = await boundToolOutput(fc.name, resp);
+        if (bounded.promptInjectionDetected) {
+          taintedInBatch = true;
+        }
+        resp = bounded.response;
 
-      emit({
-        type: 'step',
-        step: {
-          id: stepId,
-          kind: 'tool',
-          label: result.label || label,
-          status: result.ok ? 'done' : 'error',
-          detail:
-            typeof resp.message === 'string'
-              ? resp.message.slice(0, 200)
-              : undefined,
-          startedAt,
-          endedAt: Date.now(),
-        },
-      });
-
-      if (result.ok && !turnToolsSet.has(result.label)) {
-        turnToolsSet.add(result.label);
-        turnToolsUsed.push(result.label);
-      }
-      if (result.blocks?.length) {
-        turnBlocks.push(...result.blocks);
-      }
-      if (result.openResources?.length) {
-        turnOpenResources.push(...result.openResources);
-      }
-
-      // Immediately stream UI patches (right-side DraftPanel / Submission cards) BEFORE model even finishes speaking!
-      if (result.blocks?.length || result.openResources?.length) {
         emit({
-          type: 'ui_patch',
-          blocks: sanitizeBlocks(turnBlocks, conversationId!),
-          openResources: mergeOpenResources(turnOpenResources),
-          toolsUsed: [...turnToolsUsed],
+          type: 'step',
+          step: {
+            id: stepId,
+            kind: 'tool',
+            label: result.label || label,
+            status: result.ok ? 'done' : 'error',
+            detail:
+              typeof resp.message === 'string'
+                ? resp.message.slice(0, 200)
+                : undefined,
+            startedAt,
+            endedAt: Date.now(),
+          },
+        });
+
+        if (result.ok && !turnToolsSet.has(result.label)) {
+          turnToolsSet.add(result.label);
+          turnToolsUsed.push(result.label);
+        }
+        if (result.blocks?.length) {
+          turnBlocks.push(...result.blocks);
+        }
+        if (result.openResources?.length) {
+          turnOpenResources.push(...result.openResources);
+        }
+
+        if (result.blocks?.length || result.openResources?.length) {
+          emit({
+            type: 'ui_patch',
+            blocks: sanitizeBlocks(turnBlocks, conversationId!),
+            openResources: mergeOpenResources(turnOpenResources),
+            toolsUsed: [...turnToolsUsed],
+          });
+        }
+      } catch (toolErr) {
+        const errMsg = toolErr instanceof Error ? toolErr.message : 'tool_exception';
+        console.error('[ai-chat/live] tool execution exception', fc.name, errMsg);
+        resp = formatActionableToolError({
+          toolName: fc.name,
+          errorCode: 'tool_exception',
+          reason: translatePhrase('工具執行失敗', locale),
+          stateChanged: false,
+        });
+        emit({
+          type: 'step',
+          step: {
+            id: stepId,
+            kind: 'tool',
+            label,
+            status: 'error',
+            startedAt,
+            endedAt: Date.now(),
+          },
         });
       }
 
       functionResponses.push({
         ...(fc.id ? { id: fc.id } : {}),
         name: fc.name,
-        response: resp,
+        response: sanitizeForVertexStruct(resp),
       });
     }
 
-    if (!wsHandle.isClosed && functionResponses.length > 0) {
+    if (wsHandle && !wsHandle.isClosed && functionResponses.length > 0) {
       wsHandle.sendJson({
         toolResponse: {
           functionResponses,
@@ -608,8 +674,17 @@ export async function startLiveBidiSession(params: {
   const onServerMessage = (msg: BidiServerMessage) => {
     resetIdleTimer();
 
+    if (msg.error || msg.goAway) {
+      console.warn('[ai-chat/live] upstream Vertex event:', msg.error ?? msg.goAway);
+      if (msg.goAway) {
+        void reconnectUpstream('vertex_go_away');
+      }
+    }
+
     if (msg.toolCall?.functionCalls?.length) {
-      void handleToolCalls(msg.toolCall.functionCalls);
+      void handleToolCalls(msg.toolCall.functionCalls).catch((err) => {
+        console.error('[ai-chat/live] unhandled tool batch error', err);
+      });
     }
 
     const sc = msg.serverContent;
@@ -666,19 +741,74 @@ export async function startLiveBidiSession(params: {
     }
 
     if (sc.turnComplete) {
+      reconnectAttempts = 0;
       repeatDetector = new RepeatActionDetector(3);
       flushCompletedTurnToDb();
     }
   };
 
+  let connectedModel: string | null = null;
+  let reconnectingNow = false;
+
+  const reconnectUpstream = async (reason: string) => {
+    if (sessionClosed || reconnectingNow || params.signal?.aborted || !connectedModel) return;
+    const rec = activeSessions.get(sessionId);
+    if (!rec) return;
+    if (reconnectAttempts >= 4) {
+      closeSession(reason);
+      return;
+    }
+    reconnectingNow = true;
+    rec.reconnecting = true;
+    reconnectAttempts += 1;
+    flushCompletedTurnToDb();
+
+    const oldWs = wsHandle;
+    try {
+      oldWs?.close(1000, 'reconnecting');
+    } catch {
+      /* ignore */
+    }
+
+    try {
+      const [freshAuth, freshPrompt] = await Promise.all([
+        getVertexAccessToken(cfg),
+        buildFreshPrompt(),
+      ]);
+      if (sessionClosed || params.signal?.aborted) return;
+      const nextWs = await tryOpenModelBidiSocket({
+        cfg,
+        token: freshAuth.token,
+        model: connectedModel,
+        apiVersion: 'v1beta1',
+        systemPrompt: freshPrompt,
+        signal: params.signal,
+        onServerMessage,
+        onDisconnected: (discReason) => {
+          if (!sessionClosed && wsHandle === nextWs) {
+            void reconnectUpstream(discReason);
+          }
+        },
+      });
+      wsHandle = nextWs;
+      rec.ws = nextWs;
+      rec.reconnecting = false;
+      reconnectingNow = false;
+    } catch (err) {
+      console.error('[ai-chat/live] upstream reconnect failed', reason, err);
+      reconnectingNow = false;
+      closeSession(reason);
+    }
+  };
+
   const candidates = buildCandidateLiveModels(cfg.liveModel);
   const errors: string[] = [];
-  let connectedModel: string | null = null;
 
   for (const candidateModel of candidates) {
     if (params.signal?.aborted) break;
     try {
-      wsHandle = await tryOpenModelBidiSocket({
+      let openedSocket: TlsWebSocketHandle | null = null;
+      openedSocket = await tryOpenModelBidiSocket({
         cfg,
         token,
         model: candidateModel,
@@ -686,14 +816,18 @@ export async function startLiveBidiSession(params: {
         systemPrompt,
         signal: params.signal,
         onServerMessage,
-        onDisconnected: (reason) => closeSession(reason),
+        onDisconnected: (reason) => {
+          if (!sessionClosed && wsHandle === openedSocket) {
+            void reconnectUpstream(reason);
+          }
+        },
       });
+      wsHandle = openedSocket;
       connectedModel = candidateModel;
       break;
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       errors.push(errMsg);
-      // If auth/network itself failed (e.g. 401/403), do not spam retries across 4 model names
       if (/ws_http_401|ws_http_403|ENOTFOUND|ECONNREFUSED/.test(errMsg)) {
         break;
       }
@@ -710,6 +844,11 @@ export async function startLiveBidiSession(params: {
 
   resetIdleTimer();
   maxDurationTimer = setTimeout(() => closeSession('max_duration_reached'), MAX_SESSION_MS);
+  wsPingTimer = setInterval(() => {
+    if (!sessionClosed && wsHandle && !wsHandle.isClosed) {
+      wsHandle.ping();
+    }
+  }, 20_000);
 
   activeSessions.set(sessionId, {
     sessionId,
@@ -718,6 +857,7 @@ export async function startLiveBidiSession(params: {
     locale,
     model: connectedModel,
     ws: wsHandle,
+    reconnecting: false,
     emit,
     closeSession,
     touchActivity: resetIdleTimer,
@@ -768,16 +908,22 @@ export function sendLiveSessionInput(
   if (!session || session.employeeId !== employeeId) {
     return { ok: false, error: 'session_not_found' };
   }
-  if (session.ws.isClosed) {
-    activeSessions.delete(payload.sessionId);
-    return { ok: false, error: 'session_closed' };
-  }
 
   session.touchActivity();
 
   if (payload.kind === 'close') {
     session.closeSession('client_hangup');
     return { ok: true };
+  }
+
+  if (session.reconnecting) {
+    // Transparently absorb real-time audio chunks during the ~1s upstream reconnect window
+    return { ok: true };
+  }
+
+  if (session.ws.isClosed) {
+    activeSessions.delete(payload.sessionId);
+    return { ok: false, error: 'session_closed' };
   }
 
   if (payload.kind === 'audio') {
