@@ -366,6 +366,12 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
     echo "ACCSYS_BACKUP_IMAGE=accsys-backup:$TAG" >> /etc/accsys/accsys.env
   fi
 
+  # SEC-13: 當正式站 APP_ORIGIN 已啟用 https:// 時，自動將舊版遺留的 ENABLE_HSTS=false 升級為 ENABLE_HSTS=true
+  if grep -q '^APP_ORIGIN=https://' /etc/accsys/accsys.env 2>/dev/null; then
+    grep -q '^ENABLE_HSTS=' /etc/accsys/accsys.env || echo 'ENABLE_HSTS=true' >> /etc/accsys/accsys.env
+    sed -i.bak -e 's|^ENABLE_HSTS=.*|ENABLE_HSTS=true|' /etc/accsys/accsys.env
+  fi
+
   # R-05: 確保正式環境啟用備份加密 (age 公鑰) 與異地備份目錄
   grep -q '^BACKUP_REQUIRE_ENCRYPTION=' /etc/accsys/accsys.env || echo 'BACKUP_REQUIRE_ENCRYPTION=true' >> /etc/accsys/accsys.env
   sed -i.bak -e 's|^BACKUP_REQUIRE_ENCRYPTION=.*|BACKUP_REQUIRE_ENCRYPTION=true|' /etc/accsys/accsys.env
@@ -592,6 +598,12 @@ fi
 # 7d) R-03: 正式環境資安設定強制把關（失敗立即中止部署）
 echo "  -> 執行正式環境資安設定檢查 (scripts/verify-prod-security-config.ts)..."
 $DC run --rm admin-cli scripts/verify-prod-security-config.ts
+
+# 7e) R-05: 若異地備份目錄尚無加密備份組，立即執行一次正式加密備份與異地同步
+if [ -z "$(find /srv/accsys/offsite-backup -mindepth 1 -maxdepth 1 -type d -name '20*Z' -print -quit 2>/dev/null)" ]; then
+  echo "  -> 執行正式環境首次 age 加密備份與異地同步..."
+  $DC run --rm backup
+fi
 
 # 8) 啟動容器並驗證服務健康度與 Vertex AI
 echo "  -> 啟動／更新 GCP 服務容器 (proxy, app, db, clamav)..."
