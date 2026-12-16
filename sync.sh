@@ -560,7 +560,8 @@ fi
 if grep -qE '^QA_TEST_LOGIN_ENABLED=(true|1|yes)$' /etc/accsys/accsys.env 2>/dev/null; then
   CUR_QA_IPS="$(grep -E '^QA_TEST_LOGIN_ALLOWED_IPS=' /etc/accsys/accsys.env | tail -n1 | cut -d= -f2- | tr -d '[:space:]' || true)"
   if [ "$CUR_QA_IPS" = "*" ] || [ -z "$CUR_QA_IPS" ]; then
-    DEPLOYER_IP="${SSH_CLIENT%% *}"
+    RAW_SSH_CLIENT="${SSH_CLIENT:-}"
+    DEPLOYER_IP="${RAW_SSH_CLIENT%% *}"
     HIST_IPS="$($DC exec -T db psql -X -U postgres -d accsys -Atc "
       SELECT string_agg(DISTINCT ip, ',')
       FROM (
@@ -653,7 +654,7 @@ REMOTE
 
 ssh "${SSH_OPTS[@]}" "$GCP_HOST" "cat > /tmp/gcp-sync-inner.sh && chmod 0700 /tmp/gcp-sync-inner.sh" < "$TMP_DIR/gcp-sync-inner.sh"
 ssh "${SSH_OPTS[@]}" "$GCP_HOST" \
-  "sudo env ADMIN_ACTOR='$ADMIN_ACTOR' DO_CODE_SYNC='$DO_CODE_SYNC' DO_DB_SYNC='$DO_DB_SYNC' FORCE_BUILD='$FORCE_BUILD' IMAGE_TAG='$IMAGE_TAG' bash /tmp/gcp-sync-inner.sh </dev/null && rm -f /tmp/gcp-sync-inner.sh"
+  "sudo env SSH_CLIENT=\"\${SSH_CLIENT:-}\" ADMIN_ACTOR='$ADMIN_ACTOR' DO_CODE_SYNC='$DO_CODE_SYNC' DO_DB_SYNC='$DO_DB_SYNC' FORCE_BUILD='$FORCE_BUILD' IMAGE_TAG='$IMAGE_TAG' bash /tmp/gcp-sync-inner.sh </dev/null && rm -f /tmp/gcp-sync-inner.sh"
 
 echo ""
 echo "✅ [5/5] 一鍵同步全部完成！正式站網址：https://accsys.turing-drive.org/login"
