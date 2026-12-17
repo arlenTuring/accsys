@@ -656,15 +656,19 @@ export function ApprovalMasterDetailHub({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={Boolean(st) || Boolean(batchProgress)}
+                          <label
                             onClick={(e) => e.stopPropagation()}
-                            onChange={() => toggleRowCheck(key)}
-                            aria-label={`選取 ${item.caseNumber}`}
-                            className="h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
-                          />
+                            className="-m-2.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              disabled={Boolean(st) || Boolean(batchProgress)}
+                              onChange={() => toggleRowCheck(key)}
+                              aria-label={`選取 ${item.caseNumber}`}
+                              className="h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
+                            />
+                          </label>
                           <Link
                             href={item.href}
                             onClick={(e) => e.stopPropagation()}
@@ -720,7 +724,7 @@ export function ApprovalMasterDetailHub({
                               type="button"
                               disabled={Boolean(st) || Boolean(batchProgress)}
                               onClick={() => void handleQuickApprove(item)}
-                              className="btn-quick-approve inline-flex h-9 flex-1 items-center justify-center rounded-md px-3 text-xs font-semibold transition disabled:opacity-50"
+                              className="btn-quick-approve inline-flex min-h-11 flex-1 items-center justify-center rounded-md px-3 text-xs font-semibold transition disabled:opacity-50"
                             >
                               {st === 'approving'
                                 ? t.approvalsPage.approving
@@ -733,7 +737,7 @@ export function ApprovalMasterDetailHub({
                                 openDrawer({ kind: 'pending', item });
                                 setDrawerReturnMode(true);
                               }}
-                              className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-td-border-strong bg-white px-3 text-xs font-semibold text-td-blue-dark transition active:bg-td-subtle disabled:opacity-50"
+                              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-td-border-strong bg-white px-3 text-xs font-semibold text-td-blue-dark transition active:bg-td-subtle disabled:opacity-50"
                             >
                               {t.approvalsPage.returnBtn}
                             </button>
@@ -1233,7 +1237,7 @@ export function ApprovalMasterDetailHub({
 
       {/* Floating Batch Approval Bar */}
       {(checkedItems.length > 0 || batchProgress) && (
-        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-td-border bg-white px-3.5 py-2.5 shadow-xl md:bottom-5 md:w-[calc(100vw-2rem)] md:gap-3 md:px-4 md:py-3 print:hidden">
+        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-td-border bg-white px-3.5 py-2.5 shadow-xl md:bottom-5 md:w-[calc(100vw-2rem)] md:gap-3 md:px-4 md:py-3 print:hidden">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <span className="badge-pending font-mono">
               {batchProgress
@@ -1251,7 +1255,7 @@ export function ApprovalMasterDetailHub({
               type="button"
               disabled={Boolean(batchProgress)}
               onClick={() => setCheckedKeys([])}
-              className="btn-secondary !min-h-8 !px-3 !py-1 text-xs"
+              className="btn-secondary !min-h-9 !px-3 !py-1 text-xs"
             >
               {tr('取消選取')}
             </button>
@@ -1259,7 +1263,7 @@ export function ApprovalMasterDetailHub({
               type="button"
               disabled={Boolean(batchProgress) || checkedItems.length === 0}
               onClick={() => void handleBatchApprove()}
-              className="btn btn-quick-approve !min-h-8 !px-3.5 !py-1 text-xs"
+              className="btn btn-quick-approve !min-h-9 !px-3.5 !py-1 text-xs"
             >
               {batchProgress
                 ? `${tr('處理中')} (${batchProgress.done}/${batchProgress.total})…`
@@ -1285,7 +1289,7 @@ export function ApprovalMasterDetailHub({
           >
             {/* M3 Drag Handle Indicator (Mobile Only) */}
             <div className="flex justify-center pb-1 pt-2.5 md:hidden" aria-hidden>
-              <span className="h-1 w-9 rounded-full bg-slate-300" />
+              <span className="h-1 w-9 rounded-full bg-td-border-strong" />
             </div>
 
             {/* Drawer Header */}
@@ -1316,7 +1320,7 @@ export function ApprovalMasterDetailHub({
                       onClick={() => stepDrawer(-1)}
                       title="上一筆 (↑ / K)"
                       aria-label="上一筆"
-                      className="rounded px-1.5 py-0.5 font-mono text-td-blue-dark hover:bg-white"
+                      className="flex h-9 w-9 items-center justify-center rounded font-mono text-td-blue-dark hover:bg-white sm:h-7 sm:w-7"
                     >
                       ↑
                     </button>
@@ -1328,7 +1332,7 @@ export function ApprovalMasterDetailHub({
                       onClick={() => stepDrawer(1)}
                       title="下一筆 (↓ / J)"
                       aria-label="下一筆"
-                      className="rounded px-1.5 py-0.5 font-mono text-td-blue-dark hover:bg-white"
+                      className="flex h-9 w-9 items-center justify-center rounded font-mono text-td-blue-dark hover:bg-white sm:h-7 sm:w-7"
                     >
                       ↓
                     </button>
@@ -1337,7 +1341,7 @@ export function ApprovalMasterDetailHub({
                 <button
                   type="button"
                   onClick={() => setSelected(null)}
-                  className="rounded-md p-1.5 text-td-muted hover:bg-td-line hover:text-td-blue-dark"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-td-muted hover:bg-td-line hover:text-td-blue-dark sm:h-8 sm:w-8"
                   aria-label="關閉"
                 >
                   <IconClose className="h-4 w-4" />

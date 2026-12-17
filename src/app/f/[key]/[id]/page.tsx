@@ -281,31 +281,36 @@ export default async function DesignerFormDetailPage({
         statusBadgeClass={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}
       />
 
-      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-4">
+      <section className="accsys-screen-doc-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">{detail.name}</h1>
-          <p className="mt-1 flex items-center gap-3">
+          <p className="mt-1 flex flex-wrap items-center gap-2">
             <span className="mono-case">{detail.formNumber}</span>
             <span className={STATUS_BADGE[detail.status] ?? 'badge-withdrawn'}>{STATUS_LABELS[detail.status] ?? detail.status}</span>
+            {detail.isCurrentApprover && (
+              <a href="#approval-decision-box" className="badge-returned hover:underline">
+                待您簽核 ↓
+              </a>
+            )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 print:hidden">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 print:hidden">
           {detail.followUps.map((f) => (
-            <Link key={`${f.key}-${f.sourceId ?? detail.id}`} href={`/f/${f.key}/new?source=${f.sourceId ?? detail.id}`} className="btn-primary">
+            <Link key={`${f.key}-${f.sourceId ?? detail.id}`} href={`/f/${f.key}/new?source=${f.sourceId ?? detail.id}`} className="btn-primary !min-h-9 !px-2.5 !py-1 text-xs sm:!px-3.5 sm:!py-1.5 sm:text-sm">
               接續建立{f.name}
             </Link>
           ))}
-          <Link href={`/f/${detail.key}/new?copyFrom=${detail.id}`} className="btn-secondary">
+          <Link href={`/f/${detail.key}/new?copyFrom=${detail.id}`} className="btn-secondary !min-h-9 !px-2.5 !py-1 text-xs sm:!px-3.5 sm:!py-1.5 sm:text-sm">
             複製此單據
           </Link>
           <PrintButton label="列印 / 存成 PDF" formType="custom" formId={detail.id} />
           {detail.canEdit && (
-            <Link href={`/f/${detail.key}/${detail.id}/edit`} className="btn-secondary">
+            <Link href={`/f/${detail.key}/${detail.id}/edit`} className="btn-secondary !min-h-9 !px-2.5 !py-1 text-xs sm:!px-3.5 sm:!py-1.5 sm:text-sm">
               編輯
             </Link>
           )}
           {detail.canResubmit && (
-            <Link href={`/f/${detail.key}/${detail.id}/edit`} className="btn-primary">
+            <Link href={`/f/${detail.key}/${detail.id}/edit`} className="btn-primary !min-h-9 !px-2.5 !py-1 text-xs sm:!px-3.5 sm:!py-1.5 sm:text-sm">
               修改並重新送出
             </Link>
           )}

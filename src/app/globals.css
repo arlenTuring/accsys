@@ -290,6 +290,24 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  /* Coarse pointer (mobile/tablet touch): expand default button tap height to 44px */
+  @media (pointer: coarse) {
+    .btn {
+      min-height: 2.75rem;
+    }
+  }
+
+  /* Installed PWA standalone mode: native app chrome feel */
+  @media (display-mode: standalone) {
+    header,
+    nav,
+    aside,
+    button {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
 }
 
 /* AI chat trial — calm progress feedback */

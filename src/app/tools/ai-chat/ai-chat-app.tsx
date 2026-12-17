@@ -1727,7 +1727,7 @@ export function AiChatApp() {
             </div>
 
                   {/* Permanently Bottom-Docked Gemini-Style Composer Area */}
-                  <div className="relative shrink-0 border-t border-td-line bg-white/95 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur sm:px-5">
+                  <div className="relative shrink-0 border-t border-td-line bg-white/95 px-3 pb-2.5 pt-2.5 backdrop-blur sm:px-5 sm:pb-3">
                     {showScrollToBottom && (
                       <button
                         type="button"

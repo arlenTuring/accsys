@@ -951,15 +951,9 @@ export function AppShell({
           <div className="hidden md:block">
             <LanguageSwitcher variant="rail" />
           </div>
-          {/* ISS-054: 單一實例兼顧桌面左側導覽軌內嵌（位於帳號頭像上方）與非對話頁手機左下角快捷入口 */}
+          {/* Desktop left rail assistant widget (on mobile, AI Chat & Notifications live in the bottom thumb bar) */}
           {flags.global_floating_assistant && (
-            <div
-              className={`${
-                pathname.startsWith('/tools/ai-chat')
-                  ? 'hidden md:block'
-                  : 'fixed bottom-4 left-4 z-40 print:hidden'
-              } md:static md:z-auto md:print:hidden`}
-            >
+            <div className="hidden md:block md:print:hidden">
               <GlobalAssistant enabled={flags.global_floating_assistant} />
             </div>
           )}
@@ -1159,11 +1153,178 @@ export function AppShell({
           className={`flex-1 min-h-0 ${
             pathname.startsWith('/tools/ai-chat')
               ? 'overflow-hidden'
-              : 'overflow-y-auto overscroll-y-contain pb-[env(safe-area-inset-bottom)] md:pb-0'
+              : 'overflow-y-auto overscroll-y-contain'
           } print:overflow-visible`}
         >
           {blockedGuardView ?? children}
         </div>
+
+        {/* Mobile / PWA Bottom Thumb Navigation Bar (supports iOS Home Indicator safe area) */}
+        <nav
+          aria-label="手機底部快速導覽"
+          className="shrink-0 border-t border-td-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+        >
+          <div className="grid min-h-[54px] grid-cols-5 items-center px-1">
+            <Link
+              href="/applications"
+              aria-current={activeSection === 'tasks' && !pathname.startsWith('/notifications') ? 'page' : undefined}
+              className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                activeSection === 'tasks' && !pathname.startsWith('/notifications')
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span
+                className={`relative flex h-6 w-10 items-center justify-center rounded-full ${
+                  activeSection === 'tasks' && !pathname.startsWith('/notifications')
+                    ? 'bg-td-blue/12 text-td-blue'
+                    : ''
+                }`}
+              >
+                <NavRailIcon name="tasks" active={activeSection === 'tasks' && !pathname.startsWith('/notifications')} />
+                {counts.total > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-xs font-semibold leading-none tabular-nums text-white">
+                    {counts.total > 99 ? '99+' : counts.total}
+                  </span>
+                )}
+              </span>
+              <span className="text-xs leading-tight">
+                {locale === 'en' ? 'Tasks' : locale === 'ja' ? '待辦' : '我的待辦'}
+              </span>
+            </Link>
+
+            <Link
+              href="/forms"
+              aria-current={activeSection === 'approvals' ? 'page' : undefined}
+              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                activeSection === 'approvals'
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span
+                className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                  activeSection === 'approvals' ? 'bg-td-blue/12 text-td-blue' : ''
+                }`}
+              >
+                <NavRailIcon name="approvals" active={activeSection === 'approvals'} />
+              </span>
+              <span className="text-xs leading-tight">
+                {locale === 'en' ? 'Forms' : locale === 'ja' ? '申請' : '簽核管理'}
+              </span>
+            </Link>
+
+            {flags.ai_chat ? (
+              <Link
+                href="/tools/ai-chat"
+                aria-current={activeSection === 'ai' ? 'page' : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                  activeSection === 'ai'
+                    ? 'font-semibold text-td-blue'
+                    : 'text-td-muted hover:text-td-blue-dark'
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                    activeSection === 'ai' ? 'bg-td-blue/12 text-td-blue' : ''
+                  }`}
+                >
+                  <NavRailIcon name="ai" active={activeSection === 'ai'} />
+                </span>
+                <span className="text-xs leading-tight">
+                  {locale === 'en' ? 'AI' : locale === 'ja' ? 'AI' : 'AI 助手'}
+                </span>
+              </Link>
+            ) : (
+              <Link
+                href="/tools"
+                aria-current={activeSection === 'tools' ? 'page' : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                  activeSection === 'tools'
+                    ? 'font-semibold text-td-blue'
+                    : 'text-td-muted hover:text-td-blue-dark'
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                    activeSection === 'tools' ? 'bg-td-blue/12 text-td-blue' : ''
+                  }`}
+                >
+                  <NavRailIcon name="tools" active={activeSection === 'tools'} />
+                </span>
+                <span className="text-xs leading-tight">
+                  {locale === 'en' ? 'Tools' : locale === 'ja' ? 'ツール' : '工具區'}
+                </span>
+              </Link>
+            )}
+
+            <Link
+              href="/notifications"
+              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
+              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                pathname.startsWith('/notifications')
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span
+                className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                  pathname.startsWith('/notifications') ? 'bg-td-blue/12 text-td-blue' : ''
+                }`}
+              >
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={pathname.startsWith('/notifications') ? 2.1 : 1.75}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
+                  />
+                </svg>
+              </span>
+              <span className="text-xs leading-tight">
+                {locale === 'en' ? 'Alerts' : locale === 'ja' ? '通知' : '通知設定'}
+              </span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-expanded={mobileMenuOpen}
+              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md transition active:scale-95 ${
+                mobileMenuOpen ||
+                activeSection === 'finance' ||
+                activeSection === 'admin' ||
+                activeSection === 'company' ||
+                activeSection === 'project'
+                  ? 'font-semibold text-td-blue'
+                  : 'text-td-muted hover:text-td-blue-dark'
+              }`}
+            >
+              <span
+                className={`flex h-6 w-10 items-center justify-center rounded-full ${
+                  mobileMenuOpen ||
+                  activeSection === 'finance' ||
+                  activeSection === 'admin' ||
+                  activeSection === 'company' ||
+                  activeSection === 'project'
+                    ? 'bg-td-blue/12 text-td-blue'
+                    : ''
+                }`}
+              >
+                <IconMenu className="h-5 w-5" />
+              </span>
+              <span className="text-xs leading-tight">
+                {locale === 'en' ? 'More' : locale === 'ja' ? 'メニュー' : '更多選單'}
+              </span>
+            </button>
+          </div>
+        </nav>
       </div>
 
       <CommandPalette
