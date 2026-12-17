@@ -29,3 +29,6 @@ graphify-out/
 
 # 資安弱點文件只留本機，不同步到 Git（含 sync.sh 自動同步）
 docs/security/
+
+# Claude Code 個人權限設定只留本機
+.claude/settings.local.json

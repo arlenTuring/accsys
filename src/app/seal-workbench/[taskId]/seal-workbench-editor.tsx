@@ -240,9 +240,11 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }, []);
 
@@ -568,7 +570,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                                 width: `${wRatio * 100}%`,
                                 height: `${hRatio * 100}%`,
                               }}
-                              className={`group absolute cursor-grab active:cursor-grabbing rounded transition-shadow ${
+                              className={`group absolute touch-none cursor-grab active:cursor-grabbing rounded transition-shadow ${
                                 isSelected
                                   ? 'ring-2 ring-red-600 bg-red-50/15 z-20'
                                   : 'ring-1 ring-dashed ring-red-500/70 hover:ring-2 hover:ring-red-600 z-10'

@@ -257,7 +257,7 @@ export function TravelCostGroupedEditor({
                         } px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
                           g.subtotalCents > 0
                             ? 'font-semibold text-td-blue-dark'
-                            : 'text-slate-400'
+                            : 'text-td-muted'
                         }`}
                       >
                         {amountText(g.subtotalNumber)}
@@ -359,7 +359,7 @@ export function TravelCostGroupedEditor({
                       className={`font-mono text-sm tabular-nums ${
                         subtotalCents > 0
                           ? 'font-bold text-td-blue-dark'
-                          : 'font-medium text-slate-400'
+                          : 'font-medium text-td-muted'
                       }`}
                     >
                       NT$ {amountText(subtotalNumber)}
@@ -617,7 +617,7 @@ export function TravelCostGroupedEditor({
 
                             <td className="border border-td-border bg-slate-50/50 px-2.5 py-1.5 text-right align-middle font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap">
                               {entry.twdCents === null ? (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-td-muted">—</span>
                               ) : (
                                 `NT$ ${amountText(centsToNumber(entry.twdCents))}`
                               )}

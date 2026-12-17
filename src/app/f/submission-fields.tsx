@@ -245,7 +245,7 @@ function TravelCostGroupedView({
                         className={`border border-[#CBD5E1] ${
                           isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
                         } px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
-                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-td-muted'
                         }`}
                       >
                         {amountText(g.subtotalNumber)}

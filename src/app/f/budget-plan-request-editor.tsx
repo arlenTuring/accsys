@@ -1349,7 +1349,7 @@ export function BudgetPlanRequestEditor({
                     <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-500">
                       <div className="flex items-center justify-center gap-1">
                         <span
-                          className="cursor-grab select-none text-sm text-slate-400 hover:text-td-blue active:cursor-grabbing"
+                          className="cursor-grab select-none text-sm text-td-muted hover:text-td-blue active:cursor-grabbing"
                           title="按住滑鼠上下拖拉調整會計科目順序"
                         >
                           ⠿
@@ -1363,7 +1363,7 @@ export function BudgetPlanRequestEditor({
                             onClick={() => moveRow(idx, -1)}
                             disabled={idx === 0}
                             aria-label={`第 ${idx + 1} 列上移`}
-                            className="leading-none text-[9px] text-slate-400 hover:text-td-blue disabled:opacity-25"
+                            className="leading-none text-[9px] text-td-muted hover:text-td-blue disabled:opacity-25"
                           >
                             ▲
                           </button>
@@ -1372,7 +1372,7 @@ export function BudgetPlanRequestEditor({
                             onClick={() => moveRow(idx, 1)}
                             disabled={idx === rows.length - 1}
                             aria-label={`第 ${idx + 1} 列下移`}
-                            className="leading-none text-[9px] text-slate-400 hover:text-td-blue disabled:opacity-25"
+                            className="leading-none text-[9px] text-td-muted hover:text-td-blue disabled:opacity-25"
                           >
                             ▼
                           </button>
@@ -1505,7 +1505,7 @@ export function BudgetPlanRequestEditor({
                         onClick={() => removeSubjectRow(idx)}
                         disabled={rows.length <= 1}
                         aria-label={`刪除第 ${idx + 1} 列會計科目`}
-                        className="rounded px-2 py-1 text-xs font-bold text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                        className="rounded px-2 py-1 text-xs font-bold text-td-muted transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
                       >
                         ✕
                       </button>

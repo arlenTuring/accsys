@@ -860,6 +860,8 @@ export function AttachmentSealPlacerModal({
                           onPointerDown={(e) => handleBoxPointerDown(e, box)}
                           onPointerMove={handleBoxPointerMove}
                           onPointerUp={handleBoxPointerUp}
+                          onPointerCancel={handleBoxPointerUp}
+                          onLostPointerCapture={handleBoxPointerUp}
                           style={{
                             left: `${box.xRatio * 100}%`,
                             top: `${box.yRatio * 100}%`,
@@ -868,7 +870,7 @@ export function AttachmentSealPlacerModal({
                           }}
                           className={`group absolute flex flex-col items-center justify-center border-2 border-dashed border-red-600 bg-red-600/12 text-center shadow-sm ${
                             config?.canEditPlacements
-                              ? 'cursor-grab active:cursor-grabbing'
+                              ? 'touch-none cursor-grab active:cursor-grabbing'
                               : 'cursor-default'
                           }`}
                         >

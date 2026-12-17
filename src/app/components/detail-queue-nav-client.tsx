@@ -59,7 +59,7 @@ export function DetailQueueNavClient({
   return (
     <nav
       aria-label="簽核與單據追蹤導覽列"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-2xs print:hidden"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-2 shadow-2xs sm:gap-3 sm:px-4 sm:py-2.5 print:hidden"
     >
       {/* Left: Prominent Back to List Button + Queue Position Pill & Quick Switcher */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -76,7 +76,8 @@ export function DetailQueueNavClient({
           >
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          <span>返回簽核與單據追蹤</span>
+          <span className="sm:hidden">返回清單</span>
+          <span className="hidden sm:inline">返回簽核與單據追蹤</span>
         </Link>
 
         {secondaryBackHref && secondaryBackLabel && (
@@ -214,7 +215,7 @@ export function DetailQueueNavClient({
           </Link>
         ) : (
           <span
-            className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/70 px-3 py-1.5 text-xs font-medium text-slate-400 select-none"
+            className="hidden cursor-not-allowed items-center gap-1 sm:inline-flex rounded-lg border border-slate-200 bg-slate-100/70 px-3 py-1.5 text-xs font-medium text-slate-400 select-none"
             title="目前已是清單第一筆"
           >
             <svg
@@ -237,7 +238,8 @@ export function DetailQueueNavClient({
             title={`下一筆：${nav.nextItem.formLabel}（${nav.nextItem.caseNumber}）`}
           >
             <span>
-              {isJustProcessed ? '下一筆待簽核' : '下一筆'}：{nav.nextItem.formLabel}
+              {isJustProcessed ? '下一筆待簽核' : '下一筆'}
+              <span className="hidden sm:inline">：{nav.nextItem.formLabel}</span>
             </span>
             <span className="hidden rounded bg-white/20 px-1.5 py-0.2 font-mono text-[11px] sm:inline">
               {nav.nextItem.caseNumber}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { IconClose } from '@/app/components/ui-icons';
 import {
   detectIsIosDevice,
   detectIsStandalone,
@@ -125,10 +126,10 @@ export function PwaInstallButton({
           type="button"
           onClick={handleClick}
           aria-label="安裝 ACCSYS 到手機主畫面"
-          className="inline-flex h-8 items-center gap-1 rounded-md border border-td-blue/35 bg-td-blue-light/60 px-2.5 text-xs font-semibold text-td-blue transition hover:bg-td-blue hover:text-white"
+          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-td-blue/35 bg-td-blue-light/60 px-2.5 text-xs font-semibold text-td-blue transition hover:bg-td-blue hover:text-white"
         >
           <InstallPhoneIcon className="h-3.5 w-3.5" />
-          <span>安裝 App</span>
+          <span className="hidden min-[400px]:inline">安裝 App</span>
         </button>
       )}
 
@@ -262,9 +263,9 @@ export function PwaMobileInstallBanner() {
             type="button"
             onClick={handleDismiss}
             aria-label="關閉安裝提示（不再顯示）"
-            className="rounded p-1 text-td-muted hover:bg-white/70 hover:text-td-blue-dark"
+            className="-mr-1.5 flex h-8 w-8 items-center justify-center rounded text-td-muted hover:bg-white/70 hover:text-td-blue-dark"
           >
-            ✕
+            <IconClose className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>

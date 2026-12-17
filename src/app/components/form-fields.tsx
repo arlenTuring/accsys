@@ -6,7 +6,13 @@ export const readOnlyCls =
   'block h-10 md:h-9 w-full max-w-full min-w-0 rounded-md border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-base md:text-sm text-td-muted focus:outline-none';
 
 export function Req() {
-  return <span className="ml-0.5 text-red-600">*</span>;
+  // The star alone reads as "star" to screen readers; the hidden text makes required part of the field's name.
+  return (
+    <span className="ml-0.5 text-red-600">
+      <span aria-hidden="true">*</span>
+      <span className="sr-only">（必填）</span>
+    </span>
+  );
 }
 
 export function Info({ text }: { text: string }) {

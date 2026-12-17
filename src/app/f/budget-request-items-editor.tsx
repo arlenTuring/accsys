@@ -984,7 +984,7 @@ export function BudgetRequestItemsEditor({
                                     : '0'}
                                 </button>
                               ) : (
-                                <span className="font-medium text-slate-400">
+                                <span className="font-medium text-td-muted">
                                   無
                                 </span>
                               )}
@@ -1014,7 +1014,7 @@ export function BudgetRequestItemsEditor({
                             {amountText(parseNum(prevRow.annualBudgetAmount))}
                           </span>
                         ) : (
-                          <span className="font-medium text-slate-400">無</span>
+                          <span className="font-medium text-td-muted">無</span>
                         )}
                       </div>
                     )}
@@ -1106,7 +1106,7 @@ export function BudgetRequestItemsEditor({
                         {prevRow ? (
                           <span>{String(prevRow.description ?? '—')}</span>
                         ) : (
-                          <span className="text-slate-400">無</span>
+                          <span className="text-td-muted">無</span>
                         )}
                       </div>
                     )}
@@ -1193,7 +1193,7 @@ export function BudgetRequestItemsEditor({
                         </div>
                       </td>
                       <td className="border border-slate-200 p-2 align-middle font-mono text-xs text-amber-900">
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 whitespace-nowrap">
+                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-td-muted whitespace-nowrap">
                           今年：無
                         </div>
                         <div className="mt-1.5 flex items-center justify-between rounded border border-amber-200/80 bg-amber-100/70 px-2 py-1 text-[11px] text-amber-950 whitespace-nowrap">
@@ -1229,7 +1229,7 @@ export function BudgetRequestItemsEditor({
                                   {mVal > 0 ? amountText(mVal) : '0'}
                                 </span>
                               </div>
-                              <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-1.5 py-1.5 text-center text-[11px] text-slate-400 whitespace-nowrap">
+                              <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-1.5 py-1.5 text-center text-[11px] text-td-muted whitespace-nowrap">
                                 無
                               </div>
                             </td>
@@ -1243,7 +1243,7 @@ export function BudgetRequestItemsEditor({
                             {amountText(prevA)}
                           </span>
                         </div>
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-center text-[11px] font-medium text-slate-400 whitespace-nowrap">
+                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-center text-[11px] font-medium text-td-muted whitespace-nowrap">
                           無（今年未編列）
                         </div>
                       </td>
@@ -1266,7 +1266,7 @@ export function BudgetRequestItemsEditor({
                             prevRow.description ?? '去年編列項目，今年度未續編'
                           )}
                         </div>
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-[11px] text-slate-400 whitespace-nowrap">
+                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-[11px] text-td-muted whitespace-nowrap">
                           無（今年未編列此科目）
                         </div>
                       </td>

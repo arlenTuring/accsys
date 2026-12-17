@@ -539,7 +539,11 @@ export function FieldInput({
   columnLabel?: (c: TableColumn) => ReactNode;
 }) {
   const str = String(value ?? '');
-  const a11y = { 'aria-labelledby': labelId, 'aria-invalid': errors[field.id] ? true : undefined };
+  const a11y = {
+    'aria-labelledby': labelId,
+    'aria-invalid': errors[field.id] ? true : undefined,
+    'aria-describedby': errors[field.id] ? `${labelId}-error` : undefined,
+  };
   switch (field.type) {
     case 'text':
       return (
@@ -1222,19 +1226,19 @@ export function CustomForm({
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <h1 className="mr-1.5 text-base font-bold text-td-blue-dark">{name}</h1>
             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
-              <span className="text-slate-400">年度</span>
+              <span className="text-td-muted">年度</span>
               <span>{budgetHeaderSummary.fyLabel}</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
-              <span className="text-slate-400">類型</span>
+              <span className="text-td-muted">類型</span>
               <span>{budgetHeaderSummary.scopeLabel}</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
-              <span className="text-slate-400">{budgetHeaderSummary.isProject ? '專案' : '部門'}</span>
+              <span className="text-td-muted">{budgetHeaderSummary.isProject ? '專案' : '部門'}</span>
               <span className="max-w-[16rem] truncate">{budgetHeaderSummary.targetLabel}</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
-              <span className="text-slate-400">負責人</span>
+              <span className="text-td-muted">負責人</span>
               <span>{budgetHeaderSummary.ownerLabel}</span>
             </span>
             <span
@@ -1363,7 +1367,7 @@ export function CustomForm({
                     <button
                       type="button"
                       onClick={() => onDeleteUserDraft(d.id)}
-                      className="ml-0.5 text-slate-400 hover:text-red-600"
+                      className="ml-0.5 text-td-muted hover:text-red-600"
                       title="刪除此草稿"
                       aria-label={`刪除草稿 ${d.title}`}
                     >
@@ -1671,7 +1675,11 @@ export function CustomForm({
                       {!isLockedBudgetHeaderField && !hideFieldHeading && !helpAboveControl && f.help && (
                         <p className="mt-1 text-xs leading-4 text-td-muted">{f.help}</p>
                       )}
-                      {errors[f.id] && <p className="mt-1 text-xs text-red-600">{errors[f.id]}</p>}
+                      {errors[f.id] && (
+                        <p id={`field-${f.id}-error`} className="mt-1 text-xs text-red-600">
+                          {errors[f.id]}
+                        </p>
+                      )}
                     </>
                   )}
                 </div>
