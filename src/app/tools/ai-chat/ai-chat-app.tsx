@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { confirmDialog } from '@/app/components/dialog';
 import {
   prewarmSpeechTranslations,
@@ -94,6 +94,14 @@ function wantsDraftAttach(text: string): boolean {
   return /夾帶|夾進|附加到草稿|放到草稿|附上草稿|附到草稿|加入附件|加進去|加進草稿/.test(text);
 }
 
+function isVoiceGoodbyeText(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  return /(?:再見|掰掰|拜拜|先這樣(?:就好|吧|了)?|結束通話|結束對話|關閉對話|關閉語音|掛斷(?:電話|通話)?|不用了.*?(?:謝謝|感謝|再見|掰掰|拜拜)|(?:謝謝|感謝).*?(?:再見|掰掰|拜拜)|沒事了.*?(?:謝謝|再見|掰掰|拜拜)|\b(?:bye(?:\s*-?\s*bye)?|goodbye|hang\s*up|end\s*call)\b)/i.test(
+    clean
+  );
+}
+
 function stagedIdsFromMessageBlocks(msgs: UiMessage[]): string[] {
   const ids: string[] = [];
   for (const m of msgs) {
@@ -138,6 +146,8 @@ export function AiChatApp() {
   const [attachments, setAttachments] = useState<ClientImageAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const pathname = usePathname() || '';
+  const isOnAiChatPage = pathname === '/' || pathname.startsWith('/tools/ai-chat');
   const [pending, start] = useTransition();
   const [navPending, startNav] = useTransition();
   /** Bumps when chat tools write a draft so the right panel reloads even if version looks unchanged. */
@@ -146,6 +156,12 @@ export function AiChatApp() {
   const [docsWidth, setDocsWidth] = useState(420);
   const [tabs, setTabs] = useState<DocTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const tabsRef = useRef<DocTab[]>([]);
+  const activeTabIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    tabsRef.current = tabs;
+    activeTabIdRef.current = activeTabId;
+  }, [tabs, activeTabId]);
   const [boundDraft, setBoundDraft] = useState<{
     draftId: string;
     title: string;
@@ -303,12 +319,12 @@ export function AiChatApp() {
     }
   }, [attachments, conversationId, runUpload]);
 
-  const applyOpenResources = useCallback((events: OpenResourceEvent[]) => {
-    if (!events.length) return;
-    let sawDraftUpdate = false;
-    setTabs((prev) => {
-      let next = prev;
-      let active = activeTabId;
+  const applyOpenResources = useCallback(
+    (events: OpenResourceEvent[]) => {
+      if (!events.length) return;
+      let sawDraftUpdate = false;
+      let next = tabsRef.current;
+      let active = activeTabIdRef.current;
       for (const ev of events) {
         const r = openFromEvent(next, ev);
         next = r.tabs;
@@ -337,13 +353,22 @@ export function AiChatApp() {
           );
         }
       }
+      tabsRef.current = next;
+      activeTabIdRef.current = active;
+      setTabs(next);
       setActiveTabId(active);
       setDocsCollapsed(false);
       saveDocTabsPref(next, active);
-      return next;
-    });
-    if (sawDraftUpdate) setDraftSyncTick((n) => n + 1);
-  }, [activeTabId]);
+      if (sawDraftUpdate) setDraftSyncTick((n) => n + 1);
+      if (typeof window !== 'undefined') {
+        const curPath = window.location.pathname;
+        if (curPath !== '/' && !curPath.startsWith('/tools/ai-chat')) {
+          router.push('/tools/ai-chat');
+        }
+      }
+    },
+    [router]
+  );
 
   const openDraftMeta = useCallback(
     (draftId: string, meta?: { title?: string; version?: number; formKey?: string; status?: string }) => {
@@ -561,6 +586,34 @@ export function AiChatApp() {
     });
     return () => cancelAnimationFrame(frame);
   }, [loadConversation]);
+
+  // When navigating back to /tools/ai-chat from another route (while AiChatApp stays mounted in AppShell),
+  // pick up any handed-off draft (`accsys.ai.openDraft` or `?draft=`) or prefill prompt.
+  useEffect(() => {
+    if (!isOnAiChatPage || typeof window === 'undefined') return;
+    const frame = requestAnimationFrame(() => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const draftFromUrl = params.get('draft');
+        const handed = sessionStorage.getItem('accsys.ai.openDraft');
+        if (handed) {
+          sessionStorage.removeItem('accsys.ai.openDraft');
+          const draft = JSON.parse(handed) as { draftId?: string; title?: string };
+          if (draft?.draftId) openDraftRef.current(draft.draftId, { title: draft.title ?? '草稿' });
+        } else if (draftFromUrl && /^[0-9a-f-]{36}$/i.test(draftFromUrl)) {
+          openDraftRef.current(draftFromUrl, { title: '草稿' });
+        }
+        const prefill = sessionStorage.getItem('accsys.ai.prefillPrompt');
+        if (prefill) {
+          sessionStorage.removeItem('accsys.ai.prefillPrompt');
+          setInput(prefill);
+        }
+      } catch {
+        /* ignore */
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOnAiChatPage]);
 
   useEffect(() => {
     try {
@@ -1002,6 +1055,23 @@ export function AiChatApp() {
           setTurnSteps([]);
         },
         onUtteranceCommit: (spokenText) => {
+          if (isVoiceGoodbyeText(spokenText)) {
+            stopAllRealtimeVoice();
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: newClientId(),
+                role: 'model',
+                text:
+                  locale === 'en'
+                    ? 'Goodbye! Call me anytime you need help.'
+                    : locale === 'ja'
+                      ? 'さようなら！またいつでもお声がけください。'
+                      : '好的，再見！隨時需要協助請再呼叫我。',
+              },
+            ]);
+            return;
+          }
           onSendRef.current(spokenText, { hideUserBubble: true });
         },
         onError: (msg) => {
@@ -1019,7 +1089,7 @@ export function AiChatApp() {
             : '無法開啟麥克風，請確認瀏覽器已允許麥克風權限。'
       );
     }
-  }, [locale]);
+  }, [locale, stopAllRealtimeVoice]);
 
   const startGeminiLiveMode = useCallback(async () => {
     handsFreeRef.current?.stop();
@@ -1104,14 +1174,12 @@ export function AiChatApp() {
     }
   }, [activeTabId, applyOpenResources, boundDraft?.draftId, locale, startHandsFreeMode, tabs]);
 
-  // Support launching directly into Live Voice Call via `/tools/ai-chat?live=1`
-  const autoLaunchedLiveRef = useRef(false);
+  // Support launching directly into Live Voice Call via `/tools/ai-chat?live=1` from any page
   useEffect(() => {
-    if (autoLaunchedLiveRef.current || typeof window === 'undefined') return;
+    if (!isOnAiChatPage || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const liveParam = params.get('live');
     if (liveParam === '1' || liveParam === 'handsfree') {
-      autoLaunchedLiveRef.current = true;
       const url = new URL(window.location.href);
       url.searchParams.delete('live');
       window.history.replaceState({}, '', url.toString());
@@ -1124,7 +1192,7 @@ export function AiChatApp() {
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [startGeminiLiveMode, startHandsFreeMode]);
+  }, [isOnAiChatPage, pathname, startGeminiLiveMode, startHandsFreeMode]);
 
   const toggleCallMute = useCallback(() => {
     setCallMuted((prev) => {
@@ -1166,6 +1234,29 @@ export function AiChatApp() {
     if (pending) return;
     const text = (override ?? input).trim();
     if (!text && attachments.length === 0) return;
+    if (voiceMode !== 'off' && attachments.length === 0 && isVoiceGoodbyeText(text)) {
+      if (override === undefined) {
+        setInput('');
+        setReplyingTo(null);
+        setEditingMessageId(null);
+      }
+      stopAllRealtimeVoice();
+      setMessages((prev) => [
+        ...prev,
+        ...(opts?.hideUserBubble ? [] : [{ id: newClientId(), role: 'user' as const, text }]),
+        {
+          id: newClientId(),
+          role: 'model',
+          text:
+            locale === 'en'
+              ? 'Goodbye! Call me anytime you need help.'
+              : locale === 'ja'
+                ? 'さようなら！またいつでもお声がけください。'
+                : '好的，再見！隨時需要協助請再呼叫我。',
+        },
+      ]);
+      return;
+    }
     const blocking = attachments.filter((a) => !canSendToModel(a.status));
     if (blocking.length > 0) {
       const failed = blocking.filter((a) => a.status === 'failed');
@@ -1430,10 +1521,112 @@ export function AiChatApp() {
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
   const showDocs = tabs.length > 0 && !docsCollapsed;
+  const liveEnergyLevel = Math.max(micLevel, aiLevel);
 
   return (
     <SubmissionActionsProvider>
-    <main className="flex h-full min-h-0 w-full max-w-none flex-col overflow-hidden bg-white text-base">
+    {voiceMode !== 'off' && (!isOnAiChatPage || showDocs) && (
+      <div
+        role="region"
+        aria-label="即時語音通話懸浮控制列"
+        className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-1.5 md:bottom-5 md:right-5 print:hidden ${
+          isOnAiChatPage && showDocs ? 'md:hidden' : ''
+        }`}
+      >
+        {streamingReplyText && (
+          <div className="max-w-xs rounded-2xl border border-td-border bg-white/95 px-3.5 py-2 text-xs leading-5 text-td-blue-dark shadow-lg backdrop-blur">
+            <p className="line-clamp-2">{streamingReplyText}</p>
+          </div>
+        )}
+        <div className="flex items-center gap-2 rounded-full border border-white/15 bg-td-blue-dark/95 p-1.5 pl-3.5 text-xs font-semibold text-white shadow-[0_10px_30px_rgba(15,37,68,0.32)] backdrop-blur">
+          <span className="flex items-center gap-0.5" aria-hidden="true">
+            {[0.55, 1, 0.7].map((mult, idx) => {
+              const barH = callMuted
+                ? 4
+                : Math.max(4, Math.min(16, Math.round(4 + liveEnergyLevel * 14 * mult)));
+              return (
+                <span
+                  key={idx}
+                  style={{ height: `${barH}px` }}
+                  className={`w-1 rounded-full transition-all duration-100 ${
+                    callMuted
+                      ? 'bg-amber-400'
+                      : liveStatus === 'connecting'
+                        ? 'animate-pulse bg-sky-300'
+                        : 'bg-emerald-400'
+                  }`}
+                />
+              );
+            })}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!isOnAiChatPage) {
+                router.push('/tools/ai-chat');
+              } else if (showDocs) {
+                setDocsCollapsed(true);
+              }
+            }}
+            className="px-1 text-left transition hover:text-sky-200"
+            title="點擊返回 AI 對話畫面"
+          >
+            {liveStatus === 'connecting'
+              ? '語音連線中…'
+              : callMuted
+                ? '已靜音 · 返回對話'
+                : aiLevel > 0.05
+                  ? 'AI 說話中 · 返回對話'
+                  : '語音通話中 · 返回對話'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleCallMute}
+            aria-pressed={callMuted}
+            aria-label={callMuted ? '取消麥克風靜音' : '麥克風靜音'}
+            title={callMuted ? '取消麥克風靜音' : '麥克風靜音'}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              callMuted
+                ? 'bg-amber-500 text-td-blue-dark hover:bg-amber-400'
+                : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            {callMuted ? (
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l18 18M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V6a3 3 0 0 0-5.94-.6M17 16.95A7 7 0 0 1 5 12m7 7v3m-3 0h6" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
+                <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" />
+              </svg>
+            )}
+            <span>{callMuted ? '取消靜音' : '靜音'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={stopAllRealtimeVoice}
+            aria-label="掛斷語音通話"
+            title="立即掛斷並結束語音通話"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span>掛斷語音</span>
+          </button>
+        </div>
+      </div>
+    )}
+    <main
+      className={
+        isOnAiChatPage
+          ? 'flex h-full min-h-0 w-full max-w-none flex-col overflow-hidden bg-white text-base'
+          : 'hidden'
+      }
+    >
       <div className="flex min-h-0 flex-1 flex-row gap-0">
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${showDocs ? '' : 'items-center'}`}>
           <div className={`flex min-h-0 w-full flex-1 flex-col ${showDocs ? '' : 'max-w-[56rem]'}`}>

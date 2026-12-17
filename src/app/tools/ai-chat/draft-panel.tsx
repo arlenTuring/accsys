@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { CustomForm } from '@/app/f/custom-form';
 import {
   getDraftPanelAction,
@@ -246,9 +247,9 @@ export function DraftPanel({
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-base text-emerald-900">
         此草稿已送出
         {panel.draft.submissionId && (
-          <a className="mt-2 block underline" href={`/f/${panel.formKey}/${panel.draft.submissionId}`}>
+          <Link className="mt-2 block underline" href={`/f/${panel.formKey}/${panel.draft.submissionId}`}>
             查看單據
-          </a>
+          </Link>
         )}
       </div>
     );

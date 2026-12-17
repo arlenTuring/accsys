@@ -15,7 +15,15 @@ import { getMyRequests, getPurchaseRequestDetail } from '@/lib/purchase-requests
 import { getFormApprovalSnapshot, formatWaitingDuration } from './approval-snapshot';
 import type { AiMessageBlock } from './blocks';
 import { buildChangeConfirmCard, buildTripCarryOverCard } from './block-actions';
-import { getDraftForOwner, isDraftInConversation, loadDraftFormContext } from './drafts';
+import {
+  bindDraftToConversation,
+  FORM_KEY_ALIASES,
+  getDraftForOwner,
+  isDraftInConversation,
+  listConversationDrafts,
+  listDraftLibrary,
+  loadDraftFormContext,
+} from './drafts';
 import { draftStatus, type FillRequest } from './draft-fill';
 import { createDraftWithFill, fillDraft, formSpec, loadFilableForm, type DraftFillResult, type FillOptions } from './draft-work';
 import { attachApprovedSnapshotToDraft } from './attach-approved';
@@ -145,6 +153,7 @@ export const AI_CHAT_ALLOWED_TOOLS = [
   'approve_submission',
   'return_submission',
   'approve_all_pending',
+  'end_voice_call',
 ] as const;
 
 export type AiToolContext = {
@@ -331,13 +340,15 @@ export const AI_CHAT_TOOL_DECLARATIONS = [
   {
     name: 'describe_application_draft',
     description:
-      '讀取單一指定草稿（draft_id）的目前版本、已填資料、明細 row_id、尚缺必填與欄位規格，並立即在畫面右側面板開啟／切換至該張草稿，同時於對話中僅顯示該張草稿的單一卡片。當使用者要求「切換至某張草稿」、「編輯另一張草稿」、「幫我開啟這張草稿」或檢視特定一張草稿時，請務必優先呼叫此工具（切勿呼叫 list_my_budget_tasks_and_history 等總覽清單工具，以免把其他無關單據一起列出來）。',
+      '讀取並開啟指定草稿（可傳 draft_id、form_key 或 query 關鍵字，若省略則自動開啟使用者最新一張未完成草稿）的目前版本、已填資料、明細 row_id、尚缺必填與欄位規格，並立即在畫面多單據面板開啟／切換至該張草稿，同時於對話中顯示該張草稿卡片。當使用者要求「幫我開啟草稿」、「開啟費用申請單草稿」、「切換至某張草稿」或「繼續填寫草稿」時，必須立即呼叫此工具，不可不呼叫工具就口頭宣稱已開啟。',
     parameters: {
       type: 'OBJECT',
       properties: {
-        draft_id: { type: 'STRING', description: '草稿 UUID' },
+        draft_id: { type: 'STRING', description: '選填：草稿 UUID' },
+        form_key: { type: 'STRING', description: '選填：表單類型 key，例如 expense-claim、purchase-request、travel-expense' },
+        query: { type: 'STRING', description: '選填：草稿標題或表單名稱關鍵字，例如「費用申請單」' },
       },
-      required: ['draft_id'],
+      required: [],
     },
   },
   {
@@ -826,6 +837,20 @@ export const AI_CHAT_TOOL_DECLARATIONS = [
       },
     },
   },
+  {
+    name: 'end_voice_call',
+    description:
+      '當使用者在語音對話中說「再見」、「掰掰」、「拜拜」、「先這樣」、「結束通話」、「關閉對話」或「不用了謝謝」等道別或結束語句時，呼叫此工具以自動結束並關閉語音對話。',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        farewell_note: {
+          type: 'STRING',
+          description: '選填：簡短道別備註',
+        },
+      },
+    },
+  },
 ] as const;
 
 function clip<T>(rows: T[], n: number): T[] {
@@ -907,6 +932,7 @@ const TOOL_LABELS: Record<AiChatToolName, string> = {
   approve_submission: '代為簽核',
   return_submission: '代為退回',
   approve_all_pending: '批次簽核',
+  end_voice_call: '結束語音對話',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -1756,10 +1782,60 @@ export async function executeAiChatTool(
 
       case 'describe_application_draft': {
         if (!ctx) return { ok: false, name: tool, label, response: { error: 'missing_context' } };
-        const draftId = requireUuid(args, 'draft_id');
-        if (!draftId.ok) return { ok: false, name: tool, label, response: { error: draftId.error } };
-        const draftCtx = await loadDraftFormContext(draftId.value, employee.id);
-        if (!draftCtx || !(await isDraftInConversation(draftId.value, ctx.conversationId, employee.id))) {
+        const rawDraftId = typeof args?.draft_id === 'string' ? args.draft_id.trim() : '';
+        const rawFormKey = typeof args?.form_key === 'string' ? args.form_key.trim() : '';
+        const rawQuery = typeof args?.query === 'string' ? args.query.trim() : '';
+
+        let resolvedDraftId = UUID_RE.test(rawDraftId) ? rawDraftId : '';
+        if (!resolvedDraftId) {
+          const [convDrafts, lib] = await Promise.all([
+            listConversationDrafts(ctx.conversationId, employee.id).catch(() => []),
+            listDraftLibrary({ ownerEmployeeId: employee.id, status: 'draft', limit: 25 }).catch(() => ({
+              items: [],
+              total: 0,
+            })),
+          ]);
+          const candidates = [
+            ...convDrafts.filter((d) => d.status === 'draft'),
+            ...lib.items.filter((d) => d.status === 'draft'),
+          ];
+          const normalizedKey = rawFormKey ? (FORM_KEY_ALIASES[rawFormKey] ?? rawFormKey).toLowerCase() : '';
+          const qLower = (rawQuery || rawDraftId).toLowerCase();
+          const matched =
+            candidates.find((d) => {
+              if (normalizedKey && d.formDefinitionKey.toLowerCase() === normalizedKey) return true;
+              if (
+                qLower &&
+                (d.title.toLowerCase().includes(qLower) ||
+                  d.formDefinitionKey.toLowerCase().includes(qLower))
+              ) {
+                return true;
+              }
+              return false;
+            }) ?? candidates[0];
+          if (matched) {
+            resolvedDraftId = matched.id;
+          }
+        }
+
+        if (!resolvedDraftId) {
+          return {
+            ok: false,
+            name: tool,
+            label,
+            response: { error: 'not_found_or_forbidden', message: '目前找不到未完成的申請單草稿。' },
+          };
+        }
+
+        await getDraftForOwner(resolvedDraftId, employee.id).catch(() => null);
+        await bindDraftToConversation({
+          conversationId: ctx.conversationId,
+          draftId: resolvedDraftId,
+          ownerEmployeeId: employee.id,
+        }).catch(() => null);
+
+        const draftCtx = await loadDraftFormContext(resolvedDraftId, employee.id);
+        if (!draftCtx) {
           return {
             ok: false,
             name: tool,
@@ -4025,6 +4101,19 @@ export async function executeAiChatTool(
               zeroAmountSubjectCount: zeroAmountCount,
               unassignedOwnerSubjectCount: unassignedOwnerCount,
             },
+          },
+        };
+      }
+
+      case 'end_voice_call': {
+        return {
+          ok: true,
+          name: tool,
+          label,
+          response: {
+            ok: true,
+            ended: true,
+            message: '已排程於本句道別回覆結束後自動關閉語音通話。',
           },
         };
       }

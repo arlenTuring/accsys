@@ -1079,14 +1079,14 @@ export function ChatComposer({
               onClick={onToggleLiveCall}
               className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-45 ${
                 liveCallActive
-                  ? 'bg-td-line text-td-blue-dark hover:bg-red-50 hover:text-red-600'
+                  ? 'bg-red-600 text-white shadow-xs hover:bg-red-700'
                   : 'bg-td-blue text-white shadow-xs hover:bg-td-blue-hover'
               }`}
             >
               {liveCallConnecting && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 animate-spin rounded-full border-2 border-td-blue border-t-transparent"
+                  className="pointer-events-none absolute inset-0 animate-spin rounded-full border-2 border-white border-t-transparent"
                 />
               )}
               {liveCallActive ? (

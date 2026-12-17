@@ -11,6 +11,7 @@ import { PersonalSignatureSection } from '@/app/components/personal-signature-ma
 import { PushNotificationControls } from '@/app/components/push-notification-controls';
 import { PwaInstallButton, PwaMobileInstallBanner } from '@/app/components/pwa-install-guide';
 import mark from '@/app/components/turing-drive-mark.png';
+import { AiChatApp } from '@/app/tools/ai-chat/ai-chat-app';
 import {
   IconClose,
   IconGlobe,
@@ -503,12 +504,9 @@ export function AppShell({
     </main>
   ) : null;
 
-  if (
+  const isFramelessRoute =
     pathname.startsWith('/tools/project-assistant/viewer') ||
-    pathname.startsWith('/email-approval')
-  ) {
-    return <>{blockedGuardView ?? children}</>;
-  }
+    pathname.startsWith('/email-approval');
 
   const activeSection = resolveActiveSection(pathname);
 
@@ -860,6 +858,7 @@ export function AppShell({
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-td-surface print:block print:h-auto print:w-full print:overflow-visible print:bg-white">
       {/* Column 1: M3 Canonical Navigation Rail */}
+      {!isFramelessRoute && (
       <aside
         aria-label="主導覽列"
         className="contents print:hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:justify-between md:border-r md:border-td-border md:bg-td-rail md:py-3 md:print:hidden"
@@ -962,9 +961,10 @@ export function AppShell({
           </div>
         </div>
       </aside>
+      )}
 
       {/* Column 2: Crisp White Context Navigation Pane */}
-      {hasSecondaryRail && (
+      {!isFramelessRoute && hasSecondaryRail && (
         <aside
           aria-label="次選單"
           className={`hidden shrink-0 flex-col border-r border-td-border bg-white transition-all duration-150 md:flex print:hidden ${
@@ -1017,6 +1017,7 @@ export function AppShell({
       {/* Column 3: Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Mobile Top Bar (supports iOS standalone status bar safe area) */}
+        {!isFramelessRoute && (
         <header className="flex min-h-12 shrink-0 items-center justify-between border-b border-td-border bg-white px-3 pt-[env(safe-area-inset-top)] md:hidden print:hidden">
           <div className="flex items-center gap-2">
             <button
@@ -1055,8 +1056,9 @@ export function AppShell({
             <EmployeeAccountPopover profile={profile} featureFlags={flags} />
           </div>
         </header>
+        )}
 
-        <PwaMobileInstallBanner />
+        {!isFramelessRoute && <PwaMobileInstallBanner />}
 
         {/* Mobile Drawer (opens from top-left menu) */}
         {mobileMenuOpen && (
@@ -1156,10 +1158,13 @@ export function AppShell({
               : 'overflow-y-auto overscroll-y-contain'
           } print:overflow-visible`}
         >
-          {blockedGuardView ?? children}
+          {flags.ai_chat && !blockedGuardView && <AiChatApp />}
+          {blockedGuardView ??
+            (pathname.startsWith('/tools/ai-chat') && flags.ai_chat ? null : children)}
         </div>
 
         {/* Mobile / PWA Bottom Thumb Navigation Bar (supports iOS Home Indicator safe area) */}
+        {!isFramelessRoute && (
         <nav
           aria-label="手機底部快速導覽"
           className="shrink-0 border-t border-td-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
@@ -1325,6 +1330,7 @@ export function AppShell({
             </button>
           </div>
         </nav>
+        )}
       </div>
 
       <CommandPalette

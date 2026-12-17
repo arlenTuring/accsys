@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { inputCls, Req } from '@/app/components/form-fields';
 import { TrashButton } from '@/app/components/line-item-table';
@@ -1302,12 +1303,12 @@ export function CustomForm({
                       : '即時自動儲存'}
               </div>
             )}
-            <a
+            <Link
               href="/my-tasks/budget"
               className="rounded-md border border-td-border bg-white px-2.5 py-1 text-xs font-semibold text-td-blue hover:bg-td-blue-light"
             >
               ← 返回待辦
-            </a>
+            </Link>
           </div>
         </div>
       ) : (

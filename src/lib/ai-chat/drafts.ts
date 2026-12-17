@@ -80,14 +80,66 @@ export async function getDraftForOwner(
   draftId: string,
   ownerEmployeeId: string
 ): Promise<ApplicationDraft | null> {
+  if (!isUuid(draftId)) return null;
   const db = getDb();
   const [row] = await db
     .select()
     .from(aiApplicationDrafts)
     .where(and(eq(aiApplicationDrafts.id, draftId), eq(aiApplicationDrafts.ownerEmployeeId, ownerEmployeeId)))
     .limit(1);
-  if (!row) return null;
-  return mapDraft(row);
+  if (row) return mapDraft(row);
+
+  // Fallback: if the draft was saved in general `form_drafts` (e.g. from /f/[key]/new),
+  // automatically bridge it into `ai_application_drafts` with the same UUID so DraftPanel and AI tools can open it.
+  try {
+    const [formRow] = await db
+      .select()
+      .from(formDrafts)
+      .where(and(eq(formDrafts.id, draftId), eq(formDrafts.ownerEmployeeId, ownerEmployeeId)))
+      .limit(1);
+    if (!formRow) return null;
+
+    const published = await resolvePublishedForm(formRow.formKey, ownerEmployeeId);
+    let [conv] = await db
+      .select({ id: aiConversations.id })
+      .from(aiConversations)
+      .where(eq(aiConversations.ownerEmployeeId, ownerEmployeeId))
+      .orderBy(desc(aiConversations.updatedAt))
+      .limit(1);
+    if (!conv) {
+      const [createdConv] = await db
+        .insert(aiConversations)
+        .values({ ownerEmployeeId, title: 'AI 助手' })
+        .returning({ id: aiConversations.id });
+      conv = createdConv;
+    }
+    if (!conv) return mapFormDraftToLibraryItem(formRow);
+
+    const [inserted] = await db
+      .insert(aiApplicationDrafts)
+      .values({
+        id: formRow.id,
+        conversationId: conv.id,
+        ownerEmployeeId,
+        formDefinitionKey: published?.key ?? formRow.formKey,
+        formVersionId: published?.versionId ?? null,
+        title: (formRow.title || formRow.formLabel || published?.name || formRow.formKey).slice(0, 160),
+        data: asData(formRow.data),
+        version: 1,
+        status: 'draft',
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (inserted) return mapDraft(inserted);
+    const [reread] = await db
+      .select()
+      .from(aiApplicationDrafts)
+      .where(and(eq(aiApplicationDrafts.id, draftId), eq(aiApplicationDrafts.ownerEmployeeId, ownerEmployeeId)))
+      .limit(1);
+    return reread ? mapDraft(reread) : mapFormDraftToLibraryItem(formRow);
+  } catch {
+    return null;
+  }
 }
 
 /** Drafts of a conversation: those it created plus those linked into it from elsewhere. */

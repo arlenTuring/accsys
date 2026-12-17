@@ -633,6 +633,24 @@ export async function startGeminiLiveCall(
               return;
             }
             case 'closed': {
+              if (ev.reason === 'user_goodbye') {
+                muted = true;
+                sessionId = null;
+                if (sseHeartbeatTimer !== null) {
+                  window.clearInterval(sseHeartbeatTimer);
+                  sseHeartbeatTimer = null;
+                }
+                const remainingSec = Math.max(0, nextPlayTime - audioCtx.currentTime);
+                const waitMs =
+                  activeSources.size > 0
+                    ? Math.min(3500, Math.round(remainingSec * 1000) + 220)
+                    : 150;
+                window.setTimeout(() => {
+                  cleanupResources(false);
+                  cb.onStatusChange?.('ended');
+                }, waitMs);
+                return;
+              }
               if (
                 ev.reason === 'client_hangup' ||
                 ev.reason === 'idle_timeout' ||

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
 import { QuickPrintButton } from '@/app/components/print-button';
 import { getSubmissionPanelAction, startResubmissionAction } from '@/lib/ai-chat/actions';
@@ -69,9 +70,9 @@ export function SubmissionPanel({
     return (
       <div className="space-y-2 p-4 text-base">
         <p className="text-red-700">{error}</p>
-        <a className="text-td-blue underline" href={`/f/_/${submissionId}`}>
+        <Link className="text-td-blue underline" href={`/f/_/${submissionId}`}>
           開啟正式單據頁
-        </a>
+        </Link>
       </div>
     );
   }
