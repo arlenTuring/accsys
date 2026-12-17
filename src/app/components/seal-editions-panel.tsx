@@ -77,7 +77,7 @@ export function SealEditionsPanel({
       </div>
 
       {summary.editions.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-td-border bg-[#F8FAFC] px-4 py-5 text-sm text-td-muted">
+        <div className="rounded-lg border border-dashed border-td-border bg-td-subtle px-4 py-5 text-sm text-td-muted">
           尚無用印版次，待用印完成後顯示。
         </div>
       ) : (
@@ -90,7 +90,7 @@ export function SealEditionsPanel({
                 className={`rounded-lg border p-3.5 transition ${
                   isLatest
                     ? 'border-emerald-200 bg-emerald-50/30'
-                    : 'border-td-border bg-[#F8FAFC]'
+                    : 'border-td-border bg-td-subtle'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,7 +99,7 @@ export function SealEditionsPanel({
                       className={`inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-bold ${
                         isLatest
                           ? 'bg-emerald-700 text-white'
-                          : 'bg-slate-200 text-slate-700'
+                          : 'bg-slate-200 text-td-body'
                       }`}
                     >
                       第 {ed.editionNumber} 版 (v{ed.editionNumber})
@@ -119,7 +119,7 @@ export function SealEditionsPanel({
                 </div>
 
                 {ed.note && (
-                  <p className="mt-2 rounded border border-slate-200/80 bg-white px-3 py-1.5 text-xs text-td-blue-dark">
+                  <p className="mt-2 rounded border border-td-border/80 bg-white px-3 py-1.5 text-xs text-td-blue-dark">
                     <span className="font-semibold text-td-muted">版次說明：</span>
                     {ed.note}
                   </p>
@@ -132,15 +132,15 @@ export function SealEditionsPanel({
                     {ed.recipients.map((r) => (
                       <span
                         key={r.id}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-td-blue-dark"
+                        className="inline-flex items-center gap-1 rounded border border-td-border bg-white px-2 py-0.5 text-xs text-td-blue-dark"
                         title={`寄送時間：${formatTaipeiDateTime(r.deliveredAt)}${r.recipientEmail ? ` · ${r.recipientEmail}` : ''}`}
                       >
-                        <span className="text-[11px] text-td-muted">
+                        <span className="text-xs text-td-muted">
                           [{KIND_LABELS[r.recipientKind] ?? '收件人'}]
                         </span>
                         <span className="font-medium">{r.recipientName}</span>
                         {r.recipientEmail && (
-                          <span className="font-mono text-[11px] text-td-muted">
+                          <span className="font-mono text-xs text-td-muted">
                             ({r.recipientEmail})
                           </span>
                         )}
@@ -203,7 +203,7 @@ export function SealEditionsPanel({
           aria-label={`預覽第 ${previewTarget.editionNumber} 版已用印文件`}
         >
           <div className="flex h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-td-border bg-white shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-td-border bg-[#F8FAFC] px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-td-border bg-td-subtle px-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="badge-approved">
@@ -233,7 +233,7 @@ export function SealEditionsPanel({
             <iframe
               src={previewTarget.file.previewUrl}
               title={previewTarget.file.stampedFileName}
-              className="h-full w-full flex-1 bg-slate-100"
+              className="h-full w-full flex-1 bg-td-line"
             />
           </div>
         </div>

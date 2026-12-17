@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   published: { label: '已發布', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   draft: { label: '草稿', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  archived: { label: '已封存', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  archived: { label: '已封存', cls: 'bg-td-line text-td-muted border-td-border' },
 };
 
 export default async function AdminRegulationsPage({
@@ -112,7 +112,7 @@ export default async function AdminRegulationsPage({
             className={`rounded-full border px-3 py-1 text-xs font-semibold ${
               activeCat === 'all'
                 ? 'border-td-blue bg-td-blue text-white'
-                : 'border-td-border bg-white text-td-text hover:bg-slate-50'
+                : 'border-td-border bg-white text-td-text hover:bg-td-subtle'
             }`}
           >
             全部分類 ({allManaged.length})
@@ -127,7 +127,7 @@ export default async function AdminRegulationsPage({
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                   isActive
                     ? 'border-td-blue bg-td-blue text-white'
-                    : 'border-td-border bg-white text-td-text hover:bg-slate-50'
+                    : 'border-td-border bg-white text-td-text hover:bg-td-subtle'
                 }`}
               >
                 {cat.label} ({count})
@@ -144,7 +144,7 @@ export default async function AdminRegulationsPage({
             key={cat.key}
             className="overflow-hidden rounded-xl border border-td-border bg-white shadow-xs"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-border bg-slate-50/80 px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-border bg-td-subtle/80 px-5 py-3.5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${cat.badgeClass}`}
@@ -152,7 +152,7 @@ export default async function AdminRegulationsPage({
                   {cat.label}
                 </span>
                 <span className="text-xs text-td-muted">{cat.description}</span>
-                <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-semibold text-td-body">
                   {items.length} 份
                 </span>
               </div>
@@ -170,7 +170,7 @@ export default async function AdminRegulationsPage({
               </p>
             ) : (
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 bg-white text-xs font-semibold text-td-muted">
+                <thead className="border-b border-td-line bg-white text-xs font-semibold text-td-muted">
                   <tr>
                     <th className="px-5 py-2.5">規章名稱與摘要</th>
                     <th className="w-40 px-4 py-2.5">權責單位</th>
@@ -179,14 +179,14 @@ export default async function AdminRegulationsPage({
                     <th className="w-28 px-5 py-2.5 text-right">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-td-line">
                   {items.map((r) => {
                     const st = STATUS_LABEL[r.status] ?? {
                       label: r.status,
-                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
+                      cls: 'bg-td-line text-td-body border-td-border',
                     };
                     return (
-                      <tr key={r.id} className="hover:bg-slate-50/70">
+                      <tr key={r.id} className="hover:bg-td-subtle/70">
                         <td className="max-w-xl px-5 py-3">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
@@ -196,14 +196,14 @@ export default async function AdminRegulationsPage({
                               {r.title}
                             </Link>
                             {r.pinned && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[11px] font-bold text-amber-800">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-bold text-amber-800">
                                 必讀
                               </span>
                             )}
                           </div>
                           <p className="mt-0.5 line-clamp-1 text-xs text-td-muted">{r.summary}</p>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-td-muted">
                           {r.ownerDepartment}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-td-muted">
@@ -221,7 +221,7 @@ export default async function AdminRegulationsPage({
                           <div className="inline-flex items-center gap-3">
                             <Link
                               href={`/regulations/${r.id}`}
-                              className="font-medium text-slate-600 hover:text-td-blue hover:underline"
+                              className="font-medium text-td-muted hover:text-td-blue hover:underline"
                             >
                               預覽
                             </Link>

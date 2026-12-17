@@ -197,11 +197,11 @@ function QuickImportPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <section className="card space-y-3 border border-slate-200 bg-slate-50/70">
+    <section className="card space-y-3 border border-td-border bg-td-subtle/70">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-sm font-semibold text-td-blue-dark">匯入財產清冊 Excel</h2>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-td-border bg-white p-0.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -209,7 +209,7 @@ function QuickImportPanel({ onClose }: { onClose: () => void }) {
                 setError(null);
               }}
               className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                importMode === 'full23' ? 'bg-td-blue text-white' : 'text-slate-600'
+                importMode === 'full23' ? 'bg-td-blue text-white' : 'text-td-muted'
               }`}
             >
               完整 23 欄清冊
@@ -221,7 +221,7 @@ function QuickImportPanel({ onClose }: { onClose: () => void }) {
                 setError(null);
               }}
               className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                importMode === 'quick7' ? 'bg-td-blue text-white' : 'text-slate-600'
+                importMode === 'quick7' ? 'bg-td-blue text-white' : 'text-td-muted'
               }`}
             >
               簡易 7 欄快速匯入
@@ -625,7 +625,7 @@ export function AssetRegisterManager({
   };
 
   const headerFilterInputCls =
-    'mt-1.5 w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-normal text-slate-800 placeholder:text-slate-400 focus:border-td-blue focus:outline-none';
+    'mt-1.5 w-full rounded-md border border-td-border bg-white px-2 py-1 text-xs font-normal text-td-ink placeholder:text-td-faint focus:border-td-blue focus:outline-none';
 
   return (
     <div className="space-y-4">
@@ -642,7 +642,7 @@ export function AssetRegisterManager({
 
       {/* 展開式：新增／編輯財產表單 */}
       {showEditor && (
-        <section className="card space-y-4 border-2 border-td-blue/30 bg-slate-50/40">
+        <section className="card space-y-4 border-2 border-td-blue/30 bg-td-subtle/40">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-td-blue-dark">
@@ -805,7 +805,7 @@ export function AssetRegisterManager({
           </div>
 
           {showAll23FormFields && (
-            <div className="space-y-3 border-t border-slate-200 pt-3">
+            <div className="space-y-3 border-t border-td-border pt-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="text-xs text-td-muted">
                   會計科目
@@ -911,12 +911,12 @@ export function AssetRegisterManager({
             <h2 className="text-sm font-bold text-td-blue-dark">
               全公司所有財產（顯示 {rows.length} / 共 {register.length} 筆）
             </h2>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-td-border bg-td-line p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setTableViewMode('compact')}
                 className={`rounded-md px-3 py-1 font-semibold transition ${
-                  tableViewMode === 'compact' ? 'bg-white text-td-blue shadow-2xs' : 'text-slate-600'
+                  tableViewMode === 'compact' ? 'bg-white text-td-blue shadow-2xs' : 'text-td-muted'
                 }`}
               >
                 精簡
@@ -925,7 +925,7 @@ export function AssetRegisterManager({
                 type="button"
                 onClick={() => setTableViewMode('full23')}
                 className={`rounded-md px-3 py-1 font-semibold transition ${
-                  tableViewMode === 'full23' ? 'bg-white text-td-blue shadow-2xs' : 'text-slate-600'
+                  tableViewMode === 'full23' ? 'bg-white text-td-blue shadow-2xs' : 'text-td-muted'
                 }`}
               >
                 完整
@@ -949,7 +949,7 @@ export function AssetRegisterManager({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="快速搜尋..."
-              className="w-48 sm:w-56 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-td-blue focus:outline-none"
+              className="w-48 sm:w-56 rounded-lg border border-td-border bg-white px-3 py-1.5 text-xs text-td-ink placeholder:text-td-faint focus:border-td-blue focus:outline-none"
             />
             <button
               type="button"
@@ -978,7 +978,7 @@ export function AssetRegisterManager({
           {tableViewMode === 'compact' ? (
             <table className="w-full min-w-[1020px] text-sm">
               <thead>
-                <tr className="border-b border-td-border bg-slate-50/80 text-left align-top text-xs font-semibold text-slate-700">
+                <tr className="border-b border-td-border bg-td-subtle/80 text-left align-top text-xs font-semibold text-td-body">
                   <th className="py-2.5 pl-2 pr-3 w-40">
                     <div>財產編號</div>
                     <input
@@ -1011,7 +1011,7 @@ export function AssetRegisterManager({
                   </th>
                   <th className="py-2.5 pr-3 w-24">
                     <div>數量</div>
-                    <div className="mt-2 text-[11px] font-normal text-slate-400">帳載 / 實盤</div>
+                    <div className="mt-2 text-xs font-normal text-td-muted">帳載 / 實盤</div>
                   </th>
                   <th className="py-2.5 pr-3 w-40">
                     <div>保管部門</div>
@@ -1070,7 +1070,7 @@ export function AssetRegisterManager({
                 {rows.map((r) => {
                   const deptName = r.custodyDepartmentName ?? r.custodianDepartment;
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50/80">
+                    <tr key={r.id} className="hover:bg-td-subtle/80">
                       <td className="py-2.5 pl-2 pr-3 font-mono font-semibold text-td-blue-dark">
                         {r.tag}
                       </td>
@@ -1080,19 +1080,19 @@ export function AssetRegisterManager({
                           <div className="text-xs text-td-muted">{r.description}</div>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 text-xs text-slate-700">
+                      <td className="py-2.5 pr-3 text-xs text-td-body">
                         {r.itemKind || '—'}
                       </td>
                       <td className="py-2.5 pr-3 text-xs">
                         {r.quantity} / {r.physicalQuantity ?? r.quantity} {r.unit ?? ''}
                       </td>
-                      <td className="py-2.5 pr-3 text-xs font-medium text-slate-700">
+                      <td className="py-2.5 pr-3 text-xs font-medium text-td-body">
                         {deptName || '—'}
                       </td>
-                      <td className="py-2.5 pr-3 text-xs font-semibold text-slate-900">
+                      <td className="py-2.5 pr-3 text-xs font-semibold text-td-ink">
                         {r.custodianName}
                       </td>
-                      <td className="py-2.5 pr-3 text-xs text-slate-700">
+                      <td className="py-2.5 pr-3 text-xs text-td-body">
                         {r.location || '—'}
                       </td>
                       <td className="py-2.5 pr-3 text-xs">
@@ -1102,7 +1102,7 @@ export function AssetRegisterManager({
                               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                               : r.status === 'lent'
                                 ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                : 'bg-slate-100 text-slate-600'
+                                : 'bg-td-line text-td-muted'
                           }`}
                         >
                           {ASSET_STATUS_LABELS[r.status]}
@@ -1152,7 +1152,7 @@ export function AssetRegisterManager({
           ) : (
             <table className="w-full min-w-[2300px] text-xs">
               <thead>
-                <tr className="border-b border-td-border bg-slate-50 text-left align-top font-semibold text-slate-700">
+                <tr className="border-b border-td-border bg-td-subtle text-left align-top font-semibold text-td-body">
                   <th className="py-2.5 pl-2 pr-3 w-40">
                     <div>1.會計科目</div>
                     <MultiSelectFilter
@@ -1275,7 +1275,7 @@ export function AssetRegisterManager({
               </thead>
               <tbody className="divide-y divide-td-border">
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/80">
+                  <tr key={r.id} className="hover:bg-td-subtle/80">
                     <td className="py-2 pl-2 pr-3">{r.accountingSubject || '—'}</td>
                     <td className="py-2 pr-3">{ASSET_STATUS_LABELS[r.status]}</td>
                     <td className="py-2 pr-3 font-mono font-semibold text-td-blue-dark">{r.tag}</td>

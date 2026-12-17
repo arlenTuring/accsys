@@ -16,6 +16,7 @@ import {
 import type { PickerOptions } from '@/lib/custom-forms/queries';
 import type { FieldDef } from '@/lib/custom-forms/schema';
 import type { TableValue } from '@/lib/custom-forms/validate';
+import { Req } from '@/app/components/form-fields';
 import { amountText } from './submission-fields';
 
 type TableField = Extract<FieldDef, { type: 'table' }>;
@@ -785,7 +786,7 @@ export function BudgetPlanRequestEditor({
   return (
     <div className="space-y-6">
       {/* ==================== 第一步區塊：選擇預算申請對象（部門／專案）與基本資料 ==================== */}
-      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
+      <div className="rounded-xl border border-td-border bg-td-subtle p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-td-blue-dark">
             1. 預算申請對象
@@ -801,7 +802,7 @@ export function BudgetPlanRequestEditor({
             className={`flex flex-col items-start rounded-xl border p-4 text-left transition focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
               budgetScope === 'department'
                 ? 'border-td-blue bg-td-blue-light/70 ring-2 ring-td-blue/20'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                : 'border-td-border bg-white hover:border-td-border-strong hover:bg-td-subtle'
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
@@ -809,10 +810,10 @@ export function BudgetPlanRequestEditor({
                 指定部門預算
               </span>
               <span
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                className={`rounded px-2 py-0.5 text-xs font-semibold ${
                   budgetScope === 'department'
                     ? 'bg-td-blue text-white'
-                    : 'bg-slate-100 text-slate-600'
+                    : 'bg-td-line text-td-muted'
                 }`}
               >
                 部門預算
@@ -829,7 +830,7 @@ export function BudgetPlanRequestEditor({
             className={`flex flex-col items-start rounded-xl border p-4 text-left transition focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
               budgetScope === 'project'
                 ? 'border-td-blue bg-td-blue-light/70 ring-2 ring-td-blue/20'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                : 'border-td-border bg-white hover:border-td-border-strong hover:bg-td-subtle'
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
@@ -837,10 +838,10 @@ export function BudgetPlanRequestEditor({
                 建立新專案預算
               </span>
               <span
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                className={`rounded px-2 py-0.5 text-xs font-semibold ${
                   budgetScope === 'project'
                     ? 'bg-td-blue text-white'
-                    : 'bg-slate-100 text-slate-600'
+                    : 'bg-td-line text-td-muted'
                 }`}
               >
                 專案預算
@@ -864,7 +865,7 @@ export function BudgetPlanRequestEditor({
               htmlFor="bp-fiscal-year"
               className="block text-xs font-semibold text-td-blue-dark"
             >
-              預算年度 <span className="text-red-600">*</span>
+              預算年度 <Req />
             </label>
             <div className="mt-1.5 flex items-center gap-1.5">
               <input
@@ -874,9 +875,12 @@ export function BudgetPlanRequestEditor({
                 value={fiscalYear}
                 onChange={(e) => handleFiscalYearChange(e.target.value)}
                 placeholder={`如 ${currentRocYear}、${nextRocYear}`}
+                aria-required="true"
+                aria-invalid={!fiscalYearCheck.valid || Boolean(errors.fiscalYear) || undefined}
+                aria-describedby="bp-fiscal-year-status"
                 className={`w-full rounded-lg border px-3 py-2 text-base font-bold font-mono md:text-sm ${
                   fiscalYearCheck.valid && !errors.fiscalYear
-                    ? 'border-slate-300 bg-white text-td-blue-dark'
+                    ? 'border-td-border-strong bg-white text-td-blue-dark'
                     : 'border-red-500 bg-red-50 text-red-900'
                 }`}
               />
@@ -889,10 +893,10 @@ export function BudgetPlanRequestEditor({
                   key={q.yr}
                   type="button"
                   onClick={() => handleFiscalYearChange(q.yr)}
-                  className={`shrink-0 rounded-md border px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition ${
+                  className={`shrink-0 rounded-md border px-2 py-2 text-xs font-semibold whitespace-nowrap transition ${
                     fiscalYear.trim() === q.yr
                       ? 'border-td-blue bg-td-blue text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      : 'border-td-border-strong bg-white text-td-body hover:bg-td-line'
                   }`}
                 >
                   {q.yr}({q.tag})
@@ -900,7 +904,8 @@ export function BudgetPlanRequestEditor({
               ))}
             </div>
             <p
-              className={`mt-1 text-[11px] font-semibold ${
+              id="bp-fiscal-year-status"
+              className={`mt-1 text-xs font-semibold ${
                 fiscalYearCheck.valid ? 'text-emerald-700' : 'text-red-600'
               }`}
             >
@@ -915,14 +920,17 @@ export function BudgetPlanRequestEditor({
                 htmlFor="bp-target-dept"
                 className="block text-xs font-semibold text-td-blue-dark"
               >
-                選擇歸屬部門 <span className="text-red-600">*</span>
+                選擇歸屬部門 <Req />
               </label>
               <select
                 id="bp-target-dept"
                 value={targetDepartmentId}
                 onChange={(e) => handleDepartmentChange(e.target.value)}
+                aria-required="true"
+                aria-invalid={Boolean(errors.targetDepartmentId) || undefined}
+                aria-describedby={errors.targetDepartmentId ? 'bp-target-dept-error' : undefined}
                 className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
-                  errors.targetDepartmentId ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                  errors.targetDepartmentId ? 'border-red-500 bg-red-50' : 'border-td-border-strong'
                 }`}
               >
                 <option value="">請選擇部門</option>
@@ -933,7 +941,7 @@ export function BudgetPlanRequestEditor({
                 ))}
               </select>
               {errors.targetDepartmentId && (
-                <p className="mt-1 text-xs text-red-600">{errors.targetDepartmentId}</p>
+                <p id="bp-target-dept-error" className="mt-1 text-xs text-red-600">{errors.targetDepartmentId}</p>
               )}
             </div>
           ) : (
@@ -943,7 +951,7 @@ export function BudgetPlanRequestEditor({
                   htmlFor="bp-new-proj-code"
                   className="block text-xs font-semibold text-td-blue-dark"
                 >
-                  建立專案代號 <span className="text-red-600">*</span>
+                  建立專案代號 <Req />
                 </label>
                 <input
                   id="bp-new-proj-code"
@@ -954,32 +962,35 @@ export function BudgetPlanRequestEditor({
                   spellCheck={false}
                   onChange={(e) => handleNewProjectCodeChange(e.target.value)}
                   placeholder={`如 ${fiscalYear.trim() || nextRocYear}RD001、RV2701`}
+                  aria-required="true"
                   aria-invalid={
                     Boolean(errors.newProjectCode) ||
-                    (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid)
+                    (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid) ||
+                    undefined
                   }
+                  aria-describedby="bp-new-proj-code-status"
                   className={`mt-1.5 w-full rounded-lg border px-3 py-2 font-mono text-base font-bold uppercase md:text-sm ${
                     errors.newProjectCode ||
                     (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid)
                       ? 'border-red-500 bg-red-50 text-red-900 focus-visible:ring-red-500/40'
                       : projectCodeCheck.valid
                         ? 'border-emerald-500 bg-white text-td-blue-dark'
-                        : 'border-slate-300 bg-white text-td-blue-dark'
+                        : 'border-td-border-strong bg-white text-td-blue-dark'
                   }`}
                 />
                 {errors.newProjectCode ||
                 (projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid) ? (
-                  <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">
+                  <p id="bp-new-proj-code-status" role="alert" className="mt-1 text-xs font-semibold text-red-600">
                     {projectCodeCheck.status !== 'empty' && !projectCodeCheck.valid
                       ? projectCodeCheck.message
                       : errors.newProjectCode}
                   </p>
                 ) : projectCodeCheck.valid ? (
-                  <p role="status" className="mt-1 text-[11px] font-semibold text-emerald-700">
+                  <p id="bp-new-proj-code-status" role="status" className="mt-1 text-xs font-semibold text-emerald-700">
                     {projectCodeCheck.message}
                   </p>
                 ) : (
-                  <p className="mt-1 text-[11px] text-td-muted">
+                  <p id="bp-new-proj-code-status" className="mt-1 text-xs text-td-muted">
                     不可與過往或現有專案代號重複
                   </p>
                 )}
@@ -991,16 +1002,16 @@ export function BudgetPlanRequestEditor({
                     htmlFor="bp-new-proj-name"
                     className="block text-xs font-semibold text-td-blue-dark"
                   >
-                    新專案名稱 <span className="text-red-600">*</span>
+                    新專案名稱 <Req />
                   </label>
-                  <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[10px] font-semibold">
+                  <div className="inline-flex rounded-md border border-td-border bg-white p-0.5 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setFieldValue('newProjectKind', 'product')}
                       className={`rounded px-1.5 py-0.5 transition ${
                         newProjectKind === 'product'
                           ? 'bg-td-blue text-white'
-                          : 'text-slate-600 hover:text-td-blue-dark'
+                          : 'text-td-muted hover:text-td-blue-dark'
                       }`}
                     >
                       產品研發
@@ -1011,7 +1022,7 @@ export function BudgetPlanRequestEditor({
                       className={`rounded px-1.5 py-0.5 transition ${
                         newProjectKind === 'revenue'
                           ? 'bg-td-blue text-white'
-                          : 'text-slate-600 hover:text-td-blue-dark'
+                          : 'text-td-muted hover:text-td-blue-dark'
                       }`}
                     >
                       客戶營收
@@ -1025,12 +1036,15 @@ export function BudgetPlanRequestEditor({
                   maxLength={120}
                   onChange={(e) => handleNewProjectNameChange(e.target.value)}
                   placeholder="輸入新專案名稱"
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.newProjectName) || undefined}
+                  aria-describedby={errors.newProjectName ? 'bp-new-proj-name-error' : undefined}
                   className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
-                    errors.newProjectName ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                    errors.newProjectName ? 'border-red-500 bg-red-50' : 'border-td-border-strong'
                   }`}
                 />
                 {errors.newProjectName && (
-                  <p className="mt-1 text-xs text-red-600">{errors.newProjectName}</p>
+                  <p id="bp-new-proj-name-error" className="mt-1 text-xs text-red-600">{errors.newProjectName}</p>
                 )}
               </div>
             </>
@@ -1042,14 +1056,17 @@ export function BudgetPlanRequestEditor({
               htmlFor="bp-owner-emp"
               className="block text-xs font-semibold text-td-blue-dark"
             >
-              預算負責人（納入簽核流程） <span className="text-red-600">*</span>
+              預算負責人（納入簽核流程） <Req />
             </label>
             <select
               id="bp-owner-emp"
               value={ownerEmployeeId}
               onChange={(e) => setFieldValue('ownerEmployeeId', e.target.value)}
+              aria-required="true"
+              aria-invalid={Boolean(errors.ownerEmployeeId) || undefined}
+              aria-describedby={errors.ownerEmployeeId ? 'bp-owner-emp-error' : undefined}
               className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
-                errors.ownerEmployeeId ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                errors.ownerEmployeeId ? 'border-red-500 bg-red-50' : 'border-td-border-strong'
               }`}
             >
               <option value="">請選擇預算負責人</option>
@@ -1084,7 +1101,7 @@ export function BudgetPlanRequestEditor({
               )}
             </select>
             {errors.ownerEmployeeId && (
-              <p className="mt-1 text-xs text-red-600">{errors.ownerEmployeeId}</p>
+              <p id="bp-owner-emp-error" className="mt-1 text-xs text-red-600">{errors.ownerEmployeeId}</p>
             )}
           </div>
 
@@ -1094,7 +1111,7 @@ export function BudgetPlanRequestEditor({
               htmlFor="bp-plan-title"
               className="block text-xs font-semibold text-td-blue-dark"
             >
-              預算申請名稱 <span className="text-red-600">*</span>
+              預算申請名稱 <Req />
             </label>
             <input
               id="bp-plan-title"
@@ -1102,12 +1119,15 @@ export function BudgetPlanRequestEditor({
               value={planTitle}
               onChange={(e) => setFieldValue('planTitle', e.target.value)}
               placeholder={`例如：${fiscalYear || nextRocYear} 年度「${unitDisplayName}」預算申請單`}
+              aria-required="true"
+              aria-invalid={Boolean(errors.planTitle) || undefined}
+              aria-describedby={errors.planTitle ? 'bp-plan-title-error' : undefined}
               className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-sm ${
-                errors.planTitle ? 'border-red-500 bg-red-50' : 'border-slate-300'
+                errors.planTitle ? 'border-red-500 bg-red-50' : 'border-td-border-strong'
               }`}
             />
             {errors.planTitle && (
-              <p className="mt-1 text-xs text-red-600">{errors.planTitle}</p>
+              <p id="bp-plan-title-error" className="mt-1 text-xs text-red-600">{errors.planTitle}</p>
             )}
           </div>
 
@@ -1125,7 +1145,7 @@ export function BudgetPlanRequestEditor({
               value={reason}
               onChange={(e) => setFieldValue('reason', e.target.value)}
               placeholder="選填說明"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-td-blue-dark md:text-sm"
+              className="mt-1.5 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base text-td-blue-dark md:text-sm"
             />
           </div>
         </div>
@@ -1162,7 +1182,7 @@ export function BudgetPlanRequestEditor({
                 setFieldValue('codePattern', nextPattern);
                 applyFormatAndRecompute({ pattern: nextPattern });
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
+              className="mt-1.5 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
             >
               {BUDGET_CODE_PATTERN_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1187,7 +1207,7 @@ export function BudgetPlanRequestEditor({
                 setFieldValue('codeSeparator', nextSep);
                 applyFormatAndRecompute({ separatorKey: nextSep });
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
+              className="mt-1.5 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base font-medium text-td-blue-dark md:text-xs"
             >
               {BUDGET_CODE_SEPARATOR_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1214,7 +1234,7 @@ export function BudgetPlanRequestEditor({
                 applyFormatAndRecompute({ prefix: nextPfx });
               }}
               placeholder="留空或輸入如 BG"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-base text-td-blue-dark md:text-xs"
+              className="mt-1.5 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 font-mono text-base text-td-blue-dark md:text-xs"
             />
           </div>
         </div>
@@ -1222,7 +1242,7 @@ export function BudgetPlanRequestEditor({
 
       {/* ==================== 第三步區塊：會計科目的組合新增與預算編列明細 ==================== */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-[#F8FAFC] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-td-subtle px-4 py-3">
           <div>
             <h3 className="text-sm font-bold text-td-blue-dark">
               3. 會計科目與預算編列
@@ -1243,7 +1263,7 @@ export function BudgetPlanRequestEditor({
             <button
               type="button"
               onClick={() => loadPresetSubjects('full')}
-              className="btn-ghost !min-h-8 border border-slate-200 bg-white !px-3 !py-1.5 text-xs"
+              className="btn-ghost !min-h-8 border border-td-border bg-white !px-3 !py-1.5 text-xs"
             >
               載入全部標準科目（{availableAccountCategories.length} 項）
             </button>
@@ -1276,34 +1296,34 @@ export function BudgetPlanRequestEditor({
         )}
 
         {/* 桌機版高密度會計科目組合編列表格 (md 以上顯示) */}
-        <div className="hidden overflow-x-auto rounded-xl border border-slate-200 shadow-2xs md:block">
+        <div className="hidden overflow-x-auto rounded-xl border border-td-border shadow-2xs md:block">
           <table className="w-full min-w-[880px] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#0F2D5C] text-left font-semibold text-white">
+              <tr className="border-b border-td-border bg-[#0F2D5C] text-left font-semibold text-white">
                 <th className="w-20 border-r border-slate-600 px-2.5 py-2.5 text-center whitespace-nowrap">
                   拖拉／序號
                 </th>
                 <th className="w-44 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
-                  展開後唯一預算代碼 *
+                  展開後唯一預算代碼 <Req />
                 </th>
                 <th className="w-56 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
-                  標準會計科目快選／代碼 *
+                  標準會計科目快選／代碼 <Req />
                 </th>
                 <th className="w-48 border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
-                  預算項次名目（科目名稱）*
+                  預算項次名目（科目名稱） <Req />
                 </th>
                 <th className="w-40 border-r border-slate-600 bg-blue-950 px-3 py-2.5 text-right whitespace-nowrap">
-                  申請年度預算金額 (NT$) *
+                  申請年度預算金額 (NT$) <Req />
                 </th>
                 <th className="min-w-[200px] border-r border-slate-600 px-3 py-2.5 whitespace-nowrap">
-                  科目定義與用途說明 *
+                  科目定義與用途說明 <Req />
                 </th>
                 <th className="w-14 px-2 py-2.5 text-center whitespace-nowrap">
                   刪除
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 bg-white">
+            <tbody className="divide-y divide-td-border bg-white">
               {rows.map((row, idx) => {
                 const isDragged = draggedIdx === idx;
                 const isDragOver = dragOverIdx === idx && draggedIdx !== idx;
@@ -1337,16 +1357,16 @@ export function BudgetPlanRequestEditor({
                       hasRowDup
                         ? 'bg-red-50/80 hover:bg-red-50'
                         : isDragged
-                          ? 'bg-blue-50 opacity-45'
+                          ? 'bg-td-blue-light opacity-45'
                           : isDragOver
-                            ? 'border-t-2 border-t-td-blue bg-blue-50/40'
+                            ? 'border-t-2 border-t-td-blue bg-td-blue-light/40'
                             : idx % 2 === 0
-                              ? 'bg-white hover:bg-slate-50/80'
-                              : 'bg-slate-50/40 hover:bg-slate-50/80'
+                              ? 'bg-white hover:bg-td-subtle/80'
+                              : 'bg-td-subtle/40 hover:bg-td-subtle/80'
                     }`}
                   >
                     {/* 1. 拖拉與上下排序 */}
-                    <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-500">
+                    <td className="border-r border-td-border px-2 py-2 text-center font-mono text-td-muted">
                       <div className="flex items-center justify-center gap-1">
                         <span
                           className="cursor-grab select-none text-sm text-td-muted hover:text-td-blue active:cursor-grabbing"
@@ -1354,7 +1374,7 @@ export function BudgetPlanRequestEditor({
                         >
                           ⠿
                         </span>
-                        <span className="font-bold text-slate-700">
+                        <span className="font-bold text-td-body">
                           #{idx + 1}
                         </span>
                         <div className="ml-0.5 flex flex-col">
@@ -1363,7 +1383,7 @@ export function BudgetPlanRequestEditor({
                             onClick={() => moveRow(idx, -1)}
                             disabled={idx === 0}
                             aria-label={`第 ${idx + 1} 列上移`}
-                            className="leading-none text-[9px] text-td-muted hover:text-td-blue disabled:opacity-25"
+                            className="leading-none text-xs text-td-muted hover:text-td-blue disabled:opacity-25"
                           >
                             ▲
                           </button>
@@ -1372,7 +1392,7 @@ export function BudgetPlanRequestEditor({
                             onClick={() => moveRow(idx, 1)}
                             disabled={idx === rows.length - 1}
                             aria-label={`第 ${idx + 1} 列下移`}
-                            className="leading-none text-[9px] text-td-muted hover:text-td-blue disabled:opacity-25"
+                            className="leading-none text-xs text-td-muted hover:text-td-blue disabled:opacity-25"
                           >
                             ▼
                           </button>
@@ -1382,8 +1402,8 @@ export function BudgetPlanRequestEditor({
 
                     {/* 2. 展開後唯一預算代碼 */}
                     <td
-                      className={`border-r border-slate-200 p-2 align-middle ${
-                        hasRowDup || codeErr ? 'bg-red-50/90' : 'bg-blue-50/20'
+                      className={`border-r border-td-border p-2 align-middle ${
+                        hasRowDup || codeErr ? 'bg-red-50/90' : 'bg-td-blue-light/20'
                       }`}
                     >
                       <input
@@ -1393,6 +1413,9 @@ export function BudgetPlanRequestEditor({
                           updateRowCell(idx, 'code', e.target.value.trim().toUpperCase())
                         }
                         aria-label={`第 ${idx + 1} 列 預算代碼`}
+                        aria-required="true"
+                        aria-invalid={hasRowDup || Boolean(codeErr) || undefined}
+                        aria-describedby={hasRowDup || codeErr ? `bp-row-${idx}-code-error` : undefined}
                         className={`w-full rounded border px-2.5 py-1.5 font-mono text-xs font-bold ${
                           hasRowDup || codeErr
                             ? 'border-red-400 bg-white text-red-700'
@@ -1400,29 +1423,31 @@ export function BudgetPlanRequestEditor({
                         }`}
                       />
                       {existingNotice && !hasRowDup && (
-                        <p className="mt-1 text-[10px] font-medium text-amber-700">
+                        <p className="mt-1 text-xs font-medium text-amber-700">
                           {existingNotice}
                         </p>
                       )}
                       {(hasRowDup || codeErr) && (
-                        <p className="mt-1 text-[11px] font-semibold text-red-600">
+                        <p id={`bp-row-${idx}-code-error`} className="mt-1 text-xs font-semibold text-red-600">
                           {codeErr || rowDupErrors.join('；')}
                         </p>
                       )}
                     </td>
 
                     {/* 3. 標準會計科目快選 */}
-                    <td className="border-r border-slate-200 p-2 align-middle">
+                    <td className="border-r border-td-border p-2 align-middle">
                       <select
                         value={String(row.itemCode ?? 'SE17')}
                         onChange={(e) =>
                           handleRowItemCodeChange(idx, e.target.value)
                         }
                         aria-label={`第 ${idx + 1} 列 標準會計科目`}
+                        aria-required="true"
+                        aria-invalid={hasRowDup || undefined}
                         className={`w-full rounded border bg-white px-2 py-1.5 font-mono text-xs font-semibold ${
                           hasRowDup
                             ? 'border-red-400 text-red-700'
-                            : 'border-slate-300 text-td-blue'
+                            : 'border-td-border-strong text-td-blue'
                         }`}
                       >
                         {availableAccountCategories.map((c) => (
@@ -1434,7 +1459,7 @@ export function BudgetPlanRequestEditor({
                     </td>
 
                     {/* 4. 預算項次名目（科目名稱） */}
-                    <td className="border-r border-slate-200 p-2 align-middle">
+                    <td className="border-r border-td-border p-2 align-middle">
                       <input
                         type="text"
                         value={String(row.category ?? '')}
@@ -1442,19 +1467,22 @@ export function BudgetPlanRequestEditor({
                           updateRowCell(idx, 'category', e.target.value)
                         }
                         aria-label={`第 ${idx + 1} 列 科目名稱`}
+                        aria-required="true"
+                        aria-invalid={Boolean(catErr) || hasRowDup || undefined}
+                        aria-describedby={catErr ? `bp-row-${idx}-cat-error` : undefined}
                         className={`w-full rounded border bg-white px-2.5 py-1.5 text-xs font-semibold ${
                           catErr || hasRowDup
                             ? 'border-red-400 text-red-900'
-                            : 'border-slate-300 text-td-blue-dark'
+                            : 'border-td-border-strong text-td-blue-dark'
                         }`}
                       />
                       {catErr && (
-                        <p className="mt-1 text-[11px] text-red-600">{catErr}</p>
+                        <p id={`bp-row-${idx}-cat-error`} className="mt-1 text-xs text-red-600">{catErr}</p>
                       )}
                     </td>
 
                     {/* 5. 申請年度預算金額 */}
-                    <td className="border-r border-slate-200 bg-blue-50/30 p-2 align-middle">
+                    <td className="border-r border-td-border bg-td-blue-light/30 p-2 align-middle">
                       <input
                         type="text"
                         inputMode="decimal"
@@ -1464,6 +1492,9 @@ export function BudgetPlanRequestEditor({
                         }
                         placeholder="請輸入金額"
                         aria-label={`第 ${idx + 1} 列 申請年度預算金額`}
+                        aria-required="true"
+                        aria-invalid={Boolean(amtErr) || undefined}
+                        aria-describedby={amtErr ? `bp-row-${idx}-amt-error` : undefined}
                         className={`w-full rounded border bg-white px-2.5 py-1.5 text-right font-mono text-xs font-bold tabular-nums ${
                           amtErr
                             ? 'border-red-500 bg-red-50 text-red-900'
@@ -1471,14 +1502,14 @@ export function BudgetPlanRequestEditor({
                         }`}
                       />
                       {amtErr && (
-                        <p className="mt-1 text-right text-[11px] text-red-600">
+                        <p id={`bp-row-${idx}-amt-error`} className="mt-1 text-right text-xs text-red-600">
                           {amtErr}
                         </p>
                       )}
                     </td>
 
                     {/* 6. 科目定義與用途說明 */}
-                    <td className="border-r border-slate-200 p-2 align-middle">
+                    <td className="border-r border-td-border p-2 align-middle">
                       <input
                         type="text"
                         value={String(row.description ?? '')}
@@ -1487,14 +1518,17 @@ export function BudgetPlanRequestEditor({
                         }
                         placeholder="請填寫該會計科目預算用途或細項說明"
                         aria-label={`第 ${idx + 1} 列 科目定義與用途說明`}
+                        aria-required="true"
+                        aria-invalid={Boolean(descErr) || undefined}
+                        aria-describedby={descErr ? `bp-row-${idx}-desc-error` : undefined}
                         className={`w-full rounded border bg-white px-2.5 py-1.5 text-xs ${
                           descErr
                             ? 'border-red-500 bg-red-50'
-                            : 'border-slate-300 text-slate-700'
+                            : 'border-td-border-strong text-td-body'
                         }`}
                       />
                       {descErr && (
-                        <p className="mt-1 text-[11px] text-red-600">{descErr}</p>
+                        <p id={`bp-row-${idx}-desc-error`} className="mt-1 text-xs text-red-600">{descErr}</p>
                       )}
                     </td>
 
@@ -1515,11 +1549,11 @@ export function BudgetPlanRequestEditor({
               })}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-td-blue-dark">
-                <td colSpan={4} className="border-r border-slate-300 px-3 py-2.5 text-right">
+              <tr className="border-t-2 border-td-border-strong bg-td-line font-bold text-td-blue-dark">
+                <td colSpan={4} className="border-r border-td-border-strong px-3 py-2.5 text-right">
                   合計（共 {rows.length} 個會計科目項次）
                 </td>
-                <td className="border-r border-slate-300 bg-blue-100/70 px-3 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark whitespace-nowrap">
+                <td className="border-r border-td-border-strong bg-blue-100/70 px-3 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark whitespace-nowrap">
                   NT$ {amountText(totalAmount)}
                 </td>
                 <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-td-muted">
@@ -1548,10 +1582,10 @@ export function BudgetPlanRequestEditor({
                 className={`rounded-xl border p-3.5 space-y-3 ${
                   hasRowDup
                     ? 'border-red-300 bg-red-50/60'
-                    : 'border-slate-200 bg-white'
+                    : 'border-td-border bg-white'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div className="flex items-center justify-between gap-2 border-b border-td-line pb-2">
                   <div className="flex items-center gap-2">
                     <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-xs font-bold text-td-blue">
                       #{idx + 1}
@@ -1565,7 +1599,7 @@ export function BudgetPlanRequestEditor({
                       type="button"
                       onClick={() => moveRow(idx, -1)}
                       disabled={idx === 0}
-                      className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-30"
+                      className="rounded border border-td-border px-2 py-1 text-xs disabled:opacity-30"
                     >
                       ▲
                     </button>
@@ -1573,7 +1607,7 @@ export function BudgetPlanRequestEditor({
                       type="button"
                       onClick={() => moveRow(idx, 1)}
                       disabled={idx === rows.length - 1}
-                      className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-30"
+                      className="rounded border border-td-border px-2 py-1 text-xs disabled:opacity-30"
                     >
                       ▼
                     </button>
@@ -1591,15 +1625,21 @@ export function BudgetPlanRequestEditor({
 
                 <div className="space-y-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-td-muted">
-                      標準會計科目快選 *
+                    <label
+                      htmlFor={`bp-mobile-${idx}-item`}
+                      className="block text-xs font-semibold text-td-muted"
+                    >
+                      標準會計科目快選 <Req />
                     </label>
                     <select
+                      id={`bp-mobile-${idx}-item`}
                       value={String(row.itemCode ?? 'SE17')}
                       onChange={(e) =>
                         handleRowItemCodeChange(idx, e.target.value)
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-td-blue-dark"
+                      aria-required="true"
+                      aria-invalid={hasRowDup || undefined}
+                      className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base font-medium text-td-blue-dark"
                     >
                       {availableAccountCategories.map((c) => (
                         <option key={c.itemCode} value={c.itemCode}>
@@ -1611,10 +1651,14 @@ export function BudgetPlanRequestEditor({
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-semibold text-td-muted">
-                        展開後唯一預算代碼 *
+                      <label
+                        htmlFor={`bp-mobile-${idx}-code`}
+                        className="block text-xs font-semibold text-td-muted"
+                      >
+                        展開後唯一預算代碼 <Req />
                       </label>
                       <input
+                        id={`bp-mobile-${idx}-code`}
                         type="text"
                         value={String(row.code ?? '')}
                         onChange={(e) =>
@@ -1624,38 +1668,52 @@ export function BudgetPlanRequestEditor({
                             e.target.value.trim().toUpperCase()
                           )
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-base font-bold text-td-blue-dark"
+                        aria-required="true"
+                        aria-invalid={hasRowDup || Boolean(codeErr) || undefined}
+                        aria-describedby={hasRowDup || codeErr ? `bp-mobile-${idx}-code-error` : undefined}
+                        className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 font-mono text-base font-bold text-td-blue-dark"
                       />
                       {(hasRowDup || codeErr) && (
-                        <p className="mt-1 text-xs text-red-600">
+                        <p id={`bp-mobile-${idx}-code-error`} className="mt-1 text-xs text-red-600">
                           {codeErr || rowDupErrors.join('；')}
                         </p>
                       )}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-td-muted">
-                        預算項次名目（科目名稱）*
+                      <label
+                        htmlFor={`bp-mobile-${idx}-cat`}
+                        className="block text-xs font-semibold text-td-muted"
+                      >
+                        預算項次名目（科目名稱） <Req />
                       </label>
                       <input
+                        id={`bp-mobile-${idx}-cat`}
                         type="text"
                         value={String(row.category ?? '')}
                         onChange={(e) =>
                           updateRowCell(idx, 'category', e.target.value)
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-td-blue-dark"
+                        aria-required="true"
+                        aria-invalid={Boolean(catErr) || hasRowDup || undefined}
+                        aria-describedby={catErr ? `bp-mobile-${idx}-cat-error` : undefined}
+                        className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base font-semibold text-td-blue-dark"
                       />
                       {catErr && (
-                        <p className="mt-1 text-xs text-red-600">{catErr}</p>
+                        <p id={`bp-mobile-${idx}-cat-error`} className="mt-1 text-xs text-red-600">{catErr}</p>
                       )}
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-td-muted">
-                      申請年度預算金額 (NT$) *
+                    <label
+                      htmlFor={`bp-mobile-${idx}-amt`}
+                      className="block text-xs font-semibold text-td-muted"
+                    >
+                      申請年度預算金額 (NT$) <Req />
                     </label>
                     <input
+                      id={`bp-mobile-${idx}-amt`}
                       type="text"
                       inputMode="decimal"
                       value={String(row.annualBudgetAmount ?? '')}
@@ -1663,28 +1721,38 @@ export function BudgetPlanRequestEditor({
                         updateRowCell(idx, 'annualBudgetAmount', e.target.value)
                       }
                       placeholder="請輸入金額"
+                      aria-required="true"
+                      aria-invalid={Boolean(amtErr) || undefined}
+                      aria-describedby={amtErr ? `bp-mobile-${idx}-amt-error` : undefined}
                       className="mt-1 w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-right font-mono text-base font-bold tabular-nums text-td-blue-dark"
                     />
                     {amtErr && (
-                      <p className="mt-1 text-xs text-red-600">{amtErr}</p>
+                      <p id={`bp-mobile-${idx}-amt-error`} className="mt-1 text-xs text-red-600">{amtErr}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-td-muted">
-                      科目定義與用途說明 *
+                    <label
+                      htmlFor={`bp-mobile-${idx}-desc`}
+                      className="block text-xs font-semibold text-td-muted"
+                    >
+                      科目定義與用途說明 <Req />
                     </label>
                     <input
+                      id={`bp-mobile-${idx}-desc`}
                       type="text"
                       value={String(row.description ?? '')}
                       onChange={(e) =>
                         updateRowCell(idx, 'description', e.target.value)
                       }
                       placeholder="請填寫預算用途說明"
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-800"
+                      aria-required="true"
+                      aria-invalid={Boolean(descErr) || undefined}
+                      aria-describedby={descErr ? `bp-mobile-${idx}-desc-error` : undefined}
+                      className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-base text-td-ink"
                     />
                     {descErr && (
-                      <p className="mt-1 text-xs text-red-600">{descErr}</p>
+                      <p id={`bp-mobile-${idx}-desc-error`} className="mt-1 text-xs text-red-600">{descErr}</p>
                     )}
                   </div>
                 </div>

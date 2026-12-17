@@ -160,7 +160,7 @@ export function EmailApprovalClient({
   if (autoClose && completedResult) {
     return (
       <div className="min-h-screen bg-slate-900/60 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden text-center p-6 space-y-4">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden text-center p-6 space-y-4">
           <div
             className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl font-bold ${
               isApproveDone
@@ -171,13 +171,13 @@ export function EmailApprovalClient({
             {isApproveDone ? '✓' : '↩'}
           </div>
           <div className="space-y-1">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
               TURING DRIVE · 郵件內直接簽核完成（免登入系統）
             </div>
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-td-ink">
               {isApproveDone ? '已完成單據核准' : '已完成單據退回'}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-td-muted">
               {summary.formLabel}（{summary.caseNumber}）
             </p>
           </div>
@@ -205,12 +205,12 @@ export function EmailApprovalClient({
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6 px-3 sm:px-6 flex justify-center items-start">
+    <div className="min-h-screen bg-td-line py-6 px-3 sm:px-6 flex justify-center items-start">
       {/* Standalone Email View Card (matches the exact 1080px email template layout, never jumps to ACCSYS main app) */}
-      <div className="w-full max-w-[1080px] bg-white border border-slate-200 rounded-[14px] shadow-sm overflow-hidden">
+      <div className="w-full max-w-[1080px] bg-white border border-td-border rounded-[14px] shadow-sm overflow-hidden">
         {/* Email Header */}
         <div className="bg-[#1e40af] px-6 py-4 text-white">
-          <div className="text-[11px] font-bold tracking-wider uppercase opacity-90">
+          <div className="text-xs font-bold tracking-wider uppercase opacity-90">
             TURING DRIVE · ACCSYS 系統通知
           </div>
           <div className="text-lg font-bold mt-1">
@@ -219,30 +219,30 @@ export function EmailApprovalClient({
           </div>
         </div>
 
-        <div className="p-6 text-slate-800 text-sm leading-relaxed space-y-4">
+        <div className="p-6 text-td-ink text-sm leading-relaxed space-y-4">
           <p className="m-0">
             <strong>{approverName}</strong> 您好：
           </p>
 
           {/* 單據摘要區 */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px]">
+          <div className="rounded-xl border border-td-border bg-td-subtle p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
             <div>
-              <span className="text-slate-500">單據類型：</span>
-              <span className="font-semibold text-slate-900">{summary.formLabel}</span>
+              <span className="text-td-muted">單據類型：</span>
+              <span className="font-semibold text-td-ink">{summary.formLabel}</span>
             </div>
             <div>
-              <span className="text-slate-500">單據案號：</span>
-              <span className="font-mono font-bold text-slate-900">{summary.caseNumber}</span>
+              <span className="text-td-muted">單據案號：</span>
+              <span className="font-mono font-bold text-td-ink">{summary.caseNumber}</span>
             </div>
             <div>
-              <span className="text-slate-500">申請人員：</span>
-              <span className="font-medium text-slate-800">
+              <span className="text-td-muted">申請人員：</span>
+              <span className="font-medium text-td-ink">
                 {summary.applicantName}（{summary.departmentName}）
               </span>
             </div>
             {summary.totalAmountText && (
               <div>
-                <span className="text-slate-500">申請總額：</span>
+                <span className="text-td-muted">申請總額：</span>
                 <span className="font-mono font-bold text-emerald-700">
                   {summary.totalAmountText}
                 </span>
@@ -252,18 +252,18 @@ export function EmailApprovalClient({
 
           {/* 單據欄位明細 */}
           {summary.fields.length > 0 && (
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <div className="bg-[#F8FAFC] px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
+            <div className="border border-td-border rounded-xl overflow-hidden">
+              <div className="bg-td-subtle px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
                 單據欄位明細（{summary.formLabel} · {summary.caseNumber}）
               </div>
-              <table className="w-full border-collapse text-[13px]">
+              <table className="w-full border-collapse text-sm">
                 <tbody>
                   {summary.fields.map((f, idx) => (
-                    <tr key={`${f.label}-${idx}`} className="border-b border-slate-100 last:border-b-0">
-                      <td className="px-4 py-2.5 text-slate-500 w-[135px] align-top font-medium">
+                    <tr key={`${f.label}-${idx}`} className="border-b border-td-line last:border-b-0">
+                      <td className="px-4 py-2.5 text-td-muted w-[135px] align-top font-medium">
                         {f.label}
                       </td>
-                      <td className="px-4 py-2.5 text-slate-900 break-words whitespace-pre-wrap">
+                      <td className="px-4 py-2.5 text-td-ink break-words whitespace-pre-wrap">
                         {f.value}
                       </td>
                     </tr>
@@ -275,21 +275,21 @@ export function EmailApprovalClient({
 
           {/* 動態表格／品項明細 */}
           {summary.tables.map((t, tIdx) => (
-            <div key={`${t.title}-${tIdx}`} className="border border-slate-200 rounded-xl overflow-hidden">
-              <div className="bg-[#F8FAFC] px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
+            <div key={`${t.title}-${tIdx}`} className="border border-td-border rounded-xl overflow-hidden">
+              <div className="bg-td-subtle px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
                 {t.title}（共 {t.rows.length} 筆）
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-100">
-                      <th className="px-2.5 py-2 text-left text-slate-600 border-b border-slate-200 w-9">
+                    <tr className="bg-td-line">
+                      <th className="px-2.5 py-2 text-left text-td-muted border-b border-td-border w-9">
                         #
                       </th>
                       {t.headers.map((h, hIdx) => (
                         <th
                           key={`${h.label}-${hIdx}`}
-                          className={`px-2.5 py-2 text-slate-600 border-b border-slate-200 ${
+                          className={`px-2.5 py-2 text-td-muted border-b border-td-border ${
                             h.align === 'right' ? 'text-right' : 'text-left'
                           }`}
                         >
@@ -300,14 +300,14 @@ export function EmailApprovalClient({
                   </thead>
                   <tbody>
                     {t.rows.map((row, rIdx) => (
-                      <tr key={rIdx} className="border-b border-slate-100 last:border-b-0">
-                        <td className="px-2.5 py-2 text-slate-400 font-mono">{rIdx + 1}</td>
+                      <tr key={rIdx} className="border-b border-td-line last:border-b-0">
+                        <td className="px-2.5 py-2 text-td-muted font-mono">{rIdx + 1}</td>
                         {row.map((cell, cIdx) => {
                           const align = t.headers[cIdx]?.align ?? 'left';
                           return (
                             <td
                               key={cIdx}
-                              className={`px-2.5 py-2 text-slate-800 ${
+                              className={`px-2.5 py-2 text-td-ink ${
                                 align === 'right' ? 'text-right font-mono' : 'text-left'
                               }`}
                             >
@@ -320,14 +320,14 @@ export function EmailApprovalClient({
                   </tbody>
                   {t.totalValue && (
                     <tfoot>
-                      <tr className="bg-slate-50 border-t border-slate-200">
+                      <tr className="bg-td-subtle border-t border-td-border">
                         <td
                           colSpan={t.headers.length}
-                          className="px-2.5 py-2.5 text-right font-bold text-slate-600"
+                          className="px-2.5 py-2.5 text-right font-bold text-td-muted"
                         >
                           {t.totalLabel ?? '合計金額'}
                         </td>
-                        <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900 text-[13px]">
+                        <td className="px-2.5 py-2.5 text-right font-mono font-bold text-td-ink text-sm">
                           {t.totalValue}
                         </td>
                       </tr>
@@ -340,8 +340,8 @@ export function EmailApprovalClient({
 
           {/* 簽核流程進度（簽核完成後即時更新狀態徽章） */}
           {summary.steps.length > 0 && (
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <div className="bg-[#F8FAFC] px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
+            <div className="border border-td-border rounded-xl overflow-hidden">
+              <div className="bg-td-subtle px-4 py-2.5 border-b border-td-border font-semibold text-xs text-td-muted">
                 簽核流程進度
               </div>
               <table className="w-full border-collapse text-xs">
@@ -357,32 +357,32 @@ export function EmailApprovalClient({
                     return (
                       <tr
                         key={st.stepOrder}
-                        className={`border-b border-slate-100 last:border-b-0 ${
-                          effectiveIsCurrent ? 'bg-blue-50/70' : ''
+                        className={`border-b border-td-line last:border-b-0 ${
+                          effectiveIsCurrent ? 'bg-td-blue-light/70' : ''
                         }`}
                       >
-                        <td className="px-3.5 py-2.5 text-slate-500 w-[72px] font-semibold">
+                        <td className="px-3.5 py-2.5 text-td-muted w-[72px] font-semibold">
                           第 {st.stepOrder} 關
                         </td>
-                        <td className="px-3.5 py-2.5 text-slate-900 font-semibold">
+                        <td className="px-3.5 py-2.5 text-td-ink font-semibold">
                           {st.stepLabel}
                         </td>
-                        <td className="px-3.5 py-2.5 text-slate-700">{st.approverName}</td>
+                        <td className="px-3.5 py-2.5 text-td-body">{st.approverName}</td>
                         <td className="px-3.5 py-2.5 text-right">
                           {effectiveStatus === 'approved' ? (
-                            <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                            <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                               ✓ 已核准
                             </span>
                           ) : effectiveStatus === 'returned' ? (
-                            <span className="inline-block bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                            <span className="inline-block bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                               ↩ 已退回
                             </span>
                           ) : effectiveIsCurrent ? (
-                            <span className="inline-block bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                            <span className="inline-block bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-0.5 rounded-full text-xs font-bold">
                               ● 目前關卡（待簽核）
                             </span>
                           ) : (
-                            <span className="inline-block bg-slate-100 text-slate-500 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                            <span className="inline-block bg-td-line text-td-muted px-2.5 py-0.5 rounded-full text-xs font-semibold">
                               待簽核
                             </span>
                           )}
@@ -452,7 +452,7 @@ export function EmailApprovalClient({
                   isApproveDone
                     ? 'bg-emerald-700 cursor-default'
                     : isReturnDone || !isStillPendingAtTokenStep
-                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                      ? 'bg-slate-300 text-td-muted cursor-not-allowed'
                       : 'bg-[#059669] hover:bg-emerald-700 cursor-pointer'
                 }`}
               >
@@ -487,7 +487,7 @@ export function EmailApprovalClient({
                   isReturnDone
                     ? 'bg-rose-700 text-white border-rose-700 cursor-default'
                     : isApproveDone || !isStillPendingAtTokenStep
-                      ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                      ? 'bg-td-line text-td-muted border-td-border cursor-not-allowed'
                       : 'bg-[#fff1f2] text-[#be123c] border-[#fda4af] hover:bg-rose-100 cursor-pointer'
                 }`}
               >
@@ -512,13 +512,13 @@ export function EmailApprovalClient({
                   value={returnReason}
                   onChange={(e) => setReturnReason(e.target.value)}
                   placeholder="請輸入退回修正原因..."
-                  className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-td-ink focus:border-rose-500 focus:outline-none"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowReturnInput(false)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-td-muted hover:bg-td-subtle"
                   >
                     取消
                   </button>
@@ -550,7 +550,7 @@ export function EmailApprovalClient({
                 <button
                   type="button"
                   onClick={() => window.close()}
-                  className="shrink-0 rounded-md border border-current px-2.5 py-1 text-[11px] font-bold hover:opacity-80 cursor-pointer"
+                  className="shrink-0 rounded-md border border-current px-2.5 py-1 text-xs font-bold hover:opacity-80 cursor-pointer"
                 >
                   關閉此視窗返回信箱
                 </button>
@@ -559,7 +559,7 @@ export function EmailApprovalClient({
           </div>
         </div>
 
-        <div className="bg-slate-50 px-6 py-3 text-slate-500 text-xs border-t border-slate-200">
+        <div className="bg-td-subtle px-6 py-3 text-td-muted text-xs border-t border-td-border">
           此信件由 台灣智慧駕駛股份有限公司 (TURING DRIVE) ACCSYS 系統自動發送，請勿直接回覆。
         </div>
       </div>

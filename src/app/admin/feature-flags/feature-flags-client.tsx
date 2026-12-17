@@ -237,7 +237,7 @@ export function FeatureFlagsClient({
           type="button"
           onClick={handleResetDefaults}
           disabled={pendingKey !== null || applyingLicense}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
+          className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-xs font-semibold text-td-body shadow-2xs transition hover:bg-td-subtle disabled:opacity-50"
         >
           {pendingKey === 'RESET'
             ? '恢復預設中…'
@@ -310,7 +310,7 @@ export function FeatureFlagsClient({
 
           <div className="grid gap-3 sm:grid-cols-2 rounded-md bg-white/8 p-3.5 ring-1 ring-white/15">
             <div>
-              <div className="text-xs text-slate-300">生效開始日</div>
+              <div className="text-xs text-td-muted">生效開始日</div>
               <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-white">
                 {license.startsAt} 起
               </div>
@@ -326,7 +326,7 @@ export function FeatureFlagsClient({
           </div>
 
           <div className="rounded-md bg-black/25 px-3.5 py-3 ring-1 ring-white/10">
-            <div className="mb-1.5 flex items-center justify-between text-xs text-slate-300">
+            <div className="mb-1.5 flex items-center justify-between text-xs text-td-muted">
               <span>系統授權金鑰</span>
               <button
                 type="button"
@@ -364,7 +364,7 @@ export function FeatureFlagsClient({
               }}
               placeholder="例如：ACCSYS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
               aria-label="系統授權碼輸入框"
-              className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 font-mono text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+              className="h-9 w-full rounded-md border border-td-border-strong bg-white px-3 py-1.5 font-mono text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
             />
           </div>
 
@@ -398,7 +398,7 @@ export function FeatureFlagsClient({
             value={searchKw}
             onChange={(e) => setSearchKw(e.target.value)}
             placeholder="搜尋功能名稱、說明或受保護路由…"
-            className="h-9 w-64 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+            className="h-9 w-64 rounded-md border border-td-border-strong bg-white px-3 py-1.5 text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
           />
           <select
             value={filterCategory}
@@ -406,7 +406,7 @@ export function FeatureFlagsClient({
               setFilterCategory(e.target.value as 'ALL' | FeatureFlagCategory)
             }
             aria-label="篩選功能分類"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
           >
             <option value="ALL">全部分類（共 {categories.length} 類）</option>
             {categories.map((cat) => (
@@ -427,7 +427,7 @@ export function FeatureFlagsClient({
               )
             }
             aria-label="篩選授權與開關狀態"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
           >
             <option value="ALL">全部功能（{stats.total}）</option>
             <option value="ENABLED">開啟中（{stats.enabledCount}）</option>
@@ -439,7 +439,7 @@ export function FeatureFlagsClient({
             </option>
           </select>
         </div>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-td-muted">
           顯示 {filteredDefs.length} / {FEATURE_FLAG_DEFINITIONS.length} 項功能
         </span>
       </section>
@@ -449,16 +449,16 @@ export function FeatureFlagsClient({
         {groupedDefs.map(([category, items]) => (
           <section
             key={category}
-            className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+            className="overflow-hidden rounded-xl border border-td-border bg-white shadow-2xs"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-5 py-3">
+            <div className="flex items-center justify-between border-b border-td-line bg-td-subtle/80 px-5 py-3">
               <h2 className="text-sm font-bold text-td-blue-dark">{category}</h2>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-td-muted">
                 共 {items.length} 項功能
               </span>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-td-line">
               {items.map((def) => {
                 const isLicensed = licensedSet.has(def.key);
                 const isEnabled = isLicensed && Boolean(flags[def.key]);
@@ -472,12 +472,12 @@ export function FeatureFlagsClient({
                         ? 'bg-rose-50/35'
                         : !isEnabled
                           ? 'bg-amber-50/25'
-                          : 'hover:bg-slate-50/70'
+                          : 'hover:bg-td-subtle/70'
                     }`}
                   >
                     <div className="min-w-[260px] flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-td-ink">
                           {def.title}
                         </span>
                         {isLicensed ? (
@@ -507,7 +507,7 @@ export function FeatureFlagsClient({
                         {def.affectedRoutes.map((route) => (
                           <code
                             key={route}
-                            className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-td-blue-dark"
+                            className="rounded bg-td-line px-1.5 py-0.5 font-mono text-xs text-td-blue-dark"
                           >
                             {route}
                           </code>
@@ -527,7 +527,7 @@ export function FeatureFlagsClient({
                             className={`rounded-full px-2.5 py-1 text-xs font-bold ${
                               isEnabled
                                 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                                : 'bg-slate-200 text-slate-700'
+                                : 'bg-slate-200 text-td-body'
                             }`}
                           >
                             {isEnabled ? '● 已開啟' : '○ 已手動關閉'}
@@ -584,13 +584,13 @@ export function FeatureFlagsClient({
 
       {/* Audit History Section */}
       {initialHistory.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3">
+        <section className="rounded-xl border border-td-border bg-white p-5 shadow-2xs space-y-3">
           <h2 className="text-sm font-bold text-td-blue-dark">
             最近授權碼套用與功能開關變更紀錄
           </h2>
-          <div className="overflow-x-auto rounded-lg border border-slate-100">
+          <div className="overflow-x-auto rounded-lg border border-td-line">
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600">
+              <thead className="bg-td-subtle text-td-muted">
                 <tr className="border-b text-left">
                   <th className="px-3 py-2 font-semibold">變更時間</th>
                   <th className="px-3 py-2 font-semibold">操作人員</th>
@@ -598,16 +598,16 @@ export function FeatureFlagsClient({
                   <th className="px-3 py-2 font-semibold">狀態</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-td-line">
                 {initialHistory.map((item) => (
                   <tr key={item.id}>
-                    <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">
+                    <td className="px-3 py-2 font-mono text-td-muted whitespace-nowrap">
                       {formatTaipeiDateTime(item.occurredAt)}
                     </td>
-                    <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
+                    <td className="px-3 py-2 font-medium text-td-ink whitespace-nowrap">
                       {item.actorName}
                     </td>
-                    <td className="px-3 py-2 text-slate-800">
+                    <td className="px-3 py-2 text-td-ink">
                       {item.changedTitle}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
@@ -616,7 +616,7 @@ export function FeatureFlagsClient({
                           套用授權碼
                         </span>
                       ) : item.enabled === null ? (
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                        <span className="rounded bg-td-line px-2 py-0.5 font-medium text-td-body">
                           恢復預設標準授權
                         </span>
                       ) : item.enabled ? (

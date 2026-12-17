@@ -232,7 +232,7 @@ export function InvoiceSealForm({
                     />
                   </td>
                   <td className={`${tdCls} text-right text-sm font-medium text-td-blue-dark`}>
-                    {amounts[i] === null ? <span className="text-slate-400">0</span> : fmt(amounts[i]!)}
+                    {amounts[i] === null ? <span className="text-td-muted">0</span> : fmt(amounts[i]!)}
                   </td>
                 </tr>
               ))}

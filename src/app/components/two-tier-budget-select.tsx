@@ -73,7 +73,9 @@ export function TwoTierBudgetSelect({
   className,
   ariaLabelledBy,
   ariaLabel,
+  ariaRequired,
   ariaInvalid,
+  ariaDescribedBy,
   compact = false,
 }: {
   value: string;
@@ -82,7 +84,9 @@ export function TwoTierBudgetSelect({
   className?: string;
   ariaLabelledBy?: string;
   ariaLabel?: string;
+  ariaRequired?: boolean;
   ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
   compact?: boolean;
 }) {
   const normalized = useMemo(() => options.map(normalizeCascadingBudgetItem), [options]);
@@ -121,7 +125,9 @@ export function TwoTierBudgetSelect({
         className={selectCls}
         aria-labelledby={ariaLabelledBy}
         aria-label={ariaLabel}
+        aria-required={ariaRequired}
         aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
       >
         <option value="">請選擇預算科目／預算編號</option>
         {normalized.map((o) => (
@@ -149,6 +155,7 @@ export function TwoTierBudgetSelect({
             }
           }}
           aria-label={ariaLabel ? `${ariaLabel}（第一層：部門或專案）` : '預算第一層：部門或專案'}
+          aria-required={ariaRequired}
           title={activeGroup ? `部門／專案單位：${activeGroup}` : '請選擇部門／專案單位'}
           className={`${selectCls} truncate`}
         >
@@ -168,7 +175,9 @@ export function TwoTierBudgetSelect({
           className={`${selectCls} truncate`}
           aria-labelledby={ariaLabelledBy}
           aria-label={ariaLabel}
+          aria-required={ariaRequired}
           aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           title={selectedItem ? selectedItem.itemLabel : '請選擇預算科目／編號（負責人）'}
         >
           <option value="">請選擇預算科目／編號</option>

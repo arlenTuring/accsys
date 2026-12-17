@@ -31,7 +31,7 @@ function Item({ label, children, wide }: { label: string; children: React.ReactN
   );
 }
 
-const th = 'border border-td-border bg-slate-50 px-2 py-2 text-center text-xs font-semibold text-td-blue-dark';
+const th = 'border border-td-border bg-td-subtle px-2 py-2 text-center text-xs font-semibold text-td-blue-dark';
 const td = 'border border-td-border px-2 py-2 text-sm';
 
 export default async function ExpenseClaimDetailPage({

@@ -612,7 +612,7 @@ export function HandoverFormClient({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mono-case rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-td-blue-dark">
+              <span className="mono-case rounded bg-td-line px-2 py-0.5 text-xs font-semibold text-td-blue-dark">
                 {detail.formNumber}
               </span>
               {detail.voided ? (
@@ -630,7 +630,7 @@ export function HandoverFormClient({
               {/* 零輪詢 SSE 即時同步連線狀態燈號 */}
               <span
                 title="即時同步"
-                className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-semibold ${
                   connState === 'live'
                     ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
                     : 'border-amber-200 bg-amber-50/80 text-amber-800'
@@ -651,7 +651,7 @@ export function HandoverFormClient({
               </span>
 
               {detail.photoCount > 0 && (
-                <span className="rounded border border-td-blue/25 bg-td-blue-light px-2 py-0.5 font-mono text-[11px] font-semibold text-td-blue">
+                <span className="rounded border border-td-blue/25 bg-td-blue-light px-2 py-0.5 font-mono text-xs font-semibold text-td-blue">
                   佐證照片 {detail.photoCount} 張
                 </span>
               )}
@@ -679,12 +679,12 @@ export function HandoverFormClient({
                 </>
               )}
             </div>
-            <h2 className="text-lg font-bold text-slate-900">{detail.label}</h2>
+            <h2 className="text-lg font-bold text-td-ink">{detail.label}</h2>
             {showReassign && !isLocked && detail.canActAsInspector && (
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs">
                 <label
                   htmlFor="detail-reassign-select"
-                  className="font-semibold text-slate-800"
+                  className="font-semibold text-td-ink"
                 >
                   改派新保管人：
                 </label>
@@ -692,7 +692,7 @@ export function HandoverFormClient({
                   id="detail-reassign-select"
                   value={reassignTargetId}
                   onChange={(e) => setReassignTargetId(e.target.value)}
-                  className="base-select rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                  className="base-select rounded border border-td-border-strong bg-white px-2.5 py-1 text-xs"
                 >
                   <option value="">請選擇在職保管人…</option>
                   {activeEmployees
@@ -728,32 +728,32 @@ export function HandoverFormClient({
 
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
-              <div className="text-[11px] text-emerald-800">保管人已確認</div>
+              <div className="text-xs text-emerald-800">保管人已確認</div>
               <div className="font-mono text-base font-extrabold tabular-nums text-emerald-900">
                 {detail.custodianConfirmedLines} / {detail.totalLines}
               </div>
             </div>
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2">
-              <div className="text-[11px] text-indigo-800">清點人已確認</div>
+              <div className="text-xs text-indigo-800">清點人已確認</div>
               <div className="font-mono text-base font-extrabold tabular-nums text-indigo-900">
                 {detail.inspectorConfirmedLines} / {detail.totalLines}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-300 bg-slate-100 px-3 py-2">
-              <div className="text-[11px] text-slate-700">雙方皆已確認</div>
-              <div className="font-mono text-base font-extrabold tabular-nums text-slate-900">
+            <div className="rounded-xl border border-td-border-strong bg-td-line px-3 py-2">
+              <div className="text-xs text-td-body">雙方皆已確認</div>
+              <div className="font-mono text-base font-extrabold tabular-nums text-td-ink">
                 {detail.bothConfirmedLines} / {detail.totalLines}
               </div>
             </div>
           </div>
         </div>
 
-        <dl className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid gap-3 rounded-xl border border-td-border bg-white p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt className="text-slate-500">保管人（財產擁有者）：</dt>
-            <dd className="mt-0.5 font-bold text-slate-900">
+            <dt className="text-td-muted">保管人（財產擁有者）：</dt>
+            <dd className="mt-0.5 font-bold text-td-ink">
               {detail.custodianName}{' '}
-              <span className="font-mono text-slate-500">
+              <span className="font-mono text-td-muted">
                 ({detail.custodianEmployeeCode})
               </span>
               {detail.custodianDepartmentName
@@ -762,16 +762,16 @@ export function HandoverFormClient({
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">清點人：</dt>
-            <dd className="mt-0.5 font-bold text-slate-900">
+            <dt className="text-td-muted">清點人：</dt>
+            <dd className="mt-0.5 font-bold text-td-ink">
               {detail.inspectorName}{' '}
-              <span className="font-mono text-slate-500">
+              <span className="font-mono text-td-muted">
                 ({detail.inspectorEmployeeCode})
               </span>
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">指定清點／點交時間：</dt>
+            <dt className="text-td-muted">指定清點／點交時間：</dt>
             <dd className="mt-0.5 font-bold text-indigo-700">
               {detail.scheduledAt
                 ? detail.scheduledAt.replace('T', ' ')
@@ -779,14 +779,14 @@ export function HandoverFormClient({
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">點交地點：</dt>
-            <dd className="mt-0.5 font-semibold text-slate-800">
+            <dt className="text-td-muted">點交地點：</dt>
+            <dd className="mt-0.5 font-semibold text-td-ink">
               {detail.meetingLocation || '原保管現場'}
             </dd>
           </div>
           {detail.instructions && (
-            <div className="border-t border-slate-100 pt-2 text-slate-700 sm:col-span-2 lg:col-span-4">
-              <span className="font-semibold text-slate-800">清點說明：</span>
+            <div className="border-t border-td-line pt-2 text-td-body sm:col-span-2 lg:col-span-4">
+              <span className="font-semibold text-td-ink">清點說明：</span>
               {detail.instructions}
             </div>
           )}
@@ -796,11 +796,11 @@ export function HandoverFormClient({
         {liveActivity && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-300 bg-sky-50/90 px-3.5 py-2.5 text-xs text-sky-950">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-td-blue px-2 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded bg-td-blue px-2 py-0.5 text-xs font-bold text-white">
                 即時更新
               </span>
               <span className="font-semibold">{liveActivity.summaryText}</span>
-              <span className="font-mono text-[11px] text-sky-700">
+              <span className="font-mono text-xs text-sky-700">
                 ({liveActivity.atText})
               </span>
             </div>
@@ -817,7 +817,7 @@ export function HandoverFormClient({
               <button
                 type="button"
                 onClick={() => setLiveActivity(null)}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                className="text-xs font-semibold text-td-muted hover:text-td-ink"
               >
                 關閉
               </button>
@@ -866,7 +866,7 @@ export function HandoverFormClient({
                 className={`rounded-xl px-4 py-2 text-xs font-extrabold shadow transition ${
                   detail.allLinesConfirmedByBoth
                     ? 'bg-emerald-700 text-white ring-2 ring-emerald-300 hover:bg-emerald-800'
-                    : 'cursor-not-allowed bg-slate-200 text-slate-500'
+                    : 'cursor-not-allowed bg-slate-200 text-td-muted'
                 }`}
               >
                 {detail.allLinesConfirmedByBoth
@@ -900,7 +900,7 @@ export function HandoverFormClient({
       {/* 2. 物品清單：依身分顯示操作按鈕，且每一項次即時呈現佐證照片與修正狀態 */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-900">
+          <h3 className="text-sm font-bold text-td-ink">
             財產清點明細（共 {detail.totalLines} 條）
           </h3>
           {!isLocked && (
@@ -910,14 +910,14 @@ export function HandoverFormClient({
                 onClick={() =>
                   setSelectedLineIds(new Set(detail.lines.map((l) => l.id)))
                 }
-                className="rounded border border-slate-200 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50"
+                className="rounded border border-td-border bg-white px-2.5 py-1 text-td-body hover:bg-td-subtle"
               >
                 全選明細
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedLineIds(new Set())}
-                className="rounded border border-slate-200 bg-white px-2.5 py-1 text-slate-600 hover:bg-slate-50"
+                className="rounded border border-td-border bg-white px-2.5 py-1 text-td-muted hover:bg-td-subtle"
               >
                 取消勾選
               </button>
@@ -963,7 +963,7 @@ export function HandoverFormClient({
                       : line.state.custodianConfirmed ||
                           line.state.inspectorConfirmed
                         ? 'border-indigo-200 bg-white'
-                        : 'border-slate-200 bg-white'
+                        : 'border-td-border bg-white'
                 }`}
               >
                 {/* 單列主資訊 + 右側身分操作按鈕 */}
@@ -985,29 +985,29 @@ export function HandoverFormClient({
                         <span className="mono-case text-sm font-extrabold text-indigo-950">
                           {line.assetTag}
                         </span>
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-td-ink">
                           {line.state.assetName}
                         </span>
                         {line.state.itemKind && (
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                          <span className="rounded bg-td-line px-2 py-0.5 text-xs text-td-muted">
                             種類：{line.state.itemKind}
                           </span>
                         )}
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700">
+                        <span className="rounded bg-td-line px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-body">
                           帳載數量：{line.state.bookQuantity}{' '}
                           {line.state.unit || '台'}
                         </span>
-                        <span className="rounded bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-900">
+                        <span className="rounded bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">
                           原登記位置：{line.state.originalLocation}
                         </span>
                         {hasDifferentConfirmedLocation && (
-                          <span className="rounded border border-td-blue/30 bg-td-blue-light px-2 py-0.5 text-[11px] font-bold text-td-blue">
+                          <span className="rounded border border-td-blue/30 bg-td-blue-light px-2 py-0.5 text-xs font-bold text-td-blue">
                             實際所在位置：{line.state.confirmedLocation}
                           </span>
                         )}
                         {highlight && (
                           <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-bold text-white ${
+                            className={`rounded px-2 py-0.5 text-xs font-bold text-white ${
                               highlight.tone === 'corrected'
                                 ? 'bg-emerald-600'
                                 : 'bg-td-blue'
@@ -1019,7 +1019,7 @@ export function HandoverFormClient({
                       </div>
 
                       {line.state.description && (
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-td-muted">
                           規格／財產描述：{line.state.description}
                         </p>
                       )}
@@ -1072,7 +1072,7 @@ export function HandoverFormClient({
                         )}
 
                         {updatedAfterInspector && (
-                          <span className="rounded border border-amber-400 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                          <span className="rounded border border-amber-400 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
                             複核後有新更新，請重確認
                           </span>
                         )}
@@ -1214,10 +1214,10 @@ export function HandoverFormClient({
                   activeRole === 'custodian' &&
                   detail.canActAsCustodian &&
                   isCustodianEditing && (
-                    <div className="grid gap-4 border-t border-slate-100 pt-3 lg:grid-cols-12">
+                    <div className="grid gap-4 border-t border-td-line pt-3 lg:grid-cols-12">
                       {/* ① 物品狀態 */}
                       <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-5">
-                        <div className="text-xs font-bold text-slate-900">
+                        <div className="text-xs font-bold text-td-ink">
                           ① 物品狀態
                         </div>
                         <div className="space-y-1.5">
@@ -1231,7 +1231,7 @@ export function HandoverFormClient({
                                     : fact === 'exists_damaged'
                                       ? 'border-amber-500 bg-amber-50 font-semibold text-amber-950'
                                       : 'border-rose-500 bg-rose-50 font-semibold text-rose-950'
-                                  : 'border-slate-200 bg-white text-slate-700'
+                                  : 'border-td-border bg-white text-td-body'
                               }`}
                             >
                               <input
@@ -1246,7 +1246,7 @@ export function HandoverFormClient({
                             </label>
                           ))}
                         </div>
-                        <label className="block pt-1 text-xs font-semibold text-slate-700">
+                        <label className="block pt-1 text-xs font-semibold text-td-body">
                           實盤數量（帳載 {line.state.bookQuantity}{' '}
                           {line.state.unit || '台'}）
                           <input
@@ -1266,10 +1266,10 @@ export function HandoverFormClient({
                       {/* ② 位置、說明與照片 */}
                       <div className="flex flex-col justify-between space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-7">
                         <div className="space-y-3">
-                          <div className="text-xs font-bold text-slate-900">
+                          <div className="text-xs font-bold text-td-ink">
                             ② 位置、說明與照片
                           </div>
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-xs font-semibold text-td-body">
                             實際存放位置
                             <input
                               type="text"
@@ -1283,7 +1283,7 @@ export function HandoverFormClient({
                               className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
                             />
                           </label>
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-xs font-semibold text-td-body">
                             補充說明
                             <input
                               type="text"
@@ -1298,7 +1298,7 @@ export function HandoverFormClient({
                             />
                           </label>
 
-                          <div className="rounded-lg border border-slate-200 bg-white p-3">
+                          <div className="rounded-lg border border-td-border bg-white p-3">
                             <InventoryEvidencePhotos
                               batchId={detail.id}
                               lineId={line.id}
@@ -1349,11 +1349,11 @@ export function HandoverFormClient({
                   activeRole === 'inspector' &&
                   detail.canActAsInspector &&
                   isInspectorAbnormal && (
-                    <div className="space-y-3 border-t border-slate-100 pt-3">
+                    <div className="space-y-3 border-t border-td-line pt-3">
                       <div className="space-y-2.5 rounded-xl border border-rose-200 bg-rose-50/50 p-3.5">
                         {line.state.custodianNote && (
-                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-                            <span className="font-bold text-slate-800">
+                          <div className="rounded-lg border border-td-border bg-white px-3 py-2 text-xs text-td-body">
+                            <span className="font-bold text-td-ink">
                               保管人（{detail.custodianName}）填寫之說明（唯讀）：
                             </span>
                             <span>{line.state.custodianNote}</span>
@@ -1408,9 +1408,9 @@ export function HandoverFormClient({
 
       {/* 3. 底部結案把關區 */}
       {!isLocked && (
-        <section className="card flex flex-wrap items-center justify-between gap-4 border-2 border-slate-300 bg-slate-50">
+        <section className="card flex flex-wrap items-center justify-between gap-4 border-2 border-td-border-strong bg-td-subtle">
           <div className="space-y-1 text-xs">
-            <div className="font-bold text-slate-900">
+            <div className="font-bold text-td-ink">
               雙方全部確認後即可結案
             </div>
             {detail.allLinesConfirmedByBoth ? (
@@ -1435,7 +1435,7 @@ export function HandoverFormClient({
             className={`rounded-xl px-5 py-2.5 text-xs font-extrabold shadow transition ${
               detail.allLinesConfirmedByBoth
                 ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                : 'cursor-not-allowed bg-slate-200 text-slate-500'
+                : 'cursor-not-allowed bg-slate-200 text-td-muted'
             }`}
           >
             {detail.allLinesConfirmedByBoth

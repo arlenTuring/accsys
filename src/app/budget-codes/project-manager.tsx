@@ -490,7 +490,7 @@ export function ProjectManager({
   return (
     <div className="space-y-5">
       {/* 財會系統・主檔管理頂部分類切換列 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -498,7 +498,7 @@ export function ProjectManager({
             className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               subTab === 'projects'
                 ? 'bg-td-blue text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-td-line text-td-body hover:bg-slate-200'
             }`}
           >
             專案主檔管理（{localProjects.length}）
@@ -509,7 +509,7 @@ export function ProjectManager({
             className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               subTab === 'budget_codes'
                 ? 'bg-td-blue text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-td-line text-td-body hover:bg-slate-200'
             }`}
           >
             預算編號主檔（{budgetCodes.length}）
@@ -520,26 +520,26 @@ export function ProjectManager({
             className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               subTab === 'suppliers'
                 ? 'bg-td-blue text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-td-line text-td-body hover:bg-slate-200'
             }`}
           >
             🏭 供應商主檔（{suppliers.length}）
           </button>
         </div>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-td-muted">
           財會管理 · 預算管理平台主檔中心
         </span>
       </div>
 
       {/* ==================== 分頁 1：專案主檔管理（含歷年與當期專案清單） ==================== */}
       {subTab === 'projects' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-td-line pb-4">
             <div>
               <h2 className="text-base font-semibold text-td-blue-dark">
                 專案主檔管理
               </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
+              <p className="mt-0.5 text-xs text-td-muted">
                 已使用專案可停用；未使用專案可刪除。
               </p>
             </div>
@@ -550,7 +550,7 @@ export function ProjectManager({
                 className={`rounded-full px-3 py-1 font-medium transition ${
                   filterUsageStatus === 'ALL'
                     ? 'bg-slate-800 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    : 'bg-td-line text-td-body hover:bg-slate-200'
                 }`}
               >
                 全部專案 {stats.total}
@@ -584,7 +584,7 @@ export function ProjectManager({
                   className={`rounded-full px-3 py-1 font-medium transition ${
                     filterUsageStatus === 'INACTIVE'
                       ? 'bg-amber-700 text-white'
-                      : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                      : 'bg-slate-200 text-td-body hover:bg-slate-300'
                   }`}
                 >
                   已停用 {stats.inactiveCount}
@@ -623,12 +623,12 @@ export function ProjectManager({
           <div
             className={`rounded-xl border p-4 text-sm transition ${
               editingTarget
-                ? 'border-blue-300 bg-blue-50/50'
-                : 'border-slate-200 bg-slate-50'
+                ? 'border-blue-300 bg-td-blue-light/50'
+                : 'border-td-border bg-td-subtle'
             }`}
           >
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700">
+              <span className="text-xs font-semibold text-td-body">
                 {editingTarget ? (
                   <span className="text-blue-800">
                     正在修改專案：{editingTarget.code}（{editingTarget.name}）
@@ -641,7 +641,7 @@ export function ProjectManager({
                 <button
                   type="button"
                   onClick={cancelEdit}
-                  className="text-xs font-medium text-slate-600 underline hover:text-slate-900"
+                  className="text-xs font-medium text-td-muted underline hover:text-td-ink"
                 >
                   取消修改，切換回新增模式
                 </button>
@@ -662,7 +662,7 @@ export function ProjectManager({
                 }}
                 placeholder="專案代碼（如 TD2602、116BD001）"
                 aria-label="專案代碼"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 font-mono"
               />
               <input
                 value={name}
@@ -678,13 +678,13 @@ export function ProjectManager({
                 }}
                 placeholder="專案名稱"
                 aria-label="專案名稱"
-                className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                className="min-w-[220px] flex-1 rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
               />
               <select
                 value={kind}
                 onChange={(e) => setKind(e.target.value as ProjectKind)}
                 aria-label="專案類型"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
               >
                 {Object.entries(PROJECT_KIND_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -696,7 +696,7 @@ export function ProjectManager({
                 type="button"
                 onClick={onSubmitTopForm}
                 disabled={saving}
-                className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-td-blue px-4 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-td-blue-hover disabled:opacity-50"
               >
                 {saving
                   ? '儲存中…'
@@ -709,7 +709,7 @@ export function ProjectManager({
                   type="button"
                   onClick={cancelEdit}
                   disabled={saving}
-                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg border border-td-border-strong bg-white px-3.5 py-1.5 text-sm font-medium text-td-body hover:bg-td-line"
                 >
                   取消
                 </button>
@@ -718,20 +718,20 @@ export function ProjectManager({
           </div>
 
           {/* 搜尋、篩選與排序工具列 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-td-subtle/70 p-3">
             <div className="flex flex-wrap items-center gap-2.5 text-sm">
               <input
                 type="search"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 placeholder="搜尋專案代碼、專案名稱、部門或年度…"
-                className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="w-64 rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
               />
               <select
                 value={filterYear}
                 onChange={(e) => setFilterYear(e.target.value)}
                 aria-label="篩選專案年度"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">全部年度（最新 → 歷年）</option>
                 {availableYears.map((y) => (
@@ -746,7 +746,7 @@ export function ProjectManager({
                   setFilterKind(e.target.value as 'ALL' | ProjectKind)
                 }
                 aria-label="篩選專案類型"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">全部專案類型</option>
                 {Object.entries(PROJECT_KIND_LABELS).map(([value, label]) => (
@@ -768,7 +768,7 @@ export function ProjectManager({
                   )
                 }
                 aria-label="篩選使用與啟用狀態"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">全部狀態（含歷史與已停用）</option>
                 <option value="USED">有使用到（已建立預算·僅可停用）</option>
@@ -779,14 +779,14 @@ export function ProjectManager({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <label className="text-xs font-semibold text-slate-600">
+              <label className="text-xs font-semibold text-td-muted">
                 排序方式：
               </label>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as ProjectSortKey)}
                 aria-label="排序方式"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-medium text-td-ink"
               >
                 <option value="newest">
                   最新在前面、舊的在後面（預設：新 → 舊）
@@ -798,7 +798,7 @@ export function ProjectManager({
                 <option value="used_first">有使用到的專案排前面</option>
                 <option value="unused_first">沒使用到（可刪除）排前面</option>
               </select>
-              <span className="ml-1 text-xs text-slate-500">
+              <span className="ml-1 text-xs text-td-muted">
                 顯示 {filteredAndSortedProjects.length} / {localProjects.length}{' '}
                 筆
               </span>
@@ -806,9 +806,9 @@ export function ProjectManager({
           </div>
 
           {/* 專案主檔表格 */}
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-lg border border-td-border">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
+              <thead className="bg-td-subtle text-xs text-td-muted">
                 <tr className="border-b text-left">
                   <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
                     <button
@@ -883,12 +883,12 @@ export function ProjectManager({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-td-line">
                 {filteredAndSortedProjects.length === 0 ? (
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-4 py-8 text-center text-sm text-slate-500"
+                      className="px-4 py-8 text-center text-sm text-td-muted"
                     >
                       查無符合篩選條件的專案主檔資料
                     </td>
@@ -906,27 +906,27 @@ export function ProjectManager({
                     return (
                       <tr
                         key={p.id}
-                        className={`transition hover:bg-slate-50/80 ${
-                          !isActive ? 'bg-slate-50/60 text-slate-400' : ''
-                        } ${isRowEditing ? 'bg-blue-50/40' : ''}`}
+                        className={`transition hover:bg-td-subtle/80 ${
+                          !isActive ? 'bg-td-subtle/60 text-td-muted' : ''
+                        } ${isRowEditing ? 'bg-td-blue-light/40' : ''}`}
                       >
                         <td className="px-3.5 py-2.5 whitespace-nowrap">
                           <span
                             className={`inline-flex flex-col rounded px-2 py-0.5 text-xs font-semibold ${
                               westYear >= 2026
-                                ? 'bg-blue-50 text-blue-800'
+                                ? 'bg-td-blue-light text-blue-800'
                                 : westYear === 2025
                                   ? 'bg-sky-50 text-sky-800'
-                                  : 'bg-slate-100 text-slate-700'
+                                  : 'bg-td-line text-td-body'
                             }`}
                           >
                             <span>{rocYear} 年</span>
-                            <span className="text-[10px] font-normal opacity-75">
+                            <span className="text-xs font-normal opacity-75">
                               {westYear}
                             </span>
                           </span>
                         </td>
-                        <td className="px-3.5 py-2.5 font-mono font-medium text-slate-900 whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 font-mono font-medium text-td-ink whitespace-nowrap">
                           {isRowEditing ? (
                             <input
                               value={inlineCode}
@@ -934,19 +934,19 @@ export function ProjectManager({
                                 setInlineCode(e.target.value);
                                 setCode(e.target.value);
                               }}
-                              className="w-36 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-sm text-slate-900"
+                              className="w-36 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-sm text-td-ink"
                             />
                           ) : (
                             <span
                               className={
-                                !isActive ? 'line-through text-slate-400' : ''
+                                !isActive ? 'line-through text-td-muted' : ''
                               }
                             >
                               {p.code}
                             </span>
                           )}
                         </td>
-                        <td className="px-3.5 py-2.5 text-slate-800">
+                        <td className="px-3.5 py-2.5 text-td-ink">
                           {isRowEditing ? (
                             <input
                               value={inlineName}
@@ -954,21 +954,21 @@ export function ProjectManager({
                                 setInlineName(e.target.value);
                                 setName(e.target.value);
                               }}
-                              className="w-full min-w-[220px] rounded border border-blue-400 bg-white px-2 py-1 text-sm text-slate-900"
+                              className="w-full min-w-[220px] rounded border border-blue-400 bg-white px-2 py-1 text-sm text-td-ink"
                             />
                           ) : (
                             <div>
                               <div
                                 className={
                                   !isActive
-                                    ? 'text-slate-400'
-                                    : 'font-medium text-slate-900'
+                                    ? 'text-td-muted'
+                                    : 'font-medium text-td-ink'
                                 }
                               >
                                 {p.name}
                               </div>
                               {(p.department || p.period) && (
-                                <div className="mt-0.5 text-xs text-slate-500">
+                                <div className="mt-0.5 text-xs text-td-muted">
                                   {p.department ? `${p.department}` : ''}
                                   {p.department && p.period ? ' · ' : ''}
                                   {p.period ? `${p.period}` : ''}
@@ -986,7 +986,7 @@ export function ProjectManager({
                                 setInlineKind(nextKind);
                                 setKind(nextKind);
                               }}
-                              className="rounded border border-blue-400 bg-white px-2 py-1 text-xs text-slate-900"
+                              className="rounded border border-blue-400 bg-white px-2 py-1 text-xs text-td-ink"
                             >
                               {Object.entries(PROJECT_KIND_LABELS).map(
                                 ([value, label]) => (
@@ -1001,7 +1001,7 @@ export function ProjectManager({
                               className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
                                 p.kind === 'revenue'
                                   ? 'bg-purple-50 text-purple-700'
-                                  : 'bg-blue-50 text-blue-700'
+                                  : 'bg-td-blue-light text-blue-700'
                               }`}
                             >
                               {PROJECT_KIND_LABELS[p.kind] ?? p.kind}
@@ -1034,7 +1034,7 @@ export function ProjectManager({
                               啟用中
                             </span>
                           ) : (
-                            <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-td-muted">
                               已停用
                             </span>
                           )}
@@ -1046,7 +1046,7 @@ export function ProjectManager({
                                 type="button"
                                 onClick={() => onSaveInlineEdit(p)}
                                 disabled={saving}
-                                className="rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                                className="rounded bg-td-blue px-2.5 py-1 text-xs font-medium text-white hover:bg-td-blue-hover disabled:opacity-50"
                               >
                                 {saving ? '儲存中…' : '儲存'}
                               </button>
@@ -1054,7 +1054,7 @@ export function ProjectManager({
                                 type="button"
                                 onClick={cancelEdit}
                                 disabled={saving}
-                                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                className="rounded border border-td-border-strong bg-white px-2.5 py-1 text-xs font-medium text-td-body hover:bg-td-line"
                               >
                                 取消
                               </button>
@@ -1064,7 +1064,7 @@ export function ProjectManager({
                               <button
                                 type="button"
                                 onClick={() => startEditProject(p)}
-                                className="text-xs font-medium text-blue-600 underline hover:text-blue-800"
+                                className="text-xs font-medium text-td-blue underline hover:text-blue-800"
                               >
                                 修改
                               </button>
@@ -1086,7 +1086,7 @@ export function ProjectManager({
                               </button>
                               {hasBudget ? (
                                 <span
-                                  className="cursor-not-allowed text-xs text-slate-400"
+                                  className="cursor-not-allowed text-xs text-td-muted"
                                   title="有使用到（已建立預算單）的專案不可刪除，請使用「停用」功能"
                                 >
                                   已使用·僅可停用
@@ -1117,13 +1117,13 @@ export function ProjectManager({
 
       {/* ==================== 分頁 2：預算編號主檔清單 ==================== */}
       {subTab === 'budget_codes' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-line pb-4">
             <div>
               <h2 className="text-base font-semibold text-td-blue-dark">
                 預算編號主檔一覽（共 {budgetCodes.length} 筆）
               </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
+              <p className="mt-0.5 text-xs text-td-muted">
                 部門與專案預算編號主檔。
               </p>
             </div>
@@ -1132,12 +1132,12 @@ export function ProjectManager({
               value={bcKeyword}
               onChange={(e) => setBcKeyword(e.target.value)}
               placeholder="搜尋預算編號、部門／專案或科目…"
-              className="w-72 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              className="w-72 rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
             />
           </div>
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-lg border border-td-border">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
+              <thead className="bg-td-subtle text-xs text-td-muted">
                 <tr className="border-b text-left">
                   <th className="px-3.5 py-2.5 font-semibold">年度</th>
                   <th className="px-3.5 py-2.5 font-semibold">預算編號</th>
@@ -1147,24 +1147,24 @@ export function ProjectManager({
                   <th className="px-3.5 py-2.5 font-semibold">狀態</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-td-line">
                 {filteredBudgetCodes.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50/80">
+                  <tr key={b.id} className="hover:bg-td-subtle/80">
                     <td className="px-3.5 py-2.5 whitespace-nowrap">
                       {b.fiscalYear} 年
                     </td>
-                    <td className="px-3.5 py-2.5 font-mono font-medium text-slate-900">
+                    <td className="px-3.5 py-2.5 font-mono font-medium text-td-ink">
                       {b.code}
                     </td>
-                    <td className="px-3.5 py-2.5 text-slate-800">
+                    <td className="px-3.5 py-2.5 text-td-ink">
                       {b.departmentCode
                         ? `部門：${b.departmentCode} ${b.departmentName ?? ''}`
                         : b.projectCode
                           ? `專案：${b.projectCode} ${b.projectName ?? ''}`
                           : '—'}
                     </td>
-                    <td className="px-3.5 py-2.5 text-slate-700">{b.category}</td>
-                    <td className="px-3.5 py-2.5 text-slate-700">
+                    <td className="px-3.5 py-2.5 text-td-body">{b.category}</td>
+                    <td className="px-3.5 py-2.5 text-td-body">
                       {b.ownerName ?? '—'}
                     </td>
                     <td className="px-3.5 py-2.5">
@@ -1173,7 +1173,7 @@ export function ProjectManager({
                           啟用中
                         </span>
                       ) : (
-                        <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                        <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-td-muted">
                           已停用
                         </span>
                       )}
@@ -1369,13 +1369,13 @@ function SupplierMasterPanel({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+    <section className="space-y-4 rounded-xl border border-td-border bg-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-line pb-4">
         <div>
           <h2 className="text-base font-semibold text-td-blue-dark">
             供應商主檔一覽（共 {totalCount} 家）
           </h2>
-          <p className="mt-0.5 text-xs text-slate-600">
+          <p className="mt-0.5 text-xs text-td-muted">
             往來廠商主檔。
           </p>
         </div>
@@ -1384,7 +1384,7 @@ function SupplierMasterPanel({
             aria-label="供應商狀態篩選"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-xs text-td-body"
           >
             <option value="all">全部狀態</option>
             <option value="active">啟用中</option>
@@ -1395,42 +1395,42 @@ function SupplierMasterPanel({
             value={supplierKeyword}
             onChange={(e) => onKeywordChange(e.target.value)}
             placeholder="搜尋供應商名稱、統編或聯絡人…"
-            className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            className="w-64 rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
           />
         </div>
       </div>
 
-      <div className="grid gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-6">
+      <div className="grid gap-2 rounded-lg border border-dashed border-td-border bg-td-subtle/60 p-3 sm:grid-cols-6">
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm sm:col-span-2"
           placeholder="供應商名稱 *"
           maxLength={200}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm"
           placeholder="簡稱"
           maxLength={100}
           value={shortName}
           onChange={(e) => setShortName(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm font-mono"
           placeholder={isForeign ? '外國稅籍編號' : '統一編號（8 碼）'}
           maxLength={isForeign ? 30 : 8}
           value={taxId}
           onChange={(e) => setTaxId(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm"
           placeholder="聯絡人"
           maxLength={100}
           value={contactName}
           onChange={(e) => setContactName(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm font-mono"
           placeholder="電話"
           maxLength={50}
           value={phone}
@@ -1438,20 +1438,20 @@ function SupplierMasterPanel({
         />
         <input
           type="email"
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm sm:col-span-2"
           placeholder="Email"
           maxLength={200}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
         <input
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm sm:col-span-2"
+          className="rounded-lg border border-td-border-strong px-2.5 py-1.5 text-sm sm:col-span-2"
           placeholder="地址（選填）"
           maxLength={250}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
         />
-        <label className="inline-flex items-center gap-1.5 px-1 text-xs text-slate-600">
+        <label className="inline-flex items-center gap-1.5 px-1 text-xs text-td-muted">
           <input
             type="checkbox"
             checked={isForeign}
@@ -1487,7 +1487,7 @@ function SupplierMasterPanel({
           role="dialog"
           aria-modal="false"
           aria-label="編輯供應商資料"
-          className="space-y-3 rounded-xl border border-td-blue/30 bg-blue-50/40 p-4"
+          className="space-y-3 rounded-xl border border-td-blue/30 bg-td-blue-light/40 p-4"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-td-blue-dark">
@@ -1497,34 +1497,34 @@ function SupplierMasterPanel({
               type="button"
               disabled={busy}
               onClick={() => setEditing(null)}
-              className="text-xs text-slate-500 hover:text-slate-700"
+              className="text-xs text-td-muted hover:text-td-body"
             >
               取消
             </button>
           </div>
           <div className="grid gap-2.5 sm:grid-cols-3">
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span>供應商名稱 *</span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm"
                 maxLength={200}
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span>簡稱</span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm"
                 maxLength={100}
                 value={editing.shortName}
                 onChange={(e) => setEditing({ ...editing, shortName: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span className="flex items-center justify-between">
                 <span>{editing.isForeign ? '外國稅籍編號' : '統一編號（8 碼）'}</span>
-                <span className="inline-flex items-center gap-1 font-normal text-slate-500">
+                <span className="inline-flex items-center gap-1 font-normal text-td-muted">
                   <input
                     type="checkbox"
                     checked={editing.isForeign}
@@ -1534,44 +1534,44 @@ function SupplierMasterPanel({
                 </span>
               </span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm font-mono"
                 maxLength={editing.isForeign ? 30 : 8}
                 value={editing.taxId}
                 onChange={(e) => setEditing({ ...editing, taxId: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span>聯絡人</span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm"
                 maxLength={100}
                 value={editing.contactName}
                 onChange={(e) => setEditing({ ...editing, contactName: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span>聯絡電話</span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm font-mono"
                 maxLength={50}
                 value={editing.phone}
                 onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700">
+            <label className="space-y-1 text-xs text-td-body">
               <span>Email</span>
               <input
                 type="email"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm"
                 maxLength={200}
                 value={editing.email}
                 onChange={(e) => setEditing({ ...editing, email: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs text-slate-700 sm:col-span-2">
+            <label className="space-y-1 text-xs text-td-body sm:col-span-2">
               <span>地址</span>
               <input
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-sm"
                 maxLength={250}
                 value={editing.address}
                 onChange={(e) => setEditing({ ...editing, address: e.target.value })}
@@ -1582,7 +1582,7 @@ function SupplierMasterPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => setEditing(null)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-medium text-td-body hover:bg-td-subtle"
               >
                 取消
               </button>
@@ -1599,9 +1599,9 @@ function SupplierMasterPanel({
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <div className="overflow-x-auto rounded-lg border border-td-border">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
+          <thead className="bg-td-subtle text-xs text-td-muted">
             <tr className="border-b text-left">
               <th className="px-3.5 py-2.5 font-semibold">供應商名稱</th>
               <th className="px-3.5 py-2.5 font-semibold">簡稱</th>
@@ -1613,27 +1613,27 @@ function SupplierMasterPanel({
               <th className="px-3.5 py-2.5 font-semibold">操作</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-td-line">
             {visibleSuppliers.map((s) => {
               const active = s.isActive !== false;
               return (
                 <tr
                   key={s.id}
-                  className={`hover:bg-slate-50/80 ${active ? '' : 'bg-slate-50/50 text-slate-500'}`}
+                  className={`hover:bg-td-subtle/80 ${active ? '' : 'bg-td-subtle/50 text-td-muted'}`}
                 >
-                  <td className="px-3.5 py-2.5 font-medium text-slate-900">{s.name}</td>
-                  <td className="px-3.5 py-2.5 text-slate-700">{s.shortName || '—'}</td>
-                  <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.taxId || '—'}</td>
-                  <td className="px-3.5 py-2.5 text-slate-700">{s.contactName || '—'}</td>
-                  <td className="px-3.5 py-2.5 font-mono text-slate-700">{s.phone || '—'}</td>
-                  <td className="px-3.5 py-2.5 text-slate-700">{s.email || '—'}</td>
+                  <td className="px-3.5 py-2.5 font-medium text-td-ink">{s.name}</td>
+                  <td className="px-3.5 py-2.5 text-td-body">{s.shortName || '—'}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-td-body">{s.taxId || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-td-body">{s.contactName || '—'}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-td-body">{s.phone || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-td-body">{s.email || '—'}</td>
                   <td className="px-3.5 py-2.5">
                     {active ? (
                       <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                         啟用中
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/20">
+                      <span className="inline-flex items-center rounded-full bg-td-line px-2 py-0.5 text-xs font-medium text-td-muted ring-1 ring-inset ring-slate-500/20">
                         已停用
                       </span>
                     )}

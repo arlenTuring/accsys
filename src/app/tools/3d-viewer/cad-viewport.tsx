@@ -252,7 +252,7 @@ function createMeasureHudOverlay(container: HTMLDivElement) {
   // Live preview distance badge on the rubber-band line while Shift-hovering a solid component
   const liveDistBadge = document.createElement('div');
   liveDistBadge.className =
-    'absolute left-0 top-0 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border-2 bg-slate-900/95 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-md';
+    'absolute left-0 top-0 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border-2 bg-slate-900/95 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-white shadow-md';
 
   // Shift-to-Snap Cursor Icon + Part Pill attached directly to mouse cursor
   const snapCursor = document.createElement('div');
@@ -266,7 +266,7 @@ function createMeasureHudOverlay(container: HTMLDivElement) {
           <circle cx="10" cy="15.5" r="1.6" fill="currentColor" stroke="none" />
         </svg>
       </div>
-      <div data-snap-pill class="absolute left-3.5 top-2.5 flex items-center gap-1.5 whitespace-nowrap rounded-md border bg-slate-900/95 px-2 py-1 text-[11px] font-semibold text-white shadow-lg">
+      <div data-snap-pill class="absolute left-3.5 top-2.5 flex items-center gap-1.5 whitespace-nowrap rounded-md border bg-slate-900/95 px-2 py-1 text-xs font-semibold text-white shadow-lg">
         <span data-snap-dot class="h-2 w-2 shrink-0 rounded-full"></span>
         <span data-snap-text></span>
       </div>
@@ -2009,7 +2009,7 @@ export function CadViewport({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#F1F5F9]"
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-td-line"
     />
   );
 }

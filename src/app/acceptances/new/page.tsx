@@ -41,7 +41,7 @@ export default async function NewAcceptancePage({
   return (
     <main className="page-shell-narrow">
       <h1 className="mb-2 text-2xl font-bold">新增驗收單</h1>
-      <p className="mb-6 font-mono text-gray-600">{selected.caseNumber}</p>
+      <p className="mb-6 font-mono text-td-muted">{selected.caseNumber}</p>
       <AcceptanceForm
         purchaseOrderId={selected.id}
         items={selected.items}

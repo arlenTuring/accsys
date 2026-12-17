@@ -80,7 +80,7 @@ export function StandaloneExpenseRequestForm({
 
   return (
     <div className="space-y-4">
-      <p className="rounded border border-blue-200 bg-blue-50 p-2 text-sm text-blue-700">
+      <p className="rounded border border-blue-200 bg-td-blue-light p-2 text-sm text-blue-700">
         免走採購流程：總金額須低於 NT$ {STANDALONE_EXPENSE_REQUEST_LIMIT.toLocaleString()}。
       </p>
 
@@ -256,7 +256,7 @@ export function StandaloneExpenseRequestForm({
         type="button"
         onClick={onSubmit}
         disabled={submitting || overLimit}
-        className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-td-blue px-4 py-2 text-white hover:bg-td-blue-hover disabled:opacity-50"
       >
         {submitting ? '送出中…' : '送出簽核'}
       </button>

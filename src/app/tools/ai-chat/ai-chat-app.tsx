@@ -1505,7 +1505,7 @@ export function AiChatApp() {
                       className={
                         isUser
                           ? `w-fit max-w-full rounded-[1.75rem] px-4 py-2.5 text-base leading-relaxed text-td-blue-dark ${
-                              editingMessageId === m.id ? 'bg-td-blue-light ring-1 ring-td-blue/40' : 'bg-slate-100'
+                              editingMessageId === m.id ? 'bg-td-blue-light ring-1 ring-td-blue/40' : 'bg-td-line'
                             }`
                           : `w-full space-y-2 rounded-lg text-base leading-relaxed text-td-blue-dark ${
                               replyingTo?.id === m.id ? 'bg-td-blue-light/40 ring-1 ring-td-blue/30 px-3 py-2' : ''
@@ -1534,7 +1534,7 @@ export function AiChatApp() {
                       )}
                     </article>
                     {isUser && (
-                      <div className="flex flex-wrap items-center justify-end gap-1 px-1 text-slate-500">
+                      <div className="flex flex-wrap items-center justify-end gap-1 px-1 text-td-muted">
                         <button
                           type="button"
                           disabled={!m.text.trim()}
@@ -1544,7 +1544,7 @@ export function AiChatApp() {
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
                             copiedMessageId === m.id
                               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                              : 'hover:bg-td-line hover:text-td-ink disabled:opacity-40'
                           }`}
                         >
                           {copiedMessageId === m.id ? (
@@ -1573,7 +1573,7 @@ export function AiChatApp() {
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
                             editingMessageId === m.id
                               ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-300'
-                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                              : 'hover:bg-td-line hover:text-td-ink disabled:opacity-40'
                           }`}
                         >
                           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -1583,7 +1583,7 @@ export function AiChatApp() {
                         </button>
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition hover:bg-td-line hover:text-td-ink disabled:opacity-40"
                           disabled={pending || !m.text.trim()}
                           onClick={() => resendUserMessage(m)}
                         >
@@ -1592,7 +1592,7 @@ export function AiChatApp() {
                       </div>
                     )}
                     {isModel && (
-                      <div className="flex flex-wrap items-center gap-1 px-0.5 pt-1 text-slate-500">
+                      <div className="flex flex-wrap items-center gap-1 px-0.5 pt-1 text-td-muted">
                         {/* 1. Copy button (Image 3 first icon) */}
                         <button
                           type="button"
@@ -1603,7 +1603,7 @@ export function AiChatApp() {
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
                             copiedMessageId === m.id
                               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                              : 'hover:bg-td-line hover:text-td-ink disabled:opacity-40'
                           }`}
                         >
                           {copiedMessageId === m.id ? (
@@ -1634,8 +1634,8 @@ export function AiChatApp() {
                           aria-label={tr('接續回覆')}
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
                             replyingTo?.id === m.id
-                              ? 'bg-slate-200 text-slate-900'
-                              : 'hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40'
+                              ? 'bg-slate-200 text-td-ink'
+                              : 'hover:bg-td-line hover:text-td-ink disabled:opacity-40'
                           }`}
                         >
                           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -1653,7 +1653,7 @@ export function AiChatApp() {
                           className={`inline-flex items-center justify-center rounded-lg p-1.5 transition ${
                             pinnedMessageIds.has(m.id)
                               ? 'bg-amber-100 text-amber-700 ring-1 ring-amber-300'
-                              : 'hover:bg-slate-100 hover:text-slate-800'
+                              : 'hover:bg-td-line hover:text-td-ink'
                           }`}
                         >
                           <svg viewBox="0 0 24 24" className="h-4 w-4" fill={pinnedMessageIds.has(m.id) ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9">
@@ -1670,7 +1670,7 @@ export function AiChatApp() {
                           className={`inline-flex items-center justify-center rounded-lg p-1.5 transition ${
                             speakingMessageId === m.id
                               ? 'bg-indigo-100 text-indigo-700 ring-1 ring-indigo-300'
-                              : 'hover:bg-slate-100 hover:text-slate-800'
+                              : 'hover:bg-td-line hover:text-td-ink'
                           }`}
                         >
                           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -1680,7 +1680,7 @@ export function AiChatApp() {
                         </button>
 
                         {/* 5. Timestamp (Image 3 right side) */}
-                        <span className="ml-1.5 text-xs text-slate-400" suppressHydrationWarning>
+                        <span className="ml-1.5 text-xs text-td-muted" suppressHydrationWarning>
                           {formatMessageRelativeTime(m.createdAt)}
                         </span>
                       </div>
@@ -1716,7 +1716,7 @@ export function AiChatApp() {
                         setStreamingReplyText('');
                         setTurnSteps([]);
                       }}
-                      className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
+                      className="rounded border border-td-border-strong bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
                     >
                       {locale === 'en' ? 'Stop' : locale === 'ja' ? '停止' : '停止回應'}
                     </button>
@@ -1727,14 +1727,14 @@ export function AiChatApp() {
             </div>
 
                   {/* Permanently Bottom-Docked Gemini-Style Composer Area */}
-                  <div className="relative shrink-0 border-t border-slate-100 bg-white/95 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur sm:px-5">
+                  <div className="relative shrink-0 border-t border-td-line bg-white/95 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur sm:px-5">
                     {showScrollToBottom && (
                       <button
                         type="button"
                         onClick={scrollToBottomFast}
                         aria-label={t.aiChat.scrollToBottom}
                         title={t.aiChat.scrollToBottom}
-                        className="absolute -top-11 left-1/2 z-20 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-800 shadow-md transition duration-150 hover:scale-105 hover:border-slate-300 hover:bg-slate-50 active:scale-95"
+                        className="absolute -top-11 left-1/2 z-20 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-td-border/90 bg-white text-td-ink shadow-md transition duration-150 hover:scale-105 hover:border-td-border-strong hover:bg-td-subtle active:scale-95"
                       >
                         <svg
                           viewBox="0 0 24 24"
@@ -1758,7 +1758,7 @@ export function AiChatApp() {
                         <button
                           type="button"
                           onClick={() => setDocsCollapsed(false)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-td-blue-dark transition hover:bg-td-blue-light hover:text-td-blue"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-td-line px-3 py-1 font-semibold text-td-blue-dark transition hover:bg-td-blue-light hover:text-td-blue"
                         >
                           <span>開啟單據詳情（{activeTab?.title ?? tabs[0]?.title}）</span>
                         </button>
@@ -1947,7 +1947,7 @@ export function AiChatApp() {
                       <button
                         type="button"
                         onClick={() => setDocsCollapsed(true)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark hover:bg-slate-50 md:hidden"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-td-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark hover:bg-td-subtle md:hidden"
                       >
                         ← 返回對話
                       </button>
@@ -1959,7 +1959,7 @@ export function AiChatApp() {
                               role="tab"
                               aria-selected={t.tabId === activeTabId}
                               className={`max-w-[10rem] truncate rounded px-2 py-1 text-sm ${
-                                t.tabId === activeTabId ? 'bg-td-blue-light font-semibold' : 'hover:bg-slate-50'
+                                t.tabId === activeTabId ? 'bg-td-blue-light font-semibold' : 'hover:bg-td-subtle'
                               }`}
                               onClick={() => {
                                 setActiveTabId(t.tabId);
@@ -1989,7 +1989,7 @@ export function AiChatApp() {
                       </div>
                       <button
                         type="button"
-                        className="hidden shrink-0 rounded px-2 py-1 text-sm text-td-muted hover:bg-slate-50 md:inline-flex"
+                        className="hidden shrink-0 rounded px-2 py-1 text-sm text-td-muted hover:bg-td-subtle md:inline-flex"
                         aria-label="收合詳情區"
                         title="收合詳情區"
                         onClick={() => setDocsCollapsed(true)}

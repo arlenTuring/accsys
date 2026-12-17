@@ -33,7 +33,7 @@ function Item({ label, children, wide }: { label: string; children: React.ReactN
   );
 }
 
-const th = 'border border-td-border bg-slate-50 px-2 py-2 text-center text-xs font-semibold text-td-blue-dark';
+const th = 'border border-td-border bg-td-subtle px-2 py-2 text-center text-xs font-semibold text-td-blue-dark';
 const td = 'border border-td-border px-2 py-2 text-sm';
 
 export default async function TravelExpenseDetailPage({
@@ -186,17 +186,17 @@ export default async function TravelExpenseDetailPage({
                     <th
                       key={sec.key}
                       colSpan={Math.max(1, sec.tagGroups.length)}
-                      className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap"
+                      className="border border-td-border-strong px-2.5 py-1.5 text-center whitespace-nowrap"
                     >
                       <span className="font-bold">{sec.label}</span>
-                      <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                      <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                         NT$ {money(sec.subtotalNumber)}
                       </span>
                     </th>
                   ))}
                   <th
                     rowSpan={2}
-                    className="border border-[#CBD5E1] bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                    className="border border-td-border-strong bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
                   >
                     報支總額 (NT$)
                   </th>
@@ -204,7 +204,7 @@ export default async function TravelExpenseDetailPage({
                 <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
                   {groupedCosts.sections.flatMap((sec) =>
                     sec.tagGroups.map((g) => (
-                      <th key={g.category} className="border border-[#CBD5E1] px-2.5 py-1.5 text-center whitespace-nowrap">
+                      <th key={g.category} className="border border-td-border-strong px-2.5 py-1.5 text-center whitespace-nowrap">
                         {g.category}
                       </th>
                     ))
@@ -217,15 +217,15 @@ export default async function TravelExpenseDetailPage({
                     sec.tagGroups.map((g) => (
                       <td
                         key={g.category}
-                        className={`border border-[#CBD5E1] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
-                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                        className={`border border-td-border-strong px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
+                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-td-muted'
                         }`}
                       >
                         {money(g.subtotalNumber)}
                       </td>
                     ))
                   )}
-                  <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                  <td className="border border-td-border-strong bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                     NT$ {money(detail.totalAmount)}
                   </td>
                 </tr>
@@ -247,10 +247,10 @@ export default async function TravelExpenseDetailPage({
                 key={section.key}
                 className="rounded-lg border border-td-border bg-white overflow-hidden break-inside-avoid"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-border/80 bg-td-subtle px-3.5 py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-td-blue-dark">{section.label}</span>
-                    <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-[11px] font-semibold text-td-blue tabular-nums">
+                    <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-xs font-semibold text-td-blue tabular-nums">
                       {section.entries.length} 筆
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
@@ -259,7 +259,7 @@ export default async function TravelExpenseDetailPage({
                         .map((tg) => (
                           <span
                             key={tg.category}
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${tg.meta.badgeCls}`}
                           >
                             <span>{tg.category}</span>
                             <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
@@ -334,7 +334,7 @@ export default async function TravelExpenseDetailPage({
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="bg-slate-50">
+                      <tr className="bg-td-subtle">
                         <td
                           colSpan={7 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
                           className={`${td} text-right text-xs font-semibold text-td-muted`}

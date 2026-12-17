@@ -98,7 +98,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   },
   draft: {
     label: '填寫中草稿',
-    cls: 'border-blue-200 bg-blue-50 text-blue-800',
+    cls: 'border-blue-200 bg-td-blue-light text-blue-800',
   },
   returned: {
     label: '退回修改',
@@ -883,37 +883,37 @@ export function BudgetAnalysisHub({
     <div className="space-y-8">
       {/* ==================== 區塊 1：各部門與各專案本年度／歷年預算表與預算變更表查詢 ==================== */}
       {(mode === 'all' || mode === 'records_only' || mode === 'management_view') && (
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-line pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+              <span className="rounded-md bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
                 全公司預算單據與歷年資料庫
               </span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-td-muted">
                 共 {filteredRecords.length} 筆符合條件
               </span>
             </div>
             <h2 className="mt-1 text-base font-bold text-td-blue-dark">
               部門與專案預算表及變更表
             </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-td-muted">
               依年度、類型及單位篩選，點擊單據展開 1～12 月明細。
             </p>
           </div>
         </div>
 
         {/* 篩選器列 */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-td-border bg-td-subtle p-3.5 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-slate-700">年度：</span>
+            <span className="font-semibold text-td-body">年度：</span>
             <button
               type="button"
               onClick={() => setFilterYear('ALL')}
               className={`rounded-lg px-2.5 py-1 font-medium transition ${
                 filterYear === 'ALL'
                   ? 'bg-td-blue text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               全部年度
@@ -926,7 +926,7 @@ export function BudgetAnalysisHub({
                 className={`rounded-lg px-2.5 py-1 font-medium transition ${
                   filterYear === y
                     ? 'bg-td-blue text-white'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                    : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                 }`}
               >
                 {y} 年度{y === '116' ? '（今年）' : '（歷年）'}
@@ -937,7 +937,7 @@ export function BudgetAnalysisHub({
           <div className="h-4 w-px bg-slate-300" />
 
           <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-slate-700">單據類型：</span>
+            <span className="font-semibold text-td-body">單據類型：</span>
             {(
               [
                 { id: 'ALL', label: '全部單據' },
@@ -953,7 +953,7 @@ export function BudgetAnalysisHub({
                 className={`rounded-lg px-2.5 py-1 font-medium transition ${
                   filterFormType === t.id
                     ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                    : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                 }`}
               >
                 {t.label}
@@ -965,7 +965,7 @@ export function BudgetAnalysisHub({
             value={filterUnit}
             onChange={(e) => setFilterUnit(e.target.value)}
             aria-label="篩選部門或專案"
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-700"
+            className="rounded-lg border border-td-border-strong bg-white px-2.5 py-1 text-td-body"
           >
             <option value="ALL">所有部門與專案</option>
             <optgroup label="部門">
@@ -989,44 +989,44 @@ export function BudgetAnalysisHub({
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
             placeholder="搜尋單號、填表人、會計科目或預算編號…"
-            className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1"
+            className="min-w-[220px] flex-1 rounded-lg border border-td-border-strong bg-white px-3 py-1"
           />
         </div>
 
         {/* 單據清單表格（採用與「建立預算」完全一致的 6 欄 table-fixed 結構，展開明細時外層欄位與收合按鈕絕對不會跑掉） */}
         {filteredRecords.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-dashed border-td-border-strong p-8 text-center text-sm text-td-muted">
             目前篩選條件下尚無對應之預算表或預算變更表紀錄。
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-xl border border-td-border">
             <table className="w-full table-fixed border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-100 text-left font-semibold text-slate-700">
-                  <th className="w-[88px] border-r border-slate-200 px-2.5 py-3 text-center">
+                <tr className="border-b border-td-border bg-td-line text-left font-semibold text-td-body">
+                  <th className="w-[88px] border-r border-td-border px-2.5 py-3 text-center">
                     編列年度
                   </th>
-                  <th className="w-[210px] border-r border-slate-200 px-3 py-3">
+                  <th className="w-[210px] border-r border-td-border px-3 py-3">
                     回傳之部門／專案範圍
                   </th>
-                  <th className="border-r border-slate-200 px-3.5 py-3">
+                  <th className="border-r border-td-border px-3.5 py-3">
                     回傳單據名稱 ＆ 單據編號
                   </th>
-                  <th className="w-[165px] border-r border-slate-200 px-3 py-3">
+                  <th className="w-[165px] border-r border-td-border px-3 py-3">
                     包含科目項次
                   </th>
-                  <th className="w-[175px] border-r border-slate-200 px-3 py-3">
+                  <th className="w-[175px] border-r border-td-border px-3 py-3">
                     編列總額／填報人
                   </th>
                   <th className="w-[92px] px-2.5 py-3 text-center">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-td-border">
                 {filteredRecords.map((rec) => {
                   const isExpanded = expandedRecordId === rec.id;
                   const badge = STATUS_BADGE[rec.status] ?? {
                     label: rec.status,
-                    cls: 'border-slate-200 bg-slate-100 text-slate-700',
+                    cls: 'border-td-border bg-td-line text-td-body',
                   };
                   const unitDisplay = rec.unitName.startsWith(rec.unitCode)
                     ? rec.unitName
@@ -1044,12 +1044,12 @@ export function BudgetAnalysisHub({
 
                   return (
                     <Fragment key={rec.id}>
-                      <tr className="transition hover:bg-slate-50/90">
-                        <td className="border-r border-slate-200 px-2.5 py-3 text-center font-mono font-bold text-slate-800">
+                      <tr className="transition hover:bg-td-subtle/90">
+                        <td className="border-r border-td-border px-2.5 py-3 text-center font-mono font-bold text-td-ink">
                           {rec.fiscalYear} 年度
                         </td>
 
-                        <td className="border-r border-slate-200 px-3 py-3">
+                        <td className="border-r border-td-border px-3 py-3">
                           {rec.formKey === 'budget-change' ? (
                             <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-purple-50 px-2 py-1 font-semibold text-purple-900 ring-1 ring-purple-200">
                               🔄 預算變更：{unitDisplay}
@@ -1059,32 +1059,32 @@ export function BudgetAnalysisHub({
                               指定專案：{unitDisplay}
                             </span>
                           ) : (
-                            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-blue-50 px-2 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
+                            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-td-blue-light px-2 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
                               指定部門：{unitDisplay}
                             </span>
                           )}
                         </td>
 
-                        <td className="border-r border-slate-200 px-3.5 py-3">
+                        <td className="border-r border-td-border px-3.5 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-td-ink">
                               {recordTitle}
                             </span>
                             <span
-                              className={`rounded-full border px-2 py-0.2 text-[10px] font-semibold ${badge.cls}`}
+                              className={`rounded-full border px-2 py-0.2 text-xs font-semibold ${badge.cls}`}
                             >
                               {badge.label}
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[11px] text-slate-500">
+                          <div className="mt-0.5 text-xs text-td-muted">
                             單據編號：
-                            <code className="rounded bg-slate-100 px-1.5 py-0.2 font-mono font-semibold text-td-blue">
+                            <code className="rounded bg-td-line px-1.5 py-0.2 font-mono font-semibold text-td-blue">
                               {rec.formNumber}
                             </code>
                           </div>
                         </td>
 
-                        <td className="border-r border-slate-200 px-3 py-3">
+                        <td className="border-r border-td-border px-3 py-3">
                           <button
                             type="button"
                             onClick={() =>
@@ -1097,17 +1097,17 @@ export function BudgetAnalysisHub({
                                 ? '共 1 項變更明細'
                                 : `共 ${itemCount} 個預算項次`}
                             </span>
-                            <span className="text-[10px] whitespace-nowrap">
+                            <span className="text-xs whitespace-nowrap">
                               {isExpanded ? '▲ 收合' : '▼ 展開項次'}
                             </span>
                           </button>
                         </td>
 
-                        <td className="border-r border-slate-200 px-3 py-3">
+                        <td className="border-r border-td-border px-3 py-3">
                           <div className="font-mono text-xs font-bold tabular-nums text-td-blue-dark">
                             NT$ {rec.totalAmount.toLocaleString()}
                           </div>
-                          <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                          <div className="mt-0.5 truncate text-xs text-td-muted">
                             {rec.applicantName}・{rec.submittedAt.slice(0, 10)}
                           </div>
                         </td>
@@ -1120,8 +1120,8 @@ export function BudgetAnalysisHub({
                             }
                             className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                               isExpanded
-                                ? 'bg-blue-600 font-bold text-white shadow-2xs hover:bg-blue-700'
-                                : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                                ? 'bg-td-blue font-bold text-white shadow-2xs hover:bg-td-blue-hover'
+                                : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                             }`}
                           >
                             {isExpanded ? '▲ 收合' : '▼ 展開'}
@@ -1130,21 +1130,21 @@ export function BudgetAnalysisHub({
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-slate-50/90">
+                        <tr className="bg-td-subtle/90">
                           <td colSpan={6} className="px-5 py-4">
-                            <div className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                                <div className="font-bold text-slate-900">
+                            <div className="w-full overflow-hidden rounded-xl border border-td-border bg-white p-4 shadow-2xs space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-2.5">
+                                <div className="font-bold text-td-ink">
                                   📐 「{recordTitle}」回傳編列明細（單號：{rec.formNumber}）
                                 </div>
                                 <div className="flex items-center gap-3">
-                                  <span className="text-xs text-slate-500">
+                                  <span className="text-xs text-td-muted">
                                     填報人：{rec.applicantName}（{rec.applicantCode}）・回傳日期：{rec.submittedAt.slice(0, 10)}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => setExpandedRecordId(null)}
-                                    className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                    className="rounded-md border border-td-border-strong bg-td-subtle px-2.5 py-1 text-xs font-semibold text-td-body hover:bg-td-line"
                                   >
                                     ▲ 收合明細
                                   </button>
@@ -1152,8 +1152,8 @@ export function BudgetAnalysisHub({
                               </div>
 
                               {rec.summaryReason && (
-                                <div className="rounded-lg bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
-                                  <span className="font-semibold text-slate-900">
+                                <div className="rounded-lg bg-td-subtle px-3.5 py-2 text-xs text-td-body">
+                                  <span className="font-semibold text-td-ink">
                                     表單說明／變更事由：
                                   </span>
                                   {rec.summaryReason}
@@ -1162,10 +1162,10 @@ export function BudgetAnalysisHub({
 
                               {rec.formKey === 'budget-change' &&
                               rec.changeDetails ? (
-                                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                                <div className="overflow-x-auto rounded-lg border border-td-border">
                                   <table className="w-full text-xs">
                                     <thead>
-                                      <tr className="border-b border-slate-200 bg-purple-50/60 text-left text-slate-700">
+                                      <tr className="border-b border-td-border bg-purple-50/60 text-left text-td-body">
                                         <th className="px-3 py-2">
                                           變更目標預算編號
                                         </th>
@@ -1201,7 +1201,7 @@ export function BudgetAnalysisHub({
                                             rec.changeDetails.changeType
                                           ] ?? rec.changeDetails.changeType}
                                         </td>
-                                        <td className="px-3 py-2.5 font-mono text-slate-600">
+                                        <td className="px-3 py-2.5 font-mono text-td-muted">
                                           {rec.changeDetails.sourceBudgetCode ||
                                             '—'}
                                         </td>
@@ -1217,7 +1217,7 @@ export function BudgetAnalysisHub({
                                           NT${' '}
                                           {rec.changeDetails.newBudgetAmount.toLocaleString()}
                                         </td>
-                                        <td className="px-3 py-2.5 text-slate-700">
+                                        <td className="px-3 py-2.5 text-td-body">
                                           {rec.changeDetails.reason}
                                         </td>
                                       </tr>
@@ -1225,23 +1225,23 @@ export function BudgetAnalysisHub({
                                   </table>
                                 </div>
                               ) : rec.lines && rec.lines.length > 0 ? (
-                                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                                <div className="overflow-x-auto rounded-lg border border-td-border">
                                   <table className="w-full min-w-[1040px] border-collapse text-xs">
                                     <thead>
-                                      <tr className="border-b border-slate-200 bg-slate-100 text-left text-slate-700">
-                                        <th className="w-12 border-r border-slate-200 px-2 py-2 text-center">
+                                      <tr className="border-b border-td-border bg-td-line text-left text-td-body">
+                                        <th className="w-12 border-r border-td-border px-2 py-2 text-center">
                                           項次
                                         </th>
-                                        <th className="border-r border-slate-200 px-2.5 py-2">
+                                        <th className="border-r border-td-border px-2.5 py-2">
                                           預算編號（唯一值）
                                         </th>
-                                        <th className="border-r border-slate-200 px-2.5 py-2">
+                                        <th className="border-r border-td-border px-2.5 py-2">
                                           會計科目（代碼／科目編號／名稱）
                                         </th>
-                                        <th className="border-r border-slate-200 px-2 py-2 text-right">
+                                        <th className="border-r border-td-border px-2 py-2 text-right">
                                           前期核定 (A)
                                         </th>
-                                        <th className="border-r border-slate-200 px-2 py-2 text-right">
+                                        <th className="border-r border-td-border px-2 py-2 text-right">
                                           前期實際 (B)
                                         </th>
                                         {Array.from(
@@ -1249,13 +1249,13 @@ export function BudgetAnalysisHub({
                                           (_, idx) => (
                                             <th
                                               key={idx}
-                                              className="border-r border-slate-200 px-1.5 py-2 text-right whitespace-nowrap"
+                                              className="border-r border-td-border px-1.5 py-2 text-right whitespace-nowrap"
                                             >
                                               {idx + 1}月
                                             </th>
                                           )
                                         )}
-                                        <th className="border-r border-slate-200 bg-blue-50 px-2.5 py-2 text-right font-bold text-td-blue-dark">
+                                        <th className="border-r border-td-border bg-td-blue-light px-2.5 py-2 text-right font-bold text-td-blue-dark">
                                           本年合計 (C)
                                         </th>
                                         <th className="px-2.5 py-2">
@@ -1263,21 +1263,21 @@ export function BudgetAnalysisHub({
                                         </th>
                                       </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200">
+                                    <tbody className="divide-y divide-td-border">
                                       {rec.lines.map((line, lIdx) => (
                                         <tr
                                           key={lIdx}
-                                          className="hover:bg-slate-50"
+                                          className="hover:bg-td-subtle"
                                         >
-                                          <td className="border-r border-slate-200 px-2 py-1.5 text-center font-mono font-semibold text-slate-600">
+                                          <td className="border-r border-td-border px-2 py-1.5 text-center font-mono font-semibold text-td-muted">
                                             {lIdx + 1}
                                           </td>
-                                          <td className="border-r border-slate-200 px-2.5 py-1.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                                          <td className="border-r border-td-border px-2.5 py-1.5 font-mono font-semibold text-td-ink whitespace-nowrap">
                                             {line.code}
                                           </td>
-                                          <td className="border-r border-slate-200 px-2.5 py-1.5 font-medium text-slate-800 whitespace-nowrap">
+                                          <td className="border-r border-td-border px-2.5 py-1.5 font-medium text-td-ink whitespace-nowrap">
                                             {line.itemCode ? (
-                                              <span className="mr-1.5 font-mono text-[11px] font-semibold text-blue-700">
+                                              <span className="mr-1.5 font-mono text-xs font-semibold text-blue-700">
                                                 {line.itemCode}
                                                 {line.accountNumber
                                                   ? `｜${line.accountNumber}`
@@ -1286,10 +1286,10 @@ export function BudgetAnalysisHub({
                                             ) : null}
                                             <span>{line.category}</span>
                                           </td>
-                                          <td className="border-r border-slate-200 px-2 py-1.5 text-right font-mono tabular-nums text-slate-600">
+                                          <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
                                             {line.prevApprovedBudget.toLocaleString()}
                                           </td>
-                                          <td className="border-r border-slate-200 px-2 py-1.5 text-right font-mono tabular-nums text-slate-600">
+                                          <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
                                             {line.prevActualAmount.toLocaleString()}
                                           </td>
                                           {(
@@ -1310,15 +1310,15 @@ export function BudgetAnalysisHub({
                                           ).map((mVal, mIdx) => (
                                             <td
                                               key={mIdx}
-                                              className="border-r border-slate-200 px-1.5 py-1.5 text-right font-mono tabular-nums text-slate-700"
+                                              className="border-r border-td-border px-1.5 py-1.5 text-right font-mono tabular-nums text-td-body"
                                             >
                                               {mVal.toLocaleString()}
                                             </td>
                                           ))}
-                                          <td className="border-r border-slate-200 bg-blue-50/40 px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-td-blue-dark">
+                                          <td className="border-r border-td-border bg-td-blue-light/40 px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-td-blue-dark">
                                             {line.annualBudgetAmount.toLocaleString()}
                                           </td>
-                                          <td className="px-2.5 py-1.5 text-slate-600">
+                                          <td className="px-2.5 py-1.5 text-td-muted">
                                             {line.description}
                                           </td>
                                         </tr>
@@ -1347,27 +1347,27 @@ export function BudgetAnalysisHub({
         mode === 'management_view' ||
         mode === 'analysis_only') && (
       <>
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-border pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+              <span className="rounded-md bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
                 預算執行率與當前預算差異圖表分析中心
               </span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-td-muted">
                 全圖表數據視覺化儀表板
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
               預算執行率與差異分析儀表板
             </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-td-muted">
               選擇範圍或單一單位，檢視執行率、預算差異與月度趨勢。
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+            <label className="flex items-center gap-1.5 font-semibold text-td-body">
               <span>分析年度：</span>
               <select
                 value={analysisYear}
@@ -1379,7 +1379,7 @@ export function BudgetAnalysisHub({
                     setCompareYear(prevY);
                   }
                 }}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-900"
+                className="rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 font-semibold text-td-ink"
               >
                 {availableYears.map((y) => (
                   <option key={y} value={y}>
@@ -1392,11 +1392,11 @@ export function BudgetAnalysisHub({
         </div>
 
         {/* ==================== 多選下拉選單控制列（可多選整體範圍／部門／專案，點擊「報告產出」後於下方依序產生每一份報告） ==================== */}
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+        <div className="space-y-3 rounded-xl border border-td-border bg-td-subtle p-4 text-xs">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
             {/* 多選下拉 1：整體匯總範圍 */}
             <div className="relative space-y-1.5 md:col-span-3">
-              <span className="block font-bold text-slate-700">
+              <span className="block font-bold text-td-body">
                 1. 整體匯總範圍（可多選）：
               </span>
               <button
@@ -1406,7 +1406,7 @@ export function BudgetAnalysisHub({
                     prev === 'scope' ? null : 'scope'
                   )
                 }
-                className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs font-bold text-slate-900 shadow-2xs hover:border-blue-400"
+                className="flex w-full items-center justify-between rounded-lg border border-td-border-strong bg-white px-3 py-2 text-left text-xs font-bold text-td-ink shadow-2xs hover:border-blue-400"
               >
                 <span className="truncate">
                   {(() => {
@@ -1420,10 +1420,10 @@ export function BudgetAnalysisHub({
                     return `已勾選 ${scopeHits.length} 項整體匯總範圍`;
                   })()}
                 </span>
-                <span className="ml-2 text-slate-400">▼</span>
+                <span className="ml-2 text-td-muted">▼</span>
               </button>
               {openMultiDropdown === 'scope' && (
-                <div className="absolute left-0 right-0 z-30 mt-1 space-y-1 rounded-xl border border-slate-300 bg-white p-2.5 shadow-xl">
+                <div className="absolute left-0 right-0 z-30 mt-1 space-y-1 rounded-xl border border-td-border-strong bg-white p-2.5 shadow-xl">
                   {[
                     {
                       tag: 'ALL',
@@ -1444,8 +1444,8 @@ export function BudgetAnalysisHub({
                         key={opt.tag}
                         className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 transition ${
                           checked
-                            ? 'bg-blue-50 font-bold text-blue-900'
-                            : 'hover:bg-slate-100 text-slate-700'
+                            ? 'bg-td-blue-light font-bold text-blue-900'
+                            : 'hover:bg-td-line text-td-body'
                         }`}
                       >
                         <input
@@ -1463,7 +1463,7 @@ export function BudgetAnalysisHub({
 
             {/* 多選下拉 2：下拉選擇部門（多選制） */}
             <div className="relative space-y-1.5 md:col-span-3">
-              <span className="block font-bold text-slate-700">
+              <span className="block font-bold text-td-body">
                 2. 下拉選擇部門（可多選）：
               </span>
               <button
@@ -1473,7 +1473,7 @@ export function BudgetAnalysisHub({
                     prev === 'dept' ? null : 'dept'
                   )
                 }
-                className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs font-semibold text-slate-900 shadow-2xs hover:border-blue-400"
+                className="flex w-full items-center justify-between rounded-lg border border-td-border-strong bg-white px-3 py-2 text-left text-xs font-semibold text-td-ink shadow-2xs hover:border-blue-400"
               >
                 <span className="truncate">
                   {(() => {
@@ -1486,11 +1486,11 @@ export function BudgetAnalysisHub({
                     return `已勾選 ${deptHits.length} 個部門`;
                   })()}
                 </span>
-                <span className="ml-2 text-slate-400">▼</span>
+                <span className="ml-2 text-td-muted">▼</span>
               </button>
               {openMultiDropdown === 'dept' && (
-                <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-300 bg-white p-2.5 shadow-xl space-y-1">
-                  <div className="mb-1 flex items-center justify-between border-b border-slate-100 pb-1.5 px-1">
+                <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-td-border-strong bg-white p-2.5 shadow-xl space-y-1">
+                  <div className="mb-1 flex items-center justify-between border-b border-td-line pb-1.5 px-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1501,7 +1501,7 @@ export function BudgetAnalysisHub({
                           ...new Set([...prev, ...allDeptKeys]),
                         ]);
                       }}
-                      className="text-[11px] font-bold text-blue-600 hover:underline"
+                      className="text-xs font-bold text-td-blue hover:underline"
                     >
                       全選所有部門
                     </button>
@@ -1512,7 +1512,7 @@ export function BudgetAnalysisHub({
                           prev.filter((t) => !t.startsWith('DEPT:'))
                         )
                       }
-                      className="text-[11px] font-medium text-slate-500 hover:underline"
+                      className="text-xs font-medium text-td-muted hover:underline"
                     >
                       清除已選部門
                     </button>
@@ -1526,8 +1526,8 @@ export function BudgetAnalysisHub({
                           key={deptUnit.key}
                           className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 transition ${
                             checked
-                              ? 'bg-blue-50 font-bold text-blue-900'
-                              : 'hover:bg-slate-100 text-slate-700'
+                              ? 'bg-td-blue-light font-bold text-blue-900'
+                              : 'hover:bg-td-line text-td-body'
                           }`}
                         >
                           <span className="flex items-center gap-2">
@@ -1542,7 +1542,7 @@ export function BudgetAnalysisHub({
                               {deptUnit.unitCode}｜{deptUnit.unitName}
                             </span>
                           </span>
-                          <span className="font-mono text-[11px] text-slate-500">
+                          <span className="font-mono text-xs text-td-muted">
                             {deptUnit.executionRatePct}%
                           </span>
                         </label>
@@ -1554,7 +1554,7 @@ export function BudgetAnalysisHub({
 
             {/* 多選下拉 3：下拉選擇專案（多選制） */}
             <div className="relative space-y-1.5 md:col-span-4">
-              <span className="block font-bold text-slate-700">
+              <span className="block font-bold text-td-body">
                 3. 下拉選擇專案（可多選）：
               </span>
               <button
@@ -1564,7 +1564,7 @@ export function BudgetAnalysisHub({
                     prev === 'proj' ? null : 'proj'
                   )
                 }
-                className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs font-semibold text-slate-900 shadow-2xs hover:border-blue-400"
+                className="flex w-full items-center justify-between rounded-lg border border-td-border-strong bg-white px-3 py-2 text-left text-xs font-semibold text-td-ink shadow-2xs hover:border-blue-400"
               >
                 <span className="truncate">
                   {(() => {
@@ -1577,11 +1577,11 @@ export function BudgetAnalysisHub({
                     return `已勾選 ${projHits.length} 個專案`;
                   })()}
                 </span>
-                <span className="ml-2 text-slate-400">▼</span>
+                <span className="ml-2 text-td-muted">▼</span>
               </button>
               {openMultiDropdown === 'proj' && (
-                <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-300 bg-white p-2.5 shadow-xl space-y-1">
-                  <div className="mb-1 flex items-center justify-between border-b border-slate-100 pb-1.5 px-1">
+                <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-td-border-strong bg-white p-2.5 shadow-xl space-y-1">
+                  <div className="mb-1 flex items-center justify-between border-b border-td-line pb-1.5 px-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1592,7 +1592,7 @@ export function BudgetAnalysisHub({
                           ...new Set([...prev, ...allProjKeys]),
                         ]);
                       }}
-                      className="text-[11px] font-bold text-blue-600 hover:underline"
+                      className="text-xs font-bold text-td-blue hover:underline"
                     >
                       全選所有專案
                     </button>
@@ -1603,7 +1603,7 @@ export function BudgetAnalysisHub({
                           prev.filter((t) => !t.startsWith('PROJ:'))
                         )
                       }
-                      className="text-[11px] font-medium text-slate-500 hover:underline"
+                      className="text-xs font-medium text-td-muted hover:underline"
                     >
                       清除已選專案
                     </button>
@@ -1617,8 +1617,8 @@ export function BudgetAnalysisHub({
                           key={projUnit.key}
                           className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 transition ${
                             checked
-                              ? 'bg-blue-50 font-bold text-blue-900'
-                              : 'hover:bg-slate-100 text-slate-700'
+                              ? 'bg-td-blue-light font-bold text-blue-900'
+                              : 'hover:bg-td-line text-td-body'
                           }`}
                         >
                           <span className="flex items-center gap-2 truncate">
@@ -1633,7 +1633,7 @@ export function BudgetAnalysisHub({
                               {projUnit.unitCode}｜{projUnit.unitName}
                             </span>
                           </span>
-                          <span className="shrink-0 font-mono text-[11px] text-slate-500">
+                          <span className="shrink-0 font-mono text-xs text-td-muted">
                             {projUnit.executionRatePct}%
                           </span>
                         </label>
@@ -1651,7 +1651,7 @@ export function BudgetAnalysisHub({
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-td-blue px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-td-blue-dark"
               >
                 <span>報告產出</span>
-                <span className="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[11px]">
+                <span className="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-xs">
                   {selectedTargets.length || 1}
                 </span>
               </button>
@@ -1659,15 +1659,15 @@ export function BudgetAnalysisHub({
           </div>
 
           {/* 目前多選勾選清單與快速重置 */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border/80 pt-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold text-slate-600">
+              <span className="font-semibold text-td-muted">
                 已勾選待產出報告（共 {selectedTargets.length} 項）：
               </span>
               {selectedTargets.map((tag, idx) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-900 shadow-2xs"
+                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-xs font-semibold text-blue-900 shadow-2xs"
                 >
                   <span className="text-blue-500">{idx + 1}.</span>
                   <span>{getTargetShortLabel(tag)}</span>
@@ -1675,7 +1675,7 @@ export function BudgetAnalysisHub({
                     <button
                       type="button"
                       onClick={() => toggleTargetSelection(tag)}
-                      className="ml-0.5 text-slate-400 hover:text-red-600"
+                      className="ml-0.5 text-td-muted hover:text-red-600"
                       title="移除此項"
                     >
                       ×
@@ -1691,7 +1691,7 @@ export function BudgetAnalysisHub({
                 setGeneratedTargets(['ALL']);
                 setOpenMultiDropdown(null);
               }}
-              className="text-[11px] font-semibold text-slate-600 hover:text-blue-700 hover:underline"
+              className="text-xs font-semibold text-td-muted hover:text-blue-700 hover:underline"
             >
               ↺ 重置回預設（僅全公司報告）
             </button>
@@ -1704,7 +1704,7 @@ export function BudgetAnalysisHub({
             <button
               type="button"
               onClick={() => setIsSendPanelOpen((prev) => !prev)}
-              className="flex w-full flex-wrap items-center justify-between gap-3 bg-[#F8FAFC] px-5 py-3 text-left transition hover:bg-slate-100/70"
+              className="flex w-full flex-wrap items-center justify-between gap-3 bg-td-subtle px-5 py-3 text-left transition hover:bg-td-line/70"
             >
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="badge-pending">
@@ -1726,41 +1726,41 @@ export function BudgetAnalysisHub({
               <div className="border-t border-blue-200 bg-white p-5 space-y-4">
                 {/* 1. 填寫標題 */}
                 <label className="block text-sm">
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-td-ink">
                     預算分析報告標題
                   </span>
                   <input
                     value={reportTitle}
                     onChange={(e) => setReportTitle(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3.5 py-2 text-sm font-medium text-td-ink"
                   />
                 </label>
 
                 {/* 2. 填寫內文（財會總體預算分析結論，預設空白） */}
                 <label className="block text-sm">
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-td-ink">
                     財會總體預算分析結論
                   </span>
                   <textarea
                     rows={4}
                     value={executiveSummary}
                     onChange={(e) => setExecutiveSummary(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3.5 text-xs leading-relaxed text-slate-800"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white p-3.5 text-xs leading-relaxed text-td-ink"
                   />
                 </label>
 
                 {/* 3. 選擇要收信的人員（多選制） */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="rounded-xl border border-td-border bg-td-subtle p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">
+                      <h3 className="text-sm font-bold text-td-ink">
                         👥 選擇要收信的人員（多選制，已選{' '}
                         <span className="text-td-blue">
                           {selectedRecipients.length}
                         </span>{' '}
                         人）
                       </h3>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-td-muted">
                         寄出後除了信件內包含詳細標題、財會結論與下方一模一樣的報告資料外，也會隨信附上一份完整報告內容的 PDF 檔案。
                       </p>
                     </div>
@@ -1768,7 +1768,7 @@ export function BudgetAnalysisHub({
                       <button
                         type="button"
                         onClick={selectAllDeptManagers}
-                        className="rounded-lg border border-blue-300 bg-white px-3 py-1 font-semibold text-blue-700 hover:bg-blue-50"
+                        className="rounded-lg border border-blue-300 bg-white px-3 py-1 font-semibold text-blue-700 hover:bg-td-blue-light"
                       >
                         勾選所有部門主管
                       </button>
@@ -1777,14 +1777,14 @@ export function BudgetAnalysisHub({
                         onClick={() =>
                           setSelectedRecipients(employees.map((e) => e.id))
                         }
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-100"
+                        className="rounded-lg border border-td-border-strong bg-white px-3 py-1 font-medium text-td-body hover:bg-td-line"
                       >
                         全選公司人員
                       </button>
                       <button
                         type="button"
                         onClick={() => setSelectedRecipients([])}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-medium text-slate-500 hover:bg-slate-100"
+                        className="rounded-lg border border-td-border-strong bg-white px-3 py-1 font-medium text-td-muted hover:bg-td-line"
                       >
                         清空
                       </button>
@@ -1800,7 +1800,7 @@ export function BudgetAnalysisHub({
                           prev === 'recipients' ? null : 'recipients'
                         )
                       }
-                      className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 shadow-2xs hover:border-blue-400"
+                      className="flex w-full items-center justify-between rounded-lg border border-td-border-strong bg-white px-3.5 py-2 text-left text-xs font-semibold text-td-ink shadow-2xs hover:border-blue-400"
                     >
                       <span className="truncate">
                         {selectedRecipients.length === 0
@@ -1809,20 +1809,20 @@ export function BudgetAnalysisHub({
                               .map((id) => empNameMap.get(id) ?? id)
                               .join('、')}`}
                       </span>
-                      <span className="ml-2 text-slate-400">
+                      <span className="ml-2 text-td-muted">
                         {openMultiDropdown === 'recipients' ? '▲' : '▼'}
                       </span>
                     </button>
 
                     {openMultiDropdown === 'recipients' && (
-                      <div className="mt-2 grid max-h-72 grid-cols-1 gap-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 shadow-lg md:grid-cols-2 lg:grid-cols-3">
+                      <div className="mt-2 grid max-h-72 grid-cols-1 gap-3 overflow-y-auto rounded-xl border border-td-border-strong bg-white p-3 shadow-lg md:grid-cols-2 lg:grid-cols-3">
                         {employeesByDepartment.map((group) => (
                           <div
                             key={group.deptId}
-                            className="rounded-lg border border-slate-200 bg-slate-50/50 p-2.5"
+                            className="rounded-lg border border-td-border bg-td-subtle/50 p-2.5"
                           >
-                            <div className="mb-1.5 flex items-center justify-between border-b border-slate-200 pb-1">
-                              <span className="text-xs font-bold text-slate-800">
+                            <div className="mb-1.5 flex items-center justify-between border-b border-td-border pb-1">
+                              <span className="text-xs font-bold text-td-ink">
                                 {group.deptLabel}
                               </span>
                               <button
@@ -1846,7 +1846,7 @@ export function BudgetAnalysisHub({
                                     ]);
                                   }
                                 }}
-                                className="text-[11px] font-medium text-blue-600 hover:underline"
+                                className="text-xs font-medium text-td-blue hover:underline"
                               >
                                 全選本部門
                               </button>
@@ -1864,8 +1864,8 @@ export function BudgetAnalysisHub({
                                     key={emp.id}
                                     className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition ${
                                       checked
-                                        ? 'border-blue-500 bg-blue-50 font-semibold text-blue-900'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                        ? 'border-blue-500 bg-td-blue-light font-semibold text-blue-900'
+                                        : 'border-td-border bg-white text-td-body hover:bg-td-line'
                                     }`}
                                   >
                                     <input
@@ -1893,7 +1893,7 @@ export function BudgetAnalysisHub({
                       {selectedRecipients.map((id) => (
                         <span
                           key={id}
-                          className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900"
+                          className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-td-blue-light px-2 py-0.5 text-xs font-semibold text-blue-900"
                         >
                           <span>{empNameMap.get(id) ?? id}</span>
                           <button
@@ -1925,7 +1925,7 @@ export function BudgetAnalysisHub({
                     type="button"
                     onClick={handlePublishAnalysis}
                     disabled={publishing || selectedRecipients.length === 0}
-                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                    className="rounded-lg bg-td-blue px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-td-blue-hover disabled:opacity-50"
                   >
                     {publishing
                       ? '正在產生報告與 PDF 並寄送郵件中…'
@@ -1948,7 +1948,7 @@ export function BudgetAnalysisHub({
                 className="space-y-5 rounded-card border border-td-border bg-white p-5 shadow-card"
               >
                 {/* ==================== 該份報告對象標題橫幅 ==================== */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-td-border bg-[#F8FAFC] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-td-border bg-td-subtle px-4 py-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="badge-withdrawn">
@@ -1970,14 +1970,14 @@ export function BudgetAnalysisHub({
         {/* ==================== 視覺化圖表區 1：左「預算執行率 SVG 動態圓環儀表圖」＋ 右「當前預算差異與跨期差異視覺化對比圖」 ==================== */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* 左側（5 欄）：SVG 動態圓環圖（Donut Gauge）呈現預算執行率 */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-5 lg:col-span-5">
+          <div className="flex flex-col justify-between rounded-2xl border border-td-border bg-td-subtle/50 p-5 lg:col-span-5">
             <div>
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-slate-900">
+                <h4 className="text-sm font-bold text-td-ink">
                   預算執行率圓環圖（Actual vs Budget）
                 </h4>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                     aggregatedDashboardData.execRatePct > 100
                       ? 'bg-red-100 text-red-700'
                       : aggregatedDashboardData.execRatePct >= 85
@@ -1992,7 +1992,7 @@ export function BudgetAnalysisHub({
                       : '執行進度正常'}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="mt-0.5 text-xs text-td-muted">
                 已執行 (B) / 核定預算 (A)
               </p>
             </div>
@@ -2039,21 +2039,21 @@ export function BudgetAnalysisHub({
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <span className="text-[11px] font-semibold text-slate-500">
+                      <span className="text-xs font-semibold text-td-muted">
                         預算執行率
                       </span>
-                      <span className="font-mono text-3xl font-extrabold tracking-tight text-slate-900">
+                      <span className="font-mono text-3xl font-extrabold tracking-tight text-td-ink">
                         {rate}%
                       </span>
-                      <span className="mt-0.5 text-[10px] font-medium text-slate-500">
+                      <span className="mt-0.5 text-xs font-medium text-td-muted">
                         已執行 / 核定預算
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-4 w-full space-y-3 text-xs sm:mt-0">
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
-                      <div className="flex items-center justify-between text-slate-500">
+                    <div className="rounded-xl border border-td-border bg-white p-3">
+                      <div className="flex items-center justify-between text-td-muted">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-2.5 w-2.5 rounded-full bg-td-blue" />
                           當前核定預算 (A)
@@ -2065,8 +2065,8 @@ export function BudgetAnalysisHub({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
-                      <div className="flex items-center justify-between text-slate-500">
+                    <div className="rounded-xl border border-td-border bg-white p-3">
+                      <div className="flex items-center justify-between text-td-muted">
                         <span className="inline-flex items-center gap-1.5">
                           <span
                             className="h-2.5 w-2.5 rounded-full"
@@ -2076,13 +2076,13 @@ export function BudgetAnalysisHub({
                         </span>
                         <span className="font-mono font-semibold">{rate}%</span>
                       </div>
-                      <div className="mt-1 font-mono text-base font-bold text-slate-900">
+                      <div className="mt-1 font-mono text-base font-bold text-td-ink">
                         NT$ {aggregatedDashboardData.executed.toLocaleString()}
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
-                      <div className="flex items-center justify-between text-slate-500">
+                    <div className="rounded-xl border border-td-border bg-white p-3">
+                      <div className="flex items-center justify-between text-td-muted">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
                           剩餘可用預算 (A - B)
@@ -2102,12 +2102,12 @@ export function BudgetAnalysisHub({
           </div>
 
           {/* 右側（7 欄）：當前預算執行差異（實際執行 vs 核定預算 & 剩餘可用額度）視覺化長條對比圖 */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-5 lg:col-span-7 space-y-4">
+          <div className="flex flex-col justify-between rounded-2xl border border-td-border bg-td-subtle/50 p-5 lg:col-span-7 space-y-4">
             <div>
-              <h4 className="text-sm font-bold text-slate-900">
+              <h4 className="text-sm font-bold text-td-ink">
                 預算差異對比（已執行 vs 核定預算）
               </h4>
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="mt-0.5 text-xs text-td-muted">
                 {analysisYear} 年度核定預算、已執行與結餘／超支
               </p>
             </div>
@@ -2134,11 +2134,11 @@ export function BudgetAnalysisHub({
               const isOver = aggregatedDashboardData.currentVariance > 0;
 
               return (
-                <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+                <div className="space-y-4 rounded-xl border border-td-border bg-white p-4 text-xs">
                   {/* 對比組：當前核定預算 vs 實際已執行 vs 剩餘可用額度 */}
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-slate-800">
+                      <span className="font-bold text-td-ink">
                         當前預算執行差異（實際 B − 核定 A）
                       </span>
                       <span
@@ -2156,13 +2156,13 @@ export function BudgetAnalysisHub({
 
                     {/* 當前核定長條 */}
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-600">
+                      <div className="flex justify-between text-xs text-td-muted">
                         <span>{analysisYear} 年度核定預算 (A)</span>
                         <span className="font-mono font-bold text-td-blue-dark">
                           NT$ {aggregatedDashboardData.approved.toLocaleString()}（100%）
                         </span>
                       </div>
-                      <div className="h-4 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-4 w-full overflow-hidden rounded-full bg-td-line">
                         <div
                           className="h-full rounded-full bg-td-blue transition-all"
                           style={{ width: `${approvedW}%` }}
@@ -2172,13 +2172,13 @@ export function BudgetAnalysisHub({
 
                     {/* 實際執行長條 */}
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-600">
+                      <div className="flex justify-between text-xs text-td-muted">
                         <span>當前實際已執行金額 (B)</span>
-                        <span className="font-mono font-bold text-slate-900">
+                        <span className="font-mono font-bold text-td-ink">
                           NT$ {aggregatedDashboardData.executed.toLocaleString()}（執行率 {aggregatedDashboardData.execRatePct}%）
                         </span>
                       </div>
-                      <div className="relative h-4 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="relative h-4 w-full overflow-hidden rounded-full bg-td-line">
                         <div
                           className={`h-full rounded-full transition-all ${
                             isOver ? 'bg-red-500' : 'bg-emerald-500'
@@ -2190,13 +2190,13 @@ export function BudgetAnalysisHub({
 
                     {/* 剩餘可用預算長條 */}
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-600">
+                      <div className="flex justify-between text-xs text-td-muted">
                         <span>當前剩餘可用預算 (A − B)</span>
                         <span className="font-mono font-semibold text-emerald-700">
                           NT$ {aggregatedDashboardData.remaining.toLocaleString()}（剩餘 {Math.max(0, Number((100 - aggregatedDashboardData.execRatePct).toFixed(1)))}%）
                         </span>
                       </div>
-                      <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-3.5 w-full overflow-hidden rounded-full bg-td-line">
                         <div
                           className="h-full rounded-full bg-teal-400 transition-all"
                           style={{ width: `${remainingW}%` }}
@@ -2208,8 +2208,8 @@ export function BudgetAnalysisHub({
                   {/* 當檢視「全部門與全專案（全公司加總）」時，額外繪製部門 vs 專案預算構成堆疊圖 */}
                   {currentTargetTag === 'ALL' &&
                     aggregatedDashboardData.approved > 0 && (
-                      <div className="space-y-2 border-t border-slate-100 pt-3.5">
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                      <div className="space-y-2 border-t border-td-line pt-3.5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-td-body">
                           <span>
                             全部部門營運（
                             {Math.round(
@@ -2233,9 +2233,9 @@ export function BudgetAnalysisHub({
                             ）
                           </span>
                         </div>
-                        <div className="flex h-4 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div className="flex h-4 w-full overflow-hidden rounded-full bg-td-line">
                           <div
-                            className="h-full bg-blue-600"
+                            className="h-full bg-td-blue"
                             style={{
                               width: `${
                                 (aggregatedDashboardData.deptApproved /
@@ -2264,23 +2264,23 @@ export function BudgetAnalysisHub({
         </div>
 
         {/* ==================== 視覺化圖表區 2：1～12 月度預算核定 vs 實際執行長條圖 ＆ 累計執行率折線趨勢圖（SVG Combo Chart） ==================== */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-5 space-y-4">
+        <div className="rounded-2xl border border-td-border bg-td-subtle/40 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-bold text-slate-900">
+              <h4 className="text-sm font-bold text-td-ink">
                 1～12 月核定預算 vs 實際執行與累計執行率
               </h4>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1.5 font-medium text-td-muted">
                 <span className="inline-block h-3 w-3 rounded-xs bg-blue-200 ring-1 ring-blue-400" />
                 當月核定預算
               </span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1.5 font-medium text-td-muted">
                 <span className="inline-block h-3 w-3 rounded-xs bg-emerald-500" />
                 當月實際執行（正常）
               </span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1.5 font-medium text-td-muted">
                 <span className="inline-block h-3 w-3 rounded-xs bg-amber-500" />
                 當月超支月份
               </span>
@@ -2320,7 +2320,7 @@ export function BudgetAnalysisHub({
 
             return (
               <div className="space-y-3">
-                <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-4">
+                <div className="w-full overflow-x-auto rounded-xl border border-td-border bg-white p-4">
                   <svg
                     viewBox={`0 0 ${chartW} ${chartH}`}
                     className="h-56 w-full min-w-[680px]"
@@ -2446,20 +2446,20 @@ export function BudgetAnalysisHub({
                 </div>
 
                 {/* 1～12 月度當月執行率與當月預算差異迷你視覺色塊 */}
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12 text-[11px]">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12 text-xs">
                   {trend.map((m) => {
                     const isOver = m.variance > 0;
                     return (
                       <div
                         key={`mini-${m.month}`}
-                        className="rounded-lg border border-slate-200 bg-white p-2 text-center shadow-2xs"
+                        className="rounded-lg border border-td-border bg-white p-2 text-center shadow-2xs"
                       >
-                        <div className="font-bold text-slate-700">{m.label}</div>
-                        <div className="mt-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                        <div className="font-bold text-td-body">{m.label}</div>
+                        <div className="mt-0.5 font-mono text-xs font-semibold text-td-muted">
                           執行 {m.monthRatePct}%
                         </div>
                         <div
-                          className={`mt-0.5 font-mono text-[10px] font-bold ${
+                          className={`mt-0.5 font-mono text-xs font-bold ${
                             isOver ? 'text-amber-700' : 'text-emerald-700'
                           }`}
                         >
@@ -2476,10 +2476,10 @@ export function BudgetAnalysisHub({
         </div>
 
         {/* ==================== 視覺化圖表區 3：各大會計科目「預算執行率子彈圖（Bullet Chart）」＆「當前預算差異雙向發散長條圖（Diverging Variance Bar Chart）」 ==================== */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-5 space-y-4">
+        <div className="rounded-2xl border border-td-border bg-td-subtle/40 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-bold text-slate-900">
+              <h4 className="text-sm font-bold text-td-ink">
                 各會計科目執行率與預算差異
               </h4>
             </div>
@@ -2514,28 +2514,28 @@ export function BudgetAnalysisHub({
                   return (
                     <div
                       key={`${sub.itemCode}-${sub.category}`}
-                      className="grid grid-cols-1 items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs lg:grid-cols-12 text-xs"
+                      className="grid grid-cols-1 items-center gap-4 rounded-xl border border-td-border bg-white p-4 shadow-2xs lg:grid-cols-12 text-xs"
                     >
                       {/* 左：科目名稱與核定／實際數據 (3 欄) */}
                       <div className="lg:col-span-3">
                         <div className="flex items-center gap-2">
-                          <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-bold text-td-blue">
+                          <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-xs font-bold text-td-blue">
                             {sub.itemCode}｜{sub.accountNumber}
                           </span>
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-td-ink">
                             {sub.category}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-td-muted">
                           <span>
                             核定：
-                            <strong className="font-mono text-slate-800">
+                            <strong className="font-mono text-td-ink">
                               NT$ {sub.approvedAmount.toLocaleString()}
                             </strong>
                           </span>
                           <span>
                             實際：
-                            <strong className="font-mono text-slate-800">
+                            <strong className="font-mono text-td-ink">
                               NT$ {sub.executedAmount.toLocaleString()}
                             </strong>
                           </span>
@@ -2545,7 +2545,7 @@ export function BudgetAnalysisHub({
                       {/* 中：預算執行率子彈圖 Bullet Chart (5 欄) */}
                       <div className="lg:col-span-5 space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-slate-600">
+                          <span className="text-xs font-semibold text-td-muted">
                             科目預算執行率 (B / A)
                           </span>
                           <span
@@ -2560,7 +2560,7 @@ export function BudgetAnalysisHub({
                             {sub.executionRatePct}%
                           </span>
                         </div>
-                        <div className="relative h-5 w-full overflow-hidden rounded-lg bg-slate-100 p-1">
+                        <div className="relative h-5 w-full overflow-hidden rounded-lg bg-td-line p-1">
                           <div
                             className={`h-full rounded-md transition-all ${
                               sub.executionRatePct > 100
@@ -2577,7 +2577,7 @@ export function BudgetAnalysisHub({
                       {/* 右：當前預算差異正負向發散長條圖 Diverging Variance Bar (4 欄) */}
                       <div className="lg:col-span-4 space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-slate-600">
+                          <span className="text-xs font-semibold text-td-muted">
                             當前預算差異 (B − A)
                           </span>
                           <span
@@ -2591,7 +2591,7 @@ export function BudgetAnalysisHub({
                           </span>
                         </div>
                         {/* 以 50% 中線為 0 基準的雙向差異長條圖 */}
-                        <div className="relative flex h-5 w-full items-center rounded-lg bg-slate-100">
+                        <div className="relative flex h-5 w-full items-center rounded-lg bg-td-line">
                           <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-slate-400" />
                           {isOver ? (
                             <div
@@ -2611,7 +2611,7 @@ export function BudgetAnalysisHub({
                             />
                           )}
                         </div>
-                        <div className="flex justify-between text-[10px] text-slate-400">
+                        <div className="flex justify-between text-xs text-td-muted">
                           <span>◀ 預算結餘（未動支）</span>
                           <span>0 基準</span>
                           <span>預算超支 ▶</span>
@@ -2632,9 +2632,9 @@ export function BudgetAnalysisHub({
 
       {/* ==================== 區塊 3：已發佈之預算分析報告歷史紀錄 ==================== */}
       {publishedAnalyses.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+        <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-4">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-td-ink">
               📜 已發佈預算分析報告（共 {publishedAnalyses.length} 份）
             </h3>
           </div>
@@ -2642,37 +2642,37 @@ export function BudgetAnalysisHub({
             {publishedAnalyses.map((rep) => (
               <div
                 key={rep.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5 text-xs"
+                className="rounded-xl border border-td-border bg-td-subtle/70 p-4 space-y-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-blue-600 px-2 py-0.5 font-mono font-bold text-white">
+                    <span className="rounded bg-td-blue px-2 py-0.5 font-mono font-bold text-white">
                       {rep.fiscalYear} vs {rep.compareYear} 年度
                     </span>
-                    <span className="text-sm font-bold text-slate-900">
+                    <span className="text-sm font-bold text-td-ink">
                       {rep.reportTitle}
                     </span>
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-td-muted">
                     發佈人：{rep.authorName}｜發佈時間：
                     {rep.publishedAt.slice(0, 16).replace('T', ' ')}｜已發佈予{' '}
-                    <strong className="text-slate-800">
+                    <strong className="text-td-ink">
                       {rep.publishedCount}
                     </strong>{' '}
                     人
                   </div>
                 </div>
-                <p className="whitespace-pre-line rounded-lg border border-slate-200 bg-white p-3 text-slate-700 leading-relaxed">
+                <p className="whitespace-pre-line rounded-lg border border-td-border bg-white p-3 text-td-body leading-relaxed">
                   {rep.executiveSummary}
                 </p>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-td-muted">
+                  <span className="font-semibold text-td-body">
                     發佈檢視對象：
                   </span>
                   {rep.recipientEmployeeIds.map((id) => (
                     <span
                       key={id}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5"
+                      className="rounded border border-td-border bg-white px-2 py-0.5"
                     >
                       {empNameMap.get(id) ?? id}
                     </span>

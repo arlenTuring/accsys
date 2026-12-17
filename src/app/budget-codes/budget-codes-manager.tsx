@@ -521,18 +521,18 @@ export function BudgetCodesManager({
   return (
     <div className="space-y-6">
       {/* 獨立頁面頁首（由左側「預算管理平台」子選單進入各獨立頁面） */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-td-border pb-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+            <span className="inline-flex items-center rounded-md bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
               財會管理 · 預算管理平台
             </span>
-            <span className="text-xs text-slate-400">Budget Management Platform</span>
+            <span className="text-xs text-td-muted">Budget Management Platform</span>
           </div>
           <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-td-blue-dark">
             {currentPageMeta.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-td-muted">
             {currentPageMeta.subtitle}
           </p>
         </div>
@@ -599,14 +599,14 @@ export function BudgetCodesManager({
               }) || `${activeFy}ADSE01`;
 
             return (
-              <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+              <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-td-blue text-xs font-bold text-white">
                       1
                     </span>
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">
+                      <h2 className="text-base font-bold text-td-ink">
                         預算編號格式與單位範圍
                       </h2>
                     </div>
@@ -614,15 +614,15 @@ export function BudgetCodesManager({
                 </div>
 
                 {/* 編號組成格式設定區 */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
-                  <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="rounded-xl border border-td-border bg-td-subtle/70 p-4 space-y-4">
+                  <div className="rounded-lg border border-td-border bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-1.5 text-xs">
-                        <div className="font-semibold text-slate-700">
+                        <div className="font-semibold text-td-body">
                           目前預算編號組成格式（唯一值自動產生規則）：
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800">
+                          <span className="rounded-md bg-td-line px-2.5 py-1 font-mono text-xs font-semibold text-td-ink">
                             {formatConfig.prefix ? `${formatConfig.prefix} + ` : ''}
                             {formatConfig.pattern === 'YEAR_UNIT_ITEM' &&
                               `[年度(${activeFy})] ${formatConfig.separator} [單位(${currentUnitCode})] ${formatConfig.separator} [科目代碼(SE01~SE99)]`}
@@ -633,11 +633,11 @@ export function BudgetCodesManager({
                             {formatConfig.pattern === 'UNIT_YEAR_ITEM' &&
                               `[單位(${currentUnitCode})] ${formatConfig.separator} [年度(${activeFy})] ${formatConfig.separator} [科目代碼(SE01~SE99)]`}
                           </span>
-                          <span className="text-slate-500">自動生成範例：</span>
-                          <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-sm font-bold text-td-blue-dark">
+                          <span className="text-td-muted">自動生成範例：</span>
+                          <span className="rounded-md border border-blue-200 bg-td-blue-light px-2.5 py-1 font-mono text-sm font-bold text-td-blue-dark">
                             {examplePreviewCode}
                           </span>
-                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                             ✓ 依會計科目自動生成唯一值（不重複）
                           </span>
                         </div>
@@ -646,7 +646,7 @@ export function BudgetCodesManager({
                       <button
                         type="button"
                         onClick={() => setFormatEditMode((v) => !v)}
-                        className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                        className="rounded-lg border border-blue-300 bg-td-blue-light px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                       >
                         {formatEditMode
                           ? '✓ 完成格式設定'
@@ -655,9 +655,9 @@ export function BudgetCodesManager({
                     </div>
 
                     {formatEditMode && (
-                      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 text-xs sm:grid-cols-3">
+                      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-td-line pt-3.5 text-xs sm:grid-cols-3">
                         <label className="block">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-td-body">
                             編號組成結構（更動後下方全表立即更新）
                           </span>
                           <select
@@ -668,7 +668,7 @@ export function BudgetCodesManager({
                                 pattern: e.target.value as CodeFormatPattern,
                               }))
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800"
+                            className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 font-medium text-td-ink"
                           >
                             <option value="YEAR_UNIT_ITEM">
                               年度 + 部門/專案代碼 + 會計科目代碼（如 116ADSE01）
@@ -686,7 +686,7 @@ export function BudgetCodesManager({
                         </label>
 
                         <label className="block">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-td-body">
                             區段分隔符號
                           </span>
                           <select
@@ -697,7 +697,7 @@ export function BudgetCodesManager({
                                 separator: e.target.value as CodeSeparator,
                               }))
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800"
+                            className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 font-medium text-td-ink"
                           >
                             <option value="">無分隔符（如 116ADSE01）</option>
                             <option value="-">連字號 -（如 116-AD-SE01）</option>
@@ -706,7 +706,7 @@ export function BudgetCodesManager({
                         </label>
 
                         <label className="block">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-td-body">
                             自訂編號前綴（選填）
                           </span>
                           <input
@@ -718,7 +718,7 @@ export function BudgetCodesManager({
                               }))
                             }
                             placeholder="留空或輸入如 BG"
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+                            className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 font-mono"
                           />
                         </label>
                       </div>
@@ -728,18 +728,18 @@ export function BudgetCodesManager({
                   {/* 預算年度與部門／專案單位範圍選擇 */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <label className="block text-xs">
-                      <span className="font-semibold text-slate-700">
+                      <span className="font-semibold text-td-body">
                         預算年度（民國年，如 116）
                       </span>
                       <input
                         value={filterYear === 'ALL' ? latestYear : filterYear}
                         onChange={(e) => setFilterYear(e.target.value || '116')}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold"
+                        className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-semibold"
                       />
                     </label>
 
                     <label className="block text-xs">
-                      <span className="font-semibold text-slate-700">
+                      <span className="font-semibold text-td-body">
                         平行展開單位範圍（部門／專案）
                       </span>
                       <select
@@ -754,7 +754,7 @@ export function BudgetCodesManager({
                           }
                         }}
                         aria-label="部門代碼／部門名稱"
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium"
+                        className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-medium"
                       >
                         <option value="ALL">
                           全部部門平行展開（共 {departments.length} 個部門橫向展開）
@@ -788,21 +788,21 @@ export function BudgetCodesManager({
           {editingCode && (
             <section
               ref={formSectionRef}
-              className="rounded-xl border border-blue-400 bg-blue-50/50 p-6 shadow-sm space-y-5"
+              className="rounded-xl border border-blue-400 bg-td-blue-light/50 p-6 shadow-sm space-y-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-4">
                 <div>
                   <h2 className="text-base font-semibold text-td-blue-dark">
                     編輯預算編號定義：{editingCode}
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
+                  <p className="mt-0.5 text-xs text-td-muted">
                     修改此預算項次之唯一編號或預算項次名目（類別名稱）。
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onCancelEdit}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                  className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-medium text-td-muted hover:bg-td-subtle"
                 >
                   ✕ 取消編輯
                 </button>
@@ -810,32 +810,32 @@ export function BudgetCodesManager({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">年度（民國年，如 116）</span>
+                  <span className="font-medium text-td-body">年度（民國年，如 116）</span>
                   <input
                     value={form.fiscalYear}
                     onChange={(e) => setForm(applyAutoCode({ ...form, fiscalYear: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">類別（預算項次名目）</span>
+                  <span className="font-medium text-td-body">類別（預算項次名目）</span>
                   <input
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="flex items-center justify-between font-medium text-slate-700">
+                  <span className="flex items-center justify-between font-medium text-td-body">
                     <span>預算編號</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+                    <span className="rounded bg-td-line px-1.5 py-0.5 text-xs font-medium text-td-muted">
                       必填・唯一值
                     </span>
                   </span>
                   <input
                     value={form.code}
                     onChange={(e) => setForm({ ...form, code: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 font-mono"
                   />
                 </label>
               </div>
@@ -845,14 +845,14 @@ export function BudgetCodesManager({
                   type="button"
                   onClick={onSubmit}
                   disabled={saving}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                  className="rounded-lg bg-td-blue px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-td-blue-hover disabled:opacity-50"
                 >
                   {saving ? '儲存中…' : '儲存變更'}
                 </button>
                 <button
                   type="button"
                   onClick={onCancelEdit}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-sm text-td-body hover:bg-td-subtle"
                 >
                   取消
                 </button>
@@ -861,24 +861,24 @@ export function BudgetCodesManager({
           )}
 
           {/* 區塊 B：定義好的預算項次名目平行展開表（純結構定義與唯一編號平行展開，不顯示金額數據） */}
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <section className="rounded-xl border border-td-border bg-white p-5 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-line pb-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-td-ink">
                   {overviewMode === 'department_items'
                     ? `預算項次名目・各單位展開表（${filterYear === 'ALL' ? latestYear : filterYear} 年度）`
                     : `已建檔預算編號清冊（${filteredCodes.length} / ${budgetCodes.length} 筆）`}
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold">
+                <div className="inline-flex rounded-lg border border-td-border-strong bg-td-line p-0.5 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setOverviewMode('department_items')}
                     className={`rounded-md px-3 py-1.5 transition ${
                       overviewMode === 'department_items'
                         ? 'bg-white text-td-blue shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-td-muted hover:text-td-ink'
                     }`}
                   >
                     📐 預算項次名目平行展開表
@@ -889,7 +889,7 @@ export function BudgetCodesManager({
                     className={`rounded-md px-3 py-1.5 transition ${
                       overviewMode === 'flat_list'
                         ? 'bg-white text-td-blue shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-td-muted hover:text-td-ink'
                     }`}
                   >
                     已建檔編號定義清單
@@ -901,16 +901,16 @@ export function BudgetCodesManager({
           {overviewMode === 'department_items' ? (
             <div className="space-y-4">
               {/* 平行展開範圍快速切換列 */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-td-subtle p-3.5 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-700 mr-1">平行展開範圍：</span>
+                  <span className="font-semibold text-td-body mr-1">平行展開範圍：</span>
                   <button
                     type="button"
                     onClick={() => setOverviewUnitFilter('ALL')}
                     className={`rounded-lg px-2.5 py-1 font-semibold transition ${
                       overviewUnitFilter === 'ALL'
                         ? 'bg-td-blue text-white'
-                        : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                        : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                     }`}
                   >
                     全部部門平行展開（{departments.length} 部門）
@@ -921,7 +921,7 @@ export function BudgetCodesManager({
                     className={`rounded-lg px-2.5 py-1 font-semibold transition ${
                       overviewUnitFilter === 'ALL_PROJ'
                         ? 'bg-td-blue text-white'
-                        : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                        : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                     }`}
                   >
                     全部專案平行展開（{projects.length} 專案）
@@ -938,7 +938,7 @@ export function BudgetCodesManager({
                         className={`rounded-lg px-2.5 py-1 font-medium transition ${
                           isSel
                             ? 'bg-td-blue text-white'
-                            : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                            : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                         }`}
                       >
                         {d.code}｜{d.name}
@@ -951,7 +951,7 @@ export function BudgetCodesManager({
                   value={searchKeyword}
                   onChange={(e) => setSearchKeyword(e.target.value)}
                   placeholder="篩選科目代碼、科目名稱或預算編號…"
-                  className="w-60 rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                  className="w-60 rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
                 />
               </div>
 
@@ -1055,18 +1055,18 @@ export function BudgetCodesManager({
                   });
 
                 return (
-                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <div className="overflow-hidden rounded-xl border border-td-border bg-white shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-border bg-td-subtle px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <span className="rounded-md bg-td-blue px-2.5 py-0.5 font-mono text-xs font-bold text-white">
                           {targetFy} 年度定義
                         </span>
-                        <h3 className="text-sm font-bold text-slate-900">
+                        <h3 className="text-sm font-bold text-td-ink">
                           預算項次名目平行展開矩陣（共 {filteredPool.length} 個定義項次 ×{' '}
                           {unitsToRender.length} 個{isProjectScope ? '專案' : '部門'}單位平行展開）
                         </h3>
                       </div>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-td-muted">
                         依上方設定之編號組成格式自動平行展開各單位唯一預算編號
                       </span>
                     </div>
@@ -1074,28 +1074,28 @@ export function BudgetCodesManager({
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[860px] border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 bg-slate-100/80 text-left font-semibold text-slate-700">
-                            <th className="w-14 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                          <tr className="border-b border-td-border bg-td-line/80 text-left font-semibold text-td-body">
+                            <th className="w-14 border-r border-td-border px-2.5 py-2.5 text-center">
                               項次
                             </th>
-                            <th className="w-24 border-r border-slate-200 px-3 py-2.5">
+                            <th className="w-24 border-r border-td-border px-3 py-2.5">
                               科目代碼
                             </th>
-                            <th className="w-28 border-r border-slate-200 px-3 py-2.5">
+                            <th className="w-28 border-r border-td-border px-3 py-2.5">
                               會計科目編號
                             </th>
-                            <th className="w-44 border-r border-slate-200 px-3 py-2.5">
+                            <th className="w-44 border-r border-td-border px-3 py-2.5">
                               預算項次名目（科目名稱）
                             </th>
                             {unitsToRender.map((u) => (
                               <th
                                 key={`${u.scope}:${u.code}`}
-                                className="min-w-[145px] border-r border-slate-200 bg-blue-50/60 px-3 py-2.5 font-mono text-td-blue-dark"
+                                className="min-w-[145px] border-r border-td-border bg-td-blue-light/60 px-3 py-2.5 font-mono text-td-blue-dark"
                               >
-                                <div className="text-[11px] font-bold">
+                                <div className="text-xs font-bold">
                                   {u.code}
                                 </div>
-                                <div className="font-sans text-[11px] font-normal text-slate-600">
+                                <div className="font-sans text-xs font-normal text-td-muted">
                                   {u.name}
                                 </div>
                               </th>
@@ -1105,30 +1105,30 @@ export function BudgetCodesManager({
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-200">
+                        <tbody className="divide-y divide-td-border">
                           {filteredPool.map((row) => (
-                            <tr key={row.itemCode} className="hover:bg-slate-50/80">
-                              <td className="border-r border-slate-200 px-2.5 py-2 text-center font-mono font-bold text-slate-600">
+                            <tr key={row.itemCode} className="hover:bg-td-subtle/80">
+                              <td className="border-r border-td-border px-2.5 py-2 text-center font-mono font-bold text-td-muted">
                                 #{row.seq}
                               </td>
-                              <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-blue-700">
+                              <td className="border-r border-td-border px-3 py-2 font-mono font-bold text-blue-700">
                                 {row.itemCode}
                               </td>
-                              <td className="border-r border-slate-200 px-3 py-2 font-mono text-slate-700">
+                              <td className="border-r border-td-border px-3 py-2 font-mono text-td-body">
                                 {row.accountNumber}
                               </td>
-                              <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900">
+                              <td className="border-r border-td-border px-3 py-2 font-semibold text-td-ink">
                                 {row.categoryName}
                               </td>
                               {row.expandedCodes.map((ec) => (
                                 <td
                                   key={`${ec.scope}:${ec.unitCode}:${row.itemCode}`}
-                                  className="border-r border-slate-200 bg-blue-50/20 px-3 py-2 font-mono font-semibold text-td-blue-dark"
+                                  className="border-r border-td-border bg-td-blue-light/20 px-3 py-2 font-mono font-semibold text-td-blue-dark"
                                 >
                                   {ec.code}
                                 </td>
                               ))}
-                              <td className="px-3 py-2 text-slate-600">
+                              <td className="px-3 py-2 text-td-muted">
                                 {row.description}
                               </td>
                             </tr>
@@ -1143,22 +1143,22 @@ export function BudgetCodesManager({
           ) : (
             <>
           {/* 篩選與搜尋工具列 */}
-          <div className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 rounded-lg bg-td-subtle p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <label className="block">
-              <span className="font-medium text-slate-600">關鍵字搜尋</span>
+              <span className="font-medium text-td-muted">關鍵字搜尋</span>
               <input
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 placeholder="搜尋預算編號、科目、部門、負責人…"
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                className="mt-1 w-full rounded border border-td-border-strong bg-white px-2.5 py-1.5"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-600">年度篩選</span>
+              <span className="font-medium text-td-muted">年度篩選</span>
               <select
                 value={filterYear}
                 onChange={(e) => setFilterYear(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                className="mt-1 w-full rounded border border-td-border-strong bg-white px-2.5 py-1.5"
               >
                 <option value="ALL">全部年度</option>
                 {distinctYears.map((y) => (
@@ -1169,7 +1169,7 @@ export function BudgetCodesManager({
               </select>
             </label>
             <div className="block">
-              <span className="font-medium text-slate-600">部門／專案篩選</span>
+              <span className="font-medium text-td-muted">部門／專案篩選</span>
               <MultiSelectFilter
                 options={scopeFilterOptions}
                 selected={filterScopes}
@@ -1178,16 +1178,16 @@ export function BudgetCodesManager({
                 onKeywordChange={setFilterScopeKeyword}
                 placeholder="全部單位與專案（可多選或輸入文字）"
                 ariaLabel="部門／專案篩選"
-                className="!mt-1 !rounded !border-slate-300 !px-2.5 !py-1.5 !text-xs"
+                className="!mt-1 !rounded !border-td-border-strong !px-2.5 !py-1.5 !text-xs"
                 inputClassName="!text-xs"
               />
             </div>
             <label className="block">
-              <span className="font-medium text-slate-600">狀態篩選</span>
+              <span className="font-medium text-td-muted">狀態篩選</span>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                className="mt-1 w-full rounded border border-td-border-strong bg-white px-2.5 py-1.5"
               >
                 <option value="ALL">全部狀態</option>
                 <option value="ACTIVE">僅啟用中</option>
@@ -1196,9 +1196,9 @@ export function BudgetCodesManager({
             </label>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-lg border border-td-border">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
+              <thead className="bg-td-subtle text-xs text-td-muted">
                 <tr className="border-b text-left">
                   <th className="px-3 py-2.5 font-semibold">編號</th>
                   <th className="px-3 py-2.5 font-semibold">部門名稱</th>
@@ -1210,10 +1210,10 @@ export function BudgetCodesManager({
                   <th className="px-3 py-2.5 font-semibold">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-td-line">
                 {filteredCodes.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
+                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-td-muted">
                       查無符合篩選條件的預算編號。
                     </td>
                   </tr>
@@ -1223,11 +1223,11 @@ export function BudgetCodesManager({
                     return (
                       <tr
                         key={b.id}
-                        className={`transition hover:bg-slate-50/80 ${
-                          !b.active ? 'bg-slate-50/60 text-slate-400' : ''
+                        className={`transition hover:bg-td-subtle/80 ${
+                          !b.active ? 'bg-td-subtle/60 text-td-muted' : ''
                         }`}
                       >
-                        <td className="px-3 py-2.5 font-mono font-medium text-slate-900">{b.code}</td>
+                        <td className="px-3 py-2.5 font-mono font-medium text-td-ink">{b.code}</td>
                         <td className="px-3 py-2.5">
                           {b.departmentName ? (
                             <span>
@@ -1251,7 +1251,7 @@ export function BudgetCodesManager({
                         <td className="px-3 py-2.5">
                           {std ? (
                             <span>
-                              <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600">
+                              <span className="mr-1.5 rounded bg-td-line px-1.5 py-0.5 font-mono text-xs text-td-muted">
                                 {std.accountNumber}
                               </span>
                               {b.category}
@@ -1270,7 +1270,7 @@ export function BudgetCodesManager({
                               啟用中
                             </span>
                           ) : (
-                            <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            <span className="inline-block rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-td-muted">
                               已停用
                             </span>
                           )}
@@ -1279,7 +1279,7 @@ export function BudgetCodesManager({
                           <button
                             type="button"
                             onClick={() => onEdit(b)}
-                            className="mr-2.5 text-xs font-medium text-blue-600 underline hover:text-blue-800"
+                            className="mr-2.5 text-xs font-medium text-td-blue underline hover:text-blue-800"
                           >
                             編輯
                           </button>
@@ -1293,7 +1293,7 @@ export function BudgetCodesManager({
                           </button>
                           {(b.usageCount ?? 0) > 0 ? (
                             <span
-                              className="text-xs text-slate-400"
+                              className="text-xs text-td-muted"
                               title="此預算代號已被單據引用，僅可停用、不可刪除"
                             >
                               已引用({b.usageCount})·僅可停用

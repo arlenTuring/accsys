@@ -142,7 +142,7 @@ export function SettingsPanel({
 
       {adding && (
         <form
-          className="space-y-3 rounded border border-td-border bg-slate-50 p-3"
+          className="space-y-3 rounded border border-td-border bg-td-subtle p-3"
           onSubmit={(e) => {
             e.preventDefault();
             addCategory();

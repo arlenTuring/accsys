@@ -52,7 +52,7 @@ export function WorkbenchListClient({
             className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               tab === 'pending'
                 ? 'bg-td-blue text-white'
-                : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                : 'bg-td-subtle text-td-muted hover:text-td-blue-dark'
             }`}
           >
             待我檢查與蓋章（{pendingCount}）
@@ -63,7 +63,7 @@ export function WorkbenchListClient({
             className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               tab === 'stamped'
                 ? 'bg-td-blue text-white'
-                : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                : 'bg-td-subtle text-td-muted hover:text-td-blue-dark'
             }`}
           >
             已完成用印／版次管理（{stampedCount}）
@@ -74,7 +74,7 @@ export function WorkbenchListClient({
             className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               tab === 'all'
                 ? 'bg-td-blue text-white'
-                : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                : 'bg-td-subtle text-td-muted hover:text-td-blue-dark'
             }`}
           >
             全部（{tasks.length}）
@@ -100,7 +100,7 @@ export function WorkbenchListClient({
           <div className="hidden overflow-x-auto md:block">
             <table className="erp-table w-full text-sm">
               <thead>
-                <tr className="border-b border-td-border bg-[#F8FAFC] text-left text-xs text-td-muted">
+                <tr className="border-b border-td-border bg-td-subtle text-left text-xs text-td-muted">
                   <th className="px-3 py-2.5">單號／單據類別</th>
                   <th className="px-3 py-2.5">用印主旨與對象</th>
                   <th className="px-3 py-2.5">申請人</th>
@@ -111,7 +111,7 @@ export function WorkbenchListClient({
               </thead>
               <tbody>
                 {filtered.map((t) => (
-                  <tr key={t.id} className="border-b border-td-border hover:bg-slate-50/70">
+                  <tr key={t.id} className="border-b border-td-border hover:bg-td-subtle/70">
                     <td className="px-3 py-3 align-top">
                       <div className="mono-case font-semibold text-td-blue-dark">
                         {t.caseNumber}
@@ -125,7 +125,7 @@ export function WorkbenchListClient({
                       <div className="mt-0.5 text-xs text-td-muted">
                         附件 {t.attachmentCount} 份
                         {t.assignedEmployeeId === currentEmployeeId && (
-                          <span className="ml-2 rounded bg-td-blue-light px-1.5 py-0.5 text-[11px] font-medium text-td-blue">
+                          <span className="ml-2 rounded bg-td-blue-light px-1.5 py-0.5 text-xs font-medium text-td-blue">
                             指派給我
                           </span>
                         )}

@@ -176,7 +176,7 @@ function ConversationRow({
         <div className="flex items-start gap-1">
           <button type="button" className="min-w-0 flex-1 text-left" onClick={onSelect}>
             <div className="truncate text-sm font-medium text-td-blue-dark">{item.title || '對話'}</div>
-            <div className="text-[10px] text-td-muted" suppressHydrationWarning>
+            <div className="text-xs text-td-muted" suppressHydrationWarning>
               {formatTaipeiDateTime(item.updatedAt, 'short')}
             </div>
           </button>

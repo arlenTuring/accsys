@@ -975,21 +975,21 @@ export function BudgetPlanWorkspace({
       )}
 
       {/* ==================== 主畫面：財會人員已製作好的「預算規劃清單」 ==================== */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-border pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+              <span className="rounded-md bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
                 預算規劃與寄送工作台
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-td-muted">
                 共 {allPlans.length} 份已製作之預算規劃表
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-td-blue-dark">
               預算規劃清單
             </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-0.5 text-xs text-td-muted">
               可單筆寄送予對應單位，或點擊右上角新增預算規劃。
             </p>
           </div>
@@ -997,16 +997,16 @@ export function BudgetPlanWorkspace({
           <button
             type="button"
             onClick={openNewPlanWizard}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-td-blue px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-td-blue-hover"
           >
             <span>＋ 新增預算規劃</span>
           </button>
         </div>
 
         {/* 篩選列：全公司統一的部門／指定部門／指定專案 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-td-subtle p-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 font-semibold text-slate-700">
+            <span className="mr-1 font-semibold text-td-body">
               篩選製作對象範圍：
             </span>
             <button
@@ -1015,7 +1015,7 @@ export function BudgetPlanWorkspace({
               className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                 filterTargetType === 'ALL'
                   ? 'bg-td-blue text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               全部預算規劃（{allPlans.length}）
@@ -1026,7 +1026,7 @@ export function BudgetPlanWorkspace({
               className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                 filterTargetType === 'all_departments'
                   ? 'bg-td-blue text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               🌐 全公司統一的部門（
@@ -1038,7 +1038,7 @@ export function BudgetPlanWorkspace({
               className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                 filterTargetType === 'department'
                   ? 'bg-td-blue text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               指定部門（
@@ -1050,7 +1050,7 @@ export function BudgetPlanWorkspace({
               className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                 filterTargetType === 'project'
                   ? 'bg-td-blue text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               指定專案（
@@ -1062,34 +1062,34 @@ export function BudgetPlanWorkspace({
             value={searchKw}
             onChange={(e) => setSearchKw(e.target.value)}
             placeholder="搜尋部門、專案名稱或規劃表標題…"
-            className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+            className="w-64 rounded-lg border border-td-border-strong bg-white px-3 py-1.5"
           />
         </div>
 
         {/* 預算規劃清單表格 */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="overflow-x-auto rounded-xl border border-td-border">
           <table className="w-full min-w-[820px] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-100 text-left font-semibold text-slate-700">
-                <th className="w-24 border-r border-slate-200 px-3 py-3 text-center">
+              <tr className="border-b border-td-border bg-td-line text-left font-semibold text-td-body">
+                <th className="w-24 border-r border-td-border px-3 py-3 text-center">
                   規劃年度
                 </th>
-                <th className="w-64 border-r border-slate-200 px-3.5 py-3">
+                <th className="w-64 border-r border-td-border px-3.5 py-3">
                   針對製作之部門／專案範圍
                 </th>
-                <th className="min-w-[240px] border-r border-slate-200 px-3.5 py-3">
+                <th className="min-w-[240px] border-r border-td-border px-3.5 py-3">
                   預算規劃表名稱 ＆ 編號格式
                 </th>
-                <th className="w-44 border-r border-slate-200 px-3 py-3">
+                <th className="w-44 border-r border-td-border px-3 py-3">
                   包含科目項次
                 </th>
-                <th className="w-44 border-r border-slate-200 px-3 py-3">
+                <th className="w-44 border-r border-td-border px-3 py-3">
                   對象主管／專案負責人
                 </th>
                 <th className="w-44 px-3.5 py-3 text-center">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-td-border">
               {filteredPlans.map((plan) => {
                 const isExpanded = expandedPlanId === plan.id;
                 const sampleCode = plan.items[0]?.code ?? `${plan.fiscalYear}ADSE01`;
@@ -1122,14 +1122,14 @@ export function BudgetPlanWorkspace({
           aria-label="新增與編輯預算規劃對話框"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
         >
-          <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-td-border bg-white shadow-2xl">
             {/* 對話框頂部標題與兩步驟順序指示器 */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-border bg-td-subtle px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-td-blue-dark">
                   {editingPlanId ? '編輯預算規劃表' : '新增預算規劃表'}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-td-muted">
                   1. 定義代碼格式與範圍 ➔ 2. 組合編列與排序
                 </p>
               </div>
@@ -1142,25 +1142,25 @@ export function BudgetPlanWorkspace({
                   className={`flex items-center gap-2 rounded-xl px-3.5 py-2 transition ${
                     wizardStep === 1
                       ? 'bg-td-blue text-white shadow-xs'
-                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                   }`}
                 >
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-[11px] font-bold">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
                     1
                   </span>
                   <span>第一步：定義預算代碼格式</span>
                 </button>
-                <span className="text-slate-400">➔</span>
+                <span className="text-td-muted">➔</span>
                 <button
                   type="button"
                   onClick={goToWizardStep2}
                   className={`flex items-center gap-2 rounded-xl px-3.5 py-2 transition ${
                     wizardStep === 2
                       ? 'bg-td-blue text-white shadow-xs'
-                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
                   }`}
                 >
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-[11px] font-bold">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
                     2
                   </span>
                   <span>第二步：預算代碼的組合編列</span>
@@ -1168,7 +1168,7 @@ export function BudgetPlanWorkspace({
                 <button
                   type="button"
                   onClick={() => setWizardOpen(false)}
-                  className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-500 hover:bg-slate-100"
+                  className="ml-2 rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 text-td-muted hover:bg-td-line"
                 >
                   ✕
                 </button>
@@ -1187,8 +1187,8 @@ export function BudgetPlanWorkspace({
                 /* ==================== 第一步：定義預算代碼格式與適用範圍 ==================== */
                 <div className="space-y-6">
                   {/* 1. 選擇製作對象範圍 */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
-                    <h4 className="text-sm font-bold text-slate-900">
+                  <div className="rounded-xl border border-td-border bg-td-subtle/70 p-5 space-y-4">
+                    <h4 className="text-sm font-bold text-td-ink">
                       1. 選擇此份預算規劃針對什麼單位製作
                     </h4>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1200,14 +1200,14 @@ export function BudgetPlanWorkspace({
                         }}
                         className={`flex flex-col items-start rounded-xl border p-4 text-left transition ${
                           wizTargetType === 'all_departments'
-                            ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                            ? 'border-blue-600 bg-td-blue-light/70 ring-2 ring-blue-500/20'
+                            : 'border-td-border bg-white hover:bg-td-subtle'
                         }`}
                       >
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-td-ink">
                           🌐 全公司統一的部門
                         </span>
-                        <span className="mt-1 text-xs text-slate-600">
+                        <span className="mt-1 text-xs text-td-muted">
                           製作全公司各部門統一適用的標準預算規劃表，發布時可一次派發給全公司各部門。
                         </span>
                       </button>
@@ -1225,14 +1225,14 @@ export function BudgetPlanWorkspace({
                         }}
                         className={`flex flex-col items-start rounded-xl border p-4 text-left transition ${
                           wizTargetType === 'department'
-                            ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                            ? 'border-blue-600 bg-td-blue-light/70 ring-2 ring-blue-500/20'
+                            : 'border-td-border bg-white hover:bg-td-subtle'
                         }`}
                       >
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-td-ink">
                           指定單一部門
                         </span>
-                        <span className="mt-1 text-xs text-slate-600">
+                        <span className="mt-1 text-xs text-td-muted">
                           針對特定部門（如 AD 管理部、RD01 研發部）製作，後續按下發布時將自動鎖定只發給該部門。
                         </span>
                       </button>
@@ -1250,14 +1250,14 @@ export function BudgetPlanWorkspace({
                         }}
                         className={`flex flex-col items-start rounded-xl border p-4 text-left transition ${
                           wizTargetType === 'project'
-                            ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                            ? 'border-blue-600 bg-td-blue-light/70 ring-2 ring-blue-500/20'
+                            : 'border-td-border bg-white hover:bg-td-subtle'
                         }`}
                       >
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-td-ink">
                           指定專案
                         </span>
-                        <span className="mt-1 text-xs text-slate-600">
+                        <span className="mt-1 text-xs text-td-muted">
                           針對特定研發或營收專案製作，後續按下發布時還可以在對話框重新挑選專案負責人。
                         </span>
                       </button>
@@ -1267,7 +1267,7 @@ export function BudgetPlanWorkspace({
                     <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-3 text-xs">
                       <div className="block">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-td-body">
                             預算年度（今年或之後年度皆可，禁止過去年度）
                           </span>
                         </div>
@@ -1288,7 +1288,7 @@ export function BudgetPlanWorkspace({
                             placeholder={`例如 ${currentRocYear}、${nextRocYear}、${currentRocYearNum + 2}`}
                             className={`w-full rounded-lg border px-3 py-2 text-sm font-bold ${
                               wizFiscalYearCheck.valid
-                                ? 'border-slate-300 bg-white text-slate-900'
+                                ? 'border-td-border-strong bg-white text-td-ink'
                                 : 'border-red-500 bg-red-50 text-red-900 ring-2 ring-red-200'
                             }`}
                           />
@@ -1306,10 +1306,10 @@ export function BudgetPlanWorkspace({
                                   prev.replace(/^\d+\s*年度/, `${q.yr} 年度`)
                                 );
                               }}
-                              className={`shrink-0 rounded-md border px-2 py-1.5 text-[11px] font-semibold transition ${
+                              className={`shrink-0 rounded-md border px-2 py-1.5 text-xs font-semibold transition ${
                                 wizFiscalYear.trim() === q.yr
-                                  ? 'border-blue-600 bg-blue-600 text-white'
-                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                                  ? 'border-blue-600 bg-td-blue text-white'
+                                  : 'border-td-border-strong bg-white text-td-body hover:bg-td-line'
                               }`}
                             >
                               {q.yr}（{q.tag}）
@@ -1317,7 +1317,7 @@ export function BudgetPlanWorkspace({
                           ))}
                         </div>
                         <p
-                          className={`mt-1.5 text-[11px] font-semibold ${
+                          className={`mt-1.5 text-xs font-semibold ${
                             wizFiscalYearCheck.valid ? 'text-emerald-700' : 'text-red-600'
                           }`}
                         >
@@ -1328,7 +1328,7 @@ export function BudgetPlanWorkspace({
                       {wizTargetType === 'department' && (
                         <>
                           <label className="block">
-                            <span className="font-semibold text-slate-700">
+                            <span className="font-semibold text-td-body">
                               選擇指定部門
                             </span>
                             <select
@@ -1347,7 +1347,7 @@ export function BudgetPlanWorkspace({
                                   setWizDeptOwnerCode(mgr?.employeeCode ?? '');
                                 }
                               }}
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+                              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-sm font-medium"
                             >
                               {departments.map((d) => (
                                 <option key={d.id} value={d.code}>
@@ -1358,13 +1358,13 @@ export function BudgetPlanWorkspace({
                           </label>
 
                           <label className="block">
-                            <span className="font-semibold text-slate-700">
+                            <span className="font-semibold text-td-body">
                               指定發給該部門的誰（預設部門主管，限本部門成員）
                             </span>
                             <select
                               value={wizDeptOwnerCode}
                               onChange={(e) => setWizDeptOwnerCode(e.target.value)}
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+                              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-sm font-medium"
                             >
                               {(() => {
                                 const d = departments.find((x) => x.code === wizDeptCode);
@@ -1396,7 +1396,7 @@ export function BudgetPlanWorkspace({
                       {wizTargetType === 'project' && (
                         <>
                           <label className="block">
-                            <span className="font-semibold text-slate-700">
+                            <span className="font-semibold text-td-body">
                               選擇指定專案
                             </span>
                             <select
@@ -1411,7 +1411,7 @@ export function BudgetPlanWorkspace({
                                   );
                                 }
                               }}
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+                              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-sm font-medium"
                             >
                               {projects.map((p) => (
                                 <option key={p.id} value={p.code}>
@@ -1422,13 +1422,13 @@ export function BudgetPlanWorkspace({
                           </label>
 
                           <label className="block">
-                            <span className="font-semibold text-slate-700">
+                            <span className="font-semibold text-td-body">
                               預設專案負責人（發布時仍可重新挑選）
                             </span>
                             <select
                               value={wizProjOwnerCode}
                               onChange={(e) => setWizProjOwnerCode(e.target.value)}
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 text-sm"
                             >
                               <option value="">（發布時再挑選負責人）</option>
                               {employeesByDepartment.map((g) => (
@@ -1446,7 +1446,7 @@ export function BudgetPlanWorkspace({
                       )}
 
                       <label className="block sm:col-span-3">
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold text-td-body">
                           預算規劃表名稱
                         </span>
                         <input
@@ -1456,7 +1456,7 @@ export function BudgetPlanWorkspace({
                           className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm font-medium ${
                             step1DuplicateCheck.hasDuplicate
                               ? 'border-red-400 ring-1 ring-red-200'
-                              : 'border-slate-300'
+                              : 'border-td-border-strong'
                           }`}
                         />
                       </label>
@@ -1483,17 +1483,17 @@ export function BudgetPlanWorkspace({
                   </div>
 
                   {/* 2. 定義預算代碼組成格式 */}
-                  <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-5 space-y-4">
+                  <div className="rounded-xl border border-blue-200 bg-td-blue-light/30 p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-sm font-bold text-slate-900">
+                      <h4 className="text-sm font-bold text-td-ink">
                         2. 定義預算代碼組成格式（唯一值自動產生規則）
                       </h4>
                       <div className="flex items-center gap-2 text-xs">
-                        <span className="text-slate-600">即時生成範例：</span>
+                        <span className="text-td-muted">即時生成範例：</span>
                         <span className="rounded-md border border-blue-300 bg-white px-3 py-1 font-mono text-sm font-bold text-td-blue-dark">
                           {wizExampleCode}
                         </span>
-                        <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                           ✓ 保證唯一值不重複
                         </span>
                       </div>
@@ -1501,7 +1501,7 @@ export function BudgetPlanWorkspace({
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
                       <label className="block">
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold text-td-body">
                           代碼組成結構
                         </span>
                         <select
@@ -1512,7 +1512,7 @@ export function BudgetPlanWorkspace({
                               pattern: e.target.value as CodeFormatPattern,
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-slate-800"
+                          className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 font-medium text-td-ink"
                         >
                           <option value="YEAR_UNIT_ITEM">
                             年度 + 單位代碼 + 會計科目代碼（如 116ADSE01）
@@ -1530,7 +1530,7 @@ export function BudgetPlanWorkspace({
                       </label>
 
                       <label className="block">
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold text-td-body">
                           區段分隔符號
                         </span>
                         <select
@@ -1541,7 +1541,7 @@ export function BudgetPlanWorkspace({
                               separator: e.target.value as CodeSeparator,
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-slate-800"
+                          className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 font-medium text-td-ink"
                         >
                           <option value="">無分隔符（如 116ADSE01）</option>
                           <option value="-">連字號 -（如 116-AD-SE01）</option>
@@ -1550,7 +1550,7 @@ export function BudgetPlanWorkspace({
                       </label>
 
                       <label className="block">
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold text-td-body">
                           自訂代碼前綴（選填）
                         </span>
                         <input
@@ -1562,7 +1562,7 @@ export function BudgetPlanWorkspace({
                             }))
                           }
                           placeholder="留空或輸入如 BG"
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono"
+                          className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2 font-mono"
                         />
                       </label>
                     </div>
@@ -1571,12 +1571,12 @@ export function BudgetPlanWorkspace({
               ) : (
                 /* ==================== 第二步：做預算代碼的組合編列（拖拉項次順序＋新增／刪除科目） ==================== */
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/50 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-td-blue-light/50 px-4 py-3 text-xs">
                     <div>
                       <span className="font-bold text-td-blue-dark">
                         預算代碼的組合編列：
                       </span>
-                      <span className="ml-1 text-slate-700">
+                      <span className="ml-1 text-td-body">
                         您可用滑鼠按住左側「<strong className="font-mono">⠿</strong>
                         」上下拖拉調整預算項次順序，或在最下方點擊「＋ 新增科目項次」。系統會自動檢查是否有重複定義之科目或預算代碼。
                       </span>
@@ -1584,7 +1584,7 @@ export function BudgetPlanWorkspace({
                     <button
                       type="button"
                       onClick={addWizRow}
-                      className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-700"
+                      className="rounded-lg bg-td-blue px-3 py-1.5 font-semibold text-white hover:bg-td-blue-hover"
                     >
                       ＋ 新增科目項次
                     </button>
@@ -1601,29 +1601,29 @@ export function BudgetPlanWorkspace({
                     </div>
                   )}
 
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="overflow-x-auto rounded-xl border border-td-border">
                     <table className="w-full min-w-[780px] border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-slate-200 bg-slate-100 text-left font-semibold text-slate-700">
-                          <th className="w-20 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                        <tr className="border-b border-td-border bg-td-line text-left font-semibold text-td-body">
+                          <th className="w-20 border-r border-td-border px-2.5 py-2.5 text-center">
                             拖拉／序號
                           </th>
-                          <th className="w-44 border-r border-slate-200 bg-blue-50/60 px-3 py-2.5 text-td-blue-dark">
+                          <th className="w-44 border-r border-td-border bg-td-blue-light/60 px-3 py-2.5 text-td-blue-dark">
                             展開後唯一預算代碼
                           </th>
-                          <th className="w-48 border-r border-slate-200 px-3 py-2.5">
+                          <th className="w-48 border-r border-td-border px-3 py-2.5">
                             標準科目快選／代碼
                           </th>
-                          <th className="w-52 border-r border-slate-200 px-3 py-2.5">
+                          <th className="w-52 border-r border-td-border px-3 py-2.5">
                             預算項次名目（科目名稱）
                           </th>
-                          <th className="min-w-[200px] border-r border-slate-200 px-3 py-2.5">
+                          <th className="min-w-[200px] border-r border-td-border px-3 py-2.5">
                             科目定義說明
                           </th>
                           <th className="w-16 px-2.5 py-2.5 text-center">刪除</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200">
+                      <tbody className="divide-y divide-td-border">
                         {wizRows.map((row, idx) => {
                           const isDragged = draggedIdx === idx;
                           const isDragOver =
@@ -1652,21 +1652,21 @@ export function BudgetPlanWorkspace({
                                 hasRowDup
                                   ? 'bg-red-50/80 hover:bg-red-50'
                                   : isDragged
-                                    ? 'opacity-40 bg-blue-50'
+                                    ? 'opacity-40 bg-td-blue-light'
                                     : isDragOver
-                                      ? 'border-t-2 border-t-blue-600 bg-blue-50/40'
-                                      : 'hover:bg-slate-50/80'
+                                      ? 'border-t-2 border-t-blue-600 bg-td-blue-light/40'
+                                      : 'hover:bg-td-subtle/80'
                               }`}
                             >
-                              <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-500">
+                              <td className="border-r border-td-border px-2 py-2 text-center font-mono text-td-muted">
                                 <div className="flex items-center justify-center gap-1">
                                   <span
-                                    className="cursor-grab select-none text-sm text-slate-400 hover:text-td-blue active:cursor-grabbing"
+                                    className="cursor-grab select-none text-sm text-td-muted hover:text-td-blue active:cursor-grabbing"
                                     title="按住滑鼠上下拖拉調整順序"
                                   >
                                     ⠿
                                   </span>
-                                  <span className="font-bold text-slate-700">
+                                  <span className="font-bold text-td-body">
                                     #{idx + 1}
                                   </span>
                                   <div className="ml-0.5 flex flex-col">
@@ -1674,7 +1674,7 @@ export function BudgetPlanWorkspace({
                                       type="button"
                                       onClick={() => moveWizRow(idx, -1)}
                                       disabled={idx === 0}
-                                      className="leading-none text-[9px] text-slate-400 hover:text-blue-600 disabled:opacity-20"
+                                      className="leading-none text-xs text-td-muted hover:text-td-blue disabled:opacity-20"
                                     >
                                       ▲
                                     </button>
@@ -1682,7 +1682,7 @@ export function BudgetPlanWorkspace({
                                       type="button"
                                       onClick={() => moveWizRow(idx, 1)}
                                       disabled={idx === wizRows.length - 1}
-                                      className="leading-none text-[9px] text-slate-400 hover:text-blue-600 disabled:opacity-20"
+                                      className="leading-none text-xs text-td-muted hover:text-td-blue disabled:opacity-20"
                                     >
                                       ▼
                                     </button>
@@ -1691,21 +1691,21 @@ export function BudgetPlanWorkspace({
                               </td>
 
                               <td
-                                className={`border-r border-slate-200 px-3 py-2 font-mono font-bold ${
+                                className={`border-r border-td-border px-3 py-2 font-mono font-bold ${
                                   hasRowDup
                                     ? 'bg-red-100/70 text-red-700'
-                                    : 'bg-blue-50/20 text-td-blue-dark'
+                                    : 'bg-td-blue-light/20 text-td-blue-dark'
                                 }`}
                               >
                                 <div>{row.code}</div>
                                 {hasRowDup && (
-                                  <div className="mt-1 font-sans text-[11px] font-semibold text-red-600">
+                                  <div className="mt-1 font-sans text-xs font-semibold text-red-600">
                                     🚫 {rowDupErrors.join('；')}
                                   </div>
                                 )}
                               </td>
 
-                              <td className="border-r border-slate-200 px-2.5 py-2">
+                              <td className="border-r border-td-border px-2.5 py-2">
                                 <select
                                   value={row.itemCode}
                                   onChange={(e) => {
@@ -1738,7 +1738,7 @@ export function BudgetPlanWorkspace({
                                   className={`w-full rounded border bg-white px-2 py-1 font-mono text-xs ${
                                     hasRowDup
                                       ? 'border-red-400 text-red-700'
-                                      : 'border-slate-300 text-blue-700'
+                                      : 'border-td-border-strong text-blue-700'
                                   }`}
                                 >
                                   {STANDARD_ACCOUNT_CATEGORIES.map((c) => (
@@ -1749,7 +1749,7 @@ export function BudgetPlanWorkspace({
                                 </select>
                               </td>
 
-                              <td className="border-r border-slate-200 px-2.5 py-2">
+                              <td className="border-r border-td-border px-2.5 py-2">
                                 <input
                                   value={row.categoryName}
                                   onChange={(e) => {
@@ -1763,12 +1763,12 @@ export function BudgetPlanWorkspace({
                                   className={`w-full rounded border bg-white px-2.5 py-1 font-semibold ${
                                     hasRowDup
                                       ? 'border-red-400 text-red-900'
-                                      : 'border-slate-300 text-slate-900'
+                                      : 'border-td-border-strong text-td-ink'
                                   }`}
                                 />
                               </td>
 
-                              <td className="border-r border-slate-200 px-2.5 py-2">
+                              <td className="border-r border-td-border px-2.5 py-2">
                                 <input
                                   value={row.description}
                                   onChange={(e) => {
@@ -1779,7 +1779,7 @@ export function BudgetPlanWorkspace({
                                       )
                                     );
                                   }}
-                                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-600"
+                                  className="w-full rounded border border-td-border-strong bg-white px-2.5 py-1 text-td-muted"
                                 />
                               </td>
 
@@ -1788,7 +1788,7 @@ export function BudgetPlanWorkspace({
                                   type="button"
                                   onClick={() => removeWizRow(row.rowId)}
                                   disabled={wizRows.length <= 1}
-                                  className="rounded px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                                  className="rounded px-2 py-1 text-td-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
                                 >
                                   ✕
                                 </button>
@@ -1801,14 +1801,14 @@ export function BudgetPlanWorkspace({
                   </div>
 
                   {/* 表格最底下新增科目按鈕 */}
-                  <div className="flex items-center justify-between rounded-xl border border-dashed border-blue-300 bg-blue-50/40 px-4 py-3">
-                    <span className="text-xs text-slate-600">
+                  <div className="flex items-center justify-between rounded-xl border border-dashed border-blue-300 bg-td-blue-light/40 px-4 py-3">
+                    <span className="text-xs text-td-muted">
                       目前共編列 <strong>{wizRows.length}</strong> 個預算科目項次
                     </span>
                     <button
                       type="button"
                       onClick={addWizRow}
-                      className="rounded-lg border border-blue-500 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-600 hover:text-white"
+                      className="rounded-lg border border-blue-500 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-td-blue hover:text-white"
                     >
                       ➕ 在底下新增一個科目項次
                     </button>
@@ -1818,11 +1818,11 @@ export function BudgetPlanWorkspace({
             </div>
 
             {/* 對話框底部按鈕列 */}
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex items-center justify-between border-t border-td-border bg-td-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setWizardOpen(false)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-xs font-semibold text-td-body hover:bg-td-line"
               >
                 取消關閉
               </button>
@@ -1832,7 +1832,7 @@ export function BudgetPlanWorkspace({
                   <button
                     type="button"
                     onClick={() => setWizardStep(1)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-xs font-semibold text-td-body hover:bg-td-line"
                   >
                     ← 上一步：修改預算代碼格式
                   </button>
@@ -1843,7 +1843,7 @@ export function BudgetPlanWorkspace({
                     type="button"
                     onClick={goToWizardStep2}
                     disabled={!wizFiscalYearCheck.valid || step1DuplicateCheck.hasDuplicate}
-                    className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+                    className="rounded-xl bg-td-blue px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-td-blue-hover disabled:cursor-not-allowed disabled:bg-slate-400"
                   >
                     {!wizFiscalYearCheck.valid
                       ? '🚫 年度不符規範（拒絕使用）'
@@ -1879,20 +1879,20 @@ export function BudgetPlanWorkspace({
           aria-label="寄送預算規劃對話框"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-td-border bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-td-border bg-td-subtle px-6 py-4">
               <div>
-                <span className="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-td-blue">
+                <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-td-blue">
                   寄送預算規劃表
                 </span>
-                <h3 className="mt-1 text-base font-bold text-slate-900">
+                <h3 className="mt-1 text-base font-bold text-td-ink">
                   寄送「{publishPlan.planTitle}」
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPublishPlan(null)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                className="rounded-lg border border-td-border-strong bg-white px-2.5 py-1 text-xs text-td-muted hover:bg-td-line"
               >
                 ✕
               </button>
@@ -1906,16 +1906,16 @@ export function BudgetPlanWorkspace({
               )}
 
               {/* 規劃表資訊摘要 */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="rounded-xl border border-td-border bg-td-subtle p-4 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-700">
+                  <span className="font-semibold text-td-body">
                     規劃年度：<strong>{publishPlan.fiscalYear} 年度</strong>
                   </span>
-                  <span className="font-semibold text-slate-700">
+                  <span className="font-semibold text-td-body">
                     包含預算科目：<strong>{publishPlan.items.length} 個項次</strong>
                   </span>
                 </div>
-                <div className="text-slate-600">
+                <div className="text-td-muted">
                   編號範圍範例：
                   <code className="ml-1 rounded bg-white px-2 py-0.5 font-mono font-bold text-td-blue">
                     {publishPlan.items[0]?.code}
@@ -1929,7 +1929,7 @@ export function BudgetPlanWorkspace({
 
               {/* 依製作對象類型決定發布對象（指定部門鎖定該部門並預設部門主管、可調整該部門其他人；專案可重新挑選負責人；全公司統一可勾選各部門） */}
               {publishPlan.targetType === 'department' && (
-                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3.5">
+                <div className="rounded-xl border border-blue-200 bg-td-blue-light/60 p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-td-blue-dark">
                       發布目標部門：{publishPlan.unitName}（已鎖定指定部門）
@@ -1939,8 +1939,8 @@ export function BudgetPlanWorkspace({
                     </span>
                   </div>
 
-                  <p className="text-slate-700">
-                    預設發送予<strong className="text-slate-900">{publishPlan.unitName}</strong>主管
+                  <p className="text-td-body">
+                    預設發送予<strong className="text-td-ink">{publishPlan.unitName}</strong>主管
                     {lockedDepartmentInfo.manager
                       ? `（${lockedDepartmentInfo.manager.name}）`
                       : ''}
@@ -1949,7 +1949,7 @@ export function BudgetPlanWorkspace({
 
                   {/* 1. 單選快速切換下拉（預設為該部門主管，可切換為該部門其他成員） */}
                   <label className="block">
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-semibold text-td-ink">
                       收件人：
                     </span>
                     <select
@@ -1960,7 +1960,7 @@ export function BudgetPlanWorkspace({
                           setPubDeptRecipientIds([val]);
                         }
                       }}
-                      className="mt-1.5 w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                      className="mt-1.5 w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-td-ink"
                     >
                       {lockedDepartmentInfo.members.map((emp) => {
                         const isMgr = emp.id === lockedDepartmentInfo.manager?.id;
@@ -1978,8 +1978,8 @@ export function BudgetPlanWorkspace({
                   {/* 2. 同部門成員勾選區（若需同時加發給同部門其他窗口） */}
                   {lockedDepartmentInfo.members.length > 1 && (
                     <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-slate-600">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-td-muted">
                           或於「{publishPlan.unitName}」部門內勾選多位收件人（已選{' '}
                           {pubDeptRecipientIds.length} 人）：
                         </span>
@@ -2004,7 +2004,7 @@ export function BudgetPlanWorkspace({
                                 lockedDepartmentInfo.members.map((m) => m.id)
                               )
                             }
-                            className="font-semibold text-slate-600 underline"
+                            className="font-semibold text-td-muted underline"
                           >
                             全選本部門（{lockedDepartmentInfo.members.length} 人）
                           </button>
@@ -2019,8 +2019,8 @@ export function BudgetPlanWorkspace({
                               key={emp.id}
                               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition ${
                                 checked
-                                  ? 'border-blue-600 bg-blue-50 font-semibold text-blue-950 shadow-2xs'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                  ? 'border-blue-600 bg-td-blue-light font-semibold text-blue-950 shadow-2xs'
+                                  : 'border-td-border bg-white text-td-muted hover:bg-td-subtle'
                               }`}
                             >
                               <input
@@ -2037,11 +2037,11 @@ export function BudgetPlanWorkspace({
                               <span>
                                 {emp.name}（{emp.employeeCode}）
                                 {isMgr ? (
-                                  <span className="ml-1 rounded bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                                  <span className="ml-1 rounded bg-td-blue px-1.5 py-0.2 text-xs font-bold text-white">
                                     ★ 部門主管 (預設)
                                   </span>
                                 ) : (
-                                  <span className="ml-1 text-[10px] text-slate-400">
+                                  <span className="ml-1 text-xs text-td-muted">
                                     本部門成員
                                   </span>
                                 )}
@@ -2055,7 +2055,7 @@ export function BudgetPlanWorkspace({
 
                   {/* 目前明確發送對象摘要 */}
                   <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-white/90 px-3 py-2 text-xs">
-                    <span className="font-semibold text-slate-600">
+                    <span className="font-semibold text-td-muted">
                       📨 確認即將發布給「{publishPlan.unitName}」的誰：
                     </span>
                     <span className="font-bold text-td-blue-dark">
@@ -2078,18 +2078,18 @@ export function BudgetPlanWorkspace({
                     <span className="text-sm font-bold text-indigo-950">
                       發布目標專案：{publishPlan.unitName}
                     </span>
-                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white">
                       可重新挑選專案負責人
                     </span>
                   </div>
                   <label className="block">
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-semibold text-td-ink">
                       挑選／更換此專案之預算負責人（依部門分類）：
                     </span>
                     <select
                       value={pubProjectOwnerId}
                       onChange={(e) => setPubProjectOwnerId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                      className="mt-1.5 w-full rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-semibold text-td-ink"
                     >
                       <option value="">（請選擇要發布的專案負責人）</option>
                       {employeesByDepartment.map((g) => (
@@ -2118,20 +2118,20 @@ export function BudgetPlanWorkspace({
                         onClick={() =>
                           setPubAllDeptRecipientIds(employees.map((e) => e.id))
                         }
-                        className="font-semibold text-blue-600 underline"
+                        className="font-semibold text-td-blue underline"
                       >
                         全選
                       </button>
                       <button
                         type="button"
                         onClick={() => setPubAllDeptRecipientIds([])}
-                        className="font-semibold text-slate-500 underline"
+                        className="font-semibold text-td-muted underline"
                       >
                         清空
                       </button>
                     </div>
                   </div>
-                  <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-lg border border-td-border bg-white p-3">
                     {employees.map((emp) => {
                       const dept = departments.find(
                         (d) => d.id === emp.departmentId
@@ -2145,8 +2145,8 @@ export function BudgetPlanWorkspace({
                           key={emp.id}
                           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
                             checked
-                              ? 'border-blue-500 bg-blue-50 text-blue-900 font-semibold'
-                              : 'border-slate-200 text-slate-600'
+                              ? 'border-blue-500 bg-td-blue-light text-blue-900 font-semibold'
+                              : 'border-td-border text-td-muted'
                           }`}
                         >
                           <input
@@ -2175,19 +2175,19 @@ export function BudgetPlanWorkspace({
               {/* 填報截止日與要求填報之表單範本 */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="font-semibold text-slate-700">
+                  <span className="font-semibold text-td-body">
                     要求填報截止日期
                   </span>
                   <input
                     type="date"
                     value={pubDeadline}
                     onChange={(e) => setPubDeadline(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2"
                   />
                 </label>
 
                 <div className="block">
-                  <span className="block font-semibold text-slate-700">
+                  <span className="block font-semibold text-td-body">
                     隨附派發之表單類型
                   </span>
                   <div className="mt-2 flex flex-wrap gap-3">
@@ -2224,23 +2224,23 @@ export function BudgetPlanWorkspace({
               </div>
 
               <label className="block">
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-td-body">
                   發布通知備註說明（選填）
                 </span>
                 <input
                   value={pubNote}
                   onChange={(e) => setPubNote(e.target.value)}
                   placeholder="例如：請於截止日前依本預算規劃表之科目項次完成年度預算編列填報"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-2"
                 />
               </label>
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex items-center justify-end gap-3 border-t border-td-border bg-td-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setPublishPlan(null)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-xs font-semibold text-td-body hover:bg-td-line"
               >
                 取消
               </button>
@@ -2248,7 +2248,7 @@ export function BudgetPlanWorkspace({
                 type="button"
                 onClick={handleConfirmPublish}
                 disabled={pubSubmitting}
-                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-xl bg-td-blue px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-td-blue-hover disabled:opacity-50"
               >
                 {pubSubmitting ? '寄送中…' : '確認寄送'}
               </button>
@@ -2277,17 +2277,17 @@ function FragmentRow({
 }) {
   return (
     <>
-      <tr className="hover:bg-slate-50/90 transition">
-        <td className="border-r border-slate-200 px-3 py-3 text-center font-mono font-bold text-slate-800">
+      <tr className="hover:bg-td-subtle/90 transition">
+        <td className="border-r border-td-border px-3 py-3 text-center font-mono font-bold text-td-ink">
           {plan.fiscalYear} 年度
         </td>
-        <td className="border-r border-slate-200 px-3.5 py-3">
+        <td className="border-r border-td-border px-3.5 py-3">
           {plan.targetType === 'all_departments' ? (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 ring-1 ring-emerald-200">
               🌐 全公司統一的部門
             </span>
           ) : plan.targetType === 'department' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-td-blue-light px-2.5 py-1 font-semibold text-td-blue-dark ring-1 ring-blue-200">
               指定部門：{plan.unitName}
             </span>
           ) : (
@@ -2296,26 +2296,26 @@ function FragmentRow({
             </span>
           )}
         </td>
-        <td className="border-r border-slate-200 px-3.5 py-3">
-          <div className="font-bold text-slate-900">{plan.planTitle}</div>
-          <div className="mt-0.5 text-[11px] text-slate-500">
+        <td className="border-r border-td-border px-3.5 py-3">
+          <div className="font-bold text-td-ink">{plan.planTitle}</div>
+          <div className="mt-0.5 text-xs text-td-muted">
             代碼範例：
-            <code className="rounded bg-slate-100 px-1.5 py-0.2 font-mono font-semibold text-td-blue">
+            <code className="rounded bg-td-line px-1.5 py-0.2 font-mono font-semibold text-td-blue">
               {sampleCode}
             </code>
           </div>
         </td>
-        <td className="border-r border-slate-200 px-3 py-3">
+        <td className="border-r border-td-border px-3 py-3">
           <button
             type="button"
             onClick={onToggleExpand}
             className="inline-flex items-center gap-1.5 font-semibold text-td-blue hover:underline"
           >
             <span>共 {plan.items.length} 個預算項次</span>
-            <span className="text-[10px]">{isExpanded ? '▲ 收合' : '▼ 展開項次'}</span>
+            <span className="text-xs">{isExpanded ? '▲ 收合' : '▼ 展開項次'}</span>
           </button>
         </td>
-        <td className="border-r border-slate-200 px-3 py-3 text-slate-700">
+        <td className="border-r border-td-border px-3 py-3 text-td-body">
           {plan.ownerName}
         </td>
         <td className="px-3.5 py-3 text-center whitespace-nowrap">
@@ -2323,14 +2323,14 @@ function FragmentRow({
             <button
               type="button"
               onClick={onPublishPlan}
-              className="whitespace-nowrap rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-blue-700"
+              className="whitespace-nowrap rounded-lg bg-td-blue px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-td-blue-hover"
             >
               寄送
             </button>
             <button
               type="button"
               onClick={onEditPlan}
-              className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="whitespace-nowrap rounded-lg border border-td-border-strong bg-white px-3.5 py-1.5 text-xs font-semibold text-td-body hover:bg-td-line"
             >
               編輯
             </button>
@@ -2339,57 +2339,57 @@ function FragmentRow({
       </tr>
 
       {isExpanded && (
-        <tr className="bg-slate-50/90">
+        <tr className="bg-td-subtle/90">
           <td colSpan={6} className="px-6 py-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                <div className="font-bold text-slate-900">
+            <div className="rounded-xl border border-td-border bg-white p-4 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-2.5">
+                <div className="font-bold text-td-ink">
                   📐 「{plan.planTitle}」已編列之預算代碼與科目項次明細（共{' '}
                   {plan.items.length} 項）
                 </div>
                 <button
                   type="button"
                   onClick={onEditPlan}
-                  className="text-xs font-semibold text-blue-600 underline"
+                  className="text-xs font-semibold text-td-blue underline"
                 >
                   修改格式或拖拉調整項次順序
                 </button>
               </div>
-              <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
+              <div className="max-h-72 overflow-y-auto rounded-lg border border-td-border">
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-100 text-left text-slate-600">
-                      <th className="w-16 border-r border-slate-200 px-2.5 py-1.5 text-center">
+                    <tr className="border-b border-td-border bg-td-line text-left text-td-muted">
+                      <th className="w-16 border-r border-td-border px-2.5 py-1.5 text-center">
                         項次
                       </th>
-                      <th className="w-44 border-r border-slate-200 px-3 py-1.5">
+                      <th className="w-44 border-r border-td-border px-3 py-1.5">
                         唯一預算代碼
                       </th>
-                      <th className="w-36 border-r border-slate-200 px-3 py-1.5">
+                      <th className="w-36 border-r border-td-border px-3 py-1.5">
                         科目代碼／編號
                       </th>
-                      <th className="w-52 border-r border-slate-200 px-3 py-1.5">
+                      <th className="w-52 border-r border-td-border px-3 py-1.5">
                         預算項次名目（科目名稱）
                       </th>
                       <th className="px-3 py-1.5">科目說明</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-td-line">
                     {plan.items.map((it, i) => (
                       <tr key={it.rowId}>
-                        <td className="border-r border-slate-200 px-2.5 py-1.5 text-center font-mono font-bold text-slate-500">
+                        <td className="border-r border-td-border px-2.5 py-1.5 text-center font-mono font-bold text-td-muted">
                           #{i + 1}
                         </td>
-                        <td className="border-r border-slate-200 px-3 py-1.5 font-mono font-bold text-td-blue-dark">
+                        <td className="border-r border-td-border px-3 py-1.5 font-mono font-bold text-td-blue-dark">
                           {it.code}
                         </td>
-                        <td className="border-r border-slate-200 px-3 py-1.5 font-mono text-blue-700">
+                        <td className="border-r border-td-border px-3 py-1.5 font-mono text-blue-700">
                           {it.itemCode}｜{it.accountNumber}
                         </td>
-                        <td className="border-r border-slate-200 px-3 py-1.5 font-semibold text-slate-900">
+                        <td className="border-r border-td-border px-3 py-1.5 font-semibold text-td-ink">
                           {it.categoryName}
                         </td>
-                        <td className="px-3 py-1.5 text-slate-600">
+                        <td className="px-3 py-1.5 text-td-muted">
                           {it.description}
                         </td>
                       </tr>

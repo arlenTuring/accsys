@@ -1699,7 +1699,7 @@ export function CadViewerApp({
           className={`group flex min-h-[34px] items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors ${
             isSelected
               ? 'bg-td-blue-light font-semibold text-td-blue'
-              : 'text-td-blue-dark hover:bg-[#F8FAFC]'
+              : 'text-td-blue-dark hover:bg-td-subtle'
           } ${!anyNodeVisible && !isBinarySkipped ? 'opacity-55' : ''}`}
           style={{ paddingLeft: `${Math.min(depth * 14 + 6, 90)}px` }}
         >
@@ -1751,12 +1751,12 @@ export function CadViewerApp({
             />
             <span className="truncate">{node.name}</span>
             {node.kind === 'assembly' && node.occurrenceIds.length > 0 && (
-              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-td-muted">
+              <span className="shrink-0 rounded bg-td-line px-1.5 py-0.5 font-mono text-xs tabular-nums text-td-muted">
                 {node.occurrenceIds.length}
               </span>
             )}
             {isBinarySkipped && (
-              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                 二進位略過{node.binaryFormat ? ` (${node.binaryFormat})` : ''}
               </span>
             )}
@@ -1815,7 +1815,7 @@ export function CadViewerApp({
     return (
       <div className="flex min-h-0 flex-1 flex-col divide-y divide-td-border">
         {/* Sticky Total Sum (mm) & Mode Controls */}
-        <div className="space-y-2.5 bg-[#F8FAFC] p-3">
+        <div className="space-y-2.5 bg-td-subtle p-3">
           <div className="flex items-center justify-between gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${
@@ -1863,8 +1863,8 @@ export function CadViewerApp({
                 <span className="text-xs font-semibold text-td-muted">mm</span>
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-td-muted">
-              放開 <kbd className="rounded border border-slate-300 bg-slate-100 px-1 py-0.2 font-mono text-[10px] font-semibold text-slate-700">Shift</kbd> 可自由旋轉／縮放；按住 <kbd className="rounded border border-slate-300 bg-slate-100 px-1 py-0.2 font-mono text-[10px] font-semibold text-slate-700">Shift</kbd> 顯示沾黏圖示並以左鍵沾黏實體元件。
+            <p className="mt-1.5 text-xs leading-relaxed text-td-muted">
+              放開 <kbd className="rounded border border-td-border-strong bg-td-line px-1 py-0.2 font-mono text-xs font-semibold text-td-body">Shift</kbd> 可自由旋轉／縮放；按住 <kbd className="rounded border border-td-border-strong bg-td-line px-1 py-0.2 font-mono text-xs font-semibold text-td-body">Shift</kbd> 顯示沾黏圖示並以左鍵沾黏實體元件。
             </p>
           </div>
 
@@ -1895,7 +1895,7 @@ export function CadViewerApp({
         {/* Scrollable Colored Segments & Snapped Points List */}
         <div className="min-h-[180px] flex-1 space-y-3 overflow-y-auto p-3">
           {measurePoints.length === 0 && measurements.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-6 text-center text-xs text-td-muted">
+            <div className="rounded-xl border border-dashed border-td-border-strong bg-td-subtle/70 px-3 py-6 text-center text-xs text-td-muted">
               <p className="font-semibold text-td-blue-dark">尚未沾黏量測點</p>
               <p className="mt-1 leading-relaxed">
                 先拖曳旋轉找到位置，按住 <strong>Shift</strong> 對準有形元件按下滑鼠左鍵即可開始連續量測。
@@ -1906,14 +1906,14 @@ export function CadViewerApp({
               {/* Segment List (each segment has a distinct cycling color) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-td-muted">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-td-muted">
                     線段距離清單（{measurements.length}）
                   </h3>
-                  <span className="font-mono text-[10px] text-td-muted">單位：mm</span>
+                  <span className="font-mono text-xs text-td-muted">單位：mm</span>
                 </div>
 
                 {newestFirstSegments.length === 0 ? (
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-td-muted">
+                  <p className="rounded-lg border border-td-border bg-td-subtle px-2.5 py-2 text-xs text-td-muted">
                     已沾黏起點 <strong>{activeAnchorPoint?.label ?? 'P1'}</strong>，請旋轉或按住 Shift 左鍵點擊下一個元件位置以建立線段。
                   </p>
                 ) : (
@@ -1946,7 +1946,7 @@ export function CadViewerApp({
                             className={`cursor-pointer rounded-lg border p-2.5 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
                               isFlashing
                                 ? 'border-td-blue bg-td-blue-light/50 ring-2 ring-td-blue/35'
-                                : 'border-td-border bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                                : 'border-td-border bg-white hover:border-td-border-strong hover:bg-td-subtle/70'
                             }`}
                             style={{
                               borderLeftWidth: '4px',
@@ -1957,12 +1957,12 @@ export function CadViewerApp({
                               <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span
-                                    className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                                    className="rounded px-1.5 py-0.5 font-mono text-xs font-bold text-white"
                                     style={{ backgroundColor: segColor }}
                                   >
                                     #{idx + 1}
                                   </span>
-                                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                  <span className="inline-flex items-center gap-1 rounded bg-td-line px-1.5 py-0.5 font-mono text-xs font-semibold text-td-blue-dark">
                                     <span
                                       className="h-2 w-2 rounded-full"
                                       style={{ backgroundColor: p1Color }}
@@ -1970,8 +1970,8 @@ export function CadViewerApp({
                                     />
                                     {p1Label}
                                   </span>
-                                  <span className="text-[11px] text-td-muted">→</span>
-                                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                                  <span className="text-xs text-td-muted">→</span>
+                                  <span className="inline-flex items-center gap-1 rounded bg-td-line px-1.5 py-0.5 font-mono text-xs font-semibold text-td-blue-dark">
                                     <span
                                       className="h-2 w-2 rounded-full"
                                       style={{ backgroundColor: p2Color }}
@@ -1981,7 +1981,7 @@ export function CadViewerApp({
                                   </span>
                                 </div>
 
-                                <p className="truncate text-[11px] text-td-muted">
+                                <p className="truncate text-xs text-td-muted">
                                   {m.part1Name === m.part2Name
                                     ? m.part1Name
                                     : `${m.part1Name} → ${m.part2Name}`}
@@ -1993,7 +1993,7 @@ export function CadViewerApp({
                                   <p className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
                                     {formatMm(m.distanceMm)} mm
                                   </p>
-                                  <p className="font-mono text-[10px] tabular-nums text-td-muted">
+                                  <p className="font-mono text-xs tabular-nums text-td-muted">
                                     累計 {formatMm(cumulativeMm)} mm
                                   </p>
                                 </div>
@@ -2004,14 +2004,14 @@ export function CadViewerApp({
                                     removeMeasurement(m.id);
                                   }}
                                   aria-label={`刪除線段 #${idx + 1}`}
-                                  className="rounded p-1 text-xs text-td-muted hover:bg-slate-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+                                  className="rounded p-1 text-xs text-td-muted hover:bg-td-line hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
                                 >
                                   ✕
                                 </button>
                               </div>
                             </div>
 
-                            <p className="mt-1.5 border-t border-slate-100 pt-1 font-mono text-[10px] tabular-nums text-td-muted">
+                            <p className="mt-1.5 border-t border-td-line pt-1 font-mono text-xs tabular-nums text-td-muted">
                               ΔX {formatMm(m.deltaMm[0])} · ΔY {formatMm(m.deltaMm[1])} · ΔZ{' '}
                               {formatMm(m.deltaMm[2])} mm
                             </p>
@@ -2026,7 +2026,7 @@ export function CadViewerApp({
               {/* Snapped Points List (newest first, each point has a distinct cycling color) */}
               {newestFirstPoints.length > 0 && (
                 <div className="space-y-1.5 pt-1">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-td-muted">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-td-muted">
                     沾黏點位清單（{measurePoints.length}）
                   </h3>
                   <ul aria-label="沾黏點位清單" className="space-y-1">
@@ -2052,12 +2052,12 @@ export function CadViewerApp({
                               ? 'border-td-blue bg-td-blue-light/60 ring-2 ring-td-blue/35'
                               : isAnchor
                                 ? 'border-td-blue/40 bg-td-blue-light/40'
-                                : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70'
+                                : 'border-td-border bg-td-subtle/70 hover:border-td-border-strong hover:bg-td-line/70'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="inline-flex shrink-0 items-center justify-center rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm"
+                              className="inline-flex shrink-0 items-center justify-center rounded px-1.5 py-0.5 font-mono text-xs font-bold text-white shadow-sm"
                               style={{ backgroundColor: pt.color }}
                             >
                               {pt.label}
@@ -2066,19 +2066,19 @@ export function CadViewerApp({
                               <p className="truncate font-medium text-td-blue-dark">
                                 {pt.partName}
                                 {pt.snapped ? (
-                                  <span className="ml-1 text-[10px] font-semibold text-emerald-700">
+                                  <span className="ml-1 text-xs font-semibold text-emerald-700">
                                     · 頂點
                                   </span>
                                 ) : null}
                               </p>
-                              <p className="font-mono text-[10px] tabular-nums text-td-muted">
+                              <p className="font-mono text-xs tabular-nums text-td-muted">
                                 ({formatMm(pt.point[0])}, {formatMm(pt.point[1])},{' '}
                                 {formatMm(pt.point[2])})
                               </p>
                             </div>
                           </div>
                           {isAnchor && (
-                            <span className="shrink-0 rounded bg-td-blue px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="shrink-0 rounded bg-td-blue px-1.5 py-0.5 text-xs font-semibold text-white">
                               延伸中
                             </span>
                           )}
@@ -2105,7 +2105,7 @@ export function CadViewerApp({
         <div
           role="tablist"
           aria-label="右側檢視面板切換"
-          className="grid grid-cols-2 gap-1 bg-slate-100/90 p-1.5"
+          className="grid grid-cols-2 gap-1 bg-td-line/90 p-1.5"
         >
           <button
             type="button"
@@ -2175,7 +2175,7 @@ export function CadViewerApp({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="篩選零件或次組裝件名稱…"
-                  className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-base text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-xs"
+                  className="w-full rounded-md border border-td-border-strong bg-white px-2.5 py-1.5 text-base text-td-blue-dark placeholder:text-td-faint focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-xs"
                 />
               </search>
             </div>
@@ -2194,7 +2194,7 @@ export function CadViewerApp({
             </div>
 
             {/* Bounding Box & Mesh Statistics */}
-            <section className="bg-[#F8FAFC] p-3" aria-labelledby="cad-spec-heading">
+            <section className="bg-td-subtle p-3" aria-labelledby="cad-spec-heading">
               <h2
                 id="cad-spec-heading"
                 className="text-xs font-semibold uppercase tracking-wider text-td-blue-dark"
@@ -2202,7 +2202,7 @@ export function CadViewerApp({
                 模型外廓與網格規格
               </h2>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                <div className="col-span-2 flex items-baseline justify-between border-b border-slate-200/80 pb-1.5">
+                <div className="col-span-2 flex items-baseline justify-between border-b border-td-border/80 pb-1.5">
                   <dt className="text-td-muted">外廓尺寸 (X×Y×Z)</dt>
                   <dd className="font-mono font-semibold tabular-nums text-td-blue-dark">
                     {formatMm(sx)} × {formatMm(sy)} × {formatMm(sz)} mm
@@ -2270,12 +2270,12 @@ export function CadViewerApp({
           <div className="flex flex-wrap items-center gap-2">
             <p className="section-title">工具區 · CAD 工程檢視與多格式互轉</p>
             {activeSource.kind === 'attachment' ? (
-              <span className="inline-flex items-center gap-1 rounded border border-td-blue/30 bg-td-blue-light px-2 py-0.5 text-[11px] font-medium text-td-blue">
+              <span className="inline-flex items-center gap-1 rounded border border-td-blue/30 bg-td-blue-light px-2 py-0.5 text-xs font-medium text-td-blue">
                 <span className="h-1.5 w-1.5 rounded-full bg-td-blue" aria-hidden="true" />
                 已通過安全掃描之單據附件 · 本機 WebGL 渲染
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                 本機瀏覽器解碼 · 零上傳伺服器
               </span>
@@ -2313,7 +2313,7 @@ export function CadViewerApp({
             </label>
             <div className="flex items-center gap-2">
               {isStreamingPartial && (
-                <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" aria-hidden="true" />
                   漸進串流預覽中 · 可直接旋轉與檢視
                 </span>
@@ -2379,7 +2379,7 @@ export function CadViewerApp({
           className={`card transition-colors ${
             isDraggingOver
               ? 'border-2 border-dashed border-td-blue bg-td-blue-light/50'
-              : 'border border-dashed border-[#CBD5E1]'
+              : 'border border-dashed border-td-border-strong'
           }`}
         >
           <div className="mx-auto flex max-w-2xl flex-col items-center py-8 text-center sm:py-12">
@@ -2419,7 +2419,7 @@ export function CadViewerApp({
             </div>
 
             <div className="mt-8 grid w-full gap-3 border-t border-td-border pt-6 text-left sm:grid-cols-3">
-              <div className="rounded-lg bg-[#F8FAFC] p-3">
+              <div className="rounded-lg bg-td-subtle p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
                   3DXML / STEP / IGES 解碼
                 </p>
@@ -2427,7 +2427,7 @@ export function CadViewerApp({
                   保留 B-Rep 曲面、色彩與組裝 BOM 樹。
                 </p>
               </div>
-              <div className="rounded-lg bg-[#F8FAFC] p-3">
+              <div className="rounded-lg bg-td-subtle p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
                   尺寸量測與動態剖面
                 </p>
@@ -2435,7 +2435,7 @@ export function CadViewerApp({
                   頂點吸附量測（mm）與 X/Y/Z 剖面檢視。
                 </p>
               </div>
-              <div className="rounded-lg bg-[#F8FAFC] p-3">
+              <div className="rounded-lg bg-td-subtle p-3">
                 <p className="text-xs font-semibold text-td-blue-dark">
                   多格式轉檔與離線分享
                 </p>
@@ -2524,7 +2524,7 @@ export function CadViewerApp({
                       className={`rounded px-2 py-0.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
                         sectionPlane.axis === ax
                           ? 'bg-td-blue text-white'
-                          : 'bg-white text-td-blue-dark hover:bg-blue-50'
+                          : 'bg-white text-td-blue-dark hover:bg-td-blue-light'
                       }`}
                     >
                       {ax} 軸
@@ -2608,7 +2608,7 @@ export function CadViewerApp({
             {(measureMode || measurements.length > 0 || measurePoints.length > 0) && (
               <div
                 aria-label="工程距離量測狀態列"
-                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs"
+                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-td-border bg-td-subtle px-3 py-2 text-xs"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -2728,7 +2728,7 @@ export function CadViewerApp({
                   aria-controls={viewportContainerId}
                   // @ts-expect-error HTML focusgroup progressive enhancement attribute
                   focusgroup="toolbar wrap block"
-                  className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-col items-center gap-1 rounded-xl border border-slate-200/95 bg-white/95 p-1.5 shadow-md backdrop-blur"
+                  className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-col items-center gap-1 rounded-xl border border-td-border/95 bg-white/95 p-1.5 shadow-md backdrop-blur"
                 >
                   {/* Group 1: Unified Standard Views Cube Icon Group + Fit to View */}
                   <div
@@ -2746,7 +2746,7 @@ export function CadViewerApp({
                         aria-expanded={viewsMenuOpen}
                         title="標準工程視角（等角／前／後／左／右／上／下）"
                         onClick={() => setViewsMenuOpen((open) => !open)}
-                        className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-expanded:border-td-blue aria-expanded:bg-td-blue-light aria-expanded:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                        className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-expanded:border-td-blue aria-expanded:bg-td-blue-light aria-expanded:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                       >
                         <StandardViewCubeIcon viewId={activeStandardView} />
                         {/* Subtle disclosure corner triangle */}
@@ -2760,7 +2760,7 @@ export function CadViewerApp({
                         {!viewsMenuOpen && (
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                            className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                           >
                             標準視角組（{STANDARD_VIEWS.find((v) => v.id === activeStandardView)?.label ?? '等角'}）
                           </span>
@@ -2772,13 +2772,13 @@ export function CadViewerApp({
                         <div
                           role="group"
                           aria-label="標準工程視角選擇面板"
-                          className="absolute left-full top-0 z-30 ml-2.5 w-[224px] rounded-xl border border-slate-200 bg-white/98 p-2.5 shadow-xl backdrop-blur"
+                          className="absolute left-full top-0 z-30 ml-2.5 w-[224px] rounded-xl border border-td-border bg-white/98 p-2.5 shadow-xl backdrop-blur"
                         >
                           <div className="mb-2 flex items-center justify-between px-0.5">
-                            <span className="text-[11px] font-semibold tracking-wide text-td-muted">
+                            <span className="text-xs font-semibold tracking-wide text-td-muted">
                               標準工程視角組
                             </span>
-                            <span className="font-mono text-[10px] font-semibold uppercase text-td-blue">
+                            <span className="font-mono text-xs font-semibold uppercase text-td-blue">
                               7 VIEWS
                             </span>
                           </div>
@@ -2793,7 +2793,7 @@ export function CadViewerApp({
                               announceToolbarAction('已切換至等角視角');
                               setViewsMenuOpen(false);
                             }}
-                            className="mb-1.5 flex min-h-[36px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs font-semibold text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-blue [@media(hover:hover)]:hover:bg-white [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
+                            className="mb-1.5 flex min-h-[36px] w-full items-center justify-center gap-2 rounded-lg border border-td-border bg-td-subtle/80 px-2.5 py-1.5 text-xs font-semibold text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-blue [@media(hover:hover)]:hover:bg-white [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
                           >
                             <StandardViewCubeIcon viewId="iso" className="h-4 w-4 shrink-0" />
                             <span>等角立體視角（ISO）</span>
@@ -2813,7 +2813,7 @@ export function CadViewerApp({
                                   announceToolbarAction(`已切換至${sv.label}視角`);
                                   setViewsMenuOpen(false);
                                 }}
-                                className="flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-lg border border-slate-200/90 bg-white px-1.5 py-1.5 text-[11px] font-semibold text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-blue [@media(hover:hover)]:hover:bg-slate-50 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
+                                className="flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-lg border border-td-border/90 bg-white px-1.5 py-1.5 text-xs font-semibold text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-blue [@media(hover:hover)]:hover:bg-td-subtle [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue"
                               >
                                 <StandardViewCubeIcon viewId={sv.id} className="h-4 w-4 shrink-0" />
                                 <span>{sv.label}</span>
@@ -2834,12 +2834,12 @@ export function CadViewerApp({
                         viewportRef.current?.fitToView();
                         announceToolbarAction('已置中全覽模型');
                       }}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <FitToViewIcon />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         置中全覽
                       </span>
@@ -2850,7 +2850,7 @@ export function CadViewerApp({
                   <hr
                     role="separator"
                     aria-orientation="horizontal"
-                    className="my-0.5 w-6 border-0 border-t border-slate-200"
+                    className="my-0.5 w-6 border-0 border-t border-td-border"
                   />
 
                   {/* Group 2: Engineering Inspection Tools (Point-to-Point Measurement & Section Cut) */}
@@ -2866,20 +2866,20 @@ export function CadViewerApp({
                       aria-pressed={measureMode}
                       title="量測距離（按住 Shift 左鍵沾黏實體元件）"
                       onClick={toggleMeasureMode}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-red-600 aria-pressed:bg-red-50 aria-pressed:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-red-600 aria-pressed:bg-red-50 aria-pressed:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <MeasureToolIcon />
                       {measurements.length > 0 && (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold leading-none text-white shadow-sm"
+                          className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-xs font-bold leading-none text-white shadow-sm"
                         >
                           {measurements.length}
                         </span>
                       )}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         量測距離{measurements.length > 0 ? ` (${measurements.length})` : ''}
                       </span>
@@ -2897,20 +2897,20 @@ export function CadViewerApp({
                           enabled: !prev.enabled,
                         }))
                       }
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <SectionCutIcon />
                       {sectionPlane.enabled && (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[9px] font-bold leading-none text-white shadow-sm"
+                          className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-td-blue px-1 font-mono text-xs font-bold leading-none text-white shadow-sm"
                         >
                           {sectionPlane.axis}
                         </span>
                       )}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         剖面檢視
                         {sectionPlane.enabled
@@ -2924,7 +2924,7 @@ export function CadViewerApp({
                   <hr
                     role="separator"
                     aria-orientation="horizontal"
-                    className="my-0.5 w-6 border-0 border-t border-slate-200"
+                    className="my-0.5 w-6 border-0 border-t border-td-border"
                   />
 
                   {/* Group 3: Projection, Rendering Modes & Up Axis */}
@@ -2940,12 +2940,12 @@ export function CadViewerApp({
                       aria-pressed={orthographic}
                       title={orthographic ? '正交投影（開啟）' : '透視投影（點擊切換正交）'}
                       onClick={() => setOrthographic((v) => !v)}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <ProjectionModeIcon orthographic={orthographic} />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         {orthographic ? '正交投影（開啟）' : '透視投影（點擊切換正交）'}
                       </span>
@@ -2958,12 +2958,12 @@ export function CadViewerApp({
                       aria-pressed={showEdges}
                       title="特徵邊線"
                       onClick={() => setShowEdges((v) => !v)}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <FeatureEdgesIcon />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         特徵邊線
                       </span>
@@ -2976,12 +2976,12 @@ export function CadViewerApp({
                       aria-pressed={wireframe}
                       title="線框模式"
                       onClick={() => setWireframe((v) => !v)}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <WireframeModeIcon />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         線框模式
                       </span>
@@ -2994,12 +2994,12 @@ export function CadViewerApp({
                       aria-pressed={showGrid}
                       title="基準格線"
                       onClick={() => setShowGrid((v) => !v)}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-blue aria-pressed:bg-td-blue-light aria-pressed:text-td-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <DatumGridIcon />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         基準格線
                       </span>
@@ -3012,18 +3012,18 @@ export function CadViewerApp({
                       aria-pressed={upAxis === 'Z'}
                       title={`朝上軸：${upAxis}-up（點擊切換）`}
                       onClick={() => setUpAxis((prev) => (prev === 'Z' ? 'Y' : 'Z'))}
-                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-slate-200 [@media(hover:hover)]:hover:bg-slate-100 [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-slate-300 aria-pressed:bg-slate-100/90 aria-pressed:text-td-blue-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
+                      className="group relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-transparent bg-transparent text-td-blue-dark motion-safe:transition-colors [@media(hover:hover)]:hover:border-td-border [@media(hover:hover)]:hover:bg-td-line [@media(hover:hover)]:hover:text-td-blue aria-pressed:border-td-border-strong aria-pressed:bg-td-line/90 aria-pressed:text-td-blue-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue [@media(pointer:coarse)]:min-h-[42px] [@media(pointer:coarse)]:min-w-[42px]"
                     >
                       <UpAxisTriadIcon />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute bottom-0.5 right-1 font-mono text-[9px] font-bold leading-none text-td-blue"
+                        className="pointer-events-none absolute bottom-0.5 right-1 font-mono text-xs font-bold leading-none text-td-blue"
                       >
                         {upAxis}
                       </span>
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                        className="pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md motion-safe:transition-opacity [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
                       >
                         朝上軸：{upAxis}-up
                       </span>
@@ -3035,12 +3035,12 @@ export function CadViewerApp({
               {/* Subtle Top Viewport Status Overlay (shifted past left vertical icon rail) */}
               {model.occurrences.length > 0 && (
                 <div className="pointer-events-none absolute left-[68px] right-3 top-3 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-white/90 px-2 py-1 font-mono text-[11px] font-medium text-td-blue-dark shadow-sm backdrop-blur">
+                  <span className="rounded bg-white/90 px-2 py-1 font-mono text-xs font-medium text-td-blue-dark shadow-sm backdrop-blur">
                     {orthographic ? 'ORTHO 正交' : 'PERSP 透視'} · {upAxis}-UP · 顯示{' '}
                     {visibleOccurrenceIds.size}/{model.stats.occurrenceCount} 件
                   </span>
                   {measureMode && (
-                    <span className="rounded bg-slate-900/92 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                    <span className="rounded bg-slate-900/92 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
                       量測距離：自由拖曳旋轉／滾輪縮放 · 按住 Shift 左鍵沾黏元件 · 總和{' '}
                       {formatMm(totalMeasuredDistanceMm)} mm
                     </span>
@@ -3049,7 +3049,7 @@ export function CadViewerApp({
                     <button
                       type="button"
                       onClick={endMeasureMode}
-                      className="pointer-events-auto rounded bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                      className="pointer-events-auto rounded bg-red-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
                     >
                       結束量測
                     </button>
@@ -3058,7 +3058,7 @@ export function CadViewerApp({
                     <button
                       type="button"
                       onClick={showAllParts}
-                      className="pointer-events-auto rounded bg-td-blue px-2.5 py-1 text-[11px] font-medium text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+                      className="pointer-events-auto rounded bg-td-blue px-2.5 py-1 text-xs font-medium text-white shadow-sm hover:bg-td-blue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
                     >
                       取消隱藏／顯示全部
                     </button>
@@ -3074,13 +3074,13 @@ export function CadViewerApp({
                       {selectedTreeNode.name}
                     </p>
                     {selectedSingleOccurrence ? (
-                      <p className="mt-0.5 font-mono text-[11px] tabular-nums text-td-muted">
+                      <p className="mt-0.5 font-mono text-xs tabular-nums text-td-muted">
                         零件外廓：{formatMm(selectedSingleOccurrence.worldBounds.size[0])} ×{' '}
                         {formatMm(selectedSingleOccurrence.worldBounds.size[1])} ×{' '}
                         {formatMm(selectedSingleOccurrence.worldBounds.size[2])} mm
                       </p>
                     ) : (
-                      <p className="mt-0.5 text-[11px] text-td-muted">
+                      <p className="mt-0.5 text-xs text-td-muted">
                         次組裝件 · 包含 {selectedTreeNode.occurrenceIds.length} 個零件實例
                       </p>
                     )}
@@ -3093,14 +3093,14 @@ export function CadViewerApp({
                           onClick={() =>
                             viewportRef.current?.fitToView(selectedTreeNode.occurrenceIds)
                           }
-                          className="btn-secondary px-2 py-1 text-[11px]"
+                          className="btn-secondary px-2 py-1 text-xs"
                         >
                           聚焦
                         </button>
                         <button
                           type="button"
                           onClick={() => isolateNode(selectedTreeNode)}
-                          className="btn-secondary px-2 py-1 text-[11px]"
+                          className="btn-secondary px-2 py-1 text-xs"
                         >
                           獨顯
                         </button>
@@ -3110,7 +3110,7 @@ export function CadViewerApp({
                       type="button"
                       onClick={() => setSelectedNodeId(null)}
                       aria-label="取消選取零件"
-                      className="btn-ghost px-1.5 py-1 text-[11px]"
+                      className="btn-ghost px-1.5 py-1 text-xs"
                     >
                       ✕
                     </button>
@@ -3219,7 +3219,7 @@ export function CadViewerApp({
                           } ${
                             active
                               ? 'border-td-blue bg-td-blue-light/70'
-                              : 'border-td-border bg-white hover:border-td-blue/50 hover:bg-[#F8FAFC]'
+                              : 'border-td-border bg-white hover:border-td-blue/50 hover:bg-td-subtle'
                           }`}
                         >
                           <div className="flex w-full items-center justify-between gap-2">
@@ -3227,16 +3227,16 @@ export function CadViewerApp({
                               {opt.title}
                             </span>
                             <span
-                              className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                              className={`rounded px-1.5 py-0.5 font-mono text-xs font-bold ${
                                 active
                                   ? 'bg-td-blue text-white'
-                                  : 'bg-slate-100 text-td-blue-dark'
+                                  : 'bg-td-line text-td-blue-dark'
                               }`}
                             >
                               {opt.extLabel}
                             </span>
                           </div>
-                          <p className="mt-1 text-[11px] leading-relaxed text-td-muted">
+                          <p className="mt-1 text-xs leading-relaxed text-td-muted">
                             {opt.desc}
                           </p>
                         </button>
@@ -3260,14 +3260,14 @@ export function CadViewerApp({
                         </span>
                         ）
                       </p>
-                      <p className="mt-0.5 text-[11px] text-amber-900/90">
+                      <p className="mt-0.5 text-xs text-amber-900/90">
                         面數逾 25 萬時 CAD 軟體載入較久，建議先於左側隱藏外殼或獨顯目標零件再匯出。
                       </p>
                     </div>
                   )}
 
                 {/* Quick PNG Screenshot Strip inside Export Modal */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-td-subtle px-3.5 py-2.5 text-xs">
                   <span className="font-medium text-td-blue-dark">
                     僅需高清靜態圖檔？
                   </span>
@@ -3296,7 +3296,7 @@ export function CadViewerApp({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 bg-[#F8FAFC] px-5 py-3">
+              <div className="flex items-center justify-end gap-2 bg-td-subtle px-5 py-3">
                 <button
                   type="button"
                   onClick={closeExportDialog}
@@ -3352,12 +3352,12 @@ export function CadViewerApp({
 
               <div className="space-y-4 px-5 py-4 text-xs">
                 {/* Path A: Internal Expiring Signed Share Link */}
-                <section className="space-y-3 rounded-xl border border-td-border bg-[#F8FAFC] p-3.5">
+                <section className="space-y-3 rounded-xl border border-td-border bg-td-subtle p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold text-td-blue-dark">
                       1. 內部時效分享連結
                     </h3>
-                    <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-[10px] font-semibold text-td-blue">
+                    <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-xs font-semibold text-td-blue">
                       RBAC 權限控管
                     </span>
                   </div>
@@ -3387,7 +3387,7 @@ export function CadViewerApp({
                               className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
                                 shareTtlHours === opt.hours
                                   ? 'border-td-blue bg-td-blue-light font-semibold text-td-blue'
-                                  : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue'
+                                  : 'border-td-border-strong bg-white text-td-blue-dark hover:border-td-blue'
                               }`}
                             >
                               {opt.label}
@@ -3403,7 +3403,7 @@ export function CadViewerApp({
                               setShareIncludeViewPreset(e.target.checked);
                               setShareGeneratedUrl(null);
                             }}
-                            className="h-3.5 w-3.5 rounded border-slate-300 accent-td-blue"
+                            className="h-3.5 w-3.5 rounded border-td-border-strong accent-td-blue"
                           />
                           <span>一併帶入目前投影與剖面切面設定</span>
                         </label>
@@ -3439,7 +3439,7 @@ export function CadViewerApp({
                               readOnly
                               value={shareGeneratedUrl}
                               onFocus={(e) => e.currentTarget.select()}
-                              className="min-w-0 flex-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 font-mono text-xs text-td-blue-dark focus:border-td-blue focus:outline-none"
+                              className="min-w-0 flex-1 rounded-md border border-td-border-strong bg-white px-2.5 py-1.5 font-mono text-xs text-td-blue-dark focus:border-td-blue focus:outline-none"
                             />
                             {/* Modern Web Guidance `copy-button`: min 24x24 target, icon swap, sibling role="status" with opacity */}
                             <span className="relative inline-flex items-center">
@@ -3497,7 +3497,7 @@ export function CadViewerApp({
                               </button>
                               <span
                                 role="status"
-                                className={`pointer-events-none absolute -top-8 right-0 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[11px] font-medium text-white shadow transition-opacity ${
+                                className={`pointer-events-none absolute -top-8 right-0 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white shadow transition-opacity ${
                                   copyStatusText ? 'opacity-100' : 'opacity-0'
                                 }`}
                               >
@@ -3517,12 +3517,12 @@ export function CadViewerApp({
                     <h3 className="text-xs font-bold text-td-blue-dark">
                       2. 單檔離線互動 3D HTML 檢視包（外部廠商／離線會議）
                     </h3>
-                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                       零外部 CDN · 雙擊即開
                     </span>
                   </div>
                   <p className="leading-relaxed text-td-muted">
-                    封裝可見零件（{visibleOccurrenceIds.size} 件）、量測（{measurements.length} 筆）與剖面為單一 <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">.html</code>，免網路與帳號即可瀏覽。
+                    封裝可見零件（{visibleOccurrenceIds.size} 件）、量測（{measurements.length} 筆）與剖面為單一 <code className="rounded bg-td-line px-1 py-0.5 font-mono text-xs">.html</code>，免網路與帳號即可瀏覽。
                   </p>
                   <div>
                     <button
@@ -3539,7 +3539,7 @@ export function CadViewerApp({
                 </section>
               </div>
 
-              <div className="flex items-center justify-end bg-[#F8FAFC] px-5 py-3">
+              <div className="flex items-center justify-end bg-td-subtle px-5 py-3">
                 <button
                   type="button"
                   onClick={closeShareDialog}

@@ -282,14 +282,14 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
 
   const shellClass = fullscreen
     ? 'fixed inset-0 z-[80] flex flex-col bg-black/90'
-    : 'fixed inset-y-0 right-0 z-[80] flex w-full max-w-3xl flex-col border-l border-slate-200 bg-white shadow-xl';
+    : 'fixed inset-y-0 right-0 z-[80] flex w-full max-w-3xl flex-col border-l border-td-border bg-white shadow-xl';
 
   return (
     <div className={shellClass} role="dialog" aria-modal="true" aria-label="附件預覽">
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
+      <header className="flex flex-wrap items-center gap-2 border-b border-td-border bg-white px-3 py-2 text-sm text-td-ink">
         <div className="min-w-0 basis-full">
           <p className="truncate font-medium">{item.fileName}</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-td-muted">
             {item.mimeType} · {(item.fileSizeBytes / 1024).toFixed(1)} KB
             {items.length > 1 ? ` · ${index + 1}/${items.length}` : ''}
           </p>
@@ -376,9 +376,9 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
       <div
         ref={viewportAreaRef}
         onDoubleClick={() => setScale((prev) => (Math.abs(prev - 1) > 0.05 ? 1 : 2))}
-        className="relative flex-1 overflow-auto bg-slate-100 p-4"
+        className="relative flex-1 overflow-auto bg-td-line p-4"
       >
-        {status === 'loading' && <p className="text-sm text-slate-600">載入預覽中…</p>}
+        {status === 'loading' && <p className="text-sm text-td-muted">載入預覽中…</p>}
         {status === 'failed' && <p className="text-sm text-red-700">{error ?? SCAN_FAIL_HINT}</p>}
         {status === 'ready' && imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element

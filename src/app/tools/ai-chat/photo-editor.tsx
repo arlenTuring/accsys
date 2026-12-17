@@ -358,7 +358,7 @@ export function PhotoEditor({ target, onClose, onSaved }: { target: EditTarget; 
             </button>
           </div>
         )}
-        <div className="relative min-h-0 flex-1 overflow-auto bg-slate-100 p-2">
+        <div className="relative min-h-0 flex-1 overflow-auto bg-td-line p-2">
           {loadError ? (
             <p role="alert" className="p-4 text-sm text-red-700">
               {loadError}

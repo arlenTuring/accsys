@@ -550,7 +550,7 @@ export function TrackpadZoomFrame({
           type="button"
           onClick={resetZoom}
           title="點擊重設為 100%"
-          className="min-w-[46px] rounded-md px-1.5 py-0.5 text-center font-mono text-[11px] font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+          className="min-w-[46px] rounded-md px-1.5 py-0.5 text-center font-mono text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
         >
           {Math.round(scale * 100)}%
         </button>

@@ -665,12 +665,12 @@ export function HandwritingPadModal({
             {/* 簽名輔助底線（僅供視覺對齊，不會匯出至圖片中） */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 bottom-12 border-b border-slate-200/90"
+              className="pointer-events-none absolute inset-x-8 bottom-12 border-b border-td-border/90"
             />
             {strokes.length === 0 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm font-medium text-slate-400 select-none"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm font-medium text-td-muted select-none"
               >
                 請在此處使用滑鼠、觸控板或觸控筆簽名／塗鴉
               </div>
@@ -788,11 +788,11 @@ export function HandwritingPadModal({
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-1.5">
-                    <span className="max-w-[96px] truncate text-[11px] font-medium text-td-blue-dark">
+                    <span className="max-w-[96px] truncate text-xs font-medium text-td-blue-dark">
                       {sig.label}
                     </span>
                     {sig.isDefault && (
-                      <span className="shrink-0 rounded border border-td-blue/30 bg-td-blue-light px-1.5 py-0.5 text-[10px] font-semibold text-td-blue">
+                      <span className="shrink-0 rounded border border-td-blue/30 bg-td-blue-light px-1.5 py-0.5 text-xs font-semibold text-td-blue">
                         系統預設簽名
                       </span>
                     )}

@@ -256,7 +256,7 @@ export function InventoryEvidencePhotos({
           <span>
             佐證照片
             {photos.length > 0 && (
-              <span className="ml-1.5 rounded bg-td-blue-light px-1.5 py-0.5 font-mono text-[11px] font-bold text-td-blue">
+              <span className="ml-1.5 rounded bg-td-blue-light px-1.5 py-0.5 font-mono text-xs font-bold text-td-blue">
                 {photos.length} 張
               </span>
             )}
@@ -303,7 +303,7 @@ export function InventoryEvidencePhotos({
 
             <label
               htmlFor={inputId}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-td-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue ${
                 uploadingCount > 0 || remainingSlots <= 0
                   ? 'pointer-events-none opacity-50'
                   : ''
@@ -348,11 +348,11 @@ export function InventoryEvidencePhotos({
           className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-xs transition ${
             dragOver
               ? 'border-td-blue bg-td-blue-light text-td-blue-dark'
-              : 'border-slate-300 bg-white/90 text-td-muted hover:border-td-blue/60 hover:bg-slate-50/80'
+              : 'border-td-border-strong bg-white/90 text-td-muted hover:border-td-blue/60 hover:bg-td-subtle/80'
           }`}
         >
           <span>拖曳或點擊上傳照片</span>
-          <span className="shrink-0 font-mono text-[11px] text-slate-500">
+          <span className="shrink-0 font-mono text-xs text-td-muted">
             最多 {MAX_INVENTORY_LINE_PHOTOS} 張
           </span>
         </label>
@@ -398,7 +398,7 @@ export function InventoryEvidencePhotos({
             return (
               <div
                 key={photo.id}
-                className="group relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-2xs transition hover:border-td-blue"
+                className="group relative overflow-hidden rounded-lg border border-td-border bg-td-subtle shadow-2xs transition hover:border-td-blue"
               >
                 <button
                   type="button"
@@ -417,7 +417,7 @@ export function InventoryEvidencePhotos({
                         : 'h-20 w-28 object-cover transition group-hover:scale-[1.03]'
                     }
                   />
-                  <div className="max-w-[7rem] truncate border-t border-slate-200/80 bg-white px-1.5 py-0.5 text-[10px] text-slate-600">
+                  <div className="max-w-[7rem] truncate border-t border-td-border/80 bg-white px-1.5 py-0.5 text-xs text-td-muted">
                     {uploadedAtText || photo.fileName}
                   </div>
                 </button>
@@ -432,7 +432,7 @@ export function InventoryEvidencePhotos({
                     }}
                     aria-label={`移除照片 ${photo.fileName}`}
                     title="移除此張佐證照片"
-                    className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-[11px] font-bold text-white shadow-xs transition hover:bg-rose-600 disabled:opacity-50"
+                    className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-xs font-bold text-white shadow-xs transition hover:bg-rose-600 disabled:opacity-50"
                   >
                     {isRemoving ? '…' : '×'}
                   </button>
@@ -453,11 +453,11 @@ export function InventoryEvidencePhotos({
           }
         }}
         aria-label={`${assetTag} ${assetName} 位置佐證照片檢視`}
-        className="w-[min(94vw,56rem)] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70"
+        className="w-[min(94vw,56rem)] rounded-xl border border-td-border bg-white p-0 text-td-ink shadow-2xl backdrop:bg-slate-950/70"
       >
         {activePhoto && activeIndex !== null && (
           <div className="flex max-h-[90dvh] flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#F8FAFC] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-border bg-td-subtle px-4 py-3">
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="mono-case rounded bg-slate-200/80 px-2 py-0.5 text-xs font-bold text-td-blue-dark">
@@ -541,7 +541,7 @@ export function InventoryEvidencePhotos({
                       )
                     }
                     aria-label="上一張照片"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-slate-900 shadow-md transition hover:bg-white"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-td-ink shadow-md transition hover:bg-white"
                   >
                     ← 上一張
                   </button>
@@ -553,7 +553,7 @@ export function InventoryEvidencePhotos({
                       )
                     }
                     aria-label="下一張照片"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-slate-900 shadow-md transition hover:bg-white"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-td-ink shadow-md transition hover:bg-white"
                   >
                     下一張 →
                   </button>

@@ -211,7 +211,7 @@ export function TravelExpenseForm({
     <div className="card !p-0">
       <h1 className="border-b border-td-border px-5 py-4 text-xl font-bold text-td-blue-dark">出差報告暨旅費報支單</h1>
 
-      <div className="grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div className="grid divide-y divide-td-line md:grid-cols-3 md:divide-x md:divide-y-0">
         <Field label="申請人" required>
           <input value={applicantName} readOnly className={readOnlyCls} />
         </Field>
@@ -387,7 +387,7 @@ export function TravelExpenseForm({
                     <th
                       key={sec.key}
                       colSpan={Math.max(1, sec.tagGroups.length)}
-                      className="border border-[#CBD5E1] px-3 py-1.5 text-center whitespace-nowrap"
+                      className="border border-td-border-strong px-3 py-1.5 text-center whitespace-nowrap"
                     >
                       <button
                         type="button"
@@ -401,7 +401,7 @@ export function TravelExpenseForm({
                         className="inline-flex items-center gap-2 hover:text-td-blue"
                       >
                         <span className="font-bold">{sec.label}</span>
-                        <span className="rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                        <span className="rounded bg-white/85 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                           NT$ {fmtMoney(sec.subtotalNumber)}
                         </span>
                       </button>
@@ -409,7 +409,7 @@ export function TravelExpenseForm({
                   ))}
                   <th
                     rowSpan={2}
-                    className="border border-[#CBD5E1] bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                    className="border border-td-border-strong bg-td-blue-light px-3.5 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
                   >
                     報支總額 (NT$)
                   </th>
@@ -417,7 +417,7 @@ export function TravelExpenseForm({
                 <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
                   {grouped.sections.flatMap((sec) =>
                     sec.tagGroups.map((g) => (
-                      <th key={g.category} className="border border-[#CBD5E1] px-3 py-1.5 text-center whitespace-nowrap">
+                      <th key={g.category} className="border border-td-border-strong px-3 py-1.5 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -431,7 +431,7 @@ export function TravelExpenseForm({
                         >
                           <span>{g.category}</span>
                           {g.itemCount > 0 && (
-                            <span className="rounded-full bg-td-blue/10 px-1.5 text-[10px] font-semibold text-td-blue tabular-nums">
+                            <span className="rounded-full bg-td-blue/10 px-1.5 text-xs font-semibold text-td-blue tabular-nums">
                               {g.itemCount}
                             </span>
                           )}
@@ -447,15 +447,15 @@ export function TravelExpenseForm({
                     sec.tagGroups.map((g) => (
                       <td
                         key={g.category}
-                        className={`border border-[#CBD5E1] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
-                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-slate-400'
+                        className={`border border-td-border-strong px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
+                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-td-muted'
                         }`}
                       >
                         {fmtMoney(g.subtotalNumber)}
                       </td>
                     ))
                   )}
-                  <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3.5 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                  <td className="border border-td-border-strong bg-td-blue-light/40 px-3.5 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                     NT$ {fmtMoney(grouped.grandTotalNumber)}
                   </td>
                 </tr>
@@ -480,20 +480,20 @@ export function TravelExpenseForm({
                 className={`rounded-lg border transition-colors ${
                   hasEntries
                     ? 'border-td-border bg-white shadow-sm'
-                    : 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
+                    : 'border-td-border/90 bg-td-subtle/60 hover:border-td-border-strong'
                 }`}
               >
                 <div
                   className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-                    hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
+                    hasEntries ? 'border-b border-td-border/80 bg-td-subtle' : ''
                   }`}
                 >
                   <div className="min-w-[220px] flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-td-blue-dark">{secLabel}</span>
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                          hasEntries ? 'bg-td-blue-light text-td-blue' : 'bg-slate-200/70 text-slate-500'
+                        className={`rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                          hasEntries ? 'bg-td-blue-light text-td-blue' : 'bg-slate-200/70 text-td-muted'
                         }`}
                       >
                         {entries.length} 筆
@@ -505,7 +505,7 @@ export function TravelExpenseForm({
                             .map((tg) => (
                               <span
                                 key={tg.category}
-                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${tg.meta.badgeCls}`}
                               >
                                 <span>{tg.category}</span>
                                 <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
@@ -521,7 +521,7 @@ export function TravelExpenseForm({
                       <span className="text-td-muted">{secLabel}小計：</span>
                       <span
                         className={`font-mono text-sm tabular-nums ${
-                          subtotalCents > 0 ? 'font-bold text-td-blue-dark' : 'font-medium text-slate-400'
+                          subtotalCents > 0 ? 'font-bold text-td-blue-dark' : 'font-medium text-td-muted'
                         }`}
                       >
                         NT$ {fmtMoney(subtotalNumber)}
@@ -652,7 +652,7 @@ export function TravelExpenseForm({
                                     onChange={(e) => setCost(i, { mileage: e.target.value })}
                                     placeholder={allowMileage ? '0' : '—'}
                                     title={allowMileage ? '私車公用油資補助里程 (km)' : '項目標籤選為「車資」時可填寫里程 (km)'}
-                                    className={`${cellInputCls} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400`}
+                                    className={`${cellInputCls} text-right font-mono tabular-nums disabled:!bg-td-line disabled:text-td-muted`}
                                   />
                                 </td>
                               )}
@@ -708,7 +708,7 @@ export function TravelExpenseForm({
                                 />
                               </td>
                               <td className={`${tdCls} text-right font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap`}>
-                                {twd === null ? <span className="text-slate-400">—</span> : `NT$ ${fmtMoney(centsToNumber(twd))}`}
+                                {twd === null ? <span className="text-td-muted">—</span> : `NT$ ${fmtMoney(centsToNumber(twd))}`}
                               </td>
                               <td className={`${tdCls} text-center`}>
                                 <TrashButton
@@ -721,7 +721,7 @@ export function TravelExpenseForm({
                         })}
                       </tbody>
                       <tfoot>
-                        <tr className="bg-slate-50 font-semibold">
+                        <tr className="bg-td-subtle font-semibold">
                           <td
                             colSpan={7 + (secMeta.hasRoute ? 2 : 0) + (secMeta.hasMileage ? 1 : 0)}
                             className={`${tdCls} text-right text-xs text-td-muted`}

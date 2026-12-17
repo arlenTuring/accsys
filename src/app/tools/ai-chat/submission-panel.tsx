@@ -154,7 +154,7 @@ export function SubmissionPanel({
 
       {doneBanner}
 
-      <section className="rounded-lg border border-td-border bg-slate-50/80 px-3 py-2">
+      <section className="rounded-lg border border-td-border bg-td-subtle/80 px-3 py-2">
         <h3 className="mb-2 text-sm font-semibold text-td-muted">大綱</h3>
         <dl className="space-y-1.5">
           {panel.header.map((row) => (

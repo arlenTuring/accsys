@@ -40,7 +40,7 @@ function AssetRegisterLines({ lines, appliedAt }: { lines: SubmissionAssetLine[]
       <div className="overflow-x-auto">
         <table className="w-full min-w-[48rem] border-collapse text-sm">
           <thead>
-            <tr className="bg-slate-50 text-xs text-td-muted">
+            <tr className="bg-td-subtle text-xs text-td-muted">
               <th className={`${th} w-10 text-center`}>#</th>
               <th className={th}>財產編號</th>
               <th className={th}>財產名稱</th>
@@ -127,7 +127,7 @@ function ProcurementCaseChainPanel({
         </div>
         <span
           className={`rounded-full px-3 py-1 text-xs font-semibold ${
-            hasPrepaidPo ? 'bg-amber-100 text-amber-900' : 'bg-blue-50 text-td-blue'
+            hasPrepaidPo ? 'bg-amber-100 text-amber-900' : 'bg-td-blue-light text-td-blue'
           }`}
         >
           {hasPrepaidPo ? '預付（先請款後驗收）' : '一般（先驗收後請款）'}
@@ -139,21 +139,21 @@ function ProcurementCaseChainPanel({
           <div
             key={st.key}
             className={`rounded-lg border p-3 ${
-              st.count > 0 ? 'border-td-blue/40 bg-blue-50/40' : 'border-td-border bg-slate-50/60'
+              st.count > 0 ? 'border-td-blue/40 bg-td-blue-light/40' : 'border-td-border bg-td-subtle/60'
             }`}
           >
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-td-blue-dark">{st.title}</span>
-              <span className="rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-td-muted shadow-sm">
+              <span className="rounded bg-white px-1.5 py-0.5 text-xs font-medium text-td-muted shadow-sm">
                 已開 {st.count} 張
               </span>
             </div>
-            <p className="mt-0.5 text-[11px] text-td-muted">{st.sub}</p>
+            <p className="mt-0.5 text-xs text-td-muted">{st.sub}</p>
             <p className="mt-2 text-sm font-bold tabular-nums text-td-blue-dark">
               {st.count > 0 ? `NT$ ${amountText(st.sum)}` : '尚未建立'}
             </p>
             {idx > 0 && prTotal > 0 && st.count > 0 && (
-              <p className="mt-0.5 text-[11px] text-td-muted">
+              <p className="mt-0.5 text-xs text-td-muted">
                 佔請購總額 {Math.round((st.sum / prTotal) * 100)}%
                 {st.sum > prTotal + 0.005 ? '（超過原請購預估）' : `（餘額 NT$ ${amountText(Math.max(0, prTotal - st.sum))}）`}
               </p>
@@ -166,7 +166,7 @@ function ProcurementCaseChainPanel({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 text-td-muted">
+              <tr className="bg-td-subtle text-td-muted">
                 <th className="border border-td-border px-2.5 py-1.5 text-left font-semibold">單據號碼</th>
                 <th className="border border-td-border px-2.5 py-1.5 text-left font-semibold">單據類型</th>
                 <th className="border border-td-border px-2.5 py-1.5 text-left font-semibold">上層來源單據</th>
@@ -180,12 +180,12 @@ function ProcurementCaseChainPanel({
                 const parent = node.sourceSubmissionId ? byId.get(node.sourceSubmissionId) : undefined;
                 const isCurrent = node.id === currentId;
                 return (
-                  <tr key={node.id} className={isCurrent ? 'bg-blue-50/70 font-semibold' : ''}>
+                  <tr key={node.id} className={isCurrent ? 'bg-td-blue-light/70 font-semibold' : ''}>
                     <td className="border border-td-border px-2.5 py-1.5 mono-case">
                       <Link href={`/f/${node.key}/${node.id}`} className="text-td-blue hover:underline">
                         {node.formNumber}
                       </Link>
-                      {isCurrent && <span className="ml-1.5 rounded bg-td-blue px-1.5 py-0.5 text-[10px] text-white">目前檢視</span>}
+                      {isCurrent && <span className="ml-1.5 rounded bg-td-blue px-1.5 py-0.5 text-xs text-white">目前檢視</span>}
                     </td>
                     <td className="border border-td-border px-2.5 py-1.5 text-td-blue-dark">{node.name}</td>
                     <td className="border border-td-border px-2.5 py-1.5 text-td-muted">
@@ -215,7 +215,7 @@ function ProcurementCaseChainPanel({
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2">
+    <div className="rounded-md border border-td-border/80 bg-[#FAFBFD] px-3 py-2">
       <dt className="text-xs font-semibold text-td-muted">{label}</dt>
       <dd className="mt-1 text-sm text-td-blue-dark">{children}</dd>
     </div>
@@ -320,7 +320,7 @@ export default async function DesignerFormDetailPage({
       )}
 
       <section className="card">
-        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+        <div className="mb-3 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
           <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
             申請單摘要資訊
           </h2>

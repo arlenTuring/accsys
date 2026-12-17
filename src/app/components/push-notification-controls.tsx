@@ -379,7 +379,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
 
   if (variant === 'compact') {
     return (
-      <div className="border-b border-slate-100 px-4 py-3 text-xs">
+      <div className="border-b border-td-line px-4 py-3 text-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -390,7 +390,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] text-td-muted">
+            <p className="mt-0.5 text-xs text-td-muted">
               {isThisDeviceSubscribed
                 ? prefs.quietHoursEnabled
                   ? `僅重要待辦 · ${formatHour(prefs.quietStartHour)}–${formatHour(prefs.quietEndHour)} 自動勿擾`
@@ -422,12 +422,12 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
 
         {feedback && (
           <p
-            className={`mt-2 rounded-md border px-2.5 py-1.5 text-[11px] leading-4 ${
+            className={`mt-2 rounded-md border px-2.5 py-1.5 text-xs leading-4 ${
               feedback.kind === 'err'
                 ? 'border-red-200 bg-red-50 text-red-700'
                 : feedback.kind === 'ok'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-blue-200 bg-blue-50/70 text-td-blue-dark'
+                  : 'border-blue-200 bg-td-blue-light/70 text-td-blue-dark'
             }`}
           >
             {feedback.text}
@@ -447,7 +447,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
         </div>
 
         {showIosGuide && !isStandalone && (
-          <div className="mt-2 rounded-md border border-slate-200 bg-[#F8FAFC] p-2.5 text-[11px] leading-4 text-td-blue-dark">
+          <div className="mt-2 rounded-md border border-td-border bg-td-subtle p-2.5 text-xs leading-4 text-td-blue-dark">
             <p className="font-semibold">免上架安裝為 iPhone / iPad 全螢幕 App：</p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-td-muted">
               <li>
@@ -552,7 +552,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
               ? 'border-red-200 bg-red-50 text-red-700'
               : feedback.kind === 'ok'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-blue-200 bg-blue-50/70 text-td-blue-dark'
+                : 'border-blue-200 bg-td-blue-light/70 text-td-blue-dark'
           }`}
         >
           {feedback.text}
@@ -560,13 +560,13 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
       )}
 
       {/* Anti-spam category & quiet-hours filters */}
-      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 md:grid-cols-3">
-        <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-slate-200/90 bg-[#F8FAFC] p-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-td-line pt-3.5 md:grid-cols-3">
+        <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-td-border/90 bg-td-subtle p-3">
           <div className="min-w-0">
             <span className="block text-xs font-semibold text-td-blue-dark">
               重要待辦提醒
             </span>
-            <span className="mt-0.5 block text-[11px] leading-4 text-td-muted">
+            <span className="mt-0.5 block text-xs leading-4 text-td-muted">
               輪到您簽核、單據被退回需修改、待用印作業時通知
             </span>
           </div>
@@ -574,16 +574,16 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
             type="checkbox"
             checked={prefs.notifyActionRequired}
             onChange={(e) => handlePatchPreferences({ notifyActionRequired: e.target.checked })}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-td-blue focus:ring-td-blue"
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue"
           />
         </label>
 
-        <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-slate-200/90 bg-[#F8FAFC] p-3">
+        <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-td-border/90 bg-td-subtle p-3">
           <div className="min-w-0">
             <span className="block text-xs font-semibold text-td-blue-dark">
               一般進度知會（預設關閉）
             </span>
-            <span className="mt-0.5 block text-[11px] leading-4 text-td-muted">
+            <span className="mt-0.5 block text-xs leading-4 text-td-muted">
               單據已核准完成、已完成用印等知會訊息，不勾選可避免打擾
             </span>
           </div>
@@ -591,17 +591,17 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
             type="checkbox"
             checked={prefs.notifyGeneralUpdates}
             onChange={(e) => handlePatchPreferences({ notifyGeneralUpdates: e.target.checked })}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-td-blue focus:ring-td-blue"
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue"
           />
         </label>
 
-        <div className="rounded-md border border-slate-200/90 bg-[#F8FAFC] p-3">
+        <div className="rounded-md border border-td-border/90 bg-td-subtle p-3">
           <label className="flex cursor-pointer items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="block text-xs font-semibold text-td-blue-dark">
                 下班／夜間自動勿擾
               </span>
-              <span className="mt-0.5 block text-[11px] leading-4 text-td-muted">
+              <span className="mt-0.5 block text-xs leading-4 text-td-muted">
                 勿擾時段只留站內紀錄，手機絕不響鈴震動
               </span>
             </div>
@@ -609,20 +609,20 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
               type="checkbox"
               checked={prefs.quietHoursEnabled}
               onChange={(e) => handlePatchPreferences({ quietHoursEnabled: e.target.checked })}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-td-blue focus:ring-td-blue"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue"
             />
           </label>
 
           {prefs.quietHoursEnabled && (
             <div className="mt-2 flex items-center gap-1.5 text-xs text-td-blue-dark">
-              <span className="text-[11px] text-td-muted">靜音：</span>
+              <span className="text-xs text-td-muted">靜音：</span>
               <select
                 aria-label="勿擾開始時間"
                 value={prefs.quietStartHour}
                 onChange={(e) =>
                   handlePatchPreferences({ quietStartHour: Number(e.target.value) })
                 }
-                className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 font-mono text-xs"
+                className="rounded border border-td-border-strong bg-white px-2 py-0.5 font-mono text-xs"
               >
                 {HOURS.map((h) => (
                   <option key={h} value={h}>
@@ -637,7 +637,7 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
                 onChange={(e) =>
                   handlePatchPreferences({ quietEndHour: Number(e.target.value) })
                 }
-                className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 font-mono text-xs"
+                className="rounded border border-td-border-strong bg-white px-2 py-0.5 font-mono text-xs"
               >
                 {HOURS.map((h) => (
                   <option key={h} value={h}>
@@ -652,13 +652,13 @@ export function PushNotificationControls({ variant, onNavigate }: Props) {
 
       {/* Multi-device overview & 1-tap global turn-off */}
       {mounted && (devices.length > 0 || prefs.enabled) && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-td-line pt-3 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 text-td-muted">
             <span>目前已啟用推播裝置（{devices.length} 台）：</span>
             {devices.map((d) => (
               <span
                 key={d.id}
-                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-td-blue-dark"
+                className="inline-flex items-center gap-1 rounded border border-td-border bg-td-subtle px-2 py-0.5 text-xs font-medium text-td-blue-dark"
               >
                 {d.deviceLabel}
                 {d.endpoint === localEndpoint ? '（本機）' : ''}

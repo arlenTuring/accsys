@@ -193,7 +193,7 @@ export function ExpenseRequestForm({
         type="button"
         onClick={onSubmit}
         disabled={submitting}
-        className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-td-blue px-4 py-2 text-white hover:bg-td-blue-hover disabled:opacity-50"
       >
         {submitting ? '送出中…' : mode === 'edit' ? '儲存修改' : '送出簽核'}
       </button>

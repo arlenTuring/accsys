@@ -62,7 +62,7 @@ function permissionActionBadgeClass(action: string): string {
 function operationCategoryBadgeClass(cat: Exclude<SystemOperationCategory, 'all'>): string {
   switch (cat) {
     case 'announcement':
-      return 'bg-blue-50 text-blue-700 ring-1 ring-blue-200';
+      return 'bg-td-blue-light text-blue-700 ring-1 ring-blue-200';
     case 'survey':
       return 'bg-purple-50 text-purple-700 ring-1 ring-purple-200';
     case 'form':
@@ -72,7 +72,7 @@ function operationCategoryBadgeClass(cat: Exclude<SystemOperationCategory, 'all'
     case 'org':
       return 'bg-amber-50 text-amber-800 ring-1 ring-amber-200';
     default:
-      return 'bg-slate-100 text-slate-700 ring-1 ring-slate-200';
+      return 'bg-td-line text-td-body ring-1 ring-td-border';
   }
 }
 
@@ -87,7 +87,7 @@ function authStatusBadge(status: 'login' | 'logout' | 'denied', title: string) {
   }
   if (status === 'logout') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
+      <span className="inline-flex items-center gap-1 rounded-full bg-td-line px-2.5 py-0.5 text-xs font-medium text-td-body ring-1 ring-td-border">
         <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
         {title}
       </span>
@@ -188,29 +188,29 @@ export default async function SystemLogsIndexPage({
       {/* ISS-020: 日期區間篩選（各頁籤共用） */}
       <form
         method="get"
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-3"
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-td-border bg-white p-3"
       >
         <input type="hidden" name="tab" value={activeTab} />
         {filter !== 'all' ? <input type="hidden" name="filter" value={filter} /> : null}
         {category !== 'all' ? <input type="hidden" name="category" value={category} /> : null}
         {statusFilter !== 'all' ? <input type="hidden" name="status" value={statusFilter} /> : null}
         {q ? <input type="hidden" name="q" value={q} /> : null}
-        <label className="text-xs font-medium text-slate-700">
+        <label className="text-xs font-medium text-td-body">
           起始日期
           <input
             type="date"
             name="dateFrom"
             defaultValue={dateFrom}
-            className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="mt-1 block rounded-md border border-td-border-strong px-2 py-1.5 text-sm"
           />
         </label>
-        <label className="text-xs font-medium text-slate-700">
+        <label className="text-xs font-medium text-td-body">
           結束日期
           <input
             type="date"
             name="dateTo"
             defaultValue={dateTo}
-            className="mt-1 block rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="mt-1 block rounded-md border border-td-border-strong px-2 py-1.5 text-sm"
           />
         </label>
         <button type="submit" className="btn-secondary text-xs">
@@ -241,7 +241,7 @@ export default async function SystemLogsIndexPage({
               className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
                 active
                   ? 'border-td-blue text-td-blue-dark'
-                  : 'border-transparent text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+                  : 'border-transparent text-td-muted hover:border-td-border-strong hover:text-td-blue-dark'
               }`}
             >
               {t.label}
@@ -276,7 +276,7 @@ export default async function SystemLogsIndexPage({
                     className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
                         ? 'bg-td-blue text-white shadow-xs'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                        : 'bg-white text-td-muted ring-1 ring-td-border hover:bg-td-subtle'
                     }`}
                   >
                     {pill.label}
@@ -316,7 +316,7 @@ export default async function SystemLogsIndexPage({
             <div className="overflow-x-auto rounded-xl border border-td-border bg-white">
               <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-td-border bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                  <tr className="border-b border-td-border bg-td-subtle/80 text-xs font-semibold tracking-wider text-td-muted uppercase">
                     <th className="px-4 py-3">異動時間</th>
                     <th className="px-4 py-3">操作帳號（執行人）</th>
                     <th className="px-4 py-3">異動對象（人員／角色）</th>
@@ -326,8 +326,8 @@ export default async function SystemLogsIndexPage({
                 </thead>
                 <tbody className="divide-y divide-td-border">
                   {permissionLogs.map((item) => (
-                    <tr key={item.id} className="align-top hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                    <tr key={item.id} className="align-top hover:bg-td-subtle/70">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-td-muted">
                         {formatLogTime(item.occurredAt)}
                       </td>
                       <td className="px-4 py-3">
@@ -344,7 +344,7 @@ export default async function SystemLogsIndexPage({
                         </p>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-800">
+                        <p className="font-semibold text-td-ink">
                           {item.targetName}
                           {item.targetCode && (
                             <span className="ml-1.5 font-normal text-xs text-td-muted">
@@ -365,14 +365,14 @@ export default async function SystemLogsIndexPage({
                           {item.actionTitle}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
+                      <td className="px-4 py-3 text-td-body">
                         <p>{item.summary}</p>
                         {Object.keys(item.details).length > 0 && (
                           <details className="mt-1 text-xs text-td-muted">
                             <summary className="cursor-pointer select-none hover:text-td-blue-dark">
                               檢視原始參數
                             </summary>
-                            <pre className="mt-1.5 max-w-xl overflow-x-auto rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 ring-1 ring-slate-200/70">
+                            <pre className="mt-1.5 max-w-xl overflow-x-auto rounded bg-td-subtle p-2 font-mono text-xs text-td-body ring-1 ring-td-border/70">
                               {JSON.stringify(item.details, null, 2)}
                             </pre>
                           </details>
@@ -415,7 +415,7 @@ export default async function SystemLogsIndexPage({
                     className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
                         ? 'bg-td-blue text-white shadow-xs'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                        : 'bg-white text-td-muted ring-1 ring-td-border hover:bg-td-subtle'
                     }`}
                   >
                     {pill.label}
@@ -455,7 +455,7 @@ export default async function SystemLogsIndexPage({
             <div className="overflow-x-auto rounded-xl border border-td-border bg-white">
               <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-td-border bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                  <tr className="border-b border-td-border bg-td-subtle/80 text-xs font-semibold tracking-wider text-td-muted uppercase">
                     <th className="px-4 py-3">操作時間</th>
                     <th className="px-4 py-3">操作帳號（執行人）</th>
                     <th className="px-4 py-3">變更模組</th>
@@ -465,8 +465,8 @@ export default async function SystemLogsIndexPage({
                 </thead>
                 <tbody className="divide-y divide-td-border">
                   {operationLogs.map((item) => (
-                    <tr key={item.id} className="align-top hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                    <tr key={item.id} className="align-top hover:bg-td-subtle/70">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-td-muted">
                         {formatLogTime(item.occurredAt)}
                       </td>
                       <td className="px-4 py-3">
@@ -491,17 +491,17 @@ export default async function SystemLogsIndexPage({
                           {item.categoryLabel}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">
+                      <td className="px-4 py-3 font-medium text-td-ink">
                         {item.targetTitle}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
+                      <td className="px-4 py-3 text-td-body">
                         <p>{item.summary}</p>
                         {Object.keys(item.details).length > 0 && (
                           <details className="mt-1 text-xs text-td-muted">
                             <summary className="cursor-pointer select-none hover:text-td-blue-dark">
                               檢視變更明細
                             </summary>
-                            <pre className="mt-1.5 max-w-xl overflow-x-auto rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 ring-1 ring-slate-200/70">
+                            <pre className="mt-1.5 max-w-xl overflow-x-auto rounded bg-td-subtle p-2 font-mono text-xs text-td-body ring-1 ring-td-border/70">
                               {JSON.stringify(item.details, null, 2)}
                             </pre>
                           </details>
@@ -541,7 +541,7 @@ export default async function SystemLogsIndexPage({
                     className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
                         ? 'bg-td-blue text-white shadow-xs'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                        : 'bg-white text-td-muted ring-1 ring-td-border hover:bg-td-subtle'
                     }`}
                   >
                     {pill.label}
@@ -583,7 +583,7 @@ export default async function SystemLogsIndexPage({
             <div className="overflow-x-auto rounded-xl border border-td-border bg-white">
               <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-td-border bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                  <tr className="border-b border-td-border bg-td-subtle/80 text-xs font-semibold tracking-wider text-td-muted uppercase">
                     <th className="px-4 py-3">發生時間</th>
                     <th className="px-4 py-3">人員帳號（含全體員工）</th>
                     <th className="px-4 py-3">部門／權限角色</th>
@@ -593,8 +593,8 @@ export default async function SystemLogsIndexPage({
                 </thead>
                 <tbody className="divide-y divide-td-border">
                   {authLogs.map((item) => (
-                    <tr key={item.id} className="align-top hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                    <tr key={item.id} className="align-top hover:bg-td-subtle/70">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-td-muted">
                         {formatLogTime(item.occurredAt)}
                       </td>
                       <td className="px-4 py-3">
@@ -610,7 +610,7 @@ export default async function SystemLogsIndexPage({
                           <p className="text-xs text-td-muted">{item.email}</p>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
+                      <td className="px-4 py-3 text-xs text-td-muted">
                         <p>{item.departmentName ?? '—'}</p>
                         {item.role && (
                           <p className="text-td-muted">{roleLabel(item.role)}</p>
@@ -619,8 +619,8 @@ export default async function SystemLogsIndexPage({
                       <td className="whitespace-nowrap px-4 py-3">
                         {authStatusBadge(item.status, item.actionTitle)}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        <p className="font-medium text-slate-800">{item.methodLabel}</p>
+                      <td className="px-4 py-3 text-td-body">
+                        <p className="font-medium text-td-ink">{item.methodLabel}</p>
                         <p className="text-xs text-td-muted">{item.note}</p>
                       </td>
                     </tr>
@@ -668,7 +668,7 @@ export default async function SystemLogsIndexPage({
                 <li key={u.employeeId}>
                   <Link
                     href={`/admin/system-logs/${u.employeeId}`}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-slate-50"
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-td-subtle"
                   >
                     <div>
                       <p className="font-semibold text-td-blue-dark">
@@ -683,7 +683,7 @@ export default async function SystemLogsIndexPage({
                     </div>
                     <div className="flex items-center gap-4 text-right text-sm text-td-muted">
                       <div>
-                        <p className="font-medium text-slate-700">
+                        <p className="font-medium text-td-body">
                           {u.conversationCount} 則對話串
                           {u.deletedConversationCount > 0 && (
                             <span className="ml-1.5 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200">
@@ -697,7 +697,7 @@ export default async function SystemLogsIndexPage({
                           最近活動：{formatLogTime(u.lastActivityAt)}
                         </p>
                       </div>
-                      <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-td-blue-dark">
+                      <span className="rounded-lg border border-td-border bg-td-subtle px-2.5 py-1 text-xs font-medium text-td-blue-dark">
                         查看對話 →
                       </span>
                     </div>

@@ -21,10 +21,10 @@ export default async function FeatureBlockedPage({
         <p className="mb-2 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
           功能未開通
         </p>
-        <h1 className="mt-2 text-lg font-semibold text-slate-900">
+        <h1 className="mt-2 text-lg font-semibold text-td-ink">
           此功能目前未開放存取
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        <p className="mt-2 text-sm leading-relaxed text-td-muted">
           {from ? `「${from}」未啟用。` : '此功能未啟用。'}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

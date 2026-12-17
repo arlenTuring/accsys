@@ -47,7 +47,7 @@ export default async function ToolsHubPage() {
                   className={
                     tool.status === 'ready'
                       ? 'badge-approved'
-                      : 'badge bg-slate-100 text-td-muted'
+                      : 'badge bg-td-line text-td-muted'
                   }
                 >
                   {badge}

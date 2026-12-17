@@ -64,7 +64,7 @@ function RoleCard({ role, data, pending, run }: { role: OrgJobRoleRow; data: Org
       }
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          {role.isSystem && <span className="badge bg-slate-100 text-slate-700">系統</span>}
+          {role.isSystem && <span className="badge bg-td-line text-td-body">系統</span>}
           {!role.active && <span className="badge-withdrawn">已停用</span>}
           <InUseNote forms={data.inUse.roles[role.code]} />
           {!role.isSystem && (

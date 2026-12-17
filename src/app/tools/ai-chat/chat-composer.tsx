@@ -43,7 +43,7 @@ function renderHighlightedText(text: string, query: string): ReactNode {
   return (
     <>
       {before}
-      <span className="font-semibold text-blue-600">{match}</span>
+      <span className="font-semibold text-td-blue">{match}</span>
       {after}
     </>
   );
@@ -765,12 +765,12 @@ export function ChatComposer({
           role="listbox"
           aria-label="標註公司員工"
           ref={mentionListRef}
-          className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-60 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-[0_10px_32px_rgba(15,23,42,0.14)]"
+          className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-60 overflow-y-auto rounded-2xl border border-td-border/90 bg-white p-1.5 shadow-[0_10px_32px_rgba(15,23,42,0.14)]"
         >
           {mentionRoster === null ? (
-            <div className="px-3 py-2.5 text-sm text-slate-500">正在載入公司員工名單…</div>
+            <div className="px-3 py-2.5 text-sm text-td-muted">正在載入公司員工名單…</div>
           ) : filteredMentions.length === 0 ? (
-            <div className="px-3 py-2.5 text-sm text-slate-500">
+            <div className="px-3 py-2.5 text-sm text-td-muted">
               找不到符合「{mentionState.query}」的員工
             </div>
           ) : (
@@ -791,7 +791,7 @@ export function ChatComposer({
                   }}
                   onMouseEnter={() => setMentionIdx(idx)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
-                    active ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                    active ? 'bg-td-line/90' : 'hover:bg-td-subtle'
                   }`}
                 >
                   <span
@@ -800,12 +800,12 @@ export function ChatComposer({
                   >
                     {avatarChar}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-base text-slate-800">
-                    <span className="text-slate-600">[{renderHighlightedText(shortDept, mentionState.query)}]</span>
+                  <span className="min-w-0 flex-1 truncate text-base text-td-ink">
+                    <span className="text-td-muted">[{renderHighlightedText(shortDept, mentionState.query)}]</span>
                     <span>{renderHighlightedText(emp.name, mentionState.query)}</span>
                   </span>
                   {emp.title && (
-                    <span className="shrink-0 text-xs text-slate-400">{emp.title}</span>
+                    <span className="shrink-0 text-xs text-td-muted">{emp.title}</span>
                   )}
                 </button>
               );
@@ -830,7 +830,7 @@ export function ChatComposer({
           />
           <button
             type="button"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-td-blue-dark hover:bg-slate-200"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-td-line text-td-blue-dark hover:bg-slate-200"
             aria-label="取消語音輸入"
             title="取消這次語音輸入"
             onClick={() => stopListening({ cancel: true })}
@@ -882,7 +882,7 @@ export function ChatComposer({
 
           <button
             type="button"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-td-blue text-white hover:bg-[#0F4BC4] disabled:opacity-40"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-td-blue text-white hover:bg-td-blue-hover disabled:opacity-40"
             aria-label={t.aiChat.voiceStopTitle}
             title={t.aiChat.voiceStopTitle}
             disabled={disabled || pending}
@@ -901,7 +901,7 @@ export function ChatComposer({
           {/* Left: Gemini-style + Attachment button */}
           <button
             type="button"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-td-blue-dark transition hover:bg-slate-100 disabled:opacity-50"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-td-blue-dark transition hover:bg-td-line disabled:opacity-50"
             aria-label={t.aiChat.attachFileTitle}
             title={t.aiChat.attachFileTitle}
             disabled={disabled}
@@ -1019,7 +1019,7 @@ export function ChatComposer({
               className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
                 transcribing
                   ? 'bg-td-blue-light text-td-blue'
-                  : 'text-td-blue-dark hover:bg-slate-100'
+                  : 'text-td-blue-dark hover:bg-td-line'
               } disabled:opacity-40`}
               aria-label={t.aiChat.voiceStartTitle}
               aria-pressed={false}
@@ -1047,7 +1047,7 @@ export function ChatComposer({
           {hasSendableContent && (
             <button
               type="button"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-td-blue text-white shadow-xs transition hover:bg-[#0F4BC4] disabled:cursor-wait disabled:opacity-50"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-td-blue text-white shadow-xs transition hover:bg-td-blue-hover disabled:cursor-wait disabled:opacity-50"
               disabled={sendDisabled}
               aria-label={sendLabel}
               title={sendTitle || sendLabel}
@@ -1079,8 +1079,8 @@ export function ChatComposer({
               onClick={onToggleLiveCall}
               className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-45 ${
                 liveCallActive
-                  ? 'bg-slate-100 text-td-blue-dark hover:bg-red-50 hover:text-red-600'
-                  : 'bg-td-blue text-white shadow-xs hover:bg-[#0F4BC4]'
+                  ? 'bg-td-line text-td-blue-dark hover:bg-red-50 hover:text-red-600'
+                  : 'bg-td-blue text-white shadow-xs hover:bg-td-blue-hover'
               }`}
             >
               {liveCallConnecting && (
@@ -1123,20 +1123,20 @@ export function ChatComposer({
       )}
 
       {transcribing && (
-        <p role="status" className="mt-1 border-t border-slate-100 px-3 pt-1.5 text-xs text-td-blue-dark">
+        <p role="status" className="mt-1 border-t border-td-line px-3 pt-1.5 text-xs text-td-blue-dark">
           正在透過 Gemini 將語音轉成文字…
         </p>
       )}
       {speechHint && (
         <div
           role="status"
-          className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 pt-1.5 text-xs text-td-muted"
+          className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-td-line px-3 pt-1.5 text-xs text-td-muted"
         >
           <span>{speechHint}</span>
           {permissionDenied && (
             <button
               type="button"
-              className="shrink-0 rounded-md border border-td-border bg-slate-50 px-2 py-0.5 text-xs font-medium text-td-blue-dark hover:bg-slate-100"
+              className="shrink-0 rounded-md border border-td-border bg-td-subtle px-2 py-0.5 text-xs font-medium text-td-blue-dark hover:bg-td-line"
               onClick={() => void requestMicAndStart()}
             >
               重新請求權限

@@ -36,16 +36,16 @@ export default async function EmailApprovalPage({
   if (!featureFlags.email_inline_approval) {
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
           <div className="bg-slate-900 px-6 py-4 text-white">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
               TURING DRIVE · ACCSYS 系統授權守衛
             </div>
             <h1 className="text-base font-semibold mt-0.5">
               郵件內快速簽核功能目前未開放
             </h1>
           </div>
-          <div className="p-6 space-y-4 text-sm text-slate-600">
+          <div className="p-6 space-y-4 text-sm text-td-muted">
             <p className="leading-relaxed">
               此功能未啟用，請登入系統簽核。
             </p>
@@ -64,16 +64,16 @@ export default async function EmailApprovalPage({
   if (!verified.ok) {
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
           <div className="bg-slate-900 px-6 py-4 text-white">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
               TURING DRIVE · ACCSYS 郵件簽核驗證
             </div>
             <h1 className="text-base font-semibold mt-0.5">
               簽核連結無效或已過期
             </h1>
           </div>
-          <div className="p-6 space-y-4 text-sm text-slate-600">
+          <div className="p-6 space-y-4 text-sm text-td-muted">
             <p className="leading-relaxed">
               {verified.reason === 'expired'
                 ? '簽核連結已逾 7 天效期。'
@@ -118,16 +118,16 @@ export default async function EmailApprovalPage({
     if (access.reason === 'unauthenticated') {
       return (
         <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
             <div className="bg-slate-900 px-6 py-4 text-white">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
                 TURING DRIVE · ACCSYS 郵件簽核身分驗證
               </div>
               <h1 className="text-base font-semibold mt-0.5">
                 請先登入以檢視並處理簽核單據
               </h1>
             </div>
-            <div className="p-6 space-y-4 text-sm text-slate-600">
+            <div className="p-6 space-y-4 text-sm text-td-muted">
               <p className="leading-relaxed">
                 請以指定簽核人身分登入後檢視與簽核。
               </p>
@@ -148,16 +148,16 @@ export default async function EmailApprovalPage({
     if (access.reason === 'identity_mismatch') {
       return (
         <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
             <div className="bg-slate-900 px-6 py-4 text-white">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
                 TURING DRIVE · ACCSYS 郵件簽核權限保護
               </div>
               <h1 className="text-base font-semibold mt-0.5">
                 登入身分與此簽核連結指定簽核人不符
               </h1>
             </div>
-            <div className="p-6 space-y-4 text-sm text-slate-600">
+            <div className="p-6 space-y-4 text-sm text-td-muted">
               <p className="leading-relaxed">
                 目前登入為「{access.sessionEmployeeName}（{access.sessionEmployeeCode}）」，非指定簽核人「{access.approverName}」。
               </p>
@@ -183,11 +183,11 @@ export default async function EmailApprovalPage({
 
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
           <div className="bg-slate-900 px-6 py-4 text-white">
             <h1 className="text-lg font-bold">找不到單據或簽核人資料</h1>
           </div>
-          <div className="p-6 space-y-4 text-sm text-slate-600">
+          <div className="p-6 space-y-4 text-sm text-td-muted">
             <p>找不到對應的簽核單據，或簽核人帳號已停用。請直接關閉此分頁返回信箱。</p>
           </div>
         </div>
@@ -200,16 +200,16 @@ export default async function EmailApprovalPage({
   if (!targetModuleGate.ok) {
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
           <div className="bg-slate-900 px-6 py-4 text-white">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-bold uppercase tracking-wider text-td-muted">
               TURING DRIVE · ACCSYS 系統授權守衛
             </div>
             <h1 className="text-base font-semibold mt-0.5">
               單據所屬功能模組目前未開放
             </h1>
           </div>
-          <div className="p-6 space-y-4 text-sm text-slate-600">
+          <div className="p-6 space-y-4 text-sm text-td-muted">
             <p className="leading-relaxed">{targetModuleGate.error}</p>
           </div>
         </div>
@@ -221,11 +221,11 @@ export default async function EmailApprovalPage({
   if (!approver || !summary) {
     return (
       <div className="min-h-screen bg-slate-900/55 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <div className="w-full max-w-md rounded-2xl border border-td-border bg-white shadow-2xl overflow-hidden">
           <div className="bg-slate-900 px-6 py-4 text-white">
             <h1 className="text-lg font-bold">找不到單據或簽核人資料</h1>
           </div>
-          <div className="p-6 space-y-4 text-sm text-slate-600">
+          <div className="p-6 space-y-4 text-sm text-td-muted">
             <p>找不到對應的簽核單據，或簽核人帳號已停用。請直接關閉此分頁返回信箱。</p>
           </div>
         </div>

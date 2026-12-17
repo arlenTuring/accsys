@@ -32,7 +32,7 @@ export function MarkReadButton({
           setBusy(false);
         }
       }}
-      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-[#94A3B8] hover:bg-slate-50 disabled:opacity-50"
+      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-td-hover hover:bg-td-subtle disabled:opacity-50"
     >
       {busy ? '處理中…' : '標示已讀'}
     </button>

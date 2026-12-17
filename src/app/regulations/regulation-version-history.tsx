@@ -33,7 +33,7 @@ export function RegulationVersionHistory({
             每次修訂皆保留完整條文快照與版次紀錄，點擊任一版次可檢視當時條文及與前一版差異對照。
           </p>
         </div>
-        <span className="rounded bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-td-muted tabular-nums font-mono">
+        <span className="rounded bg-td-subtle px-2.5 py-1 text-xs font-medium text-td-muted tabular-nums font-mono">
           共 {versions.length} 版紀錄
         </span>
       </div>
@@ -69,14 +69,14 @@ export function RegulationVersionHistory({
               </div>
 
               {isOpen && selected && (
-                <div className="mt-3 space-y-3 rounded-lg border border-td-border bg-[#F8FAFC] p-4">
+                <div className="mt-3 space-y-3 rounded-lg border border-td-border bg-td-subtle p-4">
                   {previous ? (
                     <div className="grid gap-3 md:grid-cols-2">
                       <div className="space-y-1.5">
                         <div className="text-xs font-semibold text-td-muted">
                           前一版（Rev #{previous.revisionNumber} · v{previous.versionLabel || '1.0'}）
                         </div>
-                        <div className="max-h-72 overflow-y-auto rounded border border-td-border bg-white p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
+                        <div className="max-h-72 overflow-y-auto rounded border border-td-border bg-white p-3 text-xs leading-relaxed text-td-body whitespace-pre-wrap">
                           {previous.body}
                         </div>
                       </div>
@@ -84,7 +84,7 @@ export function RegulationVersionHistory({
                         <div className="text-xs font-semibold text-td-blue-dark">
                           此版本（Rev #{selected.revisionNumber} · v{selected.versionLabel || '1.0'}）
                         </div>
-                        <div className="max-h-72 overflow-y-auto rounded border border-blue-200 bg-white p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                        <div className="max-h-72 overflow-y-auto rounded border border-blue-200 bg-white p-3 text-xs leading-relaxed text-td-ink whitespace-pre-wrap">
                           {selected.body}
                         </div>
                       </div>
@@ -94,7 +94,7 @@ export function RegulationVersionHistory({
                       <div className="text-xs font-semibold text-td-blue-dark">
                         初始版本條文快照（Rev #{selected.revisionNumber} · v{selected.versionLabel || '1.0'}）
                       </div>
-                      <div className="max-h-72 overflow-y-auto rounded border border-td-border bg-white p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                      <div className="max-h-72 overflow-y-auto rounded border border-td-border bg-white p-3 text-xs leading-relaxed text-td-ink whitespace-pre-wrap">
                         {selected.body}
                       </div>
                     </div>

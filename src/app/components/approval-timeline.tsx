@@ -60,13 +60,13 @@ const STATE: Record<
   },
   auto_approved: {
     text: '系統代簽',
-    cardClass: 'border-slate-200 bg-[#F8FAFC]',
+    cardClass: 'border-td-border bg-td-subtle',
     badgeClass: 'badge-withdrawn',
-    printTextClass: 'text-slate-600',
+    printTextClass: 'text-td-muted',
   },
   skipped: {
     text: '略過',
-    cardClass: 'border-slate-200 bg-[#F8FAFC] opacity-75',
+    cardClass: 'border-td-border bg-td-subtle opacity-75',
     badgeClass: 'badge-withdrawn',
     printTextClass: 'text-td-muted',
   },
@@ -99,12 +99,12 @@ function StepCard({
   return (
     <li
       className={`flex flex-col justify-between gap-2 rounded-md border p-3 transition-colors ${
-        s ? s.cardClass : 'border-slate-200 bg-[#F8FAFC]'
+        s ? s.cardClass : 'border-td-border bg-td-subtle'
       }`}
     >
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] font-semibold text-td-muted">{stepTag}</span>
+          <span className="font-mono text-xs font-semibold text-td-muted">{stepTag}</span>
           {isApplicant ? (
             <span className="badge-pending">送出申請</span>
           ) : (
@@ -123,7 +123,7 @@ function StepCard({
         </div>
 
         {signatureDataUrl && (
-          <div className="flex h-10 items-center rounded border border-slate-200/80 bg-white/90 px-2 py-1">
+          <div className="flex h-10 items-center rounded border border-td-border/80 bg-white/90 px-2 py-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={signatureDataUrl}
@@ -134,8 +134,8 @@ function StepCard({
         )}
       </div>
 
-      <div className="space-y-1 border-t border-slate-200/60 pt-1.5">
-        <p className="font-mono text-[11px] tabular-nums text-td-muted">{time ?? '尚未簽核'}</p>
+      <div className="space-y-1 border-t border-td-border/60 pt-1.5">
+        <p className="font-mono text-xs tabular-nums text-td-muted">{time ?? '尚未簽核'}</p>
         {detail && (
           <p className="whitespace-pre-wrap break-words rounded bg-white/80 px-2 py-1 text-xs font-medium text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
             意見：{detail}
@@ -206,7 +206,7 @@ export async function ApprovalTimeline({
   const data = await getApprovalTimeline(formType, formId);
   if (!data) return null;
   const th =
-    'border border-td-border bg-[#F8FAFC] px-2.5 py-1.5 text-left text-xs font-semibold text-td-blue-dark';
+    'border border-td-border bg-td-subtle px-2.5 py-1.5 text-left text-xs font-semibold text-td-blue-dark';
   const td = 'border border-td-border px-2.5 py-1.5 text-xs text-td-blue-dark align-middle';
 
   const approvedCount = data.nodes.filter(
@@ -346,7 +346,7 @@ export async function ApprovalTimeline({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-td-border bg-white px-4 py-3 print:mt-2">
           <div>
             <p className="text-xs font-semibold text-td-blue-dark">公司核准用印欄</p>
-            <p className="mt-0.5 text-[11px] text-td-muted">
+            <p className="mt-0.5 text-xs text-td-muted">
               本單據已完成簽核核准，依公司印鑑設定按 1:1 實體公釐比例自動套印。
             </p>
           </div>
@@ -367,7 +367,7 @@ export async function ApprovalTimeline({
                     className="h-full w-full object-contain mix-blend-multiply"
                   />
                 </div>
-                <span className="font-mono text-[10px] text-td-muted">
+                <span className="font-mono text-xs text-td-muted">
                   {seal.name}
                 </span>
               </div>
@@ -377,7 +377,7 @@ export async function ApprovalTimeline({
       )}
 
       {data.previousRounds.length > 0 && (
-        <details className="rounded-md border border-td-border bg-[#F8FAFC] px-4 py-3 print:hidden">
+        <details className="rounded-md border border-td-border bg-td-subtle px-4 py-3 print:hidden">
           <summary className="cursor-pointer text-xs font-semibold text-td-blue-dark">
             先前的送出紀錄（{data.previousRounds.length} 次）
           </summary>

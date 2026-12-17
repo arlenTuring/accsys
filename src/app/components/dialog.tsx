@@ -109,7 +109,7 @@ function DialogBody({ request }: { request: Request }) {
         if (!blocked) settle(prompt ? value.trim() : '');
       }}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+      <div className="flex items-center justify-between border-b border-td-line px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <span
             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
@@ -137,7 +137,7 @@ function DialogBody({ request }: { request: Request }) {
         <button
           type="button"
           onClick={() => settle(null)}
-          className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/30"
+          className="rounded-md p-1 text-td-muted transition-colors hover:bg-td-line hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/30"
           aria-label="關閉"
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-4 w-4">
@@ -155,7 +155,7 @@ function DialogBody({ request }: { request: Request }) {
           <label className="block pt-1">
             <span className="text-xs font-semibold text-td-blue-dark">{prompt.label}</span>
             <input
-              className="mt-1.5 h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+              className="mt-1.5 h-9 w-full rounded-md border border-td-border-strong bg-white px-3 py-1.5 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder={prompt.placeholder}
@@ -165,7 +165,7 @@ function DialogBody({ request }: { request: Request }) {
           </label>
         )}
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-[#F8FAFC] px-5 py-3">
+      <div className="flex items-center justify-end gap-2 border-t border-td-line bg-td-subtle px-5 py-3">
         <button
           type="button"
           className="btn-secondary !min-h-8 !px-3.5 !py-1.5 text-xs"

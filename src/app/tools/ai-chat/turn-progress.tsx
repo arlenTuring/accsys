@@ -70,7 +70,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
             {active.status === 'running' ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-td-border border-t-td-blue" />
             ) : (
               <span className="flex h-5 w-5 items-center justify-center rounded bg-[#ECFDF5] text-xs font-semibold text-[#047857]">
                 ✓
@@ -98,7 +98,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
+          <div className="flex items-center gap-1.5 rounded border border-td-border bg-td-subtle px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
             <span
               className={`inline-block h-1.5 w-1.5 rounded-full ${
                 active.status === 'running'
@@ -108,14 +108,14 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
             />
             <span>{formatLiveTenthsTimer(totalElapsedMs)}</span>
           </div>
-          <span className="text-xs text-slate-400" aria-hidden>
+          <span className="text-xs text-td-muted" aria-hidden>
             {expanded ? '▾' : '▸'}
           </span>
         </div>
       </button>
 
       {active.status === 'running' && (
-        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-td-line">
           <div
             className="h-full rounded-full bg-td-blue transition-all duration-300"
             style={{
@@ -129,7 +129,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
       )}
 
       {expanded && (
-        <ul className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
+        <ul className="mt-2.5 space-y-1 border-t border-td-line pt-2">
           {steps.map((step) => {
             const showDetail = detailId === step.id;
             const hasDetail = Boolean(step.detail);
@@ -137,7 +137,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
               <li key={step.id}>
                 <button
                   type="button"
-                  className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs text-td-blue-dark hover:bg-[#F8FAFC] disabled:cursor-default"
+                  className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs text-td-blue-dark hover:bg-td-subtle disabled:cursor-default"
                   disabled={!hasDetail}
                   onClick={() => setDetailId((id) => (id === step.id ? null : step.id))}
                   aria-expanded={showDetail}
@@ -157,7 +157,7 @@ export function TurnProgressList({ steps }: { steps: ChatProgressStep[] }) {
                     {formatElapsedLocalized(stepElapsedMs(step, now), locale)}
                   </span>
                   {hasDetail && (
-                    <span className="shrink-0 text-slate-400" aria-hidden>
+                    <span className="shrink-0 text-td-muted" aria-hidden>
                       {showDetail ? '▾' : '▸'}
                     </span>
                   )}
@@ -200,7 +200,7 @@ export function ClaudeThinkingFallback() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-td-border border-t-td-blue" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold text-td-blue-dark">
@@ -212,13 +212,13 @@ export function ClaudeThinkingFallback() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
+        <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-td-subtle px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
           <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
           <span>{formatLiveTenthsTimer(elapsedMs)}</span>
         </div>
       </div>
 
-      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-td-line">
         <div
           className="h-full rounded-full bg-td-blue transition-all duration-300"
           style={{

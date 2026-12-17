@@ -240,43 +240,43 @@ export default async function MyBudgetTasksPage() {
   return (
     <main className="page-shell space-y-6">
       {/* 頁面頂部說明（無常駐新增按鈕，僅由財會派發觸發） */}
-      <section className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+      <section className="flex flex-wrap items-start justify-between gap-4 border-b border-td-border pb-5">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+            <span className="inline-flex items-center rounded-md bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
               財會派發任務制 · 歷年預算歸檔
             </span>
           </div>
           <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-td-blue-dark">
             年度預算表填報與歷年紀錄
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-td-muted">
             財會派發之年度預算填報與歷年紀錄。
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+        <div className="flex items-center gap-2.5 rounded-xl border border-td-border bg-td-subtle px-4 py-2.5 text-xs">
           <div>
-            <span className="text-slate-500">待填報派發單：</span>
+            <span className="text-td-muted">待填報派發單：</span>
             <strong className="font-mono text-sm text-amber-700">
               {dispatchedTasks.length}
             </strong>
-            <span className="ml-1 text-slate-500">張</span>
+            <span className="ml-1 text-td-muted">張</span>
           </div>
-          <span className="text-slate-300">|</span>
+          <span className="text-td-muted">|</span>
           <div>
-            <span className="text-slate-500">歷年已填寫紀錄：</span>
+            <span className="text-td-muted">歷年已填寫紀錄：</span>
             <strong className="font-mono text-sm text-td-blue-dark">
               {historicalRecords.length}
             </strong>
-            <span className="ml-1 text-slate-500">筆</span>
+            <span className="ml-1 text-td-muted">筆</span>
           </div>
         </div>
       </section>
 
       {/* 區塊 1：財會人員派發給我的待填預算編列單（含線上即時自動儲存草稿接續） */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <section className="rounded-xl border border-td-border bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-3">
           <div>
             <h2 className="text-base font-bold text-td-blue-dark">
               📨 待填預算編列單（{dispatchedTasks.length} 張）
@@ -285,7 +285,7 @@ export default async function MyBudgetTasksPage() {
         </div>
 
         {dispatchedTasks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-7 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-td-border bg-td-subtle px-4 py-7 text-center text-xs text-td-muted">
             目前無待填預算單。
           </div>
         ) : (
@@ -318,7 +318,7 @@ export default async function MyBudgetTasksPage() {
                       <span className="rounded-md bg-td-blue px-2.5 py-0.5 font-mono font-bold text-white">
                         {task.caseNumber}
                       </span>
-                      <span className="rounded-md bg-white px-2 py-0.5 font-bold text-td-blue-dark ring-1 ring-slate-200">
+                      <span className="rounded-md bg-white px-2 py-0.5 font-bold text-td-blue-dark ring-1 ring-td-border">
                         {task.fiscalYear} 年度（{westYear}）·{' '}
                         {task.scope === 'project'
                           ? '專案年度預算表'
@@ -334,18 +334,18 @@ export default async function MyBudgetTasksPage() {
                           財會新派發 · 待開始填寫
                         </span>
                       )}
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-xs text-td-muted">
                         派發時間：
                         {formatTaipeiDateTime(task.createdAt)}
                       </span>
                     </div>
 
-                    <p className="text-xs leading-relaxed text-slate-700">
+                    <p className="text-xs leading-relaxed text-td-body">
                       {task.message}
                     </p>
 
                     {task.matchedDraft && (
-                      <p className="text-[11px] font-medium text-emerald-800">
+                      <p className="text-xs font-medium text-emerald-800">
                         自動儲存：{formatTaipeiDateTime(task.matchedDraft.updatedAt)}
                       </p>
                     )}
@@ -371,8 +371,8 @@ export default async function MyBudgetTasksPage() {
       </section>
 
       {/* 區塊 2：歷年預算填寫紀錄（115 年度、114 年度等歷史紀錄與明細對照） */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <section className="rounded-xl border border-td-border bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-3">
           <div>
             <h2 className="text-base font-bold text-td-blue-dark">
               📚 歷年預算填寫紀錄（共 {historicalRecords.length} 筆）

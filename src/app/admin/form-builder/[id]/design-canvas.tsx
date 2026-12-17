@@ -123,7 +123,7 @@ export function InlineText({
       }}
       className={`cursor-text rounded decoration-td-blue/60 decoration-dashed underline-offset-4 hover:bg-td-blue-light/70 hover:underline ${className}`}
     >
-      {value ? (display ?? value) : <span className="font-normal italic text-slate-400">{placeholder}</span>}
+      {value ? (display ?? value) : <span className="font-normal italic text-td-muted">{placeholder}</span>}
     </span>
   );
 }
@@ -209,7 +209,7 @@ export function DesignCanvas({
           />
           <InlineText value={o.label} onChange={optionLabel(f, i)} label={`第 ${i + 1} 個選項名稱`} placeholder="（選項）" maxLength={OPTION_LABEL_MAX} />
           {selected && f.options.length > 1 && (
-            <button type="button" className="text-xs text-slate-400 hover:text-red-600" aria-label={`刪除選項 ${o.label}`} onClick={() => removeOption(f, i)}>
+            <button type="button" className="text-xs text-td-muted hover:text-red-600" aria-label={`刪除選項 ${o.label}`} onClick={() => removeOption(f, i)}>
               ✕
             </button>
           )}
@@ -308,7 +308,7 @@ export function DesignCanvas({
                   {f.options.length > 1 && (
                     <button
                       type="button"
-                      className="text-xs text-slate-400 hover:text-red-600"
+                      className="text-xs text-td-muted hover:text-red-600"
                       aria-label={`刪除選項 ${o.label}`}
                       onClick={() => removeOption(f, i)}
                     >
@@ -333,7 +333,7 @@ export function DesignCanvas({
     const text = (key: 'label' | 'help') => (v: string) => patch(f.id, (x) => ({ ...x, [key]: v }));
     if (f.type === 'notice') {
       return (
-        <div className="rounded border border-td-border bg-slate-50 px-4 py-3">
+        <div className="rounded border border-td-border bg-td-subtle px-4 py-3">
           <p className="text-sm font-semibold text-td-blue-dark">
             <InlineText value={f.label} onChange={text('label')} label="說明區塊標題" placeholder="（標題）" maxLength={SCHEMA_LIMITS.label} />
           </p>
@@ -457,7 +457,7 @@ export function DesignCanvas({
   const badges = (f: FieldDef) => (
     <>
       {f.semantic && <span className="badge bg-td-blue-light text-td-blue">{SEMANTIC_BADGE[f.semantic]}</span>}
-      {f.showInHeader && <span className="badge bg-slate-100 text-slate-700">表頭</span>}
+      {f.showInHeader && <span className="badge bg-td-line text-td-body">表頭</span>}
       {f.visibleWhen && <span className="badge bg-amber-50 text-amber-800">條件顯示</span>}
       {f.requiredWhen && <span className="badge bg-amber-50 text-amber-800">條件必填</span>}
       {usedByFlow.has(f.id) && <span className="badge bg-emerald-50 text-emerald-800">流程使用</span>}
@@ -558,7 +558,7 @@ export function DesignCanvas({
                     onClick={() => setSelection({ kind: 'field', id: f.id })}
                   >
                     {!selected && (
-                      <span className="pointer-events-none absolute bottom-full left-0 z-10 mb-2.5 hidden items-center gap-1 whitespace-nowrap rounded bg-white/95 px-1 text-[11px] text-td-muted shadow-sm group-hover:flex">
+                      <span className="pointer-events-none absolute bottom-full left-0 z-10 mb-2.5 hidden items-center gap-1 whitespace-nowrap rounded bg-white/95 px-1 text-xs text-td-muted shadow-sm group-hover:flex">
                         {FIELD_TYPE_LABELS[f.type]} · <span className="font-mono">{f.id}</span> · 可拖曳移動
                       </span>
                     )}

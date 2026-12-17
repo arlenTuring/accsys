@@ -39,7 +39,7 @@ export async function SubmissionList({
                   {STATUS_LABELS[s.status] ?? s.status}
                 </span>
                 {s.status === 'pending_approval' && snap?.currentNodeLabel && (
-                  <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-medium text-td-blue-dark">
+                  <span className="rounded bg-td-blue-light px-2 py-0.5 text-xs font-medium text-td-blue-dark">
                     {progress && progress.total > 0
                       ? `第 ${progress.done}/${progress.total} 關 · `
                       : ''}
@@ -63,14 +63,14 @@ export async function SubmissionList({
                 </span>
                 <Link
                   href={`/f/${s.key}/new?copyFrom=${s.id}`}
-                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-td-blue hover:border-td-blue hover:bg-blue-50"
+                  className="rounded border border-td-border bg-white px-2 py-0.5 text-xs font-medium text-td-blue hover:border-td-blue hover:bg-td-blue-light"
                   title="複製此單據內容建立新申請"
                 >
                   複製舊單
                 </Link>
                 <Link
                   href={`/f/${s.key}/${s.id}`}
-                  className="text-xs font-medium text-slate-600 hover:text-td-blue"
+                  className="text-xs font-medium text-td-muted hover:text-td-blue"
                 >
                   檢視 →
                 </Link>
@@ -84,10 +84,10 @@ export async function SubmissionList({
                     step.state === 'done'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : step.state === 'current'
-                        ? 'bg-blue-50 text-td-blue-dark border-td-blue font-semibold'
+                        ? 'bg-td-blue-light text-td-blue-dark border-td-blue font-semibold'
                         : step.state === 'returned'
                           ? 'bg-rose-50 text-rose-700 border-rose-200 font-semibold'
-                          : 'bg-slate-50 text-slate-500 border-slate-200';
+                          : 'bg-td-subtle text-td-muted border-td-border';
                   const mark =
                     step.state === 'done'
                       ? '✓'
@@ -103,7 +103,7 @@ export async function SubmissionList({
                         {step.name ? ` · ${step.name}` : ''}
                       </span>
                       {idx < progress.steps.length - 1 && (
-                        <span className="text-slate-300">→</span>
+                        <span className="text-td-muted">→</span>
                       )}
                     </span>
                   );

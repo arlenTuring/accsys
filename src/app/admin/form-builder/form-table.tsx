@@ -63,7 +63,7 @@ export function FormTable({ forms, canDelete = true }: { forms: FormTableRow[]; 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-td-border bg-slate-50 text-left text-xs text-td-muted">
+              <tr className="border-b border-td-border bg-td-subtle text-left text-xs text-td-muted">
                 <th className="px-4 py-2.5 font-semibold">表單</th>
                 <th className="px-4 py-2.5 font-semibold">分類</th>
                 <th className="px-4 py-2.5 font-semibold">狀態</th>
@@ -84,7 +84,7 @@ export function FormTable({ forms, canDelete = true }: { forms: FormTableRow[]; 
               {forms.map((f) => {
                 const blocker = !canDelete ? '需要「刪除表單」權限' : deleteBlocker(f);
                 return (
-                  <tr key={f.id} className="border-b border-td-border last:border-0 hover:bg-slate-50">
+                  <tr key={f.id} className="border-b border-td-border last:border-0 hover:bg-td-subtle">
                     <td className="px-4 py-3">
                       <Link href={`/admin/form-builder/${f.id}`} className="font-semibold text-td-blue hover:underline">
                         {f.name}

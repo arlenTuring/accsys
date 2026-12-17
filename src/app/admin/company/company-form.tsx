@@ -91,7 +91,7 @@ export function CompanyForm({
         <span>可接受抬頭別名（每行一個）</span>
         <textarea className="w-full rounded border px-3 py-2" rows={3} value={nameAliases} onChange={(e) => setNameAliases(e.target.value)} />
       </label>
-      <div className="rounded-lg border border-td-border bg-[#F8FAFC] p-3 space-y-1.5">
+      <div className="rounded-lg border border-td-border bg-td-subtle p-3 space-y-1.5">
         <label className="block space-y-1 text-sm font-medium text-td-blue-dark">
           <span>公司預設用印負責人（簽核全數通過後自動派送至其用印工作台）</span>
           <select

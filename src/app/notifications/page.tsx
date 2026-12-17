@@ -47,7 +47,7 @@ export default async function NotificationsPage({
           <>
             {/* ISS-043 / ISS-088: 單一響應式 CSS Grid 清單（零重複 <Link> / <MarkReadButton> 節點，且時間採決定性 ASCII 避免 Hydration Mismatch） */}
             <div className="overflow-hidden rounded-card border border-td-border bg-white shadow-card">
-              <div className="hidden border-b border-td-border bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 md:grid md:grid-cols-[84px_164px_1fr_116px_96px] md:items-center md:gap-3">
+              <div className="hidden border-b border-td-border bg-td-subtle px-4 py-2.5 text-xs font-semibold text-td-muted md:grid md:grid-cols-[84px_164px_1fr_116px_96px] md:items-center md:gap-3">
                 <span>狀態</span>
                 <span>關聯單號</span>
                 <span>通知內容</span>
@@ -63,7 +63,7 @@ export default async function NotificationsPage({
                     <li
                       key={n.id}
                       className={`grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-1.5 p-3.5 transition md:grid-cols-[84px_164px_1fr_116px_96px] md:gap-3 md:px-4 md:py-3 ${
-                        n.isRead ? 'hover:bg-slate-50/70' : 'bg-td-blue-light/30 hover:bg-td-blue-light/45'
+                        n.isRead ? 'hover:bg-td-subtle/70' : 'bg-td-blue-light/30 hover:bg-td-blue-light/45'
                       }`}
                     >
                       <div className="order-1 flex items-center">
@@ -129,7 +129,7 @@ export default async function NotificationsPage({
                       ← 上一頁
                     </Link>
                   ) : (
-                    <span className="rounded border border-slate-200 px-3 py-1 text-slate-400">
+                    <span className="rounded border border-td-border px-3 py-1 text-td-muted">
                       ← 上一頁
                     </span>
                   )}
@@ -141,7 +141,7 @@ export default async function NotificationsPage({
                       下一頁 →
                     </Link>
                   ) : (
-                    <span className="rounded border border-slate-200 px-3 py-1 text-slate-400">
+                    <span className="rounded border border-td-border px-3 py-1 text-td-muted">
                       下一頁 →
                     </span>
                   )}

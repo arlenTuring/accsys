@@ -42,7 +42,7 @@ function NavItem({
     <Link href={href} className={isActive ? 'nav-link-active nav-link' : 'nav-link'}>
       {label}
       {badge != null && badge > 0 && (
-        <span className="ml-1.5 rounded-full bg-td-apex px-1.5 py-0.5 text-[10px] font-bold text-td-blue-dark">{badge}</span>
+        <span className="ml-1.5 rounded-full bg-td-apex px-1.5 py-0.5 text-xs font-bold text-td-blue-dark">{badge}</span>
       )}
     </Link>
   );

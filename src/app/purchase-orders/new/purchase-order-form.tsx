@@ -201,7 +201,7 @@ export function PurchaseOrderForm({
           onChange={(e) => setQuoteCount(e.target.value.replace(/[-－]/g, ''))}
           className="ml-2 w-20 rounded border px-2 py-1"
         />
-        <span className="ml-2 text-xs text-gray-500">
+        <span className="ml-2 text-xs text-td-muted">
           依採購金額 NT$ {total.toLocaleString()}，門檻為 {required} 家
         </span>
       </label>
@@ -224,7 +224,7 @@ export function PurchaseOrderForm({
         type="button"
         onClick={onSubmit}
         disabled={submitting}
-        className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-td-blue px-4 py-2 text-white hover:bg-td-blue-hover disabled:opacity-50"
       >
         {submitting ? '送出中…' : mode === 'edit' ? '儲存修改' : '送出簽核'}
       </button>

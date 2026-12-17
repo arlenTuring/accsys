@@ -197,7 +197,7 @@ export function InventoryFormsDispatchClient({
                 </h2>
               </div>
               {dispatchOpen && (
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-td-muted">
                   清點人：<strong>{currentEmployeeName}</strong> · 發送後保管人於「我的資產管理」確認或修改。
                 </p>
               )}
@@ -217,28 +217,28 @@ export function InventoryFormsDispatchClient({
               {/* Step 1: 選擇財產擁有者 */}
               <div className="md:col-span-6 space-y-2 rounded-xl border border-indigo-100 bg-white p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-800">
+                  <label className="text-xs font-bold text-td-ink">
                     ① 選擇要發送清點單的「保管人」
                   </label>
-                  <div className="flex gap-1.5 text-[11px]">
+                  <div className="flex gap-1.5 text-xs">
                     <button
                       type="button"
                       onClick={selectAllCustodians}
-                      className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100"
+                      className="rounded border border-td-border bg-td-subtle px-2 py-0.5 font-semibold text-td-body hover:bg-td-line"
                     >
                       全選有財產同仁 ({custodianCandidates.length})
                     </button>
                     <button
                       type="button"
                       onClick={clearCustodians}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-600 hover:bg-slate-50"
+                      className="rounded border border-td-border bg-white px-2 py-0.5 text-td-muted hover:bg-td-subtle"
                     >
                       清除
                     </button>
                   </div>
                 </div>
                 {custodianCandidates.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-500">
+                  <p className="py-4 text-center text-xs text-td-muted">
                     目前清冊中尚無在列保管財產可派發清點單。
                   </p>
                 ) : (
@@ -251,7 +251,7 @@ export function InventoryFormsDispatchClient({
                           className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs transition ${
                             checked
                               ? 'border-indigo-500 bg-indigo-50/70 font-semibold text-indigo-950'
-                              : 'border-slate-200 bg-slate-50/60 text-slate-700 hover:bg-slate-100/70'
+                              : 'border-td-border bg-td-subtle/60 text-td-body hover:bg-td-line/70'
                           }`}
                         >
                           <div className="flex items-center gap-2 truncate">
@@ -263,14 +263,14 @@ export function InventoryFormsDispatchClient({
                             <div className="truncate">
                               <div>
                                 {c.name}{' '}
-                                <span className="font-mono text-[10px] text-slate-500">
+                                <span className="font-mono text-xs text-td-muted">
                                   ({c.employeeCode})
                                 </span>
                               </div>
-                              <div className="text-[10px] text-slate-500">{c.departmentName}</div>
+                              <div className="text-xs text-td-muted">{c.departmentName}</div>
                             </div>
                           </div>
-                          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200">
                             {c.assetCount} 筆
                           </span>
                         </label>
@@ -283,7 +283,7 @@ export function InventoryFormsDispatchClient({
               {/* Step 2: 設定指定清點時間與點交說明 */}
               <div className="md:col-span-6 space-y-3 rounded-xl border border-indigo-100 bg-white p-3.5">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-bold text-slate-800">
+                  <label className="text-xs font-bold text-td-ink">
                     ② 指定清點／點交時間 *
                     <input
                       type="datetime-local"
@@ -292,7 +292,7 @@ export function InventoryFormsDispatchClient({
                       className="field mt-1 w-full py-1.5 text-xs"
                     />
                   </label>
-                  <label className="text-xs font-bold text-slate-800">
+                  <label className="text-xs font-bold text-td-ink">
                     ③ 點交地點／方式
                     <input
                       type="text"
@@ -303,7 +303,7 @@ export function InventoryFormsDispatchClient({
                     />
                   </label>
                 </div>
-                <label className="block text-xs font-bold text-slate-800">
+                <label className="block text-xs font-bold text-td-ink">
                   ④ 發送給保管人之清點說明
                   <textarea
                     rows={2}
@@ -313,7 +313,7 @@ export function InventoryFormsDispatchClient({
                   />
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="text-xs text-slate-600">
+                  <span className="text-xs text-td-muted">
                     已選取 <strong className="text-indigo-700">{selectedCustodians.size}</strong> 位保管人
                   </span>
                   <button
@@ -363,7 +363,7 @@ export function InventoryFormsDispatchClient({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'all'
                   ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
               }`}
             >
               全部清點單 ({forms.length})
@@ -374,7 +374,7 @@ export function InventoryFormsDispatchClient({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'open'
                   ? 'bg-amber-600 text-white'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
               }`}
             >
               點交確認進行中 ({openCount})
@@ -385,7 +385,7 @@ export function InventoryFormsDispatchClient({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'locked'
                   ? 'bg-emerald-700 text-white'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
               }`}
             >
               雙方全數確認已結案 ({lockedCount})
@@ -396,7 +396,7 @@ export function InventoryFormsDispatchClient({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'mine'
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
               }`}
             >
               與我相關
@@ -405,7 +405,7 @@ export function InventoryFormsDispatchClient({
 
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold ${
                 connState === 'live'
                   ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
                   : 'border-amber-200 bg-amber-50/80 text-amber-800'
@@ -444,7 +444,7 @@ export function InventoryFormsDispatchClient({
                   key={f.id}
                   className={`card space-y-3 border transition hover:shadow-md ${
                     isVoided
-                      ? 'border-slate-300 bg-slate-50/70 opacity-85'
+                      ? 'border-td-border-strong bg-td-subtle/70 opacity-85'
                       : isLocked
                         ? 'border-emerald-200 bg-emerald-50/20'
                         : f.allLinesConfirmedByBoth
@@ -455,17 +455,17 @@ export function InventoryFormsDispatchClient({
                   <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="mono-case font-bold text-slate-900">{f.formNumber}</span>
+                      <span className="mono-case font-bold text-td-ink">{f.formNumber}</span>
                       {isVoided ? (
                         <span className="badge-withdrawn">
                           已作廢{f.voidReason ? `（${f.voidReason}）` : ''}
                         </span>
                       ) : isLocked ? (
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                           雙方全數確認・已結案
                         </span>
                       ) : f.allLinesConfirmedByBoth ? (
-                        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800">
                           雙方每一條皆已確認・可立即結案
                         </span>
                       ) : (
@@ -473,15 +473,15 @@ export function InventoryFormsDispatchClient({
                           點交進行中（尚有 {f.totalLines - f.bothConfirmedLines} 條待雙方確認）
                         </span>
                       )}
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-td-muted">
                         指定清點時間：
-                        <strong className="text-slate-800">
+                        <strong className="text-td-ink">
                           {f.scheduledAt.replace('T', ' ') || '未指定'}
                         </strong>
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-td-body">
                       <span>
                         保管部門：<strong>{f.custodianDepartmentName || '—'}</strong>
                       </span>
@@ -494,14 +494,14 @@ export function InventoryFormsDispatchClient({
                       {f.meetingLocation && <span>📍 點交地點：{f.meetingLocation}</span>}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                       <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
                         保管人點交確認：{f.custodianConfirmedLines} / {f.totalLines} 條
                       </span>
                       <span className="rounded bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 ring-1 ring-indigo-200">
                         清點人複核確認：{f.inspectorConfirmedLines} / {f.totalLines} 條
                       </span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 font-bold text-slate-800">
+                      <span className="rounded bg-td-line px-2 py-0.5 font-bold text-td-ink">
                         雙方共同完成：{f.bothConfirmedLines} / {f.totalLines} 條 ({pct}%)
                       </span>
                       {f.photoCount > 0 && (
@@ -547,7 +547,7 @@ export function InventoryFormsDispatchClient({
                       href={`/assets/inventory-forms/${f.id}`}
                       className={`rounded-lg px-4 py-2 text-xs font-bold shadow-sm transition ${
                         isVoided
-                          ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          ? 'border border-td-border-strong bg-white text-td-body hover:bg-td-subtle'
                           : isLocked
                             ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
                             : 'bg-indigo-600 text-white hover:bg-indigo-700'
@@ -564,14 +564,14 @@ export function InventoryFormsDispatchClient({
 
                   {isReassignOpen && !isLocked && (
                     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-xs">
-                      <label htmlFor={`reassign-${f.id}`} className="font-semibold text-slate-800">
+                      <label htmlFor={`reassign-${f.id}`} className="font-semibold text-td-ink">
                         改派新保管人：
                       </label>
                       <select
                         id={`reassign-${f.id}`}
                         value={reassignTargetId}
                         onChange={(e) => setReassignTargetId(e.target.value)}
-                        className="base-select rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        className="base-select rounded-md border border-td-border-strong bg-white px-2.5 py-1.5 text-xs"
                       >
                         <option value="">請選擇在職保管人…</option>
                         {activeEmployees

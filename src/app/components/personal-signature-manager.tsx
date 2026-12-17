@@ -144,7 +144,7 @@ export function PersonalSignatureSection({
   const defaultSig = signatures.find((s) => s.isDefault) ?? signatures[0] ?? null;
 
   return (
-    <div className="border-b border-slate-100 px-4 py-3">
+    <div className="border-b border-td-line px-4 py-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className="text-xs font-semibold text-td-blue-dark">電子手繪簽章</span>
@@ -160,8 +160,8 @@ export function PersonalSignatureSection({
       </div>
 
       {defaultSig ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200/90 bg-[#F8FAFC] px-3 py-2">
-          <div className="flex h-11 w-32 shrink-0 items-center justify-center rounded border border-dashed border-slate-300 bg-white px-2 py-1">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-td-border/90 bg-td-subtle px-3 py-2">
+          <div className="flex h-11 w-32 shrink-0 items-center justify-center rounded border border-dashed border-td-border-strong bg-white px-2 py-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={defaultSig.imageDataUrl}
@@ -171,7 +171,7 @@ export function PersonalSignatureSection({
           </div>
           <div className="min-w-0 flex-1 text-right">
             <p className="truncate text-xs font-semibold text-td-blue-dark">{defaultSig.label}</p>
-            <p className="mt-0.5 font-mono text-[11px] text-td-muted">
+            <p className="mt-0.5 font-mono text-xs text-td-muted">
               紙本上限 {SIGNATURE_PRINT_MAX_WIDTH_MM}×{SIGNATURE_PRINT_HEIGHT_MM}mm
             </p>
           </div>
@@ -180,7 +180,7 @@ export function PersonalSignatureSection({
         <button
           type="button"
           onClick={() => setDialogOpen(true)}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-[#F8FAFC] px-3 py-2.5 text-xs font-medium text-td-muted transition hover:border-td-blue hover:bg-td-blue-light/40 hover:text-td-blue"
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-td-border-strong bg-td-subtle px-3 py-2.5 text-xs font-medium text-td-muted transition hover:border-td-blue hover:bg-td-blue-light/40 hover:text-td-blue"
         >
           <svg
             viewBox="0 0 16 16"
@@ -425,7 +425,7 @@ function SignatureDialogContent({
   return (
     <div className="flex max-h-[88dvh] flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 bg-[#F8FAFC] px-5 py-3.5">
+      <div className="flex items-center justify-between border-b border-td-line bg-td-subtle px-5 py-3.5">
         <div>
           <h2 className="text-base font-semibold text-td-blue-dark">個人電子手繪簽章</h2>
           <p className="mt-0.5 text-xs text-td-muted">
@@ -435,7 +435,7 @@ function SignatureDialogContent({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-200/60 hover:text-td-blue-dark"
+          className="rounded-md p-1.5 text-td-muted transition hover:bg-slate-200/60 hover:text-td-blue-dark"
           aria-label="關閉"
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-4 w-4">
@@ -448,7 +448,7 @@ function SignatureDialogContent({
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {/* Mode Tabs */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="inline-flex rounded-lg border border-td-border bg-[#F8FAFC] p-0.5">
+          <div className="inline-flex rounded-lg border border-td-border bg-td-subtle p-0.5">
             <button
               type="button"
               onClick={() => setTab('draw')}
@@ -480,14 +480,14 @@ function SignatureDialogContent({
               onChange={(e) => setLabel(e.target.value)}
               maxLength={40}
               placeholder="例如：預設簽名、英文簽名"
-              className="h-8 w-40 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-base md:text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+              className="h-8 w-40 rounded-md border border-td-border-strong bg-white px-2.5 text-base md:text-xs text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
             />
           </label>
         </div>
 
         {tab === 'draw' ? (
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-td-border bg-td-subtle px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium text-td-muted">筆色：</span>
@@ -550,7 +550,7 @@ function SignatureDialogContent({
               </div>
             </div>
 
-            <div className="relative overflow-hidden rounded-lg border-2 border-dashed border-[#CBD5E1] bg-white">
+            <div className="relative overflow-hidden rounded-lg border-2 border-dashed border-td-border-strong bg-white">
               <canvas
                 ref={canvasRef}
                 onPointerDown={handlePointerDown}
@@ -560,14 +560,14 @@ function SignatureDialogContent({
                 className="block aspect-[600/210] w-full cursor-crosshair touch-none select-none"
               />
               {strokes.length === 0 && (
-                <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-400">
+                <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-td-muted">
                   於此處手寫簽名
                 </p>
               )}
             </div>
           </div>
         ) : (
-          <div className="space-y-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5">
+          <div className="space-y-3 rounded-lg border border-td-border bg-td-subtle p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="btn-secondary !min-h-8 cursor-pointer !px-3 !py-1.5 text-xs">
                 <span>選擇簽名照片或圖檔</span>
@@ -595,7 +595,7 @@ function SignatureDialogContent({
                     type="checkbox"
                     checked={removeBg}
                     onChange={(e) => setRemoveBg(e.target.checked)}
-                    className="rounded border-slate-300 text-td-blue"
+                    className="rounded border-td-border-strong text-td-blue"
                   />
                   自動去除白紙背景
                 </label>
@@ -616,7 +616,7 @@ function SignatureDialogContent({
             </div>
 
             {processedUpload ? (
-              <div className="flex items-center justify-center rounded-md border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-center rounded-md border border-td-border bg-white p-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={processedUpload.dataUrl}
@@ -651,7 +651,7 @@ function SignatureDialogContent({
 
         {/* Existing Signatures List */}
         {signatures.length > 0 && (
-          <div className="space-y-2 border-t border-slate-200 pt-3.5">
+          <div className="space-y-2 border-t border-td-border pt-3.5">
             <h3 className="text-xs font-semibold text-td-blue-dark">
               已儲存的手繪簽章（{signatures.length}/6）
             </h3>
@@ -666,7 +666,7 @@ function SignatureDialogContent({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-11 w-24 shrink-0 items-center justify-center rounded border border-slate-200 bg-white p-1">
+                    <div className="flex h-11 w-24 shrink-0 items-center justify-center rounded border border-td-border bg-white p-1">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={sig.imageDataUrl}
@@ -681,7 +681,7 @@ function SignatureDialogContent({
                         </span>
                         {sig.isDefault && <span className="badge-approved">預設</span>}
                       </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-td-muted">
+                      <p className="mt-0.5 font-mono text-xs text-td-muted">
                         {sig.widthPx}×{sig.heightPx}px
                       </p>
                     </div>

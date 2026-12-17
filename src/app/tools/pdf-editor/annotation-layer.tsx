@@ -262,10 +262,10 @@ export function AnnotationLayer({
           onPointerDown={handleDragPointerDown}
           title="拖曳移動（可直接跨頁拖到其他頁）"
         >
-          <span className="text-[10px] font-medium text-white/90">⠿ 拖曳</span>
+          <span className="text-xs font-medium text-white/90">⠿ 拖曳</span>
           <button
             type="button"
-            className="rounded px-1 text-[10px] text-white/80 hover:bg-white/15 hover:text-white"
+            className="rounded px-1 text-xs text-white/80 hover:bg-white/15 hover:text-white"
             onClick={(e) => {
               e.stopPropagation();
               onDuplicate(annotation.id);
@@ -277,7 +277,7 @@ export function AnnotationLayer({
           </button>
           <button
             type="button"
-            className="rounded bg-td-apex px-1.5 text-[10px] font-semibold text-td-blue-dark hover:bg-td-apex-dark hover:text-white"
+            className="rounded bg-td-apex px-1.5 text-xs font-semibold text-td-blue-dark hover:bg-td-apex-dark hover:text-white"
             onClick={(e) => {
               e.stopPropagation();
               onDeselect();
@@ -431,7 +431,7 @@ export function AnnotationLayer({
                 type="button"
                 aria-label="拖曳把手（可直接跨頁拖曳至其他頁面，或使用方向鍵微調）"
                 onPointerDown={handleDragPointerDown}
-                className="cursor-grab rounded bg-td-blue-dark px-2 py-0.5 text-[10px] font-medium text-white/95 shadow-sm active:cursor-grabbing"
+                className="cursor-grab rounded bg-td-blue-dark px-2 py-0.5 text-xs font-medium text-white/95 shadow-sm active:cursor-grabbing"
                 style={{
                   touchAction: 'none',
                   WebkitUserSelect: 'none',
@@ -443,7 +443,7 @@ export function AnnotationLayer({
               </button>
               <button
                 type="button"
-                className="rounded bg-td-blue-dark px-2 py-0.5 text-[10px] font-medium text-white/95 shadow-sm hover:bg-td-blue"
+                className="rounded bg-td-blue-dark px-2 py-0.5 text-xs font-medium text-white/95 shadow-sm hover:bg-td-blue"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDuplicate(annotation.id);

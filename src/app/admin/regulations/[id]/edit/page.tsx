@@ -43,7 +43,7 @@ export default async function EditRegulationPage({
           <Link href={`/regulations/${reg.id}`} className="font-medium text-td-blue hover:underline">
             查看同仁閱覽頁 ↗
           </Link>
-          <Link href="/admin/regulations" className="font-medium text-slate-600 hover:underline">
+          <Link href="/admin/regulations" className="font-medium text-td-muted hover:underline">
             ← 返回規章管理列表
           </Link>
         </div>

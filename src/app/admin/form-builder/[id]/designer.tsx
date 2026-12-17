@@ -226,7 +226,7 @@ function Designer({
           <h1 className="page-title flex flex-wrap items-center gap-2">
             {settings.name}
             <span className={STATUS_BADGE[data.status].cls}>{STATUS_BADGE[data.status].label}</span>
-            {data.published && <span className="badge bg-slate-100 text-slate-700">生效中：第 {data.published.version} 版</span>}
+            {data.published && <span className="badge bg-td-line text-td-body">生效中：第 {data.published.version} 版</span>}
             {hasDraft && data.published && !dirty && <span className="badge bg-amber-50 text-amber-800">草稿未發佈</span>}
             {dirty && <span className="badge bg-amber-100 text-amber-900">有未儲存的修改</span>}
           </h1>

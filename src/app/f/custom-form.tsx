@@ -310,7 +310,7 @@ function TableInput({
   return (
     <div className="overflow-x-auto">
       {carried && carried.sourceTotalAmount !== null && carried.sourceTotalAmount !== undefined && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3.5 py-2 text-xs text-td-blue-dark">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-td-blue-light/60 px-3.5 py-2 text-xs text-td-blue-dark">
           <span>
             <strong>來源單據分批追蹤：</strong>
             原單總額 <strong className="tabular-nums">NT$ {amountText(carried.sourceTotalAmount)}</strong>
@@ -330,7 +330,7 @@ function TableInput({
       )}
       <table className="w-full min-w-[42rem] border-collapse text-sm">
         <thead>
-          <tr className="bg-slate-50 text-xs text-td-muted">
+          <tr className="bg-td-subtle text-xs text-td-muted">
             <th className="w-10 border border-td-border px-2 py-2 text-center font-semibold">#</th>
             {field.columns.map((c) => (
               <th
@@ -379,6 +379,7 @@ function TableInput({
                   }
                 }
                 const err = errors[`${field.id}.${i}.${c.id}`] ?? liveNegErr ?? liveMaxPrompt;
+                const cellErrId = `${field.id}-${i}-${c.id}-error`;
                 const fixedRate = c.rateFor !== undefined && row[c.rateFor] === BASE_CURRENCY;
                 const rowCurrency = c.currencyColumn ? String(row[c.currencyColumn] ?? '') : '';
                 return (
@@ -404,6 +405,9 @@ function TableInput({
                         options={choices(c, i)}
                         className={white}
                         ariaLabel={`第 ${i + 1} 列 ${c.label}`}
+                        ariaRequired={c.required || undefined}
+                        ariaInvalid={Boolean(err) || undefined}
+                        ariaDescribedBy={err ? cellErrId : undefined}
                         compact
                       />
                     ) : c.type === 'select' || c.type === 'employee' || c.type === 'asset' ? (
@@ -412,6 +416,9 @@ function TableInput({
                         onChange={(e) => setCell(i, c.id, e.target.value)}
                         className={`${white} !pl-2.5 !pr-7`}
                         aria-label={`第 ${i + 1} 列 ${c.label}`}
+                        aria-required={c.required || undefined}
+                        aria-invalid={Boolean(err) || undefined}
+                        aria-describedby={err ? cellErrId : undefined}
                       >
                         <Options list={choices(c, i)} />
                       </select>
@@ -441,13 +448,16 @@ function TableInput({
                               setCell(i, c.id, nextVal);
                             }}
                             aria-label={`第 ${i + 1} 列 ${c.label}`}
+                            aria-required={!fixedRate && c.required ? true : undefined}
+                            aria-invalid={Boolean(err) || undefined}
+                            aria-describedby={err ? cellErrId : undefined}
                             className={`${white} !px-2.5 ${
                               c.type === 'number' || c.type === 'money' ? 'text-right font-mono tabular-nums' : ''
-                            } ${err ? '!border-red-500 !bg-red-50' : ''} disabled:!bg-slate-100`}
+                            } ${err ? '!border-red-500 !bg-red-50' : ''} disabled:!bg-td-line`}
                           />
                         </div>
                         {c.id === 'quantity' && typeof row._maxQty === 'number' && (
-                          <span className="px-1 text-[11px] text-td-muted">
+                          <span className="px-1 text-xs text-td-muted">
                             原核准 {row._maxQty} · 已開 {Number(row._usedQty ?? 0)} · 剩餘可開{' '}
                             <strong className={Number(row._remainingQty ?? 0) === 0 ? 'text-amber-700' : 'text-emerald-700'}>
                               {Number(row._remainingQty ?? 0)}
@@ -455,14 +465,14 @@ function TableInput({
                           </span>
                         )}
                         {c.id === 'amount' && typeof row._sourceAmount === 'number' && Number(row._usedAmount ?? 0) > 0 && (
-                          <span className="px-1 text-[11px] text-td-muted">
+                          <span className="px-1 text-xs text-td-muted">
                             原金額 {amountText(row._sourceAmount)} · 已請 {amountText(Number(row._usedAmount ?? 0))} · 剩餘{' '}
                             <strong className="text-emerald-700">{amountText(Number(row._remainingAmount ?? 0))}</strong>
                           </span>
                         )}
                       </div>
                     )}
-                    {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+                    {err && <p id={cellErrId} className="mt-1 text-xs text-red-600">{err}</p>}
                   </td>
                 );
               })}
@@ -482,7 +492,7 @@ function TableInput({
             </tr>
           ))}
           {total !== null && (
-            <tr className="bg-slate-50 font-semibold">
+            <tr className="bg-td-subtle font-semibold">
               <td colSpan={totalIndex + 1} className="border border-td-border px-3 py-2 text-right">
                 合計
               </td>
@@ -518,6 +528,8 @@ export function FieldInput({
   currency,
   errors,
   labelId,
+  isRequired,
+  helpId,
   ticked,
   carried,
   sourceFixed,
@@ -531,6 +543,8 @@ export function FieldInput({
   currency: string;
   errors: Record<string, string>;
   labelId: string;
+  isRequired?: boolean;
+  helpId?: string;
   ticked: (fieldId: string) => string[];
   carried: Carried | null;
   /** Editing: the source stays the one the form was filed with. */
@@ -539,10 +553,14 @@ export function FieldInput({
   columnLabel?: (c: TableColumn) => ReactNode;
 }) {
   const str = String(value ?? '');
+  const describedBy = [helpId, errors[field.id] ? `${labelId}-error` : undefined]
+    .filter(Boolean)
+    .join(' ') || undefined;
   const a11y = {
     'aria-labelledby': labelId,
+    'aria-required': isRequired ? true : undefined,
     'aria-invalid': errors[field.id] ? true : undefined,
-    'aria-describedby': errors[field.id] ? `${labelId}-error` : undefined,
+    'aria-describedby': describedBy,
   };
   switch (field.type) {
     case 'text':
@@ -580,8 +598,8 @@ export function FieldInput({
       const disallowNegative = field.type === 'money' || (field.min ?? 0) >= 0;
       if (field.type === 'money') {
         return (
-          <div className="flex h-10 md:h-9 w-full items-stretch overflow-hidden rounded-md border border-[#CBD5E1] bg-white transition-colors hover:border-[#94A3B8] focus-within:border-td-blue focus-within:ring-2 focus-within:ring-td-blue/20">
-            <span className="inline-flex shrink-0 items-center border-r border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-medium text-td-muted select-none">
+          <div className="flex h-10 md:h-9 w-full items-stretch overflow-hidden rounded-md border border-td-border-strong bg-white transition-colors hover:border-td-hover focus-within:border-td-blue focus-within:ring-2 focus-within:ring-td-blue/20">
+            <span className="inline-flex shrink-0 items-center border-r border-td-border bg-td-subtle px-2.5 font-mono text-xs font-medium text-td-muted select-none">
               {currency}
             </span>
             <input
@@ -597,7 +615,7 @@ export function FieldInput({
               onChange={(e) =>
                 onChange(disallowNegative ? e.target.value.replace(/[-－]/g, '') : e.target.value)
               }
-              className="min-w-0 flex-1 bg-transparent px-3 text-right font-mono text-base md:text-sm tabular-nums text-td-blue-dark placeholder:text-slate-400 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent px-3 text-right font-mono text-base md:text-sm tabular-nums text-td-blue-dark placeholder:text-td-faint focus:outline-none"
               {...a11y}
             />
           </div>
@@ -679,7 +697,9 @@ export function FieldInput({
           options={list}
           className={white}
           ariaLabelledBy={labelId}
+          ariaRequired={isRequired ? true : undefined}
           ariaInvalid={errors[field.id] ? true : undefined}
+          ariaDescribedBy={describedBy}
         />
       );
     }
@@ -704,7 +724,7 @@ export function FieldInput({
     case 'source':
       return (
         <>
-          <select value={str} onChange={(e) => onChange(e.target.value)} disabled={sourceFixed} className={`${white} disabled:!bg-slate-100`} {...a11y}>
+          <select value={str} onChange={(e) => onChange(e.target.value)} disabled={sourceFixed} className={`${white} disabled:!bg-td-line`} {...a11y}>
             <Options list={options.sources} />
           </select>
           {!sourceFixed && options.sources.length === 0 && (
@@ -1222,27 +1242,27 @@ export function CustomForm({
   return (
     <div className="card max-w-full overflow-hidden !p-0">
       {formKey === 'budget-request' && budgetHeaderSummary ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-border bg-td-subtle/70 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <h1 className="mr-1.5 text-base font-bold text-td-blue-dark">{name}</h1>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1 rounded-md border border-td-border bg-white px-2 py-0.5 font-medium text-td-body">
               <span className="text-td-muted">年度</span>
               <span>{budgetHeaderSummary.fyLabel}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1 rounded-md border border-td-border bg-white px-2 py-0.5 font-medium text-td-body">
               <span className="text-td-muted">類型</span>
               <span>{budgetHeaderSummary.scopeLabel}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1 rounded-md border border-td-border bg-white px-2 py-0.5 font-medium text-td-body">
               <span className="text-td-muted">{budgetHeaderSummary.isProject ? '專案' : '部門'}</span>
               <span className="max-w-[16rem] truncate">{budgetHeaderSummary.targetLabel}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1 rounded-md border border-td-border bg-white px-2 py-0.5 font-medium text-td-body">
               <span className="text-td-muted">負責人</span>
               <span>{budgetHeaderSummary.ownerLabel}</span>
             </span>
             <span
-              className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-500"
+              className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs font-medium text-td-muted"
               title="基本歸屬資訊由財會部門派發時核定鎖定"
             >
               財會核定
@@ -1252,14 +1272,14 @@ export function CustomForm({
             {mode.kind === 'create' && (
               <div
                 role="status"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                   autoSaveState === 'saving'
-                    ? 'border-blue-200 bg-blue-50 text-td-blue'
+                    ? 'border-blue-200 bg-td-blue-light text-td-blue'
                     : autoSaveState === 'saved'
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                       : autoSaveState === 'error'
                         ? 'border-amber-200 bg-amber-50 text-amber-800'
-                        : 'border-slate-200 bg-white text-slate-600'
+                        : 'border-td-border bg-white text-td-muted'
                 }`}
               >
                 <span
@@ -1284,7 +1304,7 @@ export function CustomForm({
             )}
             <a
               href="/my-tasks/budget"
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-td-blue hover:bg-blue-50"
+              className="rounded-md border border-td-border bg-white px-2.5 py-1 text-xs font-semibold text-td-blue hover:bg-td-blue-light"
             >
               ← 返回待辦
             </a>
@@ -1301,12 +1321,12 @@ export function CustomForm({
               role="status"
               className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${
                 autoSaveState === 'saving'
-                  ? 'border-blue-200 bg-blue-50 text-td-blue'
+                  ? 'border-blue-200 bg-td-blue-light text-td-blue'
                   : autoSaveState === 'saved'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                     : autoSaveState === 'error'
                       ? 'border-amber-200 bg-amber-50 text-amber-800'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-td-border bg-td-subtle text-td-muted'
               }`}
             >
               <span
@@ -1332,14 +1352,14 @@ export function CustomForm({
         </div>
       )}
       {clonedFromFormNumber && (
-        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-2.5 text-xs text-td-blue-dark">
+        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-td-blue-light/80 px-4 py-2.5 text-xs text-td-blue-dark">
           <span>
             已複製自 <strong className="mono-case font-semibold">{clonedFromFormNumber}</strong>，請確認後送出。
           </span>
         </div>
       )}
       {(draftNotice || (mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request')) && (
-        <section className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-[#F8FAFC] px-5 py-2.5">
+        <section className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-td-subtle px-5 py-2.5">
           {mode.kind === 'create' && draftList.length > 0 && formKey !== 'budget-request' ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-td-muted">
@@ -1353,7 +1373,7 @@ export function CustomForm({
                     className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${
                       isCurrent
                         ? 'border-td-blue/40 bg-td-blue-light font-semibold text-td-blue-dark'
-                        : 'border-slate-200 bg-white text-slate-700'
+                        : 'border-td-border bg-white text-td-body'
                     }`}
                   >
                     <button
@@ -1404,7 +1424,7 @@ export function CustomForm({
               <Req />
             </label>
             {filingScope?.hasAssignments && (
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-td-blue">
+              <span className="rounded-full bg-td-blue-light px-2.5 py-0.5 text-xs font-semibold text-td-blue">
                 已授權經辦人
               </span>
             )}
@@ -1572,7 +1592,7 @@ export function CustomForm({
                 return (
                 <div key={f.id} className={`${SPAN[f.width]} min-w-0`}>
                   {f.type === 'notice' ? (
-                    <div className="rounded-md border border-td-border bg-slate-50 px-4 py-3">
+                    <div className="rounded-md border border-td-border bg-td-subtle px-4 py-3">
                       <p className="text-sm font-semibold text-td-blue-dark">{f.label}</p>
                       <p className="mt-1 whitespace-pre-line text-sm leading-6 text-td-blue-dark">
                         <NoticeText text={f.text} />
@@ -1581,7 +1601,7 @@ export function CustomForm({
                   ) : (
                     <>
                       {!hideFieldHeading && (
-                        <p id={`field-${f.id}`} className="text-[13px] font-semibold leading-5 text-td-blue-dark">
+                        <p id={`field-${f.id}`} className="text-sm font-semibold leading-5 text-td-blue-dark">
                           {f.type === 'attachments'
                             ? attachmentFieldLabel(
                                 normalizeAttachmentFieldLabel(f.label).replace(/[（(].*$/, '').trim() || '附件'
@@ -1591,16 +1611,16 @@ export function CustomForm({
                         </p>
                       )}
                       {!isLockedBudgetHeaderField && !hideFieldHeading && helpAboveControl && f.help && (
-                        <p className="mt-1 text-xs leading-relaxed text-td-muted">{f.help}</p>
+                        <p id={`field-${f.id}-help`} className="mt-1 text-xs leading-relaxed text-td-muted">{f.help}</p>
                       )}
                       <div className={hideFieldHeading ? '' : 'mt-1.5'}>
                         {isLockedBudgetHeaderField ? (
                           <div
-                            className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-100/90 px-3 py-2 text-sm font-semibold text-slate-800 select-none"
+                            className="flex items-center justify-between gap-2 rounded-md border border-td-border bg-td-line px-3 py-2 text-sm font-semibold text-td-ink select-none"
                             title="此欄位由財會部門派發預算編列單時核定，填報人不可更動"
                           >
                             <span className="truncate">{lockedBudgetDisplay}</span>
-                            <span className="shrink-0 rounded bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                            <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-xs font-medium text-td-muted">
                               財會核定
                             </span>
                           </div>
@@ -1666,6 +1686,8 @@ export function CustomForm({
                             currency={currencyOf(f)}
                             errors={errors}
                             labelId={`field-${f.id}`}
+                            isRequired={required.has(f.id)}
+                            helpId={!isLockedBudgetHeaderField && !hideFieldHeading && f.help ? `field-${f.id}-help` : undefined}
                             ticked={ticked}
                             carried={carriedOf(f)}
                             sourceFixed={mode.kind === 'update' || mode.kind === 'resubmit'}
@@ -1673,7 +1695,7 @@ export function CustomForm({
                         )}
                       </div>
                       {!isLockedBudgetHeaderField && !hideFieldHeading && !helpAboveControl && f.help && (
-                        <p className="mt-1 text-xs leading-4 text-td-muted">{f.help}</p>
+                        <p id={`field-${f.id}-help`} className="mt-1 text-xs leading-4 text-td-muted">{f.help}</p>
                       )}
                       {errors[f.id] && (
                         <p id={`field-${f.id}-error`} className="mt-1 text-xs text-red-600">

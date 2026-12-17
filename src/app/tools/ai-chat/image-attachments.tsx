@@ -242,7 +242,7 @@ export function ImageAttachmentStrip({
             return (
               <li key={item.clientAttachmentId} className="relative w-24 shrink-0">
                 <div
-                  className={`h-12 w-full overflow-hidden rounded-md bg-slate-100 ring-1 ${statusTone}`}
+                  className={`h-12 w-full overflow-hidden rounded-md bg-td-line ring-1 ${statusTone}`}
                   title={`${item.fileName}${item.error ? `：${item.error}` : ''}`}
                 >
                   <Thumb item={item} />
@@ -260,7 +260,7 @@ export function ImageAttachmentStrip({
                   {statusLabel(item.status)}
                   {item.status === 'uploading' && typeof item.progress === 'number' ? ` ${item.progress}%` : ''}
                 </p>
-                {item.sizeNote && <p className="text-[10px] leading-tight text-td-muted">{item.sizeNote}</p>}
+                {item.sizeNote && <p className="text-xs leading-tight text-td-muted">{item.sizeNote}</p>}
                 {item.checkBrief && item.status !== 'checking' && (
                   <button
                     type="button"
@@ -308,7 +308,7 @@ export function ImageAttachmentStrip({
         <p className="text-xs text-td-muted">開啟草稿後點「加入附件」。</p>
       )}
       {detail && (
-        <div className="rounded-lg border border-td-border bg-slate-50 px-2 py-1.5 text-sm" role="dialog">
+        <div className="rounded-lg border border-td-border bg-td-subtle px-2 py-1.5 text-sm" role="dialog">
           <p className="font-semibold">{detail.fileName}</p>
           {detail.sizeNote && <p className="text-td-muted">{detail.sizeNote}</p>}
           {detail.invoice?.summary && (

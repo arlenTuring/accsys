@@ -221,7 +221,7 @@ export function AssetTransferForm({
       <h1 className="border-b border-td-border px-5 py-4 text-xl font-bold text-td-blue-dark">資產異動申請單</h1>
       <Instructions />
 
-      <div className="grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div className="grid divide-y divide-td-line md:grid-cols-3 md:divide-x md:divide-y-0">
         <Field label="申請日期" required>
           <input value={fmtDate(applicationDate)} readOnly className={readOnlyCls} />
         </Field>
@@ -366,13 +366,13 @@ export function AssetTransferForm({
                       </select>
                     </td>
                     <td className={tdCls}>
-                      <input value={asset?.name ?? ''} readOnly placeholder="選擇財產編號後帶入" className={`${cellInputCls} !bg-slate-100`} />
+                      <input value={asset?.name ?? ''} readOnly placeholder="選擇財產編號後帶入" className={`${cellInputCls} !bg-td-line`} />
                     </td>
                     <td className={tdCls}>
-                      <input value={asset?.quantity ?? ''} readOnly className={`${cellInputCls} !bg-slate-100 text-center`} />
+                      <input value={asset?.quantity ?? ''} readOnly className={`${cellInputCls} !bg-td-line text-center`} />
                     </td>
                     <td className={tdCls}>
-                      <input value={asset?.custodianName ?? ''} readOnly className={`${cellInputCls} !bg-slate-100`} />
+                      <input value={asset?.custodianName ?? ''} readOnly className={`${cellInputCls} !bg-td-line`} />
                     </td>
                     <td className={tdCls}>
                       <select

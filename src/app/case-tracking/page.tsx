@@ -213,13 +213,13 @@ export default async function CaseTrackingPage({
                     className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
                       isActive
                         ? 'border-td-blue text-td-blue'
-                        : 'border-transparent text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+                        : 'border-transparent text-td-muted hover:border-td-border-strong hover:text-td-blue-dark'
                     }`}
                   >
                     <span>{tItem.title}</span>
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-xs tabular-nums ${
-                        isActive ? 'bg-td-blue-light text-td-blue' : 'bg-slate-100 text-td-muted'
+                        isActive ? 'bg-td-blue-light text-td-blue' : 'bg-td-line text-td-muted'
                       }`}
                     >
                       {tItem.count}
@@ -231,14 +231,14 @@ export default async function CaseTrackingPage({
           </div>
 
           {/* Segmented Category Filter */}
-          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-100 bg-[#F8FAFC] px-3.5 py-2 sm:flex-wrap sm:px-4">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-td-line bg-td-subtle px-3.5 py-2 sm:flex-wrap sm:px-4">
             <span className="mr-1 shrink-0 text-xs font-semibold text-td-muted">單據大類</span>
             <Link
               href={buildQuery({ ...filterParams, tab: activeTab, cat: 'all' })}
               className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
                 activeCat === 'all'
                   ? 'border-td-blue bg-td-blue-light text-td-blue'
-                  : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                  : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
               }`}
             >
               全部分類 ({tabFilteredForCat.length})
@@ -253,7 +253,7 @@ export default async function CaseTrackingPage({
                   className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
                     isActive
                       ? 'border-td-blue bg-td-blue-light text-td-blue'
-                      : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                      : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
                   }`}
                 >
                   {APPLICATION_CATEGORY_LABELS[ck]} ({c})

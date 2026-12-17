@@ -33,7 +33,7 @@ export function ApprovalActions({ acceptanceId, version }: { acceptanceId: strin
   };
 
   return (
-    <section className="rounded border border-blue-200 bg-blue-50 p-4">
+    <section className="rounded border border-blue-200 bg-td-blue-light p-4">
       <h2 className="mb-2 font-semibold">您是目前的簽核人</h2>
       {error && <p className="mb-2 text-sm text-red-700">{error}</p>}
       <div className="flex items-center gap-2">

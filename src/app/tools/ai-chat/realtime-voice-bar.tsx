@@ -71,7 +71,7 @@ export function RealtimeModeControls({
         className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue disabled:opacity-50 ${
           autoSpeakReplies
             ? 'border-td-blue bg-td-blue-light text-td-blue'
-            : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
+            : 'border-td-border-strong bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
         }`}
       >
         <svg
@@ -101,7 +101,7 @@ export function RealtimeModeControls({
         className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue disabled:opacity-50 ${
           voiceMode === 'handsfree'
             ? 'border-td-blue bg-td-blue text-white shadow-xs'
-            : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
+            : 'border-td-border-strong bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
         }`}
       >
         <svg
@@ -268,7 +268,7 @@ export function RealtimeCallDock({
     <div
       role="region"
       aria-label={modeBadge}
-      className="mb-2 rounded-2xl border border-td-blue/30 bg-[#F8FAFC] px-3.5 py-2 shadow-xs"
+      className="mb-2 rounded-2xl border border-td-blue/30 bg-td-subtle px-3.5 py-2 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -319,7 +319,7 @@ export function RealtimeCallDock({
                 {modeBadge}
               </span>
               {liveModelName && isLive && (
-                <span className="hidden rounded border border-td-border bg-white px-1.5 py-0.5 font-mono text-[11px] text-td-muted sm:inline">
+                <span className="hidden rounded border border-td-border bg-white px-1.5 py-0.5 font-mono text-xs text-td-muted sm:inline">
                   {liveModelName}
                 </span>
               )}
@@ -341,7 +341,7 @@ export function RealtimeCallDock({
             className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-td-blue ${
               muted
                 ? 'border-amber-400 bg-amber-50 text-amber-800'
-                : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
+                : 'border-td-border-strong bg-white text-td-blue-dark hover:border-td-blue hover:text-td-blue'
             }`}
           >
             <svg

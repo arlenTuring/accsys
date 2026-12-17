@@ -90,7 +90,7 @@ export default async function SystemLogsEmployeePage({
               className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
                 active
                   ? 'border-td-blue text-td-blue-dark'
-                  : 'border-transparent text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+                  : 'border-transparent text-td-muted hover:border-td-border-strong hover:text-td-blue-dark'
               }`}
             >
               {t.label}
@@ -105,7 +105,7 @@ export default async function SystemLogsEmployeePage({
           className={`rounded-full px-3 py-1 text-xs font-medium ${
             tab === 'ai'
               ? 'bg-td-blue text-white'
-              : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-muted ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           AI 對話紀錄
@@ -115,7 +115,7 @@ export default async function SystemLogsEmployeePage({
           className={`rounded-full px-3 py-1 text-xs font-medium ${
             tab === 'ops'
               ? 'bg-td-blue text-white'
-              : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-muted ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           個人操作／簽核紀錄
@@ -139,7 +139,7 @@ export default async function SystemLogsEmployeePage({
                     {a.entityId ? ` · ${a.entityId.slice(0, 8)}…` : ''}
                   </p>
                   {Boolean(a.details && typeof a.details === 'object' && Object.keys(a.details as object).length > 0) && (
-                    <pre className="mt-2 overflow-x-auto rounded bg-slate-50 p-2 text-xs text-td-blue-dark">
+                    <pre className="mt-2 overflow-x-auto rounded bg-td-subtle p-2 text-xs text-td-blue-dark">
                       {JSON.stringify(a.details, null, 2)}
                     </pre>
                   )}
@@ -165,20 +165,20 @@ export default async function SystemLogsEmployeePage({
                     <li key={c.id}>
                       <Link
                         href={`/admin/system-logs/${employeeId}?tab=ai&conversation=${c.id}`}
-                        className={`block px-3 py-2.5 text-sm transition hover:bg-slate-50 ${
+                        className={`block px-3 py-2.5 text-sm transition hover:bg-td-subtle ${
                           c.id === activeConversationId ? 'bg-td-blue-light/40' : ''
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className={`line-clamp-1 font-medium ${c.id === activeConversationId ? 'font-semibold text-td-blue-dark' : 'text-slate-800'}`}>
+                          <span className={`line-clamp-1 font-medium ${c.id === activeConversationId ? 'font-semibold text-td-blue-dark' : 'text-td-ink'}`}>
                             {c.title || '（未命名）'}
                           </span>
                           {isDeleted ? (
-                            <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-inset ring-rose-200">
+                            <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200">
                               使用者已刪除
                             </span>
                           ) : (
-                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
                               保留中
                             </span>
                           )}
@@ -192,7 +192,7 @@ export default async function SystemLogsEmployeePage({
                           ) : (
                             <p>最後互動：{formatLogTime(c.updatedAt)}</p>
                           )}
-                          <p className="text-[11px] text-slate-400">共 {c.messageCount} 則訊息</p>
+                          <p className="text-xs text-td-muted">共 {c.messageCount} 則訊息</p>
                         </div>
                       </Link>
                     </li>
@@ -222,23 +222,23 @@ export default async function SystemLogsEmployeePage({
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-td-subtle px-3 py-2 text-xs text-td-muted">
                     <div>
-                      <span className="font-medium text-slate-500">建立對話時間：</span>
-                      <span className="font-semibold text-slate-800">{formatLogTime(thread.conversation.createdAt)}</span>
+                      <span className="font-medium text-td-muted">建立對話時間：</span>
+                      <span className="font-semibold text-td-ink">{formatLogTime(thread.conversation.createdAt)}</span>
                     </div>
                     <div>
-                      <span className="font-medium text-slate-500">刪除對話時間：</span>
+                      <span className="font-medium text-td-muted">刪除對話時間：</span>
                       {thread.conversation.archivedAt ? (
                         <span className="font-semibold text-rose-700">{formatLogTime(thread.conversation.archivedAt)}</span>
                       ) : (
-                        <span className="text-slate-400">尚未刪除</span>
+                        <span className="text-td-muted">尚未刪除</span>
                       )}
                     </div>
                     <div>
-                      <span className="font-medium text-slate-500">訊息總數：</span>
-                      <span className="font-semibold text-slate-800">{thread.messages.length} 則</span>
-                      <span className="ml-2 text-slate-400">（最後更新於 {formatLogTime(thread.conversation.updatedAt)}）</span>
+                      <span className="font-medium text-td-muted">訊息總數：</span>
+                      <span className="font-semibold text-td-ink">{thread.messages.length} 則</span>
+                      <span className="ml-2 text-td-muted">（最後更新於 {formatLogTime(thread.conversation.updatedAt)}）</span>
                     </div>
                   </div>
                 </header>
@@ -250,7 +250,7 @@ export default async function SystemLogsEmployeePage({
                         key={m.id}
                         className={`rounded-lg px-3 py-2 text-sm ${
                           m.role === 'user'
-                            ? 'ml-8 bg-slate-100'
+                            ? 'ml-8 bg-td-line'
                             : m.role === 'model'
                               ? 'mr-8 border border-td-border bg-white'
                               : 'bg-amber-50'

@@ -43,7 +43,7 @@ export default async function CaseOverviewPage({
           <h1 className="text-base font-semibold tracking-tight text-td-blue-dark">
             採購案件四階段串聯總覽
           </h1>
-          <span className="mono-case rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5">
+          <span className="mono-case rounded border border-[#BFDBFE] bg-td-blue-light px-2 py-0.5">
             {overview.caseNumber}
           </span>
           <span className={completedStages === 4 ? 'badge-approved' : 'badge-pending'}>
@@ -101,12 +101,12 @@ export default async function CaseOverviewPage({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-td-muted">
                         <span
-                          className={`inline-flex h-5 w-5 items-center justify-center rounded text-[11px] font-semibold ${
+                          className={`inline-flex h-5 w-5 items-center justify-center rounded text-xs font-semibold ${
                             isApproved
                               ? 'bg-[#ECFDF5] text-[#047857]'
                               : isPending
                                 ? 'bg-td-blue text-white'
-                                : 'bg-slate-100 text-td-muted'
+                                : 'bg-td-line text-td-muted'
                           }`}
                         >
                           {isApproved ? <IconCheck className="h-3.5 w-3.5" /> : idx + 1}
@@ -139,7 +139,7 @@ export default async function CaseOverviewPage({
                   </div>
 
                   {/* Stage Footer / Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-line pt-3">
                     {f.restricted ? (
                       <span className="text-xs text-td-muted">已建立單據（權限受限）</span>
                     ) : f.exists ? (
@@ -225,7 +225,7 @@ export default async function CaseOverviewPage({
                       {f.exists && !f.restricted && f.href ? (
                         <Link
                           href={f.href}
-                          className="inline-flex h-8 items-center rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark hover:bg-slate-50"
+                          className="inline-flex h-8 items-center rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-semibold text-td-blue-dark hover:bg-td-subtle"
                         >
                           檢視單據
                         </Link>

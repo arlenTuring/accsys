@@ -546,14 +546,14 @@ export function AttachmentSealPlacerModal({
       aria-modal="true"
       aria-label="電子用印位置設定"
     >
-      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-td-border bg-white shadow-2xl">
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-td-border bg-td-subtle px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-bold text-slate-900">
+            <h2 className="truncate text-base font-bold text-td-ink">
               電子用印位置設定 — {fileName}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-td-muted">
               1:1 實體比例預覽；簽核通過後壓印正式印鑑。
             </p>
           </div>
@@ -572,7 +572,7 @@ export function AttachmentSealPlacerModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="rounded-lg border border-td-border bg-white px-3 py-1.5 text-xs font-medium text-td-muted hover:bg-td-line"
             >
               關閉
             </button>
@@ -580,7 +580,7 @@ export function AttachmentSealPlacerModal({
         </div>
 
         {loading ? (
-          <div className="flex flex-1 items-center justify-center p-10 text-sm text-slate-500">
+          <div className="flex flex-1 items-center justify-center p-10 text-sm text-td-muted">
             正在解析文件頁面與智慧偵測簽章位置…
           </div>
         ) : error && !config ? (
@@ -593,7 +593,7 @@ export function AttachmentSealPlacerModal({
         ) : (
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             {/* Left sidebar: Seal toolbox & page switcher */}
-            <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-b border-slate-200 bg-slate-50/70 p-4 lg:w-80 lg:border-b-0 lg:border-r">
+            <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-b border-td-border bg-td-subtle/70 p-4 lg:w-80 lg:border-b-0 lg:border-r">
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                   {error}
@@ -612,7 +612,7 @@ export function AttachmentSealPlacerModal({
                   {/* Add seal buttons */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700">
+                      <span className="text-xs font-semibold text-td-body">
                         點選印鑑加入本頁（第 {activePageIndex + 1} 頁）
                       </span>
                     </div>
@@ -623,12 +623,12 @@ export function AttachmentSealPlacerModal({
                           type="button"
                           disabled={!config.canEditPlacements}
                           onClick={() => handleAddSealBox(seal)}
-                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-red-300 hover:bg-red-50/40 disabled:opacity-50"
+                          className="flex items-center justify-between rounded-lg border border-td-border bg-white px-3 py-2 text-left text-xs transition hover:border-red-300 hover:bg-red-50/40 disabled:opacity-50"
                         >
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-td-ink">
                             ＋ {seal.name}
                           </span>
-                          <span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-[10px] text-red-700">
+                          <span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-xs text-red-700">
                             {seal.widthMm}×{seal.heightMm}mm
                           </span>
                         </button>
@@ -637,7 +637,7 @@ export function AttachmentSealPlacerModal({
                   </div>
 
                   {/* Cross-page perforation toggle */}
-                  <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                  <div className="rounded-xl border border-td-border bg-white p-3 space-y-2.5">
                     <label className="flex cursor-pointer items-start gap-2 text-xs">
                       <input
                         type="checkbox"
@@ -661,13 +661,13 @@ export function AttachmentSealPlacerModal({
                             setBoxes((prev) => prev.filter((b) => !b.clipSlice));
                           }
                         }}
-                        className="mt-0.5 rounded border-slate-300 text-red-600"
+                        className="mt-0.5 rounded border-td-border-strong text-red-600"
                       />
                       <span>
-                        <span className="block font-semibold text-slate-800">
+                        <span className="block font-semibold text-td-ink">
                           跨頁騎縫章
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-xs text-td-muted">
                           可於頁面上直接拖曳移動或點 ✕ 單獨刪除
                         </span>
                       </span>
@@ -708,7 +708,7 @@ export function AttachmentSealPlacerModal({
                             );
                           }
                         }}
-                        className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                        className="w-full rounded-lg border border-td-border-strong px-2.5 py-1.5 text-xs"
                       >
                         {config?.sealsCatalog.map((s) => (
                           <option key={s.id} value={s.id}>
@@ -724,7 +724,7 @@ export function AttachmentSealPlacerModal({
               {/* Page navigator */}
               {pages.length > 1 && (
                 <div>
-                  <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                  <p className="mb-1.5 text-xs font-semibold text-td-body">
                     切換頁碼（共 {pages.length} 頁）
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -741,13 +741,13 @@ export function AttachmentSealPlacerModal({
                           className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                             active
                               ? 'border-td-blue bg-td-blue text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              : 'border-td-border bg-white text-td-body hover:bg-td-line'
                           }`}
                         >
                           第 {p.pageIndex + 1} 頁
                           {countOnPage > 0 && (
                             <span
-                              className={`ml-1 rounded-full px-1.5 text-[10px] ${
+                              className={`ml-1 rounded-full px-1.5 text-xs ${
                                 active
                                   ? 'bg-white/25 text-white'
                                   : 'bg-red-100 text-red-700'
@@ -765,22 +765,22 @@ export function AttachmentSealPlacerModal({
 
               {/* Placed boxes summary */}
               <div className="flex-1">
-                <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                <p className="mb-1.5 text-xs font-semibold text-td-body">
                   已標註用印清單（{boxes.length} 處）
                 </p>
                 {boxes.length === 0 ? (
-                  <p className="text-xs text-slate-400">尚未放置單頁印鑑框。</p>
+                  <p className="text-xs text-td-muted">尚未放置單頁印鑑框。</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {boxes.map((b) => (
                       <li
                         key={b.id}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        className="flex items-center justify-between rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs"
                       >
                         <button
                           type="button"
                           onClick={() => setActivePageIndex(b.pageIndex)}
-                          className="truncate text-left font-medium text-slate-700 hover:text-td-blue"
+                          className="truncate text-left font-medium text-td-body hover:text-td-blue"
                         >
                           第 {b.pageIndex + 1} 頁 · {b.sealName}
                         </button>
@@ -788,7 +788,7 @@ export function AttachmentSealPlacerModal({
                           <button
                             type="button"
                             onClick={() => handleRemoveBox(b.id)}
-                            className="ml-2 shrink-0 text-slate-400 hover:text-red-600"
+                            className="ml-2 shrink-0 text-td-muted hover:text-red-600"
                             title="移除此印章框"
                           >
                             ✕
@@ -802,7 +802,7 @@ export function AttachmentSealPlacerModal({
 
               {/* Save action */}
               {config?.canEditPlacements && (
-                <div className="border-t border-slate-200 pt-3">
+                <div className="border-t border-td-border pt-3">
                   <button
                     type="button"
                     disabled={saving || config.sealsCatalog.length === 0}
@@ -824,7 +824,7 @@ export function AttachmentSealPlacerModal({
               {activeSheet && (
                 <div
                   ref={sheetRef}
-                  className="relative select-none bg-white shadow-xl ring-1 ring-slate-300"
+                  className="relative select-none bg-white shadow-xl ring-1 ring-td-border-strong"
                   style={{
                     width: 'min(100%, 680px)',
                     aspectRatio: `${activeSheet.widthMm} / ${activeSheet.heightMm}`,
@@ -875,7 +875,7 @@ export function AttachmentSealPlacerModal({
                           }`}
                         >
                           <div className="pointer-events-none flex h-[88%] w-[88%] flex-col items-center justify-center border border-red-600/50 px-0.5">
-                            <span className="line-clamp-2 text-[10px] font-bold leading-tight text-red-700">
+                            <span className="line-clamp-2 text-xs font-bold leading-tight text-red-700">
                               {sliceLabel ?? box.sealName}
                             </span>
                             <span className="mt-0.5 font-mono text-[8px] font-semibold text-red-600/90">
@@ -887,7 +887,7 @@ export function AttachmentSealPlacerModal({
                               type="button"
                               onPointerDown={(e) => e.stopPropagation()}
                               onClick={() => handleRemoveBox(box.id)}
-                              className={`absolute flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow hover:bg-red-700 ${
+                              className={`absolute flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow hover:bg-red-700 ${
                                 nearRightEdge ? '-left-2.5' : '-right-2.5'
                               } ${nearTopEdge ? 'top-0.5' : '-top-2.5'}`}
                               title="移除"

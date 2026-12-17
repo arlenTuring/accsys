@@ -32,7 +32,7 @@ function stageBadgeCls(
     return 'bg-rose-100 text-rose-800 ring-1 ring-rose-200';
   }
   if (statusLabel.includes('撤回')) {
-    return 'bg-slate-200 text-slate-700';
+    return 'bg-slate-200 text-td-body';
   }
   return 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200';
 }
@@ -89,22 +89,22 @@ export function AssetRecordsClient({
           <li key={item.id}>
             <Link
               href={item.href}
-              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition hover:bg-slate-50"
+              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition hover:bg-td-subtle"
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${kindBadgeCls(
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${kindBadgeCls(
                       item.kind
                     )}`}
                   >
                     {item.kindLabel}
                   </span>
-                  <span className="text-sm font-bold text-slate-900">
+                  <span className="text-sm font-bold text-td-ink">
                     {item.title}
                   </span>
                 </div>
-                <div className="text-xs text-slate-600">{item.subtitle}</div>
+                <div className="text-xs text-td-muted">{item.subtitle}</div>
               </div>
 
               <div className="flex items-center gap-3">
@@ -135,7 +135,7 @@ export function AssetRecordsClient({
           className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
             kindFilter === 'all'
               ? 'bg-slate-900 text-white'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           全部單據 ({counts.all})
@@ -146,7 +146,7 @@ export function AssetRecordsClient({
           className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
             kindFilter === 'inventory'
               ? 'bg-indigo-600 text-white'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           盤點清點單 ({counts.inventory})
@@ -157,7 +157,7 @@ export function AssetRecordsClient({
           className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
             kindFilter === 'transfer_in'
               ? 'bg-emerald-600 text-white'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           轉入交接單 ({counts.transfer_in})
@@ -168,7 +168,7 @@ export function AssetRecordsClient({
           className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
             kindFilter === 'transfer_out'
               ? 'bg-sky-600 text-white'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           轉出異動單 ({counts.transfer_out})
@@ -178,7 +178,7 @@ export function AssetRecordsClient({
       {/* 第一區：執行中／審核中單據 */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">
+          <h2 className="text-sm font-bold text-td-ink">
             執行中／審核中（{activeRecords.length}）
           </h2>
         </div>
@@ -191,7 +191,7 @@ export function AssetRecordsClient({
       {/* 第二區：歷史封存紀錄（獨立一區） */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">
+          <h2 className="text-sm font-bold text-td-ink">
             歷史封存紀錄（{archivedRecords.length}）
           </h2>
         </div>

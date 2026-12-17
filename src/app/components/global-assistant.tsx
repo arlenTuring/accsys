@@ -336,10 +336,10 @@ export function GlobalAssistant({ enabled }: Props) {
       <button
         type="button"
         title={t.assistantWidget.hoverTooltip}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-xl border text-[11px] font-bold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-bold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
           open
             ? 'border-td-blue bg-td-blue text-white shadow-xs'
-            : 'border-slate-200/90 bg-white text-td-blue-dark hover:border-td-blue/60 hover:text-td-blue'
+            : 'border-td-border/90 bg-white text-td-blue-dark hover:border-td-blue/60 hover:text-td-blue'
         }`}
         aria-label={t.assistantWidget.title}
         aria-expanded={open}
@@ -350,7 +350,7 @@ export function GlobalAssistant({ enabled }: Props) {
       >
         AI
         {badgeCount > 0 && !open && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-[10px] font-semibold text-white tabular-nums">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-xs font-semibold text-white tabular-nums">
             {badgeCount > 9 ? '9+' : badgeCount}
           </span>
         )}
@@ -390,10 +390,10 @@ export function GlobalAssistant({ enabled }: Props) {
                     return next;
                   });
                 }}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-td-blue ${
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-td-blue ${
                   autoSpeak
                     ? 'border-td-blue bg-td-blue-light text-td-blue'
-                    : 'border-[#CBD5E1] bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
+                    : 'border-td-border-strong bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
                 }`}
               >
                 <svg
@@ -475,7 +475,7 @@ export function GlobalAssistant({ enabled }: Props) {
                 return (
                   <div
                     key={ev.eventKey}
-                    className="rounded-xl border border-td-border px-3 py-2.5 transition hover:border-td-blue/40 hover:bg-slate-50/60"
+                    className="rounded-xl border border-td-border px-3 py-2.5 transition hover:border-td-blue/40 hover:bg-td-subtle/60"
                   >
                     <Link
                       href={targetHref}
@@ -498,7 +498,7 @@ export function GlobalAssistant({ enabled }: Props) {
                     )}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                       {ev.caseNumber ? (
-                        <span className="text-[11px] text-td-muted">
+                        <span className="text-xs text-td-muted">
                           {t.assistantWidget.caseNoPrefix} {ev.caseNumber}
                         </span>
                       ) : (
@@ -534,14 +534,14 @@ export function GlobalAssistant({ enabled }: Props) {
               <div
                 key={m.id}
                 className={`rounded-lg px-2.5 py-1.5 text-xs ${
-                  m.role === 'user' ? 'bg-td-blue text-white' : 'bg-slate-50'
+                  m.role === 'user' ? 'bg-td-blue text-white' : 'bg-td-subtle'
                 }`}
               >
                 <SafeMarkdown text={m.text} />
               </div>
             ))}
             {streamingText && (
-              <div className="rounded-lg border border-td-blue/20 bg-slate-50 px-2.5 py-1.5 text-xs">
+              <div className="rounded-lg border border-td-blue/20 bg-td-subtle px-2.5 py-1.5 text-xs">
                 <SafeMarkdown text={streamingText} />
               </div>
             )}
@@ -616,7 +616,7 @@ export function GlobalAssistant({ enabled }: Props) {
                       ? `${FULL_PATH}?c=${encodeURIComponent(conversationId)}&live=handsfree`
                       : `${FULL_PATH}?live=handsfree`
                   }
-                  className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-0.5 font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
+                  className="inline-flex items-center gap-1 rounded-md border border-td-border-strong bg-white px-2 py-0.5 font-semibold text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
                   onClick={() => {
                     setOpen(false);
                     if (conversationId) {

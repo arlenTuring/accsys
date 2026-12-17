@@ -52,7 +52,7 @@ export function QaTestLoginCard({ personas, defaultOpen = false, returnTo }: Pro
       aria-label="簽核測試帳號登入"
       className="card mt-4 w-full space-y-3.5 border-td-border"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-td-line pb-2.5">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-td-blue-light text-td-blue">
             <KeyOutlineIcon />
@@ -84,12 +84,12 @@ export function QaTestLoginCard({ personas, defaultOpen = false, returnTo }: Pro
                 className={`rounded-md border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
                   isSelected
                     ? 'border-td-blue bg-td-blue-light/60 ring-1 ring-inset ring-td-blue/25'
-                    : 'border-td-border bg-[#F8FAFC] hover:border-[#94A3B8] hover:bg-white'
+                    : 'border-td-border bg-td-subtle hover:border-td-hover hover:bg-white'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-xs font-semibold text-td-blue">{persona.stageLabel}</span>
-                  <span className="font-mono text-[11px] text-td-muted">{persona.username}</span>
+                  <span className="font-mono text-xs text-td-muted">{persona.username}</span>
                 </div>
                 <div className="mt-0.5 text-xs font-semibold text-td-blue-dark">
                   {persona.title} · {persona.name}（{persona.employeeCode}）
@@ -124,7 +124,7 @@ export function QaTestLoginCard({ personas, defaultOpen = false, returnTo }: Pro
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="例如 gm-test 或 chairman-test"
-            className="mt-1 block w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-base text-td-blue-dark placeholder:font-sans placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-sm"
+            className="mt-1 block w-full rounded-md border border-td-border-strong bg-white px-3 py-2 font-mono text-base text-td-blue-dark placeholder:font-sans placeholder:text-td-faint focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-sm"
           />
         </div>
 
@@ -146,12 +146,12 @@ export function QaTestLoginCard({ personas, defaultOpen = false, returnTo }: Pro
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="請輸入測試密碼"
-              className="block w-full rounded-md border border-[#CBD5E1] bg-white py-2 pl-3 pr-14 font-mono text-base text-td-blue-dark placeholder:font-sans placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-sm"
+              className="block w-full rounded-md border border-td-border-strong bg-white py-2 pl-3 pr-14 font-mono text-base text-td-blue-dark placeholder:font-sans placeholder:text-td-faint focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/25 md:text-sm"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute inset-y-1 right-1.5 rounded px-2 text-xs font-medium text-td-muted hover:bg-slate-100 hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
+              className="absolute inset-y-1 right-1.5 rounded px-2 text-xs font-medium text-td-muted hover:bg-td-line hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40"
             >
               {showPassword ? '隱藏' : '顯示'}
             </button>

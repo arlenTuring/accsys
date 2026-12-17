@@ -199,13 +199,13 @@ export function ConversationSidebar({
     <>
       {/* Desktop docked rail */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-slate-200/80 bg-[#f8f9fb] md:flex ${
+        className={`hidden shrink-0 flex-col border-r border-td-border/80 bg-[#f8f9fb] md:flex ${
           collapsed ? 'w-12' : ''
         }`}
         style={collapsed ? undefined : { width: `${width}px` }}
         aria-label={t.aiChat.sidebarTitle}
       >
-        <div className="flex h-12 items-center justify-between gap-1 border-b border-slate-200/70 px-3">
+        <div className="flex h-12 items-center justify-between gap-1 border-b border-td-border/70 px-3">
           {!collapsed && (
             <div className="min-w-0">
               <h2 id={titleId} className="truncate">
@@ -215,7 +215,7 @@ export function ConversationSidebar({
           )}
           <button
             type="button"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-td-blue-dark"
+            className="rounded-lg p-1.5 text-td-muted hover:bg-white hover:text-td-blue-dark"
             aria-label={collapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
             title={collapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
             onClick={() => onCollapsedChange(!collapsed)}

@@ -24,7 +24,7 @@ function Item({
 }) {
   return (
     <div
-      className={`rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2 ${
+      className={`rounded-md border border-td-border/80 bg-[#FAFBFD] px-3 py-2 ${
         wide ? 'sm:col-span-2' : ''
       }`}
     >
@@ -34,7 +34,7 @@ function Item({
   );
 }
 
-const th = 'border border-td-border bg-[#F8FAFC] px-2.5 py-2 text-xs font-semibold text-td-blue-dark';
+const th = 'border border-td-border bg-td-subtle px-2.5 py-2 text-xs font-semibold text-td-blue-dark';
 const td = 'border border-td-border px-2.5 py-2 text-sm text-td-blue-dark';
 
 export default async function ExpenseRequestDetailPage({
@@ -110,7 +110,7 @@ export default async function ExpenseRequestDetailPage({
       </section>
 
       <section className="card">
-        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+        <div className="mb-3 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
           <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
             請款與撥款摘要資訊
           </h2>
@@ -147,7 +147,7 @@ export default async function ExpenseRequestDetailPage({
       </section>
 
       <section className="card">
-        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+        <div className="mb-3 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
           <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
             費用請款項目明細
           </h2>
@@ -173,7 +173,7 @@ export default async function ExpenseRequestDetailPage({
               ))}
             </tbody>
             <tfoot>
-              <tr className="bg-[#F8FAFC]">
+              <tr className="bg-td-subtle">
                 <td colSpan={2} className={`${td} text-right font-semibold`}>
                   請款總計
                 </td>

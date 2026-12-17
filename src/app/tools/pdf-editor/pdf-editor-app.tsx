@@ -1492,7 +1492,7 @@ export function PdfEditorApp({
                     setEyedropperTarget(null);
                     setEyedropperHover(null);
                   }}
-                  className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-td-muted hover:bg-td-line"
                 >
                   取消 (Esc)
                 </button>
@@ -1709,13 +1709,13 @@ export function PdfEditorApp({
                       className="w-12 rounded border border-td-border px-1 py-0.5 text-right font-mono text-xs tabular-nums text-td-blue-dark"
                       aria-label="圖章框線粗細數值"
                     />
-                    <span className="text-[11px] text-td-muted">px</span>
+                    <span className="text-xs text-td-muted">px</span>
                   </div>
                 </div>
               )}
 
               {(tool === 'text' || selected?.type === 'text') && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-td-border bg-slate-50/70 px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-td-border bg-td-subtle/70 px-2.5 py-1.5">
                   <StampColorChannelControl
                     label="文字"
                     value={textColor}
@@ -1818,7 +1818,7 @@ export function PdfEditorApp({
                       className="w-12 rounded border border-td-border px-1 py-0.5 text-right font-mono text-xs tabular-nums text-td-blue-dark"
                       aria-label="文字框線粗細數值"
                     />
-                    <span className="text-[11px] text-td-muted">px</span>
+                    <span className="text-xs text-td-muted">px</span>
                   </div>
 
                   <label className="flex items-center gap-1.5 rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs text-td-muted">
@@ -1841,7 +1841,7 @@ export function PdfEditorApp({
                     className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                       textBold
                         ? 'border-td-blue bg-td-blue text-white'
-                        : 'border-td-border bg-white text-td-blue-dark hover:bg-slate-50'
+                        : 'border-td-border bg-white text-td-blue-dark hover:bg-td-subtle'
                     }`}
                     onClick={() => patchTextStyle({ bold: !textBold })}
                   >
@@ -2063,7 +2063,7 @@ export function PdfEditorApp({
 
       {eyedropperTarget && eyedropperHover && (
         <div
-          className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-full border border-slate-300 bg-slate-900/95 px-3 py-1.5 text-xs text-white shadow-xl"
+          className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-full border border-td-border-strong bg-slate-900/95 px-3 py-1.5 text-xs text-white shadow-xl"
           style={{
             left: Math.min(
               (typeof window !== 'undefined' ? window.innerWidth : 1200) - 180,
@@ -2077,7 +2077,7 @@ export function PdfEditorApp({
             style={{ backgroundColor: eyedropperHover.hex }}
           />
           <span className="font-mono font-semibold tracking-tight">{eyedropperHover.hex}</span>
-          <span className="text-[10px] text-slate-300">
+          <span className="text-xs text-td-muted">
             → {EYEDROPPER_LABELS[eyedropperTarget].short}
           </span>
         </div>
@@ -2122,7 +2122,7 @@ export function PdfEditorApp({
                 className={`rounded-lg border px-3 py-2.5 transition ${
                   pageRangeMode === 'all'
                     ? 'border-td-blue bg-td-blue-light/40'
-                    : 'border-td-border bg-td-surface hover:border-slate-300'
+                    : 'border-td-border bg-td-surface hover:border-td-border-strong'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -2158,7 +2158,7 @@ export function PdfEditorApp({
                 className={`rounded-lg border px-3 py-2.5 transition ${
                   pageRangeMode === 'from_to'
                     ? 'border-td-blue bg-td-blue-light/40'
-                    : 'border-td-border bg-td-surface hover:border-slate-300'
+                    : 'border-td-border bg-td-surface hover:border-td-border-strong'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -2238,7 +2238,7 @@ export function PdfEditorApp({
                             className={`w-full rounded-md border bg-white px-2.5 py-1.5 text-right font-mono text-base tabular-nums text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 sm:text-sm ${
                               rangeError?.field === 'start'
                                 ? 'border-red-500 bg-red-50/40'
-                                : 'border-[#CBD5E1]'
+                                : 'border-td-border-strong'
                             }`}
                           />
                           <span className="text-xs text-td-muted">頁</span>
@@ -2299,7 +2299,7 @@ export function PdfEditorApp({
                             className={`w-full rounded-md border bg-white px-2.5 py-1.5 text-right font-mono text-base tabular-nums text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 sm:text-sm ${
                               rangeError?.field === 'end'
                                 ? 'border-red-500 bg-red-50/40'
-                                : 'border-[#CBD5E1]'
+                                : 'border-td-border-strong'
                             }`}
                           />
                           <span className="text-xs text-td-muted">頁</span>
@@ -2308,7 +2308,7 @@ export function PdfEditorApp({
                     </div>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-td-muted">快速帶入：</span>
+                      <span className="text-xs text-td-muted">快速帶入：</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -2318,7 +2318,7 @@ export function PdfEditorApp({
                           setRangeError(null);
                           setPoliteRangeAnnounce('');
                         }}
-                        className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
+                        className="rounded border border-td-border-strong bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
                       >
                         僅目前頁（第 {visiblePageOnOpen} 頁）
                       </button>
@@ -2331,7 +2331,7 @@ export function PdfEditorApp({
                             setRangeError(null);
                             setPoliteRangeAnnounce('');
                           }}
-                          className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
+                          className="rounded border border-td-border-strong bg-white px-2 py-0.5 text-xs font-medium text-td-blue-dark transition hover:border-td-blue hover:text-td-blue"
                         >
                           第 1–{pages.length} 頁
                         </button>
@@ -2346,7 +2346,7 @@ export function PdfEditorApp({
                 className={`rounded-lg border px-3 py-2.5 transition ${
                   pageRangeMode === 'custom'
                     ? 'border-td-blue bg-td-blue-light/40'
-                    : 'border-td-border bg-td-surface hover:border-slate-300'
+                    : 'border-td-border bg-td-surface hover:border-td-border-strong'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -2416,7 +2416,7 @@ export function PdfEditorApp({
                       className={`w-full rounded-md border bg-white px-3 py-1.5 font-mono text-base tabular-nums text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 sm:text-sm ${
                         rangeError?.field === 'custom'
                           ? 'border-red-500 bg-red-50/40'
-                          : 'border-[#CBD5E1]'
+                          : 'border-td-border-strong'
                       }`}
                     />
                     <p id={customHintId} className="text-xs text-td-muted">
@@ -2501,7 +2501,7 @@ export function PdfEditorApp({
                       onChange={(e) =>
                         setPagesPerFile(Math.max(1, Number(e.target.value) || 1))
                       }
-                      className="w-28 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 font-mono text-base tabular-nums text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 sm:text-sm"
+                      className="w-28 rounded-md border border-td-border-strong bg-white px-3 py-1.5 font-mono text-base tabular-nums text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 sm:text-sm"
                     />
                   </div>
                   {liveRangeSelection.ok && selectedPageNumbers.length > 0 && (
@@ -2576,7 +2576,7 @@ function StampColorChannelControl({
 
       {/* Swatch + native color input */}
       <label
-        className="relative flex h-6 w-7 cursor-pointer items-center justify-center overflow-hidden rounded border border-slate-300 shadow-inner"
+        className="relative flex h-6 w-7 cursor-pointer items-center justify-center overflow-hidden rounded border border-td-border-strong shadow-inner"
         title={`${label}調色盤（目前：${isTransparent ? '透明' : value}）`}
         style={
           isTransparent
@@ -2615,7 +2615,7 @@ function StampColorChannelControl({
         className={`flex h-6 w-6 items-center justify-center rounded border transition ${
           sampling
             ? 'border-td-blue bg-td-blue text-white shadow-sm'
-            : 'border-td-border bg-slate-50 text-td-blue-dark hover:border-td-blue hover:text-td-blue'
+            : 'border-td-border bg-td-subtle text-td-blue-dark hover:border-td-blue hover:text-td-blue'
         }`}
       >
         <svg
@@ -2640,10 +2640,10 @@ function StampColorChannelControl({
         onClick={onToggleTransparent}
         aria-pressed={isTransparent}
         title={isTransparent ? `恢復${label}實色` : `將${label}設為透明`}
-        className={`rounded border px-1.5 py-0.5 text-[11px] font-medium transition ${
+        className={`rounded border px-1.5 py-0.5 text-xs font-medium transition ${
           isTransparent
             ? 'border-td-blue bg-td-blue-light font-semibold text-td-blue'
-            : 'border-td-border bg-slate-50 text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+            : 'border-td-border bg-td-subtle text-td-muted hover:border-td-border-strong hover:text-td-blue-dark'
         }`}
       >
         透明

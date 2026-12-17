@@ -259,7 +259,7 @@ function ColumnsEditor({
   return (
     <div className="space-y-2">
       {cols.map((c, i) => (
-        <div key={i} className="space-y-2 rounded border border-td-border bg-slate-50 p-2">
+        <div key={i} className="space-y-2 rounded border border-td-border bg-td-subtle p-2">
           <div className="flex gap-1">
             <input
               className={`${smallInput} !w-24 shrink-0 font-mono`}
@@ -555,7 +555,7 @@ function RulesEditor({
     <div className="space-y-2">
       {rules.length === 0 && <p className="text-xs text-td-muted">沒有額外檢查。</p>}
       {rules.map((r, i) => (
-        <div key={i} className="space-y-2 rounded border border-td-border bg-slate-50 p-2">
+        <div key={i} className="space-y-2 rounded border border-td-border bg-td-subtle p-2">
           <div className="flex gap-1">
             <select
               className={smallInput}

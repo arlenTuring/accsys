@@ -1,9 +1,9 @@
 export const thCls =
-  'border-y border-r first:border-l border-td-border bg-[#F8FAFC] px-2.5 py-2 text-center text-xs font-semibold text-td-muted whitespace-nowrap';
+  'border-y border-r first:border-l border-td-border bg-td-subtle px-2.5 py-2 text-center text-xs font-semibold text-td-muted whitespace-nowrap';
 export const tdCls =
-  'border-b border-r first:border-l border-slate-200 px-2 py-1.5 align-middle text-sm text-td-blue-dark';
+  'border-b border-r first:border-l border-td-border px-2 py-1.5 align-middle text-sm text-td-blue-dark';
 export const cellInputCls =
-  'h-8 w-full min-w-0 rounded border border-[#CBD5E1] bg-white px-2 py-1 text-sm text-td-blue-dark transition-colors placeholder:text-slate-400 hover:border-[#94A3B8] focus:border-td-blue focus:bg-white focus:outline-none focus:ring-1 focus:ring-td-blue/25 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400';
+  'h-8 w-full min-w-0 rounded border border-td-border-strong bg-white px-2 py-1 text-sm text-td-blue-dark transition-colors placeholder:text-td-faint hover:border-td-hover focus:border-td-blue focus:bg-white focus:outline-none focus:ring-1 focus:ring-td-blue/25 disabled:cursor-not-allowed disabled:bg-td-subtle disabled:text-td-muted';
 
 export function TrashButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
   return (
@@ -12,7 +12,7 @@ export function TrashButton({ onClick, disabled }: { onClick: () => void; disabl
       onClick={onClick}
       disabled={disabled}
       title={disabled ? '至少需保留一列' : '刪除此列'}
-      className="rounded p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+      className="rounded p-1.5 text-td-muted transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-td-muted"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden>
         <path
@@ -31,7 +31,7 @@ export function AddRowButton({ onClick, disabled }: { onClick: () => void; disab
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-td-blue transition-colors hover:border-td-blue hover:bg-td-blue-light/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/30 disabled:opacity-40"
+      className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed border-td-border-strong bg-white px-3 text-xs font-semibold text-td-blue transition-colors hover:border-td-blue hover:bg-td-blue-light/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/30 disabled:opacity-40"
     >
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-3.5 w-3.5" aria-hidden>
         <path strokeLinecap="round" d="M8 3.25v9.5M3.25 8h9.5" />

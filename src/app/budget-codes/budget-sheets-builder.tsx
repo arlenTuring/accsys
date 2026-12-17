@@ -862,7 +862,7 @@ export function BudgetSheetsBuilder({
   return (
     <div className="space-y-4">
       {/* ==================== 「預算編列表與預算分析」子頁籤列（位於最上方，獨立於步驟一之外） ==================== */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-td-border bg-white px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -878,7 +878,7 @@ export function BudgetSheetsBuilder({
               className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 sheetType === tab.id
                   ? 'bg-td-blue text-white shadow-xs'
-                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
               }`}
             >
               {tab.label}
@@ -888,7 +888,7 @@ export function BudgetSheetsBuilder({
           <button
             type="button"
             onClick={() => setShowStandardTable((v) => !v)}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="rounded-lg border border-td-border-strong bg-white px-3.5 py-2 text-xs font-medium text-td-body hover:bg-td-line"
           >
             {showStandardTable
               ? '隱藏會計科目對照表'
@@ -898,14 +898,14 @@ export function BudgetSheetsBuilder({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* 預覽模式 / 編輯模式 切換器 */}
-          <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold">
+          <div className="inline-flex rounded-lg border border-td-border-strong bg-td-line p-0.5 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setViewMode('preview')}
               className={`rounded-md px-3.5 py-1.5 transition ${
                 viewMode === 'preview'
                   ? 'bg-white text-td-blue shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-td-muted hover:text-td-ink'
               }`}
             >
               預覽模式
@@ -915,8 +915,8 @@ export function BudgetSheetsBuilder({
               onClick={() => setViewMode('edit')}
               className={`rounded-md px-3.5 py-1.5 transition ${
                 viewMode === 'edit'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-td-blue text-white shadow-xs'
+                  : 'text-td-muted hover:text-td-ink'
               }`}
             >
               編輯模式（拖拉項次順序／新增科目）
@@ -926,10 +926,10 @@ export function BudgetSheetsBuilder({
       </div>
 
       {showStandardTable && (
-        <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="max-h-64 overflow-y-auto rounded-xl border border-td-border bg-white p-4 shadow-xs">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b text-left text-slate-600">
+              <tr className="border-b text-left text-td-muted">
                 <th className="py-1.5 pr-2">科目代碼</th>
                 <th className="py-1.5 pr-2">會計科目編號</th>
                 <th className="py-1.5 pr-2">會計科目名稱</th>
@@ -941,7 +941,7 @@ export function BudgetSheetsBuilder({
               {STANDARD_ACCOUNT_CATEGORIES.map((cat) => (
                 <tr
                   key={cat.itemCode}
-                  className="border-b border-slate-200/70"
+                  className="border-b border-td-border/70"
                 >
                   <td className="py-1.5 pr-2 font-mono font-semibold text-blue-700">
                     {cat.itemCode}
@@ -957,7 +957,7 @@ export function BudgetSheetsBuilder({
                       ? '專案專用'
                       : '部門／專案通用'}
                   </td>
-                  <td className="py-1.5 pr-2 text-slate-600">
+                  <td className="py-1.5 pr-2 text-td-muted">
                     {cat.description}
                   </td>
                 </tr>
@@ -967,21 +967,21 @@ export function BudgetSheetsBuilder({
         </div>
       )}
 
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
+    <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-6">
       {/* ==================== 標題列與編列設計目標選擇列 ==================== */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-border pb-4">
         <div>
           <div className="flex items-center gap-2">
             <span
               className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${
                 viewMode === 'edit'
                   ? 'bg-amber-100 text-amber-800'
-                  : 'bg-blue-50 text-td-blue'
+                  : 'bg-td-blue-light text-td-blue'
               }`}
             >
               {viewMode === 'edit' ? '目前為編輯模式（可拖拉項次順序／新增科目）' : '目前為預覽模式'}
             </span>
-            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">
+            <span className="rounded bg-td-line px-2 py-0.5 font-mono text-xs text-td-muted">
               編號範例：{examplePreviewCode}
             </span>
           </div>
@@ -992,21 +992,21 @@ export function BudgetSheetsBuilder({
       </div>
 
       {/* 目標年度與部門／專案快速選擇列 */}
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-td-border bg-td-subtle/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-xs">
-          <span className="font-semibold text-slate-700">
+          <span className="font-semibold text-td-body">
             預算年度（民國年，如 116）
           </span>
           <input
             value={fiscalYear}
             onChange={(e) => setFiscalYear(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold"
+            className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-semibold"
           />
         </label>
 
         {sheetType === 'variance' && (
           <label className="block text-xs">
-            <span className="font-semibold text-slate-700">
+            <span className="font-semibold text-td-body">
               差異分析對象類型
             </span>
             <select
@@ -1014,7 +1014,7 @@ export function BudgetSheetsBuilder({
               onChange={(e) =>
                 setVarianceScope(e.target.value as 'department' | 'project')
               }
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
             >
               <option value="department">部門預算差異分析</option>
               <option value="project">專案預算差異分析</option>
@@ -1024,14 +1024,14 @@ export function BudgetSheetsBuilder({
 
         {effectiveScope === 'department' ? (
           <label className="block text-xs">
-            <span className="font-semibold text-slate-700">
+            <span className="font-semibold text-td-body">
               部門代碼／部門名稱
             </span>
             <select
               value={selectedDeptCode}
               onChange={(e) => setSelectedDeptCode(e.target.value)}
               aria-label="部門代碼／部門名稱"
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium"
+              className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-medium"
             >
               {departments.map((d) => (
                 <option key={d.id} value={d.code}>
@@ -1043,14 +1043,14 @@ export function BudgetSheetsBuilder({
         ) : (
           <>
             <label className="block text-xs">
-              <span className="font-semibold text-slate-700">
+              <span className="font-semibold text-td-body">
                 專案代碼／專案名稱
               </span>
               <select
                 value={selectedProjCode}
                 onChange={(e) => setSelectedProjCode(e.target.value)}
                 aria-label="專案代碼／專案名稱"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium"
+                className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm font-medium"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.code}>
@@ -1062,14 +1062,14 @@ export function BudgetSheetsBuilder({
 
             {Boolean(selectedProjCode) && (
               <label className="block text-xs">
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-td-body">
                   負責人（依部門分類）
                 </span>
                 <select
                   value={ownerEmployeeCode}
                   onChange={(e) => setOwnerEmployeeCode(e.target.value)}
                   aria-label="專案預算負責人"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                  className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-sm"
                 >
                   <option value="">（請選擇專案負責人）</option>
                   {employeesByDepartment.map((group) => (
@@ -1090,7 +1090,7 @@ export function BudgetSheetsBuilder({
         {viewMode === 'edit' && (
           <div className="flex items-end gap-1.5 text-xs">
             <label className="flex-1">
-              <span className="font-semibold text-slate-700">
+              <span className="font-semibold text-td-body">
                 預設每科目初始預算額
               </span>
               <input
@@ -1100,13 +1100,13 @@ export function BudgetSheetsBuilder({
                 onChange={(e) =>
                   setBatchDefaultAmount(e.target.value.replace(/[-－]/g, ''))
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-sm"
+                className="mt-1 w-full rounded-lg border border-td-border-strong bg-white px-2.5 py-1.5 font-mono text-sm"
               />
             </label>
             <button
               type="button"
               onClick={() => applyDefaultAmountToRows(true)}
-              className="shrink-0 rounded-lg border border-blue-600 bg-white px-2.5 py-2 font-semibold text-blue-700 hover:bg-blue-50"
+              className="shrink-0 rounded-lg border border-blue-600 bg-white px-2.5 py-2 font-semibold text-blue-700 hover:bg-td-blue-light"
               title="將預設金額填入目前金額為 0 的科目項次"
             >
               套用至空白項次
@@ -1123,14 +1123,14 @@ export function BudgetSheetsBuilder({
               2
             </span>
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-td-ink">
                 步驟二：{sheetTitle}預算項次明細（共 {rows.length} 項次｜年度總計：
                 <span className="font-mono text-td-blue">
                   NT$ {totalAnnualBudget.toLocaleString()}
                 </span>
                 ）
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-td-muted">
                 {viewMode === 'edit'
                   ? '編輯模式：可用滑鼠按住左側「⠿」上下拖拉調整項次順序，並可於表格底下新增科目或修改金額。'
                   : '預覽模式：檢視依上方格式自動生成之預算項次與唯一預算編號；如需新增科目或拖拉調整項次順序，請切換至「編輯模式」。'}
@@ -1143,7 +1143,7 @@ export function BudgetSheetsBuilder({
               <button
                 type="button"
                 onClick={() => setShowMonthlyCols((v) => !v)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-medium text-td-body hover:bg-td-line"
               >
                 {showMonthlyCols
                   ? '收合 1～12 月分月欄'
@@ -1162,7 +1162,7 @@ export function BudgetSheetsBuilder({
                 <button
                   type="button"
                   onClick={buildDefaultRows}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  className="rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-medium text-td-muted hover:bg-td-line"
                 >
                   重置為預設標準項次
                 </button>
@@ -1184,35 +1184,35 @@ export function BudgetSheetsBuilder({
 
         {/* ==================== 表格本體（支援預覽模式 & 編輯模式滑鼠拖拉排序） ==================== */}
         {sheetType !== 'variance' ? (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-td-border">
             <table className="w-full min-w-[880px] border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-100 text-left font-semibold text-slate-700">
-                  <th className="w-20 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                <tr className="border-b border-td-border bg-td-line text-left font-semibold text-td-body">
+                  <th className="w-20 border-r border-td-border px-2.5 py-2.5 text-center">
                     {viewMode === 'edit' ? '拖拉 / 項次' : '項次'}
                   </th>
-                  <th className="w-56 border-r border-slate-200 px-3 py-2.5">
+                  <th className="w-56 border-r border-td-border px-3 py-2.5">
                     會計科目（代碼／名稱）
                   </th>
-                  <th className="w-44 border-r border-slate-200 px-3 py-2.5">
+                  <th className="w-44 border-r border-td-border px-3 py-2.5">
                     預算編號（唯一值）
                   </th>
                   {showMonthlyCols &&
                     MONTH_KEYS.map((mk, mIdx) => (
                       <th
                         key={mk}
-                        className="w-24 border-r border-slate-200 px-2 py-2.5 text-right whitespace-nowrap"
+                        className="w-24 border-r border-td-border px-2 py-2.5 text-right whitespace-nowrap"
                       >
                         {mIdx + 1}月
                       </th>
                     ))}
-                  <th className="w-44 border-r border-slate-200 bg-blue-50/70 px-3 py-2.5 text-right">
+                  <th className="w-44 border-r border-td-border bg-td-blue-light/70 px-3 py-2.5 text-right">
                     {fiscalYear} 年度預算合計
                   </th>
                   <th className="min-w-[200px] px-3 py-2.5">編列說明／備註</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-td-border">
                 {rows.map((r, idx) => {
                   const codeUpper = r.code.trim().toUpperCase();
                   const dupInTableIdx = codeUpper
@@ -1240,18 +1240,18 @@ export function BudgetSheetsBuilder({
                       onDragEnd={handleDragEnd}
                       className={`transition ${
                         isDragging
-                          ? 'bg-blue-50 opacity-60'
+                          ? 'bg-td-blue-light opacity-60'
                           : isDragOver
-                            ? 'border-t-2 border-t-blue-600 bg-blue-50/60'
-                            : 'hover:bg-slate-50/80'
+                            ? 'border-t-2 border-t-blue-600 bg-td-blue-light/60'
+                            : 'hover:bg-td-subtle/80'
                       }`}
                     >
                       {/* 項次與滑鼠上下拖拉把手 */}
-                      <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-600">
+                      <td className="border-r border-td-border px-2 py-2 text-center font-mono text-td-muted">
                         {viewMode === 'edit' ? (
                           <div className="flex flex-col items-center gap-1">
                             <div
-                              className="flex cursor-grab items-center gap-1.5 rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-blue-100 hover:text-blue-800 active:cursor-grabbing"
+                              className="flex cursor-grab items-center gap-1.5 rounded bg-td-line px-2 py-0.5 text-xs font-bold text-td-body hover:bg-blue-100 hover:text-blue-800 active:cursor-grabbing"
                               title="按住滑鼠上下拖拉調整此項次位置"
                             >
                               <span className="text-sm leading-none select-none">
@@ -1259,12 +1259,12 @@ export function BudgetSheetsBuilder({
                               </span>
                               <span>{idx + 1}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-[10px]">
+                            <div className="flex items-center gap-1.5 text-xs">
                               <button
                                 type="button"
                                 onClick={() => moveRowByStep(idx, -1)}
                                 disabled={idx === 0}
-                                className="text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                className="text-td-muted hover:text-td-body disabled:opacity-30"
                                 title="上移一列"
                               >
                                 ▲
@@ -1273,7 +1273,7 @@ export function BudgetSheetsBuilder({
                                 type="button"
                                 onClick={() => moveRowByStep(idx, 1)}
                                 disabled={idx === rows.length - 1}
-                                className="text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                className="text-td-muted hover:text-td-body disabled:opacity-30"
                                 title="下移一列"
                               >
                                 ▼
@@ -1289,14 +1289,14 @@ export function BudgetSheetsBuilder({
                             </div>
                           </div>
                         ) : (
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-td-body">
                             {idx + 1}
                           </span>
                         )}
                       </td>
 
                       {/* 會計科目 */}
-                      <td className="border-r border-slate-200 px-3 py-2">
+                      <td className="border-r border-td-border px-3 py-2">
                         {viewMode === 'edit' ? (
                           <div className="space-y-1">
                             <div className="flex items-center gap-1.5">
@@ -1309,10 +1309,10 @@ export function BudgetSheetsBuilder({
                                     e.target.value.toUpperCase()
                                   )
                                 }
-                                className="w-16 rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-blue-700"
+                                className="w-16 rounded border border-td-border-strong bg-td-subtle px-1.5 py-0.5 font-mono text-xs font-bold text-blue-700"
                                 title="科目代碼（如 SE01）"
                               />
-                              <span className="font-mono text-[11px] text-slate-500">
+                              <span className="font-mono text-xs text-td-muted">
                                 ｜{r.accountNumber || '—'}
                               </span>
                             </div>
@@ -1321,7 +1321,7 @@ export function BudgetSheetsBuilder({
                               onChange={(e) =>
                                 updateRowField(idx, 'category', e.target.value)
                               }
-                              className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800"
+                              className="w-full rounded border border-td-border-strong bg-white px-2 py-1 text-xs font-medium text-td-ink"
                             >
                               {STANDARD_ACCOUNT_CATEGORIES.map((c) => (
                                 <option key={c.itemCode} value={c.categoryName}>
@@ -1339,10 +1339,10 @@ export function BudgetSheetsBuilder({
                           </div>
                         ) : (
                           <div>
-                            <div className="font-mono text-[11px] font-semibold text-blue-700">
+                            <div className="font-mono text-xs font-semibold text-blue-700">
                               {r.itemCode}｜{r.accountNumber || '—'}
                             </div>
-                            <div className="mt-0.5 font-semibold text-slate-900">
+                            <div className="mt-0.5 font-semibold text-td-ink">
                               {r.category}
                             </div>
                           </div>
@@ -1350,7 +1350,7 @@ export function BudgetSheetsBuilder({
                       </td>
 
                       {/* 預算編號（唯一值） */}
-                      <td className="border-r border-slate-200 px-3 py-2 align-middle">
+                      <td className="border-r border-td-border px-3 py-2 align-middle">
                         {viewMode === 'edit' ? (
                           <div>
                             <input
@@ -1362,16 +1362,16 @@ export function BudgetSheetsBuilder({
                               className={`w-full rounded border px-2 py-1 font-mono text-xs font-semibold ${
                                 hasCodeConflict
                                   ? 'border-red-500 bg-red-50 text-red-900'
-                                  : 'border-slate-300 bg-white text-slate-900'
+                                  : 'border-td-border-strong bg-white text-td-ink'
                               }`}
                             />
                             {dupInTableIdx !== -1 && (
-                              <p className="mt-1 text-[11px] font-medium text-red-600">
+                              <p className="mt-1 text-xs font-medium text-red-600">
                                 與第 {dupInTableIdx + 1} 項次重複（須為唯一值）
                               </p>
                             )}
                             {conflictOtherUnit && (
-                              <p className="mt-1 text-[11px] font-medium text-red-600">
+                              <p className="mt-1 text-xs font-medium text-red-600">
                                 已被「
                                 {conflictOtherUnit.departmentName ||
                                   conflictOtherUnit.projectName}
@@ -1380,7 +1380,7 @@ export function BudgetSheetsBuilder({
                             )}
                           </div>
                         ) : (
-                          <span className="inline-block rounded-md border border-blue-200 bg-blue-50/70 px-2.5 py-1 font-mono text-xs font-bold text-td-blue-dark">
+                          <span className="inline-block rounded-md border border-blue-200 bg-td-blue-light/70 px-2.5 py-1 font-mono text-xs font-bold text-td-blue-dark">
                             {r.code}
                           </span>
                         )}
@@ -1391,7 +1391,7 @@ export function BudgetSheetsBuilder({
                         MONTH_KEYS.map((mk) => (
                           <td
                             key={mk}
-                            className="border-r border-slate-200 px-2 py-1.5 text-right font-mono tabular-nums align-middle"
+                            className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums align-middle"
                           >
                             {viewMode === 'edit' ? (
                               <input
@@ -1406,10 +1406,10 @@ export function BudgetSheetsBuilder({
                                   )
                                 }
                                 placeholder="0"
-                                className="w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-right font-mono tabular-nums"
+                                className="w-full rounded border border-td-border bg-white px-1.5 py-1 text-right font-mono tabular-nums"
                               />
                             ) : (
-                              <span className="text-slate-700">
+                              <span className="text-td-body">
                                 {parseAmount(r[mk]) > 0
                                   ? parseAmount(r[mk]).toLocaleString()
                                   : '0'}
@@ -1419,7 +1419,7 @@ export function BudgetSheetsBuilder({
                         ))}
 
                       {/* 年度預算合計 */}
-                      <td className="border-r border-slate-200 bg-blue-50/30 px-3 py-2 text-right align-middle">
+                      <td className="border-r border-td-border bg-td-blue-light/30 px-3 py-2 text-right align-middle">
                         {viewMode === 'edit' ? (
                           <div className="flex items-center gap-1">
                             <input
@@ -1440,7 +1440,7 @@ export function BudgetSheetsBuilder({
                               <button
                                 type="button"
                                 onClick={() => distributeAnnualToMonths(idx)}
-                                className="shrink-0 rounded border border-blue-200 bg-blue-50 px-1.5 py-1 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+                                className="shrink-0 rounded border border-blue-200 bg-td-blue-light px-1.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
                                 title="將年度預算合計平均分攤至 1～12 月"
                               >
                                 均攤
@@ -1463,10 +1463,10 @@ export function BudgetSheetsBuilder({
                               updateRowField(idx, 'note', e.target.value)
                             }
                             placeholder="填寫預算編列說明"
-                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+                            className="w-full rounded border border-td-border bg-white px-2 py-1 text-xs text-td-body"
                           />
                         ) : (
-                          <span className="text-slate-600">{r.note}</span>
+                          <span className="text-td-muted">{r.note}</span>
                         )}
                       </td>
                     </tr>
@@ -1474,14 +1474,14 @@ export function BudgetSheetsBuilder({
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
+                <tr className="border-t-2 border-td-border-strong bg-td-line font-bold text-td-ink">
                   <td
                     colSpan={showMonthlyCols ? 15 : 3}
-                    className="border-r border-slate-200 px-3 py-2.5 text-right"
+                    className="border-r border-td-border px-3 py-2.5 text-right"
                   >
                     {sheetTitle} 年度總計（共 {rows.length} 項次）：
                   </td>
-                  <td className="border-r border-slate-200 bg-blue-100/60 px-3 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark">
+                  <td className="border-r border-td-border bg-blue-100/60 px-3 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark">
                     NT$ {totalAnnualBudget.toLocaleString()}
                   </td>
                   <td className="px-3 py-2.5"></td>
@@ -1491,35 +1491,35 @@ export function BudgetSheetsBuilder({
           </div>
         ) : (
           /* ==================== 表單 3：預算差異分析表（預覽與編輯模式） ==================== */
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-td-border">
             <table className="w-full min-w-[1040px] border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-100 text-left font-semibold text-slate-700">
-                  <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
+                <tr className="border-b border-td-border bg-td-line text-left font-semibold text-td-body">
+                  <th className="w-20 border-r border-td-border px-2 py-2.5 text-center">
                     {viewMode === 'edit' ? '拖拉 / 項次' : '項次'}
                   </th>
-                  <th className="w-48 border-r border-slate-200 px-2.5 py-2.5">
+                  <th className="w-48 border-r border-td-border px-2.5 py-2.5">
                     會計科目
                   </th>
-                  <th className="w-40 border-r border-slate-200 px-2.5 py-2.5">
+                  <th className="w-40 border-r border-td-border px-2.5 py-2.5">
                     {fiscalYear} 預算編號（唯一值）
                   </th>
-                  <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-right">
+                  <th className="w-32 border-r border-td-border px-2.5 py-2.5 text-right">
                     {prevFiscalYear} 核定預算 (A)
                   </th>
-                  <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-right">
+                  <th className="w-32 border-r border-td-border px-2.5 py-2.5 text-right">
                     {prevFiscalYear} 實際執行數 (B)
                   </th>
-                  <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-right">
+                  <th className="w-24 border-r border-td-border px-2 py-2.5 text-right">
                     達成率 (B/A)
                   </th>
-                  <th className="w-36 border-r border-slate-200 bg-blue-50/70 px-2.5 py-2.5 text-right">
+                  <th className="w-36 border-r border-td-border bg-td-blue-light/70 px-2.5 py-2.5 text-right">
                     {fiscalYear} 編列預算 (C)
                   </th>
-                  <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-right">
+                  <th className="w-32 border-r border-td-border px-2.5 py-2.5 text-right">
                     增減差異 (C-B)
                   </th>
-                  <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-right">
+                  <th className="w-24 border-r border-td-border px-2 py-2.5 text-right">
                     成長率
                   </th>
                   <th className="min-w-[200px] px-2.5 py-2.5">
@@ -1527,7 +1527,7 @@ export function BudgetSheetsBuilder({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-td-border">
                 {rows.map((r, idx) => {
                   const prevA = parseAmount(r.prevApprovedAmount);
                   const prevB = parseAmount(r.prevActualAmount);
@@ -1552,17 +1552,17 @@ export function BudgetSheetsBuilder({
                       onDragEnd={handleDragEnd}
                       className={`transition ${
                         isDragging
-                          ? 'bg-blue-50 opacity-60'
+                          ? 'bg-td-blue-light opacity-60'
                           : isDragOver
-                            ? 'border-t-2 border-t-blue-600 bg-blue-50/60'
-                            : 'hover:bg-slate-50/80'
+                            ? 'border-t-2 border-t-blue-600 bg-td-blue-light/60'
+                            : 'hover:bg-td-subtle/80'
                       }`}
                     >
-                      <td className="border-r border-slate-200 px-2 py-2 text-center font-mono text-slate-600">
+                      <td className="border-r border-td-border px-2 py-2 text-center font-mono text-td-muted">
                         {viewMode === 'edit' ? (
                           <div className="flex flex-col items-center gap-1">
                             <div
-                              className="flex cursor-grab items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-blue-100"
+                              className="flex cursor-grab items-center gap-1 rounded bg-td-line px-2 py-0.5 text-xs font-bold text-td-body hover:bg-blue-100"
                               title="按住滑鼠上下拖拉調整此項次位置"
                             >
                               <span>⠿</span>
@@ -1571,7 +1571,7 @@ export function BudgetSheetsBuilder({
                             <button
                               type="button"
                               onClick={() => removeRow(idx)}
-                              className="text-[10px] text-red-500 hover:underline"
+                              className="text-xs text-red-500 hover:underline"
                             >
                               刪除
                             </button>
@@ -1580,30 +1580,30 @@ export function BudgetSheetsBuilder({
                           <span>{idx + 1}</span>
                         )}
                       </td>
-                      <td className="border-r border-slate-200 p-2">
-                        <div className="font-mono text-[11px] font-semibold text-blue-700">
+                      <td className="border-r border-td-border p-2">
+                        <div className="font-mono text-xs font-semibold text-blue-700">
                           {r.itemCode}｜{r.accountNumber}
                         </div>
-                        <div className="font-medium text-slate-800">
+                        <div className="font-medium text-td-ink">
                           {r.category}
                         </div>
                       </td>
-                      <td className="border-r border-slate-200 p-2 font-mono font-semibold text-slate-900">
+                      <td className="border-r border-td-border p-2 font-mono font-semibold text-td-ink">
                         {viewMode === 'edit' ? (
                           <input
                             value={r.code}
                             onChange={(e) =>
                               updateRowField(idx, 'code', e.target.value)
                             }
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs font-semibold"
+                            className="w-full rounded border border-td-border-strong bg-white px-2 py-1 font-mono text-xs font-semibold"
                           />
                         ) : (
-                          <span className="rounded border border-blue-200 bg-blue-50/70 px-2 py-0.5 font-mono text-xs font-bold text-td-blue-dark">
+                          <span className="rounded border border-blue-200 bg-td-blue-light/70 px-2 py-0.5 font-mono text-xs font-bold text-td-blue-dark">
                             {r.code}
                           </span>
                         )}
                       </td>
-                      <td className="border-r border-slate-200 p-2 text-right font-mono tabular-nums">
+                      <td className="border-r border-td-border p-2 text-right font-mono tabular-nums">
                         {viewMode === 'edit' ? (
                           <input
                             type="number"
@@ -1617,13 +1617,13 @@ export function BudgetSheetsBuilder({
                               )
                             }
                             placeholder="0"
-                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-right font-mono tabular-nums"
+                            className="w-full rounded border border-td-border bg-white px-2 py-1 text-right font-mono tabular-nums"
                           />
                         ) : (
                           <span>{prevA.toLocaleString()}</span>
                         )}
                       </td>
-                      <td className="border-r border-slate-200 p-2 text-right font-mono tabular-nums">
+                      <td className="border-r border-td-border p-2 text-right font-mono tabular-nums">
                         {viewMode === 'edit' ? (
                           <input
                             type="number"
@@ -1637,16 +1637,16 @@ export function BudgetSheetsBuilder({
                               )
                             }
                             placeholder="0"
-                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-right font-mono tabular-nums"
+                            className="w-full rounded border border-td-border bg-white px-2 py-1 text-right font-mono tabular-nums"
                           />
                         ) : (
                           <span>{prevB.toLocaleString()}</span>
                         )}
                       </td>
-                      <td className="border-r border-slate-200 px-2 py-2 text-right font-mono tabular-nums text-slate-600">
+                      <td className="border-r border-td-border px-2 py-2 text-right font-mono tabular-nums text-td-muted">
                         {achieveRate !== null ? `${achieveRate}%` : '—'}
                       </td>
-                      <td className="border-r border-slate-200 bg-blue-50/30 p-2 text-right font-mono font-bold tabular-nums text-td-blue-dark">
+                      <td className="border-r border-td-border bg-td-blue-light/30 p-2 text-right font-mono font-bold tabular-nums text-td-blue-dark">
                         {viewMode === 'edit' ? (
                           <input
                             type="number"
@@ -1667,22 +1667,22 @@ export function BudgetSheetsBuilder({
                         )}
                       </td>
                       <td
-                        className={`border-r border-slate-200 px-2.5 py-2 text-right font-mono font-semibold tabular-nums ${
+                        className={`border-r border-td-border px-2.5 py-2 text-right font-mono font-semibold tabular-nums ${
                           diffCB > 0
                             ? 'text-red-600'
                             : diffCB < 0
                               ? 'text-emerald-700'
-                              : 'text-slate-500'
+                              : 'text-td-muted'
                         }`}
                       >
                         {diffCB > 0 ? '+' : ''}
                         {diffCB.toLocaleString()}
                       </td>
                       <td
-                        className={`border-r border-slate-200 px-2 py-2 text-right font-mono font-semibold tabular-nums ${
+                        className={`border-r border-td-border px-2 py-2 text-right font-mono font-semibold tabular-nums ${
                           isSignificantDiff
                             ? 'bg-amber-50 text-amber-800'
-                            : 'text-slate-600'
+                            : 'text-td-muted'
                         }`}
                       >
                         {growthRate !== null
@@ -1703,12 +1703,12 @@ export function BudgetSheetsBuilder({
                             }
                             className={`w-full rounded border px-2 py-1 text-xs ${
                               isSignificantDiff
-                                ? 'border-amber-400 bg-amber-50/40 text-slate-900'
-                                : 'border-slate-200 bg-white text-slate-700'
+                                ? 'border-amber-400 bg-amber-50/40 text-td-ink'
+                                : 'border-td-border bg-white text-td-body'
                             }`}
                           />
                         ) : (
-                          <span className="text-slate-600">{r.note}</span>
+                          <span className="text-td-muted">{r.note}</span>
                         )}
                       </td>
                     </tr>
@@ -1716,32 +1716,32 @@ export function BudgetSheetsBuilder({
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
+                <tr className="border-t-2 border-td-border-strong bg-td-line font-bold text-td-ink">
                   <td
                     colSpan={3}
-                    className="border-r border-slate-200 px-3 py-2.5 text-right"
+                    className="border-r border-td-border px-3 py-2.5 text-right"
                   >
                     差異分析總計（共 {rows.length} 項次）：
                   </td>
-                  <td className="border-r border-slate-200 px-2.5 py-2.5 text-right font-mono tabular-nums">
+                  <td className="border-r border-td-border px-2.5 py-2.5 text-right font-mono tabular-nums">
                     NT$ {totalPrevApproved.toLocaleString()}
                   </td>
-                  <td className="border-r border-slate-200 px-2.5 py-2.5 text-right font-mono tabular-nums">
+                  <td className="border-r border-td-border px-2.5 py-2.5 text-right font-mono tabular-nums">
                     NT$ {totalPrevActual.toLocaleString()}
                   </td>
-                  <td className="border-r border-slate-200 px-2 py-2.5 text-right font-mono tabular-nums">
+                  <td className="border-r border-td-border px-2 py-2.5 text-right font-mono tabular-nums">
                     {totalPrevApproved > 0
                       ? `${((totalPrevActual / totalPrevApproved) * 100).toFixed(1)}%`
                       : '—'}
                   </td>
-                  <td className="border-r border-slate-200 bg-blue-100/60 px-2.5 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark">
+                  <td className="border-r border-td-border bg-blue-100/60 px-2.5 py-2.5 text-right font-mono text-sm tabular-nums text-td-blue-dark">
                     NT$ {totalAnnualBudget.toLocaleString()}
                   </td>
-                  <td className="border-r border-slate-200 px-2.5 py-2.5 text-right font-mono tabular-nums">
+                  <td className="border-r border-td-border px-2.5 py-2.5 text-right font-mono tabular-nums">
                     {totalAnnualBudget - totalPrevActual > 0 ? '+' : ''}
                     {(totalAnnualBudget - totalPrevActual).toLocaleString()}
                   </td>
-                  <td className="border-r border-slate-200 px-2 py-2.5 text-right font-mono tabular-nums">
+                  <td className="border-r border-td-border px-2 py-2.5 text-right font-mono tabular-nums">
                     {totalPrevActual > 0
                       ? `${(((totalAnnualBudget - totalPrevActual) / totalPrevActual) * 100).toFixed(1)}%`
                       : '—'}
@@ -1755,7 +1755,7 @@ export function BudgetSheetsBuilder({
 
         {/* 編輯模式的底下：可新增科目與儲存按鈕區 */}
         {viewMode === 'edit' ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-blue-300 bg-blue-50/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-blue-300 bg-td-blue-light/40 p-4">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -1764,7 +1764,7 @@ export function BudgetSheetsBuilder({
               >
                 ➕ 在底下新增預算科目項次
               </button>
-              <span className="text-xs text-slate-600">
+              <span className="text-xs text-td-muted">
                 可點擊新增科目，或用滑鼠按住任一項次左側「⠿」上下拖拉調整項次順序。
               </span>
             </div>
@@ -1773,7 +1773,7 @@ export function BudgetSheetsBuilder({
               <button
                 type="button"
                 onClick={() => setViewMode('preview')}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-td-border-strong bg-white px-4 py-2 text-xs font-semibold text-td-body hover:bg-td-line"
               >
                 切換回預覽模式
               </button>
@@ -1781,7 +1781,7 @@ export function BudgetSheetsBuilder({
                 type="button"
                 onClick={handleSaveSheet}
                 disabled={saving}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-td-blue px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-td-blue-hover disabled:opacity-50"
               >
                 {saving
                   ? '儲存寫入中…'
@@ -1794,7 +1794,7 @@ export function BudgetSheetsBuilder({
             <button
               type="button"
               onClick={() => setViewMode('edit')}
-              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+              className="rounded-lg bg-td-blue px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-td-blue-hover"
             >
               進入編輯模式（新增科目／滑鼠拖拉調整項次／更動編號格式）
             </button>

@@ -46,7 +46,7 @@ export function StageTestingAnd104Banner({
         </div>
 
         {expandedStages && (
-          <div className="mt-2.5 grid gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-2.5 grid gap-2 border-t border-td-line pt-2.5 sm:grid-cols-2 lg:grid-cols-5">
             {DEV_PERSONAS.map((p) => {
               const isCurrent = currentEmployeeCode === p.employeeCode;
               return (
@@ -56,12 +56,12 @@ export function StageTestingAnd104Banner({
                   className={`flex flex-col justify-between rounded-md border p-2.5 text-xs transition ${
                     isCurrent
                       ? 'border-td-blue bg-td-blue-light/60 ring-1 ring-td-blue/30'
-                      : 'border-td-border bg-white hover:border-[#94A3B8] hover:bg-slate-50'
+                      : 'border-td-border bg-white hover:border-td-hover hover:bg-td-subtle'
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-1">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
+                      <span className="rounded bg-td-line px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
                         {p.stageBadge}
                       </span>
                       {isCurrent && (

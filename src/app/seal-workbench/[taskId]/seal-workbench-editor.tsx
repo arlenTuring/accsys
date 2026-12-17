@@ -437,7 +437,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                           className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                             idx === activeAttIndex
                               ? 'bg-td-blue text-white'
-                              : 'bg-[#F8FAFC] text-td-muted hover:text-td-blue-dark'
+                              : 'bg-td-subtle text-td-muted hover:text-td-blue-dark'
                           }`}
                         >
                           附件 {idx + 1}：{att.fileName}（{faceCnt} 顆章
@@ -464,7 +464,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                         className={`rounded px-2 py-0.5 font-mono text-xs transition ${
                           activePageIndex === p.pageIndex
                             ? 'bg-td-blue text-white font-semibold'
-                            : 'bg-slate-100 text-td-muted hover:text-td-blue-dark'
+                            : 'bg-td-line text-td-muted hover:text-td-blue-dark'
                         }`}
                       >
                         第 {p.pageIndex + 1} 頁
@@ -493,16 +493,16 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                       onClick={() => setActivePageIndex(pg.pageIndex)}
                       className="mx-auto max-w-3xl space-y-1.5"
                     >
-                      <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+                      <div className="flex items-center justify-between text-xs text-td-muted px-1">
                         <span className="font-semibold">
                           第 {pg.pageIndex + 1} / {activePages.length} 頁
                           {activePageIndex === pg.pageIndex && (
-                            <span className="ml-2 rounded bg-td-blue px-1.5 py-0.5 text-[10px] text-white">
+                            <span className="ml-2 rounded bg-td-blue px-1.5 py-0.5 text-xs text-white">
                               目前選取頁
                             </span>
                           )}
                         </span>
-                        <span className="font-mono text-[11px]">
+                        <span className="font-mono text-xs">
                           紙張尺寸 {Math.round(pg.widthMm)} × {Math.round(pg.heightMm)} mm
                         </span>
                       </div>
@@ -512,7 +512,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                           if (el) pageRefs.current.set(pg.pageIndex, el);
                           else pageRefs.current.delete(pg.pageIndex);
                         }}
-                        className="relative select-none overflow-hidden rounded border border-slate-300 bg-white shadow-lg"
+                        className="relative select-none overflow-hidden rounded border border-td-border-strong bg-white shadow-lg"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -602,13 +602,13 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                                   />
                                 )
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center bg-red-50/70 text-[10px] font-bold text-red-700">
+                                <div className="flex h-full w-full items-center justify-center bg-red-50/70 text-xs font-bold text-red-700">
                                   {box.sealName}
                                 </div>
                               )}
 
                               <span
-                                className={`pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100 ${
+                                className={`pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100 ${
                                   nearLeftEdge
                                     ? 'left-0'
                                     : nearRightEdge
@@ -669,7 +669,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                       {detail.requestedSealLabels.map((lbl) => (
                         <span
                           key={lbl}
-                          className="rounded border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-td-blue-dark"
+                          className="rounded border border-td-border bg-td-subtle px-2 py-0.5 text-xs font-medium text-td-blue-dark"
                         >
                           {lbl}
                         </span>
@@ -686,7 +686,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                 <h2 className="text-sm font-semibold text-td-blue-dark">
                   點選新增公司印鑑（第 {activePageIndex + 1} 頁）
                 </h2>
-                <span className="text-[11px] text-td-muted">1:1 比例</span>
+                <span className="text-xs text-td-muted">1:1 比例</span>
               </div>
 
               {detail.sealsCatalog.length === 0 ? (
@@ -713,7 +713,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                       <span className="line-clamp-1 text-xs font-semibold text-td-blue-dark">
                         + {seal.name}
                       </span>
-                      <span className="font-mono text-[10px] text-td-muted">
+                      <span className="font-mono text-xs text-td-muted">
                         {seal.widthMm}×{seal.heightMm}mm
                       </span>
                     </button>
@@ -723,7 +723,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
 
               {/* Cross-page perforation toggle */}
               {activeAtt && activeDraft && (
-                <div className="rounded-lg border border-td-border bg-[#F8FAFC] p-3 space-y-2">
+                <div className="rounded-lg border border-td-border bg-td-subtle p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2 text-xs font-semibold text-td-blue-dark cursor-pointer">
                       <input
@@ -846,7 +846,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                             };
                           });
                         }}
-                        className="btn-secondary shrink-0 !px-2 !py-1.5 text-[11px]"
+                        className="btn-secondary shrink-0 !px-2 !py-1.5 text-xs"
                       >
                         重設位置
                       </button>
@@ -891,7 +891,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                   placeholder="搜尋並加選其他公司同仁（如財會、法務）…"
                   className="w-full rounded border border-td-border px-2.5 py-1.5 text-base md:text-xs"
                 />
-                <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-td-border bg-[#F8FAFC] p-1.5">
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-td-border bg-td-subtle p-1.5">
                   {filteredColleagues.map((c) => {
                     const checked = recipientIds.includes(c.id);
                     return (
@@ -948,7 +948,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
                     {extraRecipients.map((r, idx) => (
                       <span
                         key={`${r.email}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px]"
+                        className="inline-flex items-center gap-1 rounded border border-td-border bg-td-subtle px-2 py-0.5 text-xs"
                       >
                         <span>
                           {r.name} ({r.email})
@@ -989,7 +989,7 @@ export function SealWorkbenchEditor({ detail }: { detail: WorkbenchTaskDetail })
               </label>
 
               {detail.latestEditionNumber > 0 && (
-                <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-4 text-amber-900">
+                <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-4 text-amber-900">
                   送出將新增 v{nextEdition}，舊版次保留。
                 </p>
               )}

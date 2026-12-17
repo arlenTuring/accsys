@@ -45,7 +45,7 @@ export function RegulationFilesList({
       <h2 className="text-sm font-bold text-td-blue-dark">規章附件與原始表單下載</h2>
       <ul className="grid gap-2 sm:grid-cols-2">
         {driveUrl && (
-          <li className="flex items-center justify-between rounded-lg border border-td-border bg-slate-50 px-3.5 py-2.5 text-sm">
+          <li className="flex items-center justify-between rounded-lg border border-td-border bg-td-subtle px-3.5 py-2.5 text-sm">
             <div className="truncate pr-2">
               <span className="font-semibold text-td-blue-dark">
                 {driveFileName || `${regulationTitle}.pdf`}
@@ -68,7 +68,7 @@ export function RegulationFilesList({
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-td-border bg-white px-3.5 py-2.5 text-sm"
           >
             <div className="min-w-0 flex-1 truncate pr-2">
-              <span className="font-medium text-slate-800">{f.fileName}</span>
+              <span className="font-medium text-td-ink">{f.fileName}</span>
               <span className="ml-2 text-xs text-td-muted">
                 ({Math.max(1, Math.round(f.fileSizeBytes / 1024))} KB)
               </span>

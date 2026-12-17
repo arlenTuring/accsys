@@ -13,14 +13,14 @@ import { WithdrawButton } from './withdraw-button';
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2">
+    <div className="rounded-md border border-td-border/80 bg-[#FAFBFD] px-3 py-2">
       <dt className="text-xs font-semibold text-td-muted">{label}</dt>
       <dd className="mt-1 text-sm text-td-blue-dark">{children}</dd>
     </div>
   );
 }
 
-const th = 'border border-td-border bg-[#F8FAFC] px-2.5 py-2 text-xs font-semibold text-td-blue-dark';
+const th = 'border border-td-border bg-td-subtle px-2.5 py-2 text-xs font-semibold text-td-blue-dark';
 const td = 'border border-td-border px-2.5 py-2 text-sm text-td-blue-dark';
 
 export default async function RequestDetailPage({
@@ -99,7 +99,7 @@ export default async function RequestDetailPage({
       </section>
 
       <section className="card">
-        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+        <div className="mb-3 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
           <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
             請購單摘要資訊
           </h2>
@@ -121,7 +121,7 @@ export default async function RequestDetailPage({
       </section>
 
       <section className="card">
-        <div className="mb-3 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+        <div className="mb-3 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
           <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
             請購項目明細
           </h2>
@@ -163,7 +163,7 @@ export default async function RequestDetailPage({
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-[#F8FAFC]">
+              <tr className="bg-td-subtle">
                 <td colSpan={6} className={`${td} text-right font-semibold`}>
                   請購總計
                 </td>

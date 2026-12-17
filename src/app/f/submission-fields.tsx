@@ -201,17 +201,17 @@ function TravelCostGroupedView({
                   <th
                     key={sec.key}
                     colSpan={Math.max(1, sec.tagGroups.length)}
-                    className="border border-[#CBD5E1] border-r-2 border-r-[#94A3B8]/60 px-2.5 py-1.5 text-center whitespace-nowrap"
+                    className="border border-td-border-strong border-r-2 border-r-[#94A3B8]/60 px-2.5 py-1.5 text-center whitespace-nowrap"
                   >
                     <span className="font-bold">{sec.label}</span>
-                    <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                    <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                       NT$ {amountText(sec.subtotalNumber)}
                     </span>
                   </th>
                 ))}
                 <th
                   rowSpan={2}
-                  className="border border-[#CBD5E1] bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                  className="border border-td-border-strong bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
                 >
                   報支總額 (NT$)
                 </th>
@@ -223,7 +223,7 @@ function TravelCostGroupedView({
                     return (
                       <th
                         key={g.category}
-                        className={`border border-[#CBD5E1] ${
+                        className={`border border-td-border-strong ${
                           isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
                         } px-2.5 py-1.5 text-center whitespace-nowrap`}
                       >
@@ -242,7 +242,7 @@ function TravelCostGroupedView({
                     return (
                       <td
                         key={g.category}
-                        className={`border border-[#CBD5E1] ${
+                        className={`border border-td-border-strong ${
                           isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
                         } px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
                           g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-td-muted'
@@ -253,7 +253,7 @@ function TravelCostGroupedView({
                     );
                   })
                 )}
-                <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                <td className="border border-td-border-strong bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                   NT$ {amountText(totalNum)}
                 </td>
               </tr>
@@ -282,10 +282,10 @@ function TravelCostGroupedView({
               key={section.key}
               className="rounded-lg border border-td-border bg-white overflow-hidden break-inside-avoid"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-border/80 bg-td-subtle px-3.5 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-td-blue-dark">{section.label}</span>
-                  <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-[11px] font-semibold text-td-blue tabular-nums">
+                  <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-xs font-semibold text-td-blue tabular-nums">
                     {section.entries.length} 筆
                   </span>
                   <div className="flex flex-wrap items-center gap-1">
@@ -294,7 +294,7 @@ function TravelCostGroupedView({
                       .map((tg) => (
                         <span
                           key={tg.category}
-                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${tg.meta.badgeCls}`}
                         >
                           <span>{tg.category}</span>
                           <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
@@ -313,7 +313,7 @@ function TravelCostGroupedView({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] print:min-w-0 border-collapse text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-xs text-td-muted">
+                    <tr className="bg-td-subtle text-xs text-td-muted">
                       <th className="w-9 border-b border-r border-td-border px-2 py-1.5 text-center font-semibold">#</th>
                       <th className="w-24 border-b border-r border-td-border px-2.5 py-1.5 text-center font-semibold whitespace-nowrap">項目</th>
                       <th className="w-28 border-b border-r border-td-border px-2.5 py-1.5 text-left font-semibold">日期</th>
@@ -396,7 +396,7 @@ function TravelCostGroupedView({
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-slate-50 font-semibold">
+                    <tr className="bg-td-subtle font-semibold">
                       <td
                         colSpan={7 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
                         className="border-t border-r border-td-border px-3 py-1.5 text-right text-xs text-td-muted"
@@ -469,7 +469,7 @@ function TableView({
     <div className="overflow-x-auto">
       <table className="w-full min-w-max border-collapse text-sm">
         <thead>
-          <tr className="bg-slate-50 text-xs text-td-muted">
+          <tr className="bg-td-subtle text-xs text-td-muted">
             <th className="w-10 border border-td-border px-2.5 py-2 text-center font-semibold whitespace-nowrap">#</th>
             {displayCols.map((c) => (
               <th
@@ -499,7 +499,7 @@ function TableView({
             </tr>
           ))}
           {totalIndex >= 0 && (
-            <tr className="bg-slate-50 font-semibold">
+            <tr className="bg-td-subtle font-semibold">
               <td colSpan={totalIndex + 1} className="border border-td-border px-3 py-2 text-right whitespace-nowrap">
                 合計
               </td>
@@ -538,7 +538,7 @@ export function SubmissionFields({
         return (
           <section key={section.id} className="card">
             {section.title && (
-              <div className="mb-3.5 border-b border-slate-100 pb-2 print:mb-1.5 print:pb-1">
+              <div className="mb-3.5 border-b border-td-line pb-2 print:mb-1.5 print:pb-1">
                 <h2 className="border-l-[3px] border-td-blue pl-2.5 text-sm font-semibold text-td-blue-dark print:text-xs">
                   {section.title}
                 </h2>
@@ -551,7 +551,7 @@ export function SubmissionFields({
                   className={`${SPAN[f.type === 'table' ? 4 : f.width]} ${
                     f.type === 'table'
                       ? 'pt-1'
-                      : 'rounded-md border border-slate-200/80 bg-[#FAFBFD] px-3 py-2'
+                      : 'rounded-md border border-td-border/80 bg-[#FAFBFD] px-3 py-2'
                   }`}
                 >
                   <dt className="text-xs font-semibold text-td-muted">{f.label}</dt>

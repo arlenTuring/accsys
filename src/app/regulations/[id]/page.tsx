@@ -82,31 +82,31 @@ export default async function RegulationDetailPage({
           <h1 className="text-2xl font-bold text-td-blue-dark">{reg.title}</h1>
 
           <dl className="grid gap-3 pt-2 text-xs text-td-muted sm:grid-cols-4">
-            <div className="rounded-lg bg-slate-50 p-2.5">
-              <dt className="font-medium text-slate-500">規章版次</dt>
-              <dd className="mt-0.5 font-semibold text-slate-800">v{reg.versionLabel}</dd>
+            <div className="rounded-lg bg-td-subtle p-2.5">
+              <dt className="font-medium text-td-muted">規章版次</dt>
+              <dd className="mt-0.5 font-semibold text-td-ink">v{reg.versionLabel}</dd>
             </div>
-            <div className="rounded-lg bg-slate-50 p-2.5">
-              <dt className="font-medium text-slate-500">核定／生效日期</dt>
-              <dd className="mt-0.5 font-semibold text-slate-800">{reg.effectiveDate || '—'}</dd>
+            <div className="rounded-lg bg-td-subtle p-2.5">
+              <dt className="font-medium text-td-muted">核定／生效日期</dt>
+              <dd className="mt-0.5 font-semibold text-td-ink">{reg.effectiveDate || '—'}</dd>
             </div>
-            <div className="rounded-lg bg-slate-50 p-2.5">
-              <dt className="font-medium text-slate-500">制定／權責單位</dt>
-              <dd className="mt-0.5 font-semibold text-slate-800">{reg.ownerDepartment}</dd>
+            <div className="rounded-lg bg-td-subtle p-2.5">
+              <dt className="font-medium text-td-muted">制定／權責單位</dt>
+              <dd className="mt-0.5 font-semibold text-td-ink">{reg.ownerDepartment}</dd>
             </div>
-            <div className="rounded-lg bg-slate-50 p-2.5">
-              <dt className="font-medium text-slate-500">核決層級</dt>
-              <dd className="mt-0.5 font-semibold text-slate-800">{reg.approverTitle}</dd>
+            <div className="rounded-lg bg-td-subtle p-2.5">
+              <dt className="font-medium text-td-muted">核決層級</dt>
+              <dd className="mt-0.5 font-semibold text-td-ink">{reg.approverTitle}</dd>
             </div>
           </dl>
         </header>
 
         {reg.summary && (
-          <section className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+          <section className="rounded-xl border border-blue-100 bg-td-blue-light/50 p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-td-blue-dark">
               重點摘要
             </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{reg.summary}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-td-body">{reg.summary}</p>
           </section>
         )}
 
@@ -119,7 +119,7 @@ export default async function RegulationDetailPage({
               {reg.relatedForms.map((f) => (
                 <span
                   key={f}
-                  className="inline-flex items-center rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-1 text-xs font-semibold text-td-blue-dark"
+                  className="inline-flex items-center rounded-lg border border-blue-200 bg-td-blue-light/70 px-3 py-1 text-xs font-semibold text-td-blue-dark"
                 >
                   {f}
                 </span>
@@ -132,7 +132,7 @@ export default async function RegulationDetailPage({
           <h2 className="text-xs font-bold uppercase tracking-wider text-td-muted">
             規章條文全文
           </h2>
-          <div className="rounded-xl border border-slate-200 bg-white p-5 font-sans text-sm leading-7 text-slate-800 whitespace-pre-wrap">
+          <div className="rounded-xl border border-td-border bg-white p-5 font-sans text-sm leading-7 text-td-ink whitespace-pre-wrap">
             {reg.body}
           </div>
         </section>

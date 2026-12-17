@@ -452,13 +452,13 @@ export function buildBudgetAnalysisEmailHtml(
     .join('');
 
   const summaryBlockHtml = summary
-    ? `<div style="margin:14px 0;background:#f8fafc;border:1px solid #cbd5e1;border-left:5px solid #0284c7;border-radius:8px;padding:12px 16px;">
+    ? `<div style="margin:14px 0;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 16px;">
         <div style="font-size:12px;font-weight:800;color:#0369a1;margin-bottom:6px;">📝 財會總體預算分析結論</div>
         <div style="font-size:13px;line-height:1.65;color:#1e293b;white-space:pre-line;">${escapeHtml(summary)}</div>
       </div>`
     : '';
 
-  return `<div style="margin:16px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans TC',sans-serif;">
+  return `<div style="margin:16px 0;font-family:'Noto Sans TC',system-ui,sans-serif;">
     <div style="background:#0f2942;color:#ffffff;padding:16px 20px;border-radius:12px 12px 0 0;">
       <div style="font-size:11px;color:#93c5fd;font-weight:700;margin-bottom:4px;">
         TURING DRIVE ACCSYS｜${fy} 年度預算執行率與當前預算差異分析報告（共產出 ${input.sections.length} 份圖表報告）

@@ -28,10 +28,10 @@ export function CreateSurveyForm() {
 
   return (
     <section className="card max-w-lg space-y-3">
-      <label className="block text-sm font-medium text-slate-800">
+      <label className="block text-sm font-medium text-td-ink">
         問卷標題
         <input
-          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-lg border border-td-border-strong px-3 py-2 text-sm"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={200}

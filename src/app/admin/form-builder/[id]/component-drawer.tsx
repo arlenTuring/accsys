@@ -49,7 +49,7 @@ export function ComponentDrawer({
         <div className="flex w-24 shrink-0 flex-col justify-between overflow-hidden">
           <div>
             <p className="text-sm font-semibold leading-4 text-td-blue-dark">元件庫</p>
-            <p className="mt-0.5 text-[11px] leading-4 text-td-muted">點一下加到選取位置，或拖曳到表單</p>
+            <p className="mt-0.5 text-xs leading-4 text-td-muted">點一下加到選取位置，或拖曳到表單</p>
           </div>
           <button type="button" onClick={() => setOpen(false)} aria-expanded className="self-start text-xs font-semibold text-td-blue hover:underline">
             ▾ 收合

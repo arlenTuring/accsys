@@ -63,7 +63,7 @@ function highlightMatch(text: string, query: string) {
   return (
     <>
       {before}
-      <mark className="rounded bg-amber-200/80 px-0.5 font-bold text-slate-900">
+      <mark className="rounded bg-amber-200/80 px-0.5 font-bold text-td-ink">
         {match}
       </mark>
       {after}
@@ -206,12 +206,12 @@ export function MultiSelectFilter({
           if (!open) setOpen(true);
           headerInputRef.current?.focus();
         }}
-        className={`mt-1.5 flex w-full cursor-text items-center justify-between gap-1 rounded-md border px-2 py-1 text-left text-[11px] font-normal transition ${
+        className={`mt-1.5 flex w-full cursor-text items-center justify-between gap-1 rounded-md border px-2 py-1 text-left text-xs font-normal transition ${
           isFiltered
-            ? 'border-td-blue bg-blue-50/70 text-td-blue-dark ring-1 ring-td-blue/30'
+            ? 'border-td-blue bg-td-blue-light/70 text-td-blue-dark ring-1 ring-td-blue/30'
             : open
-            ? 'border-td-blue bg-white text-slate-800 ring-1 ring-td-blue/25'
-            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+            ? 'border-td-blue bg-white text-td-ink ring-1 ring-td-blue/25'
+            : 'border-td-border bg-white text-td-body hover:border-td-border-strong'
         } ${className ?? ''}`}
       >
         <input
@@ -231,17 +231,17 @@ export function MultiSelectFilter({
             }
           }}
           placeholder={selected.length > 0 ? `已選：${summaryText}` : placeholder}
-          className={`w-full min-w-0 bg-transparent text-[11px] focus:outline-none ${
+          className={`w-full min-w-0 bg-transparent text-xs focus:outline-none ${
             selected.length > 0 && !keyword
               ? 'placeholder:font-semibold placeholder:text-td-blue-dark'
-              : 'placeholder:text-slate-500'
+              : 'placeholder:text-td-faint'
           } ${inputClassName ?? ''}`}
         />
         <span className="flex shrink-0 items-center gap-1">
           {selected.length > 0 && (
             <span
               title={`已勾選 ${selected.length} 項`}
-              className="rounded-full bg-td-blue px-1.5 py-0.2 text-[10px] font-bold text-white"
+              className="rounded-full bg-td-blue px-1.5 py-0.2 text-xs font-bold text-white"
             >
               {selected.length}
             </span>
@@ -254,7 +254,7 @@ export function MultiSelectFilter({
                 e.stopPropagation();
                 clearAll();
               }}
-              className="rounded px-0.5 text-[11px] font-bold text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              className="rounded px-0.5 text-xs font-bold text-td-muted hover:bg-slate-200/70 hover:text-td-body"
             >
               ×
             </button>
@@ -267,7 +267,7 @@ export function MultiSelectFilter({
               e.stopPropagation();
               setOpen((v) => !v);
             }}
-            className="text-[10px] text-slate-400 hover:text-slate-600"
+            className="text-xs text-td-muted hover:text-td-muted"
           >
             ▾
           </button>
@@ -286,10 +286,10 @@ export function MultiSelectFilter({
               minWidth: coords.width,
               maxWidth: 320,
             }}
-            className="z-50 overflow-hidden rounded-xl border border-slate-200 bg-white text-xs shadow-xl"
+            className="z-50 overflow-hidden rounded-xl border border-td-border bg-white text-xs shadow-xl"
           >
             {/* 頂部即時關鍵字輸入與全選／清除 */}
-            <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/90 p-2">
+            <div className="space-y-1.5 border-b border-td-line bg-td-subtle/90 p-2">
               <div className="relative flex items-center">
                 <input
                   type="text"
@@ -302,13 +302,13 @@ export function MultiSelectFilter({
                     }
                   }}
                   placeholder="輸入文字即時過濾選項與下方清單..."
-                  className="w-full rounded-md border border-slate-200 bg-white py-1 pl-2 pr-6 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-td-blue focus:outline-none"
+                  className="w-full rounded-md border border-td-border bg-white py-1 pl-2 pr-6 text-xs text-td-ink placeholder:text-td-faint focus:border-td-blue focus:outline-none"
                 />
                 {keyword && (
                   <button
                     type="button"
                     onClick={() => setKeyword('')}
-                    className="absolute right-1.5 text-xs font-bold text-slate-400 hover:text-slate-600"
+                    className="absolute right-1.5 text-xs font-bold text-td-muted hover:text-td-muted"
                     title="清除輸入文字"
                   >
                     ×
@@ -322,7 +322,7 @@ export function MultiSelectFilter({
                   {selected.map((val) => (
                     <span
                       key={val}
-                      className="inline-flex items-center gap-1 rounded-full bg-blue-100/90 px-2 py-0.5 text-[10px] font-semibold text-td-blue-dark"
+                      className="inline-flex items-center gap-1 rounded-full bg-blue-100/90 px-2 py-0.5 text-xs font-semibold text-td-blue-dark"
                     >
                       <span className="max-w-[110px] truncate">
                         {labelByValue.get(val) ?? val}
@@ -339,8 +339,8 @@ export function MultiSelectFilter({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-slate-500">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-td-muted">
                   符合 {filteredOptions.length} 項 · 已選 {selected.length} 項
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -348,14 +348,14 @@ export function MultiSelectFilter({
                     type="button"
                     onClick={selectAllFiltered}
                     disabled={filteredOptions.length === 0}
-                    className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    className="rounded border border-td-border bg-white px-1.5 py-0.5 font-semibold text-td-body hover:bg-td-line disabled:opacity-40"
                   >
                     {keyword.trim() ? `全選符合 (${filteredOptions.length})` : '全選'}
                   </button>
                   <button
                     type="button"
                     onClick={clearAll}
-                    className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-slate-600 hover:bg-slate-100"
+                    className="rounded border border-td-border bg-white px-1.5 py-0.5 text-td-muted hover:bg-td-line"
                   >
                     清除
                   </button>
@@ -366,7 +366,7 @@ export function MultiSelectFilter({
             {/* 核取方塊清單（隨輸入文字逐步更新） */}
             <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
               {filteredOptions.length === 0 ? (
-                <div className="py-3 text-center text-[11px] text-slate-400">
+                <div className="py-3 text-center text-xs text-td-muted">
                   無符合「{keyword}」的選項
                 </div>
               ) : (
@@ -377,15 +377,15 @@ export function MultiSelectFilter({
                       key={opt.value}
                       className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition ${
                         checked
-                          ? 'bg-blue-50/80 font-semibold text-td-blue-dark'
-                          : 'text-slate-700 hover:bg-slate-50'
+                          ? 'bg-td-blue-light/80 font-semibold text-td-blue-dark'
+                          : 'text-td-body hover:bg-td-subtle'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleValue(opt.value)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-td-blue"
+                        className="h-3.5 w-3.5 rounded border-td-border-strong text-td-blue"
                       />
                       <span className="truncate">
                         {highlightMatch(opt.label, keyword)}

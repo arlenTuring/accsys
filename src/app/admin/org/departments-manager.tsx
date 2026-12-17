@@ -226,9 +226,9 @@ export function DepartmentsManager({ data }: { data: OrgDirectory }) {
                     </span>
                   )}
                   {depth > 0 && <span className="text-td-muted">└</span>}
-                  <span className={`font-semibold ${d.active ? 'text-td-blue-dark' : 'text-slate-400 line-through'}`}>{d.name}</span>
+                  <span className={`font-semibold ${d.active ? 'text-td-blue-dark' : 'text-td-muted line-through'}`}>{d.name}</span>
                   <span className="mono-case text-xs">{d.code}</span>
-                  {level && <span className="badge bg-slate-100 text-slate-700">{level.name}</span>}
+                  {level && <span className="badge bg-td-line text-td-body">{level.name}</span>}
                   {!d.active && <span className="badge-withdrawn">已停用</span>}
                   <InUseNote forms={inUse.departments[d.id]} />
                 </span>

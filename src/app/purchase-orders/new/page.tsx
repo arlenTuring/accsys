@@ -41,7 +41,7 @@ export default async function NewPurchaseOrderPage({
   return (
     <main className="page-shell-narrow">
       <h1 className="mb-2 text-2xl font-bold">新增採購單</h1>
-      <p className="mb-6 font-mono text-gray-600">{selected.caseNumber}</p>
+      <p className="mb-6 font-mono text-td-muted">{selected.caseNumber}</p>
       <PurchaseOrderForm
         purchaseRequestId={selected.id}
         items={selected.items}

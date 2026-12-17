@@ -65,7 +65,7 @@ export default async function NewExpenseRequestPage({
   return (
     <main className="page-shell-narrow">
       <h1 className="mb-2 text-2xl font-bold">新增費用申請單</h1>
-      <p className="mb-6 font-mono text-gray-600">{selected.caseNumber}</p>
+      <p className="mb-6 font-mono text-td-muted">{selected.caseNumber}</p>
       <ExpenseRequestForm
         purchaseOrderId={selected.id}
         sourceItems={selected.sourceItems}

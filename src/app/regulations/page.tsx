@@ -84,7 +84,7 @@ export default async function RegulationsPage({
               name="q"
               defaultValue={query}
               placeholder={t.regulationsPage.searchPlaceholder}
-              className="h-9 min-w-[16rem] flex-1 rounded-md border border-[#CBD5E1] px-3 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+              className="h-9 min-w-[16rem] flex-1 rounded-md border border-td-border-strong px-3 text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
             />
             <button type="submit" className="btn-primary text-xs">
               {t.regulationsPage.searchBtn}
@@ -102,11 +102,11 @@ export default async function RegulationsPage({
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
                 activeCat === 'all'
                   ? 'border-td-blue bg-td-blue-light text-td-blue'
-                  : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                  : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
               }`}
             >
               {t.regulationsPage.allCategories}
-              <span className="font-mono text-[11px] text-td-muted">
+              <span className="font-mono text-xs text-td-muted">
                 ({allPublished.length})
               </span>
             </Link>
@@ -123,11 +123,11 @@ export default async function RegulationsPage({
                   className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
                     isActive
                       ? 'border-td-blue bg-td-blue-light text-td-blue'
-                      : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                      : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
                   }`}
                 >
                   {tr(cat.label)}
-                  <span className="font-mono text-[11px] text-td-muted">({count})</span>
+                  <span className="font-mono text-xs text-td-muted">({count})</span>
                 </Link>
               );
             })}
@@ -159,7 +159,7 @@ export default async function RegulationsPage({
                   {items.map((reg) => (
                     <li
                       key={reg.id}
-                      className="card flex flex-col justify-between gap-3 !p-4 transition hover:border-[#94A3B8]"
+                      className="card flex flex-col justify-between gap-3 !p-4 transition hover:border-td-hover"
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -193,7 +193,7 @@ export default async function RegulationsPage({
                         </p>
                       </div>
 
-                      <div className="space-y-2.5 border-t border-slate-100 pt-3">
+                      <div className="space-y-2.5 border-t border-td-line pt-3">
                         {reg.relatedForms && reg.relatedForms.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-medium text-td-muted">
@@ -202,7 +202,7 @@ export default async function RegulationsPage({
                             {reg.relatedForms.map((f) => (
                               <span
                                 key={f}
-                                className="rounded border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-xs font-medium text-td-blue-dark"
+                                className="rounded border border-td-border bg-td-subtle px-2 py-0.5 text-xs font-medium text-td-blue-dark"
                               >
                                 {tr(f)}
                               </span>

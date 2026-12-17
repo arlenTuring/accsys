@@ -53,7 +53,7 @@ function CompactStepProgress({
               : tr('已完成')}
         </span>
       </div>
-      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
+      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-td-line">
         <div
           className={`h-full rounded-full ${
             returnedStep
@@ -126,7 +126,7 @@ function TrackingDetailDrawer({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {totalCount > 1 && activeIdx >= 0 && (
-              <div className="mr-1 inline-flex items-center gap-0.5 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 text-xs">
+              <div className="mr-1 inline-flex items-center gap-0.5 rounded-md border border-td-border-strong bg-td-subtle p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => onStep(-1)}
@@ -136,7 +136,7 @@ function TrackingDetailDrawer({
                 >
                   ↑
                 </button>
-                <span className="px-1 font-mono text-[11px] tabular-nums text-td-muted">
+                <span className="px-1 font-mono text-xs tabular-nums text-td-muted">
                   {activeIdx + 1}/{totalCount}
                 </span>
                 <button
@@ -153,7 +153,7 @@ function TrackingDetailDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1.5 text-td-muted hover:bg-slate-100 hover:text-td-blue-dark"
+              className="rounded-md p-1.5 text-td-muted hover:bg-td-line hover:text-td-blue-dark"
               aria-label="關閉"
             >
               <IconClose className="h-4 w-4" />
@@ -165,19 +165,19 @@ function TrackingDetailDrawer({
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {/* Core Metadata */}
           <dl className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">申請部門 / 申請人</dt>
               <dd className="mt-0.5 text-sm font-semibold text-td-blue-dark">
                 {item.departmentName} · {item.applicantName}
               </dd>
             </div>
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">申請日期</dt>
               <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-td-blue-dark">
                 {item.dateLabel}
               </dd>
             </div>
-            <div className="col-span-2 rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="col-span-2 rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">單據總金額</dt>
               <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-td-blue-dark">
                 {item.totalAmount !== null && item.totalAmount > 0
@@ -188,17 +188,17 @@ function TrackingDetailDrawer({
           </dl>
 
           {loading ? (
-            <div className="rounded-md border border-td-border bg-[#F8FAFC] p-4 text-xs text-td-muted">
+            <div className="rounded-md border border-td-border bg-td-subtle p-4 text-xs text-td-muted">
               正在載入單據欄位明細與簽核軌跡…
             </div>
           ) : (
             <>
               {/* Fields */}
               <div className="overflow-hidden rounded-card border border-td-border bg-white">
-                <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                <div className="border-b border-td-border bg-td-subtle px-3.5 py-2 text-xs font-semibold text-td-muted">
                   單據欄位內文
                 </div>
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-td-line text-xs">
                   {fields
                     .filter((f) => f.label !== '單據總金額')
                     .map((f, idx) => (
@@ -228,13 +228,13 @@ function TrackingDetailDrawer({
                   key={`${tbl.title}-${tIdx}`}
                   className="overflow-hidden rounded-card border border-td-border bg-white"
                 >
-                  <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                  <div className="border-b border-td-border bg-td-subtle px-3.5 py-2 text-xs font-semibold text-td-muted">
                     {tbl.title}（{tbl.rows.length} 筆）
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-td-border bg-[#F8FAFC] text-td-muted">
+                        <tr className="border-b border-td-border bg-td-subtle text-td-muted">
                           <th className="w-8 px-2.5 py-2 text-center font-semibold">#</th>
                           {tbl.headers.map((h, hIdx) => (
                             <th
@@ -248,7 +248,7 @@ function TrackingDetailDrawer({
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-td-line">
                         {tbl.rows.map((row, rIdx) => (
                           <tr key={rIdx}>
                             <td className="px-2.5 py-2 text-center font-mono text-td-muted">
@@ -270,7 +270,7 @@ function TrackingDetailDrawer({
                           </tr>
                         ))}
                         {tbl.totalValue && (
-                          <tr className="border-t border-td-border bg-[#F8FAFC] font-semibold text-td-blue-dark">
+                          <tr className="border-t border-td-border bg-td-subtle font-semibold text-td-blue-dark">
                             <td colSpan={tbl.headers.length} className="px-2.5 py-2 text-right">
                               {tbl.totalLabel ?? '合計'}
                             </td>
@@ -287,7 +287,7 @@ function TrackingDetailDrawer({
 
               {/* Approval Audit Trail */}
               <div className="overflow-hidden rounded-card border border-td-border bg-white">
-                <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                <div className="border-b border-td-border bg-td-subtle px-3.5 py-2 text-xs font-semibold text-td-muted">
                   簽核稽核軌跡
                 </div>
                 {steps.length === 0 ? (
@@ -296,7 +296,7 @@ function TrackingDetailDrawer({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-td-border bg-[#F8FAFC] text-left text-td-muted">
+                        <tr className="border-b border-td-border bg-td-subtle text-left text-td-muted">
                           <th className="w-16 px-3 py-2 font-semibold">順序</th>
                           <th className="px-3 py-2 font-semibold">關卡</th>
                           <th className="px-3 py-2 font-semibold">簽核人</th>
@@ -304,7 +304,7 @@ function TrackingDetailDrawer({
                           <th className="px-3 py-2 font-semibold">簽核時間</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-td-line">
                         {steps.map((st) => {
                           const isApproved =
                             st.status === 'approved' || st.status === 'auto_approved';
@@ -345,7 +345,7 @@ function TrackingDetailDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-[#F8FAFC] px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-td-subtle px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:py-3.5">
           <span className="hidden text-xs text-td-muted sm:inline">唯讀稽核模式（↑/↓ 切換單據）</span>
           <span className="text-xs text-td-muted sm:hidden">唯讀稽核模式</span>
           <div className="flex items-center gap-2">
@@ -485,7 +485,7 @@ export function CaseTrackingClientList({
               <article
                 key={`mob-trk-${item.formType}-${item.id}`}
                 onClick={() => void openDetail(item)}
-                className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-slate-50/80 ${
+                className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-td-subtle/80 ${
                   isSelected
                     ? 'border-td-blue ring-1 ring-td-blue/25'
                     : 'border-td-border'
@@ -524,7 +524,7 @@ export function CaseTrackingClientList({
                   </p>
                 </div>
 
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-td-line pt-2.5">
                   <div className="min-w-0 flex-1">
                     <CompactStepProgress
                       progress={item.progress}
@@ -538,7 +538,7 @@ export function CaseTrackingClientList({
                       e.stopPropagation();
                       void openDetail(item);
                     }}
-                    className="inline-flex h-8 shrink-0 items-center rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark active:bg-slate-50"
+                    className="inline-flex h-8 shrink-0 items-center rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-semibold text-td-blue-dark active:bg-td-subtle"
                   >
                     稽核明細
                   </button>
@@ -567,7 +567,7 @@ export function CaseTrackingClientList({
                   }`}
                 >
                   <span>金額</span>
-                  <span className="font-mono text-[10px] leading-none">
+                  <span className="font-mono text-xs leading-none">
                     {sortState?.field === 'amount'
                       ? sortState.dir === 'desc'
                         ? '↓'
@@ -585,7 +585,7 @@ export function CaseTrackingClientList({
                   }`}
                 >
                   <span>申請日期</span>
-                  <span className="font-mono text-[10px] leading-none">
+                  <span className="font-mono text-xs leading-none">
                     {sortState?.field === 'date'
                       ? sortState.dir === 'desc'
                         ? '↓'
@@ -671,7 +671,7 @@ export function CaseTrackingClientList({
                       <button
                         type="button"
                         onClick={() => void openDetail(item)}
-                        className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark hover:bg-slate-50"
+                        className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-semibold text-td-blue-dark hover:bg-td-subtle"
                       >
                         稽核明細
                       </button>
@@ -701,7 +701,7 @@ export function CaseTrackingClientList({
           <span className="md:hidden"> · 點選卡片預覽稽核軌跡</span>
         </span>
 
-        <div className="inline-flex rounded-md border border-[#CBD5E1] bg-white p-0.5">
+        <div className="inline-flex rounded-md border border-td-border-strong bg-white p-0.5">
           <button
             type="button"
             onClick={() => setViewMode('flat')}

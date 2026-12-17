@@ -25,10 +25,10 @@ export function AccsysWordmark({
   className = '',
 }: AccsysWordmarkProps) {
   const sizeClass: Record<NonNullable<AccsysWordmarkProps['size']>, string> = {
-    xs: 'text-[11px] tracking-[0.035em]',
-    sm: 'text-[15.5px] tracking-[0.045em]',
-    md: 'text-[17px] tracking-[0.05em]',
-    lg: 'text-[23px] tracking-[0.055em]',
+    xs: 'text-xs tracking-[0.035em]',
+    sm: 'text-[0.96875rem] tracking-[0.045em]',
+    md: 'text-[1.0625rem] tracking-[0.05em]',
+    lg: 'text-[1.4375rem] tracking-[0.055em]',
   };
 
   if (variant === 'light') {
@@ -43,7 +43,7 @@ export function AccsysWordmark({
 
   return (
     <span
-      className={`inline-block select-none -skew-x-[7deg] bg-gradient-to-r from-[#1D4B8F] via-[#265BA5] to-[#1964C8] bg-clip-text font-sans font-black leading-none text-transparent print:bg-none print:text-[#265BA5] ${sizeClass[size]} ${className}`}
+      className={`inline-block select-none -skew-x-[7deg] bg-gradient-to-r from-td-mark-dark via-td-mark to-td-mark-bright bg-clip-text font-sans font-black leading-none text-transparent print:bg-none print:text-td-mark ${sizeClass[size]} ${className}`}
     >
       ACCSYS
     </span>

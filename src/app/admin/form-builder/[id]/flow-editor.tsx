@@ -226,7 +226,7 @@ export function FlowEditor({
           <span className="block truncate text-xs text-td-blue-dark">{sourceSummary(b.source, org, schema)}</span>
           {issue && <span className="badge-returned mr-1 mt-0.5">{issue}（點擊卡片於右側設定）</span>}
           {b.fallbackFor && <span className="badge mr-1 mt-0.5 bg-amber-100 text-amber-800">升級關卡</span>}
-          {b.onUnresolved === 'skip' && <span className="badge mt-0.5 bg-slate-100 text-slate-700">找不到人時略過</span>}
+          {b.onUnresolved === 'skip' && <span className="badge mt-0.5 bg-td-line text-td-body">找不到人時略過</span>}
         </span>
         {cardTools(b.id)}
       </div>
@@ -269,11 +269,11 @@ export function FlowEditor({
           })}
           <div className={`rounded border bg-white p-2 ${selection?.kind === 'otherwise' && selection.conditionId === b.id ? 'border-td-blue ring-1 ring-td-blue' : 'border-td-border'}`}>
             <button type="button" className="w-full text-left" onClick={() => setSelection({ kind: 'otherwise', conditionId: b.id })}>
-              <span className="text-xs font-semibold text-slate-600">例外條件</span>
+              <span className="text-xs font-semibold text-td-muted">例外條件</span>
               <span className="ml-2 text-sm font-semibold text-td-blue-dark">{b.otherwise.label}</span>
               <span className="block text-xs text-td-muted">以上條件都不符合時</span>
             </button>
-            <div className="mt-1 border-l-2 border-dashed border-slate-200 pl-3">{renderList(b.otherwise.blocks, { conditionId: b.id, branchId: 'otherwise' })}</div>
+            <div className="mt-1 border-l-2 border-dashed border-td-border pl-3">{renderList(b.otherwise.blocks, { conditionId: b.id, branchId: 'otherwise' })}</div>
           </div>
           <button
             type="button"
@@ -322,9 +322,9 @@ export function FlowEditor({
 
       <div className="card !p-4">
         <div className="mx-auto max-w-2xl">
-          <div className="rounded-full border border-td-border bg-slate-50 px-4 py-1.5 text-center text-sm font-semibold text-td-blue-dark">申請人送出</div>
+          <div className="rounded-full border border-td-border bg-td-subtle px-4 py-1.5 text-center text-sm font-semibold text-td-blue-dark">申請人送出</div>
           {renderList(flow.blocks, null)}
-          <div className="rounded-full border border-td-border bg-slate-50 px-4 py-1.5 text-center text-sm font-semibold text-td-blue-dark">核准完成</div>
+          <div className="rounded-full border border-td-border bg-td-subtle px-4 py-1.5 text-center text-sm font-semibold text-td-blue-dark">核准完成</div>
           <button type="button" className={`${smallBtn} mt-4`} onClick={() => setSelection({ kind: 'options' })}>
             流程選項（系統代簽、沒有關卡時）
           </button>

@@ -54,7 +54,7 @@ function SortHeaderButton({
       } ${active ? 'text-td-blue' : 'text-td-muted'}`}
     >
       <span>{label}</span>
-      <span className="font-mono text-[10px] leading-none">
+      <span className="font-mono text-xs leading-none">
         {active ? (dir === 'desc' ? '↓' : '↑') : '↕'}
       </span>
     </button>
@@ -100,7 +100,7 @@ function InlineStepSummary({
                   : tr('已完成')}
         </span>
       </div>
-      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
+      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-td-line">
         <div
           className={`h-full rounded-full transition-all ${
             returnedStep
@@ -126,7 +126,7 @@ function DrawerVerticalStepper({
   const steps = progress?.steps ?? [];
   if (steps.length === 0) {
     return (
-      <p className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3.5 py-3 text-xs text-td-muted">
+      <p className="rounded-md border border-td-line bg-td-subtle px-3.5 py-3 text-xs text-td-muted">
         {tr('尚無簽核關卡紀錄')}
       </p>
     );
@@ -163,7 +163,7 @@ function DrawerVerticalStepper({
                     ? 'bg-td-blue text-white ring-4 ring-td-blue/15'
                     : step.state === 'returned'
                       ? 'bg-[#FFFBEB] text-[#B45309] ring-1 ring-inset ring-[#FDE68A]'
-                      : 'bg-slate-100 text-td-muted ring-1 ring-inset ring-slate-200'
+                      : 'bg-td-line text-td-muted ring-1 ring-inset ring-td-border'
               }`}
             >
               {step.state === 'done' ? (
@@ -173,7 +173,7 @@ function DrawerVerticalStepper({
               )}
             </span>
 
-            <div className="min-w-0 flex-1 rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="min-w-0 flex-1 rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-td-blue-dark">
                   {tr(step.label)}
@@ -619,7 +619,7 @@ export function ApprovalMasterDetailHub({
                         checked={allSelectableChecked}
                         disabled={Boolean(batchProgress)}
                         onChange={toggleSelectAll}
-                        className="h-4 w-4 rounded border-[#CBD5E1] text-td-blue focus:ring-td-blue/30"
+                        className="h-4 w-4 rounded border-td-border-strong text-td-blue focus:ring-td-blue/30"
                       />
                       <span>
                         {tr('全選批次簽核')} ({selectablePendingKeys.length})
@@ -648,7 +648,7 @@ export function ApprovalMasterDetailHub({
                     <article
                       key={`mob-appr-${item.formType}-${item.id}`}
                       onClick={() => openDrawer({ kind: 'pending', item })}
-                      className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-slate-50/80 ${
+                      className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-td-subtle/80 ${
                         isSelected || isChecked
                           ? 'border-td-blue ring-1 ring-td-blue/25'
                           : 'border-td-border'
@@ -663,7 +663,7 @@ export function ApprovalMasterDetailHub({
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => toggleRowCheck(key)}
                             aria-label={`選取 ${item.caseNumber}`}
-                            className="h-4 w-4 shrink-0 rounded border-[#CBD5E1] text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
+                            className="h-4 w-4 shrink-0 rounded border-td-border-strong text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
                           />
                           <Link
                             href={item.href}
@@ -688,7 +688,7 @@ export function ApprovalMasterDetailHub({
                           <span className="font-semibold text-td-blue-dark">
                             {tr(item.formLabel)}
                           </span>
-                          <span className="text-slate-300">·</span>
+                          <span className="text-td-muted">·</span>
                           <span className="text-td-muted">
                             {item.applicantName}
                             {item.waitingFor ? ` · ${t.approvalsPage.waitingForPrefix(item.waitingFor)}` : ''}
@@ -707,7 +707,7 @@ export function ApprovalMasterDetailHub({
                       </div>
 
                       <div
-                        className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-2.5"
+                        className="mt-3 flex items-center gap-2 border-t border-td-line pt-2.5"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {st === 'approved' ? (
@@ -733,7 +733,7 @@ export function ApprovalMasterDetailHub({
                                 openDrawer({ kind: 'pending', item });
                                 setDrawerReturnMode(true);
                               }}
-                              className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-td-blue-dark transition active:bg-slate-50 disabled:opacity-50"
+                              className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-td-border-strong bg-white px-3 text-xs font-semibold text-td-blue-dark transition active:bg-td-subtle disabled:opacity-50"
                             >
                               {t.approvalsPage.returnBtn}
                             </button>
@@ -757,7 +757,7 @@ export function ApprovalMasterDetailHub({
                         disabled={selectablePendingKeys.length === 0 || Boolean(batchProgress)}
                         onChange={toggleSelectAll}
                         aria-label={tr('全選待簽核單據')}
-                        className="h-4 w-4 cursor-pointer rounded border-[#CBD5E1] text-td-blue focus:ring-td-blue/30"
+                        className="h-4 w-4 cursor-pointer rounded border-td-border-strong text-td-blue focus:ring-td-blue/30"
                       />
                     </th>
                     <th className="w-40">單號 / 類型</th>
@@ -805,7 +805,7 @@ export function ApprovalMasterDetailHub({
                             disabled={Boolean(st) || Boolean(batchProgress)}
                             onChange={() => toggleRowCheck(key)}
                             aria-label={`選取 ${item.caseNumber}`}
-                            className="h-4 w-4 cursor-pointer rounded border-[#CBD5E1] text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
+                            className="h-4 w-4 cursor-pointer rounded border-td-border-strong text-td-blue focus:ring-td-blue/30 disabled:opacity-40"
                           />
                         </td>
                         <td>
@@ -873,7 +873,7 @@ export function ApprovalMasterDetailHub({
                                     openDrawer({ kind: 'pending', item });
                                     setDrawerReturnMode(true);
                                   }}
-                                  className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-[#94A3B8] hover:bg-slate-50 disabled:opacity-50"
+                                  className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-semibold text-td-blue-dark transition hover:border-td-hover hover:bg-td-subtle disabled:opacity-50"
                                 >
                                   {t.approvalsPage.returnBtn}
                                 </button>
@@ -945,7 +945,7 @@ export function ApprovalMasterDetailHub({
                     <article
                       key={`mob-mine-${item.formType}-${item.id}`}
                       onClick={() => openDrawer({ kind: 'mine', item })}
-                      className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-slate-50/80 ${
+                      className={`rounded-card border bg-white p-3.5 shadow-card transition active:bg-td-subtle/80 ${
                         isSelected
                           ? 'border-td-blue ring-1 ring-td-blue/25'
                           : 'border-td-border'
@@ -999,7 +999,7 @@ export function ApprovalMasterDetailHub({
                       </div>
 
                       <div
-                        className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5"
+                        className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-td-line pt-2.5"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {item.status === 'draft' ? (
@@ -1050,14 +1050,14 @@ export function ApprovalMasterDetailHub({
                             {item.cloneHref && (
                               <Link
                                 href={item.cloneHref}
-                                className="inline-flex h-9 items-center rounded-md border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-td-blue-dark active:bg-slate-50"
+                                className="inline-flex h-9 items-center rounded-md border border-td-border-strong bg-white px-3 text-xs font-medium text-td-blue-dark active:bg-td-subtle"
                               >
                                 {tr('複製')}
                               </Link>
                             )}
                             <Link
                               href={item.href}
-                              className="inline-flex h-9 items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-semibold text-td-blue-dark active:bg-slate-100"
+                              className="inline-flex h-9 items-center rounded-md border border-td-border-strong bg-td-subtle px-3 text-xs font-semibold text-td-blue-dark active:bg-td-line"
                             >
                               {tr('開啟單據')}
                             </Link>
@@ -1210,7 +1210,7 @@ export function ApprovalMasterDetailHub({
                                 {item.cloneHref && (
                                   <Link
                                     href={item.cloneHref}
-                                    className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-td-blue-dark hover:bg-slate-50"
+                                    className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-td-border-strong bg-white px-2.5 text-xs font-medium text-td-blue-dark hover:bg-td-subtle"
                                     title="複製此單據建立新申請"
                                   >
                                     {tr('複製')}
@@ -1310,7 +1310,7 @@ export function ApprovalMasterDetailHub({
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {drawerListLength > 1 && drawerActiveIdx >= 0 && (
-                  <div className="mr-1 inline-flex items-center gap-0.5 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 text-xs">
+                  <div className="mr-1 inline-flex items-center gap-0.5 rounded-md border border-td-border-strong bg-td-subtle p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => stepDrawer(-1)}
@@ -1320,7 +1320,7 @@ export function ApprovalMasterDetailHub({
                     >
                       ↑
                     </button>
-                    <span className="px-1 font-mono text-[11px] tabular-nums text-td-muted">
+                    <span className="px-1 font-mono text-xs tabular-nums text-td-muted">
                       {drawerActiveIdx + 1}/{drawerListLength}
                     </span>
                     <button
@@ -1337,7 +1337,7 @@ export function ApprovalMasterDetailHub({
                 <button
                   type="button"
                   onClick={() => setSelected(null)}
-                  className="rounded-md p-1.5 text-td-muted hover:bg-slate-100 hover:text-td-blue-dark"
+                  className="rounded-md p-1.5 text-td-muted hover:bg-td-line hover:text-td-blue-dark"
                   aria-label="關閉"
                 >
                   <IconClose className="h-4 w-4" />
@@ -1351,13 +1351,13 @@ export function ApprovalMasterDetailHub({
               <dl className="grid grid-cols-2 gap-2.5">
                 {selected.kind === 'pending' ? (
                   <>
-                    <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2.5">
                       <dt className="text-xs text-td-muted">申請人</dt>
                       <dd className="mt-0.5 text-sm font-semibold text-td-blue-dark">
                         {selected.item.applicantName}
                       </dd>
                     </div>
-                    <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2.5">
                       <dt className="text-xs text-td-muted">等候時間</dt>
                       <dd className="mt-0.5 text-sm font-medium text-td-blue-dark">
                         {selected.item.waitingFor || '剛送達'}
@@ -1366,13 +1366,13 @@ export function ApprovalMasterDetailHub({
                   </>
                 ) : (
                   <>
-                    <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2.5">
                       <dt className="text-xs text-td-muted">申請日期</dt>
                       <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-td-blue-dark">
                         {selected.item.dateLabel}
                       </dd>
                     </div>
-                    <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2.5">
                       <dt className="text-xs text-td-muted">目前待簽人</dt>
                       <dd className="mt-0.5 truncate text-sm font-medium text-td-blue-dark">
                         {selected.item.pendingApproverNames.length > 0
@@ -1383,7 +1383,7 @@ export function ApprovalMasterDetailHub({
                   </>
                 )}
 
-                <div className="col-span-2 rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2.5">
+                <div className="col-span-2 rounded-md border border-td-line bg-td-subtle px-3 py-2.5">
                   <dt className="text-xs text-td-muted">單據總金額</dt>
                   <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-td-blue-dark">
                     {selected.item.totalAmount !== null && selected.item.totalAmount > 0
@@ -1413,7 +1413,7 @@ export function ApprovalMasterDetailHub({
 
                 if (isLoading) {
                   return (
-                    <div className="rounded-md border border-td-border bg-[#F8FAFC] px-3.5 py-3 text-xs text-td-muted">
+                    <div className="rounded-md border border-td-border bg-td-subtle px-3.5 py-3 text-xs text-td-muted">
                       正在載入單據欄位與明細項目…
                     </div>
                   );
@@ -1425,10 +1425,10 @@ export function ApprovalMasterDetailHub({
                   <div className="space-y-4">
                     {visibleFields.length > 0 && (
                       <div className="overflow-hidden rounded-card border border-td-border bg-white">
-                        <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                        <div className="border-b border-td-border bg-td-subtle px-3.5 py-2 text-xs font-semibold text-td-muted">
                           單據基本欄位
                         </div>
-                        <div className="divide-y divide-slate-100 text-xs">
+                        <div className="divide-y divide-td-line text-xs">
                           {visibleFields.map((f, idx) => (
                             <div key={`${f.label}-${idx}`} className="flex gap-3 px-3.5 py-2">
                               <span className="w-28 shrink-0 font-semibold text-td-muted">
@@ -1448,13 +1448,13 @@ export function ApprovalMasterDetailHub({
                         key={`${tbl.title}-${tIdx}`}
                         className="overflow-hidden rounded-card border border-td-border bg-white"
                       >
-                        <div className="border-b border-td-border bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-td-muted">
+                        <div className="border-b border-td-border bg-td-subtle px-3.5 py-2 text-xs font-semibold text-td-muted">
                           {tbl.title}（{tbl.rows.length} 筆）
                         </div>
                         <div className="overflow-x-auto">
                           <table className="w-full border-collapse text-xs">
                             <thead>
-                              <tr className="border-b border-td-border bg-[#F8FAFC] text-td-muted">
+                              <tr className="border-b border-td-border bg-td-subtle text-td-muted">
                                 <th className="w-8 px-2.5 py-2 text-center font-semibold">#</th>
                                 {tbl.headers.map((h, hIdx) => (
                                   <th
@@ -1468,7 +1468,7 @@ export function ApprovalMasterDetailHub({
                                 ))}
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-td-line">
                               {tbl.rows.map((row, rIdx) => (
                                 <tr key={rIdx} className="align-top">
                                   <td className="px-2.5 py-2 text-center font-mono text-td-muted">
@@ -1492,7 +1492,7 @@ export function ApprovalMasterDetailHub({
                                 </tr>
                               ))}
                               {tbl.totalValue && (
-                                <tr className="border-t border-td-border bg-[#F8FAFC] font-semibold text-td-blue-dark">
+                                <tr className="border-t border-td-border bg-td-subtle font-semibold text-td-blue-dark">
                                   <td colSpan={tbl.headers.length} className="px-2.5 py-2 text-right">
                                     {tbl.totalLabel ?? '合計'}
                                   </td>
@@ -1551,11 +1551,11 @@ export function ApprovalMasterDetailHub({
                         if (actionError === '請填寫退回原因') setActionError(null);
                       }}
                       placeholder={t.approvalsPage.returnReasonPlaceholder}
-                      className="mt-1.5 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-base md:text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
+                      className="mt-1.5 w-full rounded-md border border-td-border-strong bg-white px-3 py-2 text-base md:text-sm text-td-blue-dark focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20"
                     />
                   </label>
                   {!drawerReturnReason.trim() && (
-                    <p className="text-[11px] font-medium text-rose-700">
+                    <p className="text-xs font-medium text-rose-700">
                       退回理由為必填欄位，請具體說明需補充或修正事項。
                     </p>
                   )}
@@ -1584,7 +1584,7 @@ export function ApprovalMasterDetailHub({
             </div>
 
             {/* Sticky Drawer Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-[#F8FAFC] px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-td-border bg-td-subtle px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:py-3.5">
               <div className="flex items-center gap-2">
                 <Link href={selected.item.href} className="btn-secondary text-xs">
                   開啟完整單據頁

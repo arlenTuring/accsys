@@ -159,7 +159,7 @@ export async function UnifiedApplicationsAndApprovalsView({
           <div className="flex flex-col border-b border-td-border lg:flex-row lg:items-center lg:justify-between lg:px-4">
             <nav
               aria-label="單據狀態篩選"
-              className="no-scrollbar -mb-px flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-slate-100 px-3 lg:border-b-0 lg:px-0"
+              className="no-scrollbar -mb-px flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-td-line px-3 lg:border-b-0 lg:px-0"
             >
               {statusTabs.map((tab) => {
                 const count =
@@ -177,7 +177,7 @@ export async function UnifiedApplicationsAndApprovalsView({
                     className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
                       isActive
                         ? 'border-td-blue text-td-blue'
-                        : 'border-transparent text-td-muted hover:border-slate-300 hover:text-td-blue-dark'
+                        : 'border-transparent text-td-muted hover:border-td-border-strong hover:text-td-blue-dark'
                     }`}
                   >
                     <span>{tab.label}</span>
@@ -187,7 +187,7 @@ export async function UnifiedApplicationsAndApprovalsView({
                           ? 'bg-td-blue-light text-td-blue'
                           : tab.key === 'to_approve' && count > 0
                             ? 'bg-[#FFFBEB] text-[#B45309] ring-1 ring-inset ring-[#FDE68A]'
-                            : 'bg-slate-100 text-td-muted'
+                            : 'bg-td-line text-td-muted'
                       }`}
                     >
                       {count}
@@ -207,7 +207,7 @@ export async function UnifiedApplicationsAndApprovalsView({
                   name="q"
                   defaultValue={query}
                   placeholder={t.approvalsPage.searchPlaceholder}
-                  className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white pl-8 pr-2.5 text-base text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20 md:h-8 md:text-xs lg:w-60"
+                  className="h-9 w-full rounded-md border border-td-border-strong bg-white pl-8 pr-2.5 text-base text-td-blue-dark placeholder:text-td-faint focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/20 md:h-8 md:text-xs lg:w-60"
                 />
               </div>
               <button type="submit" className="btn-secondary shrink-0 !min-h-9 !px-3 !py-1 text-xs md:!min-h-8">
@@ -225,7 +225,7 @@ export async function UnifiedApplicationsAndApprovalsView({
           </div>
 
           {/* Clean Rectangular Segmented Category Filter */}
-          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto bg-[#F8FAFC] px-3.5 py-2 sm:flex-wrap sm:px-4">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto bg-td-subtle px-3.5 py-2 sm:flex-wrap sm:px-4">
             <span className="mr-1 shrink-0 text-xs font-semibold text-td-muted">
               {t.approvalsPage.groupFilterLabel}
             </span>
@@ -234,7 +234,7 @@ export async function UnifiedApplicationsAndApprovalsView({
               className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
                 activeCat === 'all'
                   ? 'border-td-blue bg-td-blue-light text-td-blue'
-                  : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                  : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
               }`}
             >
               {t.approvalsPage.allGroups} ({totalCombinedCount})
@@ -250,7 +250,7 @@ export async function UnifiedApplicationsAndApprovalsView({
                   className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-semibold transition sm:py-0.5 ${
                     isActive
                       ? 'border-td-blue bg-td-blue-light text-td-blue'
-                      : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50'
+                      : 'border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle'
                   }`}
                 >
                   {tr(APPLICATION_CATEGORY_LABELS[catKey])} ({count})

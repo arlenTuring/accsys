@@ -238,9 +238,9 @@ export function CompanySealsManager({
       {adding && (
         <form
           onSubmit={handleCreate}
-          className="space-y-4 rounded-xl border border-td-blue/30 bg-[#F8FAFC] p-4"
+          className="space-y-4 rounded-xl border border-td-blue/30 bg-td-subtle p-4"
         >
-          <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+          <div className="flex items-center justify-between border-b border-td-border pb-2.5">
             <h3 className="text-sm font-semibold text-td-blue-dark">新增公司印鑑</h3>
             <button
               type="button"
@@ -262,7 +262,7 @@ export function CompanySealsManager({
                 <select
                   value={sealType}
                   onChange={(e) => handleSelectSealType(e.target.value as CompanySealTypeCode)}
-                  className="base-select h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-base md:text-xs text-td-blue-dark"
+                  className="base-select h-9 w-full rounded-md border border-td-border-strong bg-white px-3 text-base md:text-xs text-td-blue-dark"
                 >
                   {COMPANY_SEAL_TYPE_PRESETS.map((p) => (
                     <option key={p.code} value={p.code}>
@@ -280,7 +280,7 @@ export function CompanySealsManager({
                   maxLength={60}
                   required
                   placeholder="例如：公司大章、統一發票專用章"
-                  className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-base md:text-xs text-td-blue-dark"
+                  className="h-9 w-full rounded-md border border-td-border-strong bg-white px-3 text-base md:text-xs text-td-blue-dark"
                 />
               </label>
 
@@ -295,7 +295,7 @@ export function CompanySealsManager({
                     value={widthMm}
                     onChange={(e) => setWidthMm(e.target.value)}
                     required
-                    className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 font-mono tabular-nums text-base md:text-xs text-td-blue-dark"
+                    className="h-9 w-full rounded-md border border-td-border-strong bg-white px-3 font-mono tabular-nums text-base md:text-xs text-td-blue-dark"
                   />
                 </label>
                 <label className="block space-y-1 text-xs">
@@ -308,17 +308,17 @@ export function CompanySealsManager({
                     value={heightMm}
                     onChange={(e) => setHeightMm(e.target.value)}
                     required
-                    className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 font-mono tabular-nums text-base md:text-xs text-td-blue-dark"
+                    className="h-9 w-full rounded-md border border-td-border-strong bg-white px-3 font-mono tabular-nums text-base md:text-xs text-td-blue-dark"
                   />
                 </label>
               </div>
 
-              <label className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-2.5 text-xs">
+              <label className="flex items-start gap-2 rounded-md border border-td-border bg-white p-2.5 text-xs">
                 <input
                   type="checkbox"
                   checked={autoStampInternalForms}
                   onChange={(e) => setAutoStampInternalForms(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-td-blue"
+                  className="mt-0.5 rounded border-td-border-strong text-td-blue"
                 />
                 <span>
                   <strong className="font-semibold text-td-blue-dark">
@@ -332,7 +332,7 @@ export function CompanySealsManager({
             </div>
 
             {/* Upload + Live Background Removal & Physical Scale Preview */}
-            <div className="flex flex-col justify-between space-y-3 rounded-lg border border-slate-200 bg-white p-3.5">
+            <div className="flex flex-col justify-between space-y-3 rounded-lg border border-td-border bg-white p-3.5">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="btn-secondary !min-h-8 cursor-pointer !px-3 !py-1 text-xs">
@@ -360,7 +360,7 @@ export function CompanySealsManager({
                       type="checkbox"
                       checked={removeBg}
                       onChange={(e) => setRemoveBg(e.target.checked)}
-                      className="rounded border-slate-300 text-td-blue"
+                      className="rounded border-td-border-strong text-td-blue"
                     />
                     自動去白底留印泥
                   </label>
@@ -384,10 +384,10 @@ export function CompanySealsManager({
               {processedImage ? (
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div className="space-y-1">
-                    <p className="text-[11px] font-medium text-td-muted">去背透明底檢視</p>
+                    <p className="text-xs font-medium text-td-muted">去背透明底檢視</p>
                     <div
                       style={CHECKERBOARD_BG}
-                      className="flex h-32 items-center justify-center rounded-md border border-slate-200 p-2"
+                      className="flex h-32 items-center justify-center rounded-md border border-td-border p-2"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -398,13 +398,13 @@ export function CompanySealsManager({
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[11px] font-medium text-td-muted">
+                    <p className="text-xs font-medium text-td-muted">
                       紙本比例預覽（{widthMm}×{heightMm}mm）
                     </p>
-                    <div className="flex h-32 items-center justify-center rounded-md border border-slate-200 bg-white p-2">
+                    <div className="flex h-32 items-center justify-center rounded-md border border-td-border bg-white p-2">
                       <div
                         style={{ width: `${previewW}px`, height: `${previewH}px` }}
-                        className="flex items-center justify-center border border-dashed border-slate-300"
+                        className="flex items-center justify-center border border-dashed border-td-border-strong"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -417,14 +417,14 @@ export function CompanySealsManager({
                   </div>
                 </div>
               ) : (
-                <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-slate-200 bg-[#F8FAFC] px-4 text-center text-xs text-td-muted">
+                <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-td-border bg-td-subtle px-4 text-center text-xs text-td-muted">
                   支援直接將實體印章蓋在白紙上拍照上傳，系統會自動去背、裁除四周留白並轉為高解析透明印鑑。
                 </div>
               )}
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+          <div className="flex justify-end gap-2 border-t border-td-border pt-3">
             <button
               type="button"
               onClick={() => setAdding(false)}
@@ -445,7 +445,7 @@ export function CompanySealsManager({
 
       {/* Existing Seals Grid */}
       {seals.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-td-border bg-[#F8FAFC] px-4 py-8 text-center text-sm text-td-muted">
+        <div className="rounded-lg border border-dashed border-td-border bg-td-subtle px-4 py-8 text-center text-sm text-td-muted">
           尚未建立公司印章。點擊右上角「+ 新增公司印章」即可新增公司大章、小章、發票章或合約章。
         </div>
       ) : (
@@ -456,13 +456,13 @@ export function CompanySealsManager({
               className={`flex flex-col justify-between gap-3 rounded-lg border p-3.5 transition ${
                 seal.active
                   ? 'border-td-border bg-white'
-                  : 'border-slate-200 bg-[#F8FAFC] opacity-70'
+                  : 'border-td-border bg-td-subtle opacity-70'
               }`}
             >
               <div className="flex items-start gap-3">
                 <div
                   style={CHECKERBOARD_BG}
-                  className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md border border-slate-200 p-1.5"
+                  className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md border border-td-border p-1.5"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -489,7 +489,7 @@ export function CompanySealsManager({
                 </div>
               </div>
 
-              <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
+              <div className="space-y-2 border-t border-td-line pt-2.5 text-xs">
                 <label className="flex cursor-pointer items-center justify-between gap-2 text-td-blue-dark">
                   <span>內部單據核准紙本自動蓋印</span>
                   <input
@@ -499,7 +499,7 @@ export function CompanySealsManager({
                     onChange={(e) =>
                       handleTogglePatch(seal, { autoStampInternalForms: e.target.checked })
                     }
-                    className="rounded border-slate-300 text-td-blue"
+                    className="rounded border-td-border-strong text-td-blue"
                   />
                 </label>
 

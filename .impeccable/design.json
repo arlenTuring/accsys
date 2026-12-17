@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T01:35:00Z",
+  "title": "Design System: ACCSYS",
+  "extensions": {
+    "colorMeta": {
+      "td-mark": {
+        "role": "primary",
+        "displayName": "Turing Mark Blue",
+        "canonical": "#265BA5",
+        "tonalRamp": ["#0B1F3A", "#143563", "#1D4B8F", "#265BA5", "#3B74C4", "#709EE0", "#B5CEEE", "#EBF2FA"]
+      },
+      "td-blue": {
+        "role": "primary",
+        "displayName": "Action Signal Blue",
+        "canonical": "#155EEF",
+        "tonalRamp": ["#082563", "#0B3A9E", "#0F4BC4", "#155EEF", "#3B7BF6", "#74A4FA", "#BFDBFE", "#EFF6FF"]
+      },
+      "td-blue-dark": {
+        "role": "primary",
+        "displayName": "Deep Ledger Navy",
+        "canonical": "#0F2544",
+        "tonalRamp": ["#071222", "#0F2544", "#183966", "#234F8A", "#396BB0", "#6892CC", "#A8C3E5", "#EBF1F8"]
+      },
+      "td-apex": {
+        "role": "secondary",
+        "displayName": "Apex Amber",
+        "canonical": "#E8A838",
+        "tonalRamp": ["#4A3106", "#78500B", "#A36D12", "#C8871E", "#E8A838", "#F1C26B", "#F8DFA8", "#FEF6E8"]
+      },
+      "td-muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#526075",
+        "tonalRamp": ["#0F172A", "#1E293B", "#334155", "#526075", "#64748B", "#94A3B8", "#CBD5E1", "#F8FAFC"]
+      }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page Title", "purpose": "Main view or document heading (h1)." },
+      "section-heading": { "displayName": "Section Heading", "purpose": "Form section and panel headings (h2, h3)." },
+      "body": { "displayName": "Body", "purpose": "Primary table cells, form controls, and document descriptions." },
+      "caption": { "displayName": "Caption & Badge", "purpose": "Minimum readable text size across all badges, table headers, and helper captions." },
+      "mono-case": { "displayName": "Mono Case", "purpose": "Case numbers, budget codes, and currency figures." }
+    },
+    "shadows": [
+      { "name": "shadow-card", "value": "0 1px 2px rgba(15, 37, 68, 0.04)", "purpose": "Resting cards and table wrappers." },
+      { "name": "shadow-nav", "value": "0 1px 0 rgba(15, 37, 68, 0.07)", "purpose": "Sticky headers and navigation bars." },
+      { "name": "shadow-drawer", "value": "-8px 0 28px rgba(15, 37, 68, 0.10)", "purpose": "Slide-over sheets and modals." }
+    ],
+    "motion": [
+      { "name": "transition-standard", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Color, border, and opacity state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action CTA for submitting forms and approving documents.",
+      "html": "<button class=\"ds-btn-primary\">送出簽核</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; border-radius: 6px; padding: 6px 14px; font-size: 14px; font-weight: 600; background: #155EEF; color: #FFFFFF; border: none; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: #0F4BC4; } .ds-btn-primary:active { background: #0B3A9E; } .ds-btn-primary:focus-visible { outline: 2px solid #155EEF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined secondary action for saving drafts or canceling.",
+      "html": "<button class=\"ds-btn-secondary\">暫存草稿</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; border-radius: 6px; padding: 6px 14px; font-size: 14px; font-weight: 600; background: #FFFFFF; color: #0F2544; border: 1px solid #CBD5E1; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { border-color: #94A3B8; background: #F8FAFC; } .ds-btn-secondary:focus-visible { outline: 2px solid #155EEF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-pending",
+      "description": "Architectural 4px status tag with 1px inset ring.",
+      "html": "<span class=\"ds-badge-pending\">簽核中</span>",
+      "css": ".ds-badge-pending { display: inline-flex; align-items: center; border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 600; background: #EFF6FF; color: #1558B0; box-shadow: inset 0 0 0 1px #BFDBFE; }"
+    },
+    {
+      "name": "Form Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard form input with 36px desktop / 40px mobile height and high-contrast border.",
+      "html": "<input class=\"ds-input\" placeholder=\"請輸入申請事由\" />",
+      "css": ".ds-input { display: block; height: 36px; width: 100%; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFFFFF; padding: 6px 12px; font-size: 14px; color: #0F2544; transition: border-color 150ms ease; } .ds-input::placeholder { color: #64748B; } .ds-input:hover { border-color: #94A3B8; } .ds-input:focus-visible { outline: 2px solid #155EEF; outline-offset: 1px; border-color: #155EEF; }"
+    },
+    {
+      "name": "Ledger Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Primary container card for forms, summaries, and approval panels.",
+      "html": "<div class=\"ds-card\">單據摘要區塊</div>",
+      "css": ".ds-card { border-radius: 8px; border: 1px solid #E2E8F0; background: #FFFFFF; padding: 20px; color: #0F2544; box-shadow: 0 1px 2px rgba(15, 37, 68, 0.04); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Accountable Ledger",
+    "overview": "ACCSYS is an operational decision and accounting console where engineers, executives, and finance officers review procurement chains, budgets, and company seals on both phones and wide desktop monitors. Every screen prioritizes immediate legibility of who is asking, how much is requested, which budget covers it, and what decision is needed next.\n\nVisual ornament, marketing hero banners, decorative glassmorphism, and sub-12px micro-text are rejected in favor of crisp hairline borders, tabular numerals, and high-contrast semantic tokens that remain legible outdoors on a phone and print cleanly onto a single A4 portrait sheet.",
+    "keyCharacteristics": [
+      "Decision-First Hierarchy: Document views lead with the requester, amount, budget source, and approval actions before secondary metadata.",
+      "High-Contrast Legibility: All information-bearing secondary text uses td-muted (#526075, 6.08:1 on white) or td-faint (#64748B, 4.76:1 on white), meeting WCAG 2.2 AA across every form and table.",
+      "Tabular Financial Precision: Case numbers, budget codes, quantities, and currency amounts use tabular-nums so columns align vertically.",
+      "Single-Page A4 Print Parity: Every approval document compacts cleanly into an official 4-column A4 portrait record under @media print."
+    ],
+    "rules": [
+      {
+        "name": "The Two-Blue Hierarchy Rule",
+        "body": "Keep #265BA5 (td-mark) strictly on the brand wordmark and #155EEF (td-blue) on interactive controls so brand identity and clickable affordances never blur.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5:1 Secondary Ink Rule",
+        "body": "Never use low-contrast grey (#94A3B8 / slate-400) for subtotals, helper text, or placeholders on light surfaces; use td-muted (#526075) or td-faint (#64748B).",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use text-td-muted (#526075) or text-td-faint (#64748B) for all secondary text, zero-amount subtotals, and placeholders so contrast stays >=4.5:1.",
+      "Do enforce a 0.75rem (12px, text-xs) minimum font size across all badges, metadata, and dense editors.",
+      "Do pair every required field label with <Req /> and every required input/select with aria-required=\"true\", aria-invalid, and aria-describedby.",
+      "Do keep mobile icon buttons at 44x44px (h-11 w-11 or min-h-11 min-w-11) on coarse pointers and narrow viewports.",
+      "Do preserve opacity, color, and background-color transitions under @media (prefers-reduced-motion: reduce) while calming spatial transforms."
+    ],
+    "donts": [
+      "Don't use text-slate-400 or text-slate-300 for readable text on light backgrounds (2.56:1 fails WCAG AA).",
+      "Don't use arbitrary sub-12px pixel font sizes (text-[9px], text-[10px], text-[11px]).",
+      "Don't use one-sided accent borders (border-left: 5px solid ...) on rounded cards; use full borders, subtle background tints, or leading badges.",
+      "Don't stack multiple navigation bars or install banners above the document summary on mobile approval pages."
+    ]
+  }
+}

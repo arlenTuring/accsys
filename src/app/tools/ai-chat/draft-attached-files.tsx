@@ -38,7 +38,7 @@ export function DraftAttachedFiles({ draftId, draftVersion, conversationId, file
 
   if (files.length === 0) {
     return (
-      <section className="rounded-xl border border-dashed border-td-border bg-slate-50/80 px-3 py-2 text-sm">
+      <section className="rounded-xl border border-dashed border-td-border bg-td-subtle/80 px-3 py-2 text-sm">
         <p className="font-semibold text-td-blue-dark">附件</p>
         <p className="mt-1 text-xs text-td-muted">
           尚無檔案。在對話選檔後會自動壓縮並檢查，再按「加入附件」。
@@ -120,7 +120,7 @@ export function DraftAttachedFiles({ draftId, draftVersion, conversationId, file
           return (
             <li
               key={f.id}
-              className="relative flex flex-col overflow-hidden rounded-lg border border-td-border bg-slate-50 text-xs"
+              className="relative flex flex-col overflow-hidden rounded-lg border border-td-border bg-td-subtle text-xs"
             >
               <button
                 type="button"
@@ -136,7 +136,7 @@ export function DraftAttachedFiles({ draftId, draftVersion, conversationId, file
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="relative flex h-24 items-center justify-center bg-slate-100"
+                className="relative flex h-24 items-center justify-center bg-td-line"
                 title="預覽／開啟"
               >
                 {isImage ? (

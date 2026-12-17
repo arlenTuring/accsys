@@ -92,7 +92,7 @@ export function ApplicationsDraftLibrary() {
             <div className="min-w-0 space-y-1">
               <p className="font-medium text-td-blue-dark">
                 {item.title}
-                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                <span className="ml-2 rounded bg-td-line px-1.5 py-0.5 text-xs font-semibold text-td-muted">
                   {item.source === 'form' ? '一般表單' : 'AI 草稿'}
                 </span>
               </p>

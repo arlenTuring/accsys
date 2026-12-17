@@ -395,7 +395,7 @@ export function InventoryConfirmClient({
       <div className="grid gap-4 rounded-xl border border-amber-300 bg-white p-4 shadow-sm lg:grid-cols-12">
         {/* ① 物品狀態 */}
         <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-5">
-          <div className="text-xs font-bold text-slate-900">
+          <div className="text-xs font-bold text-td-ink">
             ① 物品狀態
           </div>
           <div className="space-y-1.5">
@@ -409,7 +409,7 @@ export function InventoryConfirmClient({
                       : fact === 'exists_damaged'
                         ? 'border-amber-500 bg-amber-50 font-semibold text-amber-950'
                         : 'border-rose-500 bg-rose-50 font-semibold text-rose-950'
-                    : 'border-slate-200 bg-white text-slate-700'
+                    : 'border-td-border bg-white text-td-body'
                 }`}
               >
                 <input
@@ -435,7 +435,7 @@ export function InventoryConfirmClient({
               </label>
             ))}
           </div>
-          <label className="block pt-1 text-xs font-semibold text-slate-700">
+          <label className="block pt-1 text-xs font-semibold text-td-body">
             實盤數量（帳載 {bookQty} {unitLabel}）
             <input
               type="number"
@@ -459,10 +459,10 @@ export function InventoryConfirmClient({
         {/* ② 位置、說明與照片 */}
         <div className="flex flex-col justify-between space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 lg:col-span-7">
           <div className="space-y-3">
-            <div className="text-xs font-bold text-slate-900">
+            <div className="text-xs font-bold text-td-ink">
               ② 位置、說明與照片
             </div>
-            <label className="block text-[11px] font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-td-body">
               實際存放位置
               <input
                 type="text"
@@ -476,7 +476,7 @@ export function InventoryConfirmClient({
                 className="field mt-1 w-full bg-white py-1.5 text-base md:text-xs"
               />
             </label>
-            <label className="block text-[11px] font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-td-body">
               補充說明
               <input
                 type="text"
@@ -491,7 +491,7 @@ export function InventoryConfirmClient({
               />
             </label>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
+            <div className="rounded-lg border border-td-border bg-white p-3">
               <InventoryEvidencePhotos
                 batchId={form.id}
                 lineId={line.id}
@@ -587,7 +587,7 @@ export function InventoryConfirmClient({
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900">
+                  <span className="text-sm font-bold text-td-ink">
                     【財產清點單 {form.formNumber}】
                   </span>
                   {remaining > 0 ? (
@@ -600,7 +600,7 @@ export function InventoryConfirmClient({
                     </span>
                   )}
                   {form.photoCount > 0 && (
-                    <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-[11px] font-semibold text-td-blue">
+                    <span className="rounded bg-td-blue-light px-2 py-0.5 font-mono text-xs font-semibold text-td-blue">
                       照片 {form.photoCount} 張
                     </span>
                   )}
@@ -622,13 +622,13 @@ export function InventoryConfirmClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {canViewDepartment && (
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-2xs">
+            <div className="inline-flex rounded-xl border border-td-border bg-white p-1 text-xs shadow-2xs">
               <Link
                 href="/assets/mine?scope=mine"
                 className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                   currentScope === 'mine'
                     ? 'bg-td-blue text-white'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    : 'text-td-muted hover:bg-td-subtle'
                 }`}
               >
                 我名下的資產
@@ -638,7 +638,7 @@ export function InventoryConfirmClient({
                 className={`rounded-lg px-3 py-1.5 font-semibold transition ${
                   currentScope === 'department'
                     ? 'bg-td-blue text-white'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    : 'text-td-muted hover:bg-td-subtle'
                 }`}
               >
                 轄下部門資產
@@ -647,7 +647,7 @@ export function InventoryConfirmClient({
           )}
 
           {selectedIds.length > 0 ? (
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-td-blue-light/80 px-3 py-1.5">
               <span className="text-xs font-bold text-td-blue-dark">
                 已勾選 {selectedIds.length} 項資產
               </span>
@@ -660,13 +660,13 @@ export function InventoryConfirmClient({
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="rounded-lg border border-td-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-td-muted hover:bg-td-subtle"
               >
                 取消勾選
               </button>
             </div>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-td-border-strong bg-td-subtle px-3 py-1.5 text-xs font-medium text-td-muted">
               勾選多筆可批次轉移
             </span>
           )}
@@ -761,8 +761,8 @@ export function InventoryConfirmClient({
                   <tr
                     className={`transition ${
                       isRowSelected
-                        ? 'bg-blue-50/60 hover:bg-blue-50/90'
-                        : 'hover:bg-slate-50/70'
+                        ? 'bg-td-blue-light/60 hover:bg-td-blue-light/90'
+                        : 'hover:bg-td-subtle/70'
                     }`}
                   >
                     <td className="py-3 pr-2">
@@ -777,7 +777,7 @@ export function InventoryConfirmClient({
                               : [...prev, r.id]
                           )
                         }
-                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-td-blue"
+                        className="h-4 w-4 cursor-pointer rounded border-td-border-strong text-td-blue"
                       />
                     </td>
                     <td className="py-3 pr-3">
@@ -799,22 +799,22 @@ export function InventoryConfirmClient({
                       )}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-3 text-xs">
-                      <div className="font-medium text-slate-800">
+                      <div className="font-medium text-td-ink">
                         {r.custodianName}
                       </div>
                       <div className="text-td-muted">
                         {r.custodyDepartmentName ?? r.custodianDepartment}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap py-3 pr-3 font-mono text-xs font-semibold tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap py-3 pr-3 font-mono text-xs font-semibold tabular-nums text-td-body">
                       {r.quantity} {r.unit ?? '台'}
                     </td>
                     <td className="py-3 pr-3 text-xs">
-                      <div className="font-semibold text-slate-800">
+                      <div className="font-semibold text-td-ink">
                         {r.location || '未填寫位置'}
                       </div>
                       {isInventoryMode && line && isChangeNeeded && (
-                        <div className="mt-1 space-y-1 rounded-md border border-amber-200 bg-amber-50/80 px-2 py-1.5 text-[11px] text-amber-950">
+                        <div className="mt-1 space-y-1 rounded-md border border-amber-200 bg-amber-50/80 px-2 py-1.5 text-xs text-amber-950">
                           {line.state.existenceFact !== 'exists' ? (
                             <div className="font-bold text-rose-900">
                               狀態：{EXISTENCE_FACT_LABELS[line.state.existenceFact]}
@@ -877,7 +877,7 @@ export function InventoryConfirmClient({
                               ) : (
                                 <span className="badge-approved">已確認</span>
                               )}
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-xs text-td-muted">
                                 {line?.state.inspectorConfirmed
                                   ? '清點人已複核'
                                   : `確認於 ${formatDateTimeTw(line?.state.custodianConfirmedAt)}`}
@@ -887,7 +887,7 @@ export function InventoryConfirmClient({
                             <span className="badge-returned">待確認</span>
                           )
                         ) : (
-                          <span className="text-slate-400">非本批清點範圍</span>
+                          <span className="text-td-muted">非本批清點範圍</span>
                         )}
                       </td>
                     )}

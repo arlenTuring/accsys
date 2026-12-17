@@ -126,7 +126,7 @@ function CopyTagButton({ tag }: { tag: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-xs font-medium text-td-blue transition hover:bg-td-blue-light"
+      className="rounded border border-td-border-strong bg-white px-2 py-0.5 text-xs font-medium text-td-blue transition hover:bg-td-blue-light"
       title={t.shell.account.copyTagTitle}
     >
       {copied ? t.common.copied : t.common.copy}
@@ -174,10 +174,11 @@ function EmployeeAccountPopover({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title={`${profile.name} (${profile.email})`}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
+        aria-label={`${profile.name} (${profile.email})`}
+        className={`relative flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/40 ${
           open
             ? 'bg-td-blue text-white ring-2 ring-td-blue/25'
-            : 'bg-td-blue-dark text-white hover:bg-[#193866]'
+            : 'bg-td-blue-dark text-white hover:bg-td-mark-dark'
         }`}
       >
         {initial}
@@ -193,7 +194,7 @@ function EmployeeAccountPopover({
           />
           <div className="fixed inset-x-3 top-14 z-50 max-h-[80dvh] overflow-y-auto rounded-xl border border-td-border bg-white text-td-blue-dark shadow-xl md:inset-x-auto md:bottom-4 md:left-[74px] md:top-auto md:max-h-[calc(100dvh-2rem)] md:w-[23rem]">
             {/* Header: GWS Account & Employee Identity */}
-          <div className="border-b border-slate-100 bg-[#F8FAFC] p-4">
+          <div className="border-b border-td-line bg-td-subtle p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-td-blue-dark text-sm font-semibold text-white">
                 {initial}
@@ -208,7 +209,7 @@ function EmployeeAccountPopover({
                   ))}
                 </div>
                 <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-td-muted">
-                  <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
+                  <span className="rounded border border-td-border bg-white px-1.5 py-0.5 font-mono text-xs font-medium text-td-muted">
                     GWS
                   </span>
                   <span className="truncate font-mono text-xs">
@@ -220,7 +221,7 @@ function EmployeeAccountPopover({
           </div>
 
           {/* Language Switcher Row */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-xs">
+          <div className="flex items-center justify-between border-b border-td-line px-4 py-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-td-muted">
               <IconGlobe className="h-3.5 w-3.5" />
               {t.common.language}
@@ -229,14 +230,14 @@ function EmployeeAccountPopover({
           </div>
 
           {/* Employee Details */}
-          <dl className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 text-xs">
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+          <dl className="grid grid-cols-2 gap-2 border-b border-td-line px-4 py-3 text-xs">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">{t.shell.account.employeeCode}</dt>
               <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                 {profile.employeeCode}
               </dd>
             </div>
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">{t.shell.account.department}</dt>
               <dd className="mt-0.5 truncate font-semibold text-td-blue-dark">
                 {profile.departmentName}
@@ -245,7 +246,7 @@ function EmployeeAccountPopover({
                 </span>
               </dd>
             </div>
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">{t.shell.account.directManager}</dt>
               <dd className="mt-0.5 font-semibold text-td-blue-dark">
                 {profile.managerName ? (
@@ -262,7 +263,7 @@ function EmployeeAccountPopover({
                 )}
               </dd>
             </div>
-            <div className="rounded-md border border-slate-100 bg-[#F8FAFC] px-3 py-2">
+            <div className="rounded-md border border-td-line bg-td-subtle px-3 py-2">
               <dt className="text-xs text-td-muted">{t.shell.account.titleAndRole}</dt>
               <dd className="mt-0.5 truncate font-semibold text-td-blue-dark">
                 {profile.title || displayRoles.map((c) => tr(SYSTEM_ROLE_LABELS[c] ?? c)).join(' · ')}
@@ -280,7 +281,7 @@ function EmployeeAccountPopover({
 
           {/* Custody Assets Section */}
           {featureFlags.asset_management_module && (
-            <div className="border-b border-slate-100 px-4 py-3">
+            <div className="border-b border-td-line px-4 py-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-td-blue-dark">
                   {t.shell.account.custodyAssetsTitle} ({profile.custodyAssets.length})
@@ -295,7 +296,7 @@ function EmployeeAccountPopover({
               </div>
 
               {profile.custodyAssets.length === 0 ? (
-                <p className="rounded-md bg-[#F8FAFC] px-3 py-2.5 text-center text-xs text-td-muted">
+                <p className="rounded-md bg-td-subtle px-3 py-2.5 text-center text-xs text-td-muted">
                   {t.shell.account.noCustodyAssets}
                 </p>
               ) : (
@@ -303,7 +304,7 @@ function EmployeeAccountPopover({
                   {profile.custodyAssets.map((asset) => (
                     <li
                       key={asset.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-[#F8FAFC] px-2.5 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-md border border-td-border/80 bg-td-subtle px-2.5 py-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -327,7 +328,7 @@ function EmployeeAccountPopover({
 
           {/* Dev Persona Switcher */}
           {isDevLoginEnabled() && (
-            <div className="border-t border-slate-100 bg-[#F8FAFC] px-4 py-2.5">
+            <div className="border-t border-td-line bg-td-subtle px-4 py-2.5">
               <p className="mb-1.5 text-xs font-semibold text-td-muted">
                 切換開發測試身分
               </p>
@@ -341,7 +342,7 @@ function EmployeeAccountPopover({
                       className={`rounded border px-2 py-0.5 text-xs font-medium transition ${
                         active
                           ? 'border-td-blue bg-td-blue text-white'
-                          : 'border-[#CBD5E1] bg-white text-td-blue-dark hover:border-[#94A3B8] hover:bg-slate-50'
+                          : 'border-td-border-strong bg-white text-td-blue-dark hover:border-td-hover hover:bg-td-subtle'
                       }`}
                       title={`${p.stageBadge} — ${p.description}`}
                     >
@@ -354,7 +355,7 @@ function EmployeeAccountPopover({
           )}
 
           {/* Footer: Logout */}
-          <div className="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-2.5">
+          <div className="flex items-center justify-between border-t border-td-line bg-white px-4 py-2.5">
             {featureFlags.asset_management_module ? (
               <Link
                 href="/assets/mine"
@@ -482,7 +483,7 @@ export function AppShell({
         </div>
         <p className="text-sm leading-6 text-td-muted">
           此路由（
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-td-blue-dark">
+          <code className="rounded bg-td-line px-1.5 py-0.5 font-mono text-xs text-td-blue-dark">
             {pathname}
           </code>
           ）在目前系統授權或功能開關中為關閉狀態。
@@ -739,7 +740,7 @@ export function AppShell({
                       className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-sm transition ${
                         isBudgetActive
                           ? 'bg-td-blue-light/60 font-semibold text-td-blue'
-                          : 'text-td-blue-dark hover:bg-slate-50'
+                          : 'text-td-blue-dark hover:bg-td-subtle'
                       }`}
                     >
                       <span className="truncate">{tr('預算管理平台')}</span>
@@ -773,10 +774,10 @@ export function AppShell({
                               key={sub.href}
                               href={sub.href}
                               aria-current={isSubActive ? 'page' : undefined}
-                              className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] transition ${
+                              className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition ${
                                 isSubActive
                                   ? 'bg-td-blue-light font-semibold text-td-blue'
-                                  : 'text-td-muted hover:bg-slate-50 hover:text-td-blue-dark'
+                                  : 'text-td-muted hover:bg-td-subtle hover:text-td-blue-dark'
                               }`}
                             >
                               <span className="truncate">{tr(sub.label)}</span>
@@ -861,7 +862,7 @@ export function AppShell({
       {/* Column 1: M3 Canonical Navigation Rail */}
       <aside
         aria-label="主導覽列"
-        className="contents print:hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:justify-between md:border-r md:border-td-border md:bg-[#F1F4F8] md:py-3 md:print:hidden"
+        className="contents print:hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:justify-between md:border-r md:border-td-border md:bg-td-rail md:py-3 md:print:hidden"
       >
         <div className="hidden w-full flex-col items-center gap-2.5 px-1.5 md:flex">
           <Link
@@ -875,7 +876,7 @@ export function AppShell({
               className={`flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5 transition group-focus-visible:ring-2 group-focus-visible:ring-td-blue/40 ${
                 activeSection === 'company' && flags.company_info_hub
                   ? 'ring-2 ring-td-blue'
-                  : 'ring-1 ring-slate-200 group-hover:ring-slate-300'
+                  : 'ring-1 ring-td-border group-hover:ring-td-border-strong'
               }`}
             >
               <Image
@@ -921,7 +922,7 @@ export function AppShell({
                     >
                       <NavRailIcon name={item.key} active={isActive} />
                       {item.badge != null && item.badge > 0 && (
-                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-[11px] font-semibold leading-none tabular-nums text-white">
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-blue px-1 font-mono text-xs font-semibold leading-none tabular-nums text-white">
                           {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}
@@ -943,7 +944,7 @@ export function AppShell({
             onClick={() => setCommandOpen(true)}
             title={`${tr('快速搜尋與跳轉')} (⌘K)`}
             aria-label={`${tr('快速搜尋與跳轉')} (⌘K)`}
-            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-td-muted shadow-2xs transition hover:border-td-blue/60 hover:text-td-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35 md:flex"
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-td-border/90 bg-white text-td-muted shadow-2xs transition hover:border-td-blue/60 hover:text-td-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35 md:flex"
           >
             <IconSearch className="h-4 w-4" />
           </button>
@@ -987,24 +988,24 @@ export function AppShell({
               onClick={() => setSecondaryCollapsed((v) => !v)}
               title={secondaryCollapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
               aria-label={secondaryCollapsed ? t.shell.expandSubmenu : t.shell.collapseSubmenu}
-              className="rounded-md p-1.5 text-td-muted transition-colors hover:bg-slate-100 hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35"
+              className="rounded-md p-1.5 text-td-muted transition-colors hover:bg-td-line hover:text-td-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-td-blue/35"
             >
               <IconSidebarCollapse collapsed={secondaryCollapsed} className="h-4 w-4" />
             </button>
           </div>
 
           {!secondaryCollapsed && (
-            <div className="border-b border-slate-100 px-2.5 py-2">
+            <div className="border-b border-td-line px-2.5 py-2">
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-td-muted transition hover:border-[#94A3B8] hover:bg-white hover:text-td-blue-dark"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-td-border-strong bg-td-subtle px-2.5 py-1.5 text-xs text-td-muted transition hover:border-td-hover hover:bg-white hover:text-td-blue-dark"
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                   <IconSearch className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{tr('搜尋表單或案號…')}</span>
                 </span>
-                <kbd className="shrink-0 rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[10px] text-td-muted">
+                <kbd className="shrink-0 rounded border border-td-border bg-white px-1 py-0.5 font-mono text-xs text-td-muted">
                   ⌘K
                 </kbd>
               </button>
@@ -1022,12 +1023,12 @@ export function AppShell({
       {/* Column 3: Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Mobile Top Bar (supports iOS standalone status bar safe area) */}
-        <header className="flex min-h-12 shrink-0 items-center justify-between border-b border-td-border bg-white px-4 pt-[env(safe-area-inset-top)] md:hidden print:hidden">
-          <div className="flex items-center gap-2.5">
+        <header className="flex min-h-12 shrink-0 items-center justify-between border-b border-td-border bg-white px-3 pt-[env(safe-area-inset-top)] md:hidden print:hidden">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-md border border-[#CBD5E1] p-1.5 text-td-blue-dark hover:bg-slate-50"
+              className="flex h-11 w-11 items-center justify-center rounded-md border border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle"
               aria-label={t.common.openMenu}
             >
               <IconMenu className="h-4 w-4" />
@@ -1047,13 +1048,12 @@ export function AppShell({
               <AccsysWordmark size="sm" />
             </Link>
           </div>
-          <div className="flex items-center gap-2">
-            <PwaInstallButton variant="mobile-pill" />
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label={tr('快速搜尋與跳轉')}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#CBD5E1] bg-white text-td-blue-dark hover:bg-slate-50"
+              className="flex h-11 w-11 items-center justify-center rounded-md border border-td-border-strong bg-white text-td-blue-dark hover:bg-td-subtle"
             >
               <IconSearch className="h-4 w-4" />
             </button>
@@ -1068,7 +1068,7 @@ export function AppShell({
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 flex md:hidden">
             <div className="flex h-full w-72 flex-col bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl">
-              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="mb-3 flex items-center justify-between border-b border-td-line pb-3">
                 <Link
                   href={flags.ai_chat ? '/tools/ai-chat' : '/applications'}
                   onClick={() => setMobileMenuOpen(false)}
@@ -1087,20 +1087,20 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-md p-1 text-td-muted hover:bg-slate-100"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-td-muted hover:bg-td-line"
                   aria-label={t.common.closeMenu}
                 >
                   <IconClose className="h-4 w-4" />
                 </button>
               </div>
-              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="mb-3 flex items-center justify-between border-b border-td-line pb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-td-muted">
                   <IconGlobe className="h-3.5 w-3.5" />
                   {t.common.language}
                 </span>
                 <LanguageSwitcher variant="row" />
               </div>
-              <div className="space-y-1 border-b border-slate-100 pb-3">
+              <div className="space-y-1 border-b border-td-line pb-3">
                 {primaryItems
                   .filter((i) => i.visible)
                   .map((item) => (
@@ -1112,7 +1112,7 @@ export function AppShell({
                       className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold ${
                         activeSection === item.key
                           ? 'bg-td-blue-light text-td-blue'
-                          : 'text-td-blue-dark hover:bg-slate-50'
+                          : 'text-td-blue-dark hover:bg-td-subtle'
                       }`}
                     >
                       <span>{item.label}</span>
@@ -1130,7 +1130,7 @@ export function AppShell({
                   className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold ${
                     pathname.startsWith('/notifications')
                       ? 'bg-td-blue-light text-td-blue'
-                      : 'text-td-blue-dark hover:bg-slate-50'
+                      : 'text-td-blue-dark hover:bg-td-subtle'
                   }`}
                 >
                   <span>{tr('個人通知與推播設定')}</span>
@@ -1203,8 +1203,8 @@ function SecondaryNavLink({
         active
           ? 'bg-td-blue-light font-semibold text-td-blue'
           : highlight
-            ? 'font-semibold text-td-blue hover:bg-slate-50'
-            : 'text-td-blue-dark hover:bg-slate-50'
+            ? 'font-semibold text-td-blue hover:bg-td-subtle'
+            : 'text-td-blue-dark hover:bg-td-subtle'
       }`}
     >
       <span className="truncate">{label}</span>
@@ -1212,8 +1212,8 @@ function SecondaryNavLink({
         <span
           className={`ml-2 rounded px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
             badge > 0
-              ? 'bg-[#EFF6FF] text-[#1558B0] ring-1 ring-inset ring-[#BFDBFE]'
-              : 'bg-slate-100 text-td-muted'
+              ? 'bg-td-blue-light text-[#1558B0] ring-1 ring-inset ring-[#BFDBFE]'
+              : 'bg-td-line text-td-muted'
           }`}
         >
           {badge}

@@ -53,13 +53,13 @@ function ItemIcon({ kind, isOpen }: { kind: DriveItemKind; isOpen?: boolean }) {
       );
     case 'image':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-[#F8FAFC] text-td-blue-dark">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-td-border bg-td-subtle text-td-blue-dark">
           <IconFileImage className="h-4 w-4" />
         </span>
       );
     case 'archive':
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-[#F8FAFC] text-td-muted">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-td-border bg-td-subtle text-td-muted">
           <IconFileDoc className="h-4 w-4" />
         </span>
       );
@@ -67,7 +67,7 @@ function ItemIcon({ kind, isOpen }: { kind: DriveItemKind; isOpen?: boolean }) {
     case 'pdf':
     default:
       return (
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-blue-200 bg-[#EFF6FF] text-td-blue">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-blue-200 bg-td-blue-light text-td-blue">
           <IconFileDoc className="h-4 w-4" />
         </span>
       );
@@ -525,8 +525,8 @@ export function ProjectAssistantClient({
       <div
         className={
           depth === 0
-            ? 'divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white'
-            : 'border-l-2 border-amber-200/80 bg-slate-50/50 pl-3 sm:pl-5'
+            ? 'divide-y divide-td-line overflow-hidden rounded-xl border border-td-border bg-white'
+            : 'border-l-2 border-amber-200/80 bg-td-subtle/50 pl-3 sm:pl-5'
         }
       >
         {visibleItems.map((item) => {
@@ -578,7 +578,7 @@ export function ProjectAssistantClient({
             <div
               key={item.id}
               id={`hist-node-${item.id}`}
-              className="border-b border-slate-100 last:border-b-0"
+              className="border-b border-td-line last:border-b-0"
             >
               <div
                 onClick={() => {
@@ -608,29 +608,29 @@ export function ProjectAssistantClient({
                 }
                 className={`flex w-full select-none flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition ${
                   !access.allowed
-                    ? 'cursor-not-allowed bg-slate-100/80 opacity-65'
+                    ? 'cursor-not-allowed bg-td-line/80 opacity-65'
                     : isSelected
-                    ? 'cursor-pointer bg-blue-50/95 ring-1 ring-inset ring-td-blue/40'
+                    ? 'cursor-pointer bg-td-blue-light/95 ring-1 ring-inset ring-td-blue/40'
                     : isFolder
                     ? 'cursor-pointer bg-amber-50/35 hover:bg-amber-50/70'
-                    : 'cursor-pointer bg-white hover:bg-blue-50/40'
+                    : 'cursor-pointer bg-white hover:bg-td-blue-light/40'
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   {/* Collapse / Expand Chevron for Folders */}
                   {isFolder ? (
                     <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] font-bold transition ${
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-xs font-bold transition ${
                         hasChildren
                           ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300/70'
-                          : 'bg-slate-100 text-slate-400'
+                          : 'bg-td-line text-td-muted'
                       }`}
                       title={isExpanded ? '點擊收合子目錄' : '點擊展開子目錄'}
                     >
                       {isExpanded ? '▼' : '▶'}
                     </span>
                   ) : (
-                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[10px] text-slate-300">
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-xs text-td-muted">
                       └
                     </span>
                   )}
@@ -641,24 +641,24 @@ export function ProjectAssistantClient({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p
                         className={`truncate text-sm ${
-                          isFolder ? 'font-bold text-slate-900' : 'font-semibold text-td-blue-dark'
+                          isFolder ? 'font-bold text-td-ink' : 'font-semibold text-td-blue-dark'
                         }`}
                       >
                         {item.name}
                       </p>
                       {depth > 0 && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+                        <span className="rounded bg-td-line px-1.5 py-0.5 font-mono text-xs text-td-muted">
                           L{depth + 1}
                         </span>
                       )}
                       {isFolder && folderStats && (
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        <span className="rounded bg-td-line px-2 py-0.5 text-xs font-medium text-td-muted">
                           {folderStats.folders} 資料夾 · {folderStats.files} 檔案
                         </span>
                       )}
                       {itemScope !== 'company_wide' && (
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                             SCOPE_BADGE[itemScope].badgeClass
                           }`}
                         >
@@ -672,7 +672,7 @@ export function ProjectAssistantClient({
                       </p>
                     )}
                     {!access.allowed && (
-                      <p className="mt-0.5 text-[11px] font-medium text-rose-600">
+                      <p className="mt-0.5 text-xs font-medium text-rose-600">
                         {access.reason}
                       </p>
                     )}
@@ -681,7 +681,7 @@ export function ProjectAssistantClient({
 
                 <div className="flex shrink-0 items-center gap-2 text-xs">
                   {item.updatedAt && (
-                    <span className="hidden font-mono text-slate-400 sm:inline">
+                    <span className="hidden font-mono text-td-muted sm:inline">
                       {item.updatedAt}
                     </span>
                   )}
@@ -690,7 +690,7 @@ export function ProjectAssistantClient({
                       權限限定
                     </span>
                   ) : isFolder ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 shadow-2xs">
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 shadow-2xs">
                       <span>{isExpanded ? '收合 ▲' : '展開 ▼'}</span>
                     </span>
                   ) : isEditableDoc ? (
@@ -708,7 +708,7 @@ export function ProjectAssistantClient({
                         setActiveTab('live');
                       }}
                       title="在即時助手開啟此檔案"
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-600 hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-600 hover:text-white"
                     >
                       <span>協作編輯</span>
                     </button>
@@ -718,7 +718,7 @@ export function ProjectAssistantClient({
 
               {/* Inline File Preview / Editor directly underneath the selected file item */}
               {isSelected && itemEmbedUrl && (
-                <div className="border-t border-slate-200 bg-slate-900">
+                <div className="border-t border-td-border bg-slate-900">
                   <div className="flex items-center justify-end gap-1.5 bg-slate-950 px-3 py-2">
                     {isEditableDoc && (
                       <button
@@ -745,7 +745,7 @@ export function ProjectAssistantClient({
                         }
                         className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
                           !editPermission.canEdit
-                            ? 'cursor-not-allowed border-slate-800 bg-slate-900 text-slate-600 opacity-60'
+                            ? 'cursor-not-allowed border-slate-800 bg-slate-900 text-td-muted opacity-60'
                             : activeEditMode
                             ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm hover:bg-emerald-500'
                             : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-td-blue hover:text-white'
@@ -826,7 +826,7 @@ export function ProjectAssistantClient({
 
               {/* Recursively render nested children when expanded */}
               {hasChildren && isExpanded && access.allowed && (
-                <div className="bg-slate-50/30 pb-1">
+                <div className="bg-td-subtle/30 pb-1">
                   {renderTreeNodes(
                     effectiveChildren!,
                     depth + 1,
@@ -848,20 +848,20 @@ export function ProjectAssistantClient({
     <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Top Dual-Tab Navigation Header: 即時助手 (Default) & 歷史文件 — Auto-hidden when editing a document to maximize vertical document space */}
       {!(activeTab === 'live' && isCoAuthorDocOpen) && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/90 bg-white px-5 py-2.5 shadow-2xs">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-td-border/90 bg-white px-5 py-2.5 shadow-2xs">
           <div className="flex items-center gap-3">
             <h1 className="text-base font-extrabold tracking-tight text-td-blue-dark">
               專案助手
             </h1>
             <div className="h-4 w-px bg-slate-200" />
-            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            <div className="inline-flex rounded-xl bg-td-line p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('live')}
                 className={`inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
                   activeTab === 'live'
                     ? 'bg-td-blue text-white shadow-xs'
-                    : 'text-slate-600 hover:text-td-blue-dark'
+                    : 'text-td-muted hover:text-td-blue-dark'
                 }`}
               >
                 即時助手
@@ -872,7 +872,7 @@ export function ProjectAssistantClient({
                 className={`inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
                   activeTab === 'history'
                     ? 'bg-td-blue text-white shadow-xs'
-                    : 'text-slate-600 hover:text-td-blue-dark'
+                    : 'text-td-muted hover:text-td-blue-dark'
                 }`}
               >
                 歷史文件
@@ -917,7 +917,7 @@ export function ProjectAssistantClient({
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
               scopeFilter === 'all'
                 ? 'bg-td-blue text-white shadow-2xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                : 'bg-td-line text-td-muted hover:bg-slate-200/70'
             }`}
           >
             全部權限範圍 ({allProjects.length})
@@ -972,7 +972,7 @@ export function ProjectAssistantClient({
               }
             }}
             placeholder="搜尋專案、子資料夾或檔案 (如 時程表、02584K、Invoice、API)…"
-            className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-xs text-td-blue-dark placeholder:text-slate-400 focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/15 sm:w-80"
+            className="h-9 w-full rounded-md border border-td-border-strong bg-white px-3 text-xs text-td-blue-dark placeholder:text-td-faint focus:border-td-blue focus:outline-none focus:ring-2 focus:ring-td-blue/15 sm:w-80"
           />
         </div>
       </div>
@@ -988,20 +988,20 @@ export function ProjectAssistantClient({
           }}
           className={`flex flex-col items-start justify-between rounded-card border p-3 text-left transition ${
             selectedYear === 'all' && !selectedProject
-              ? 'border-td-blue bg-[#EFF6FF]/60 ring-1 ring-td-blue/25'
+              ? 'border-td-blue bg-td-blue-light/60 ring-1 ring-td-blue/25'
               : 'border-td-border bg-white hover:border-td-blue/40'
           }`}
         >
           <div className="flex w-full items-center justify-between">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 bg-[#F8FAFC] text-td-blue-dark">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-td-border bg-td-subtle text-td-blue-dark">
               <IconFolder open className="h-3.5 w-3.5" />
             </span>
-            <span className="rounded border border-slate-200 bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-td-blue-dark tabular-nums">
+            <span className="rounded border border-td-border bg-td-subtle px-1.5 py-0.5 font-mono text-xs font-semibold text-td-blue-dark tabular-nums">
               {accessibleProjectsCount} 案
             </span>
           </div>
           <p className="mt-2 text-xs font-semibold text-td-blue-dark">全部起始年份</p>
-          <p className="mt-0.5 text-[11px] text-td-muted">2019 – 2026 總覽</p>
+          <p className="mt-0.5 text-xs text-td-muted">2019 – 2026 總覽</p>
         </button>
 
         {authorizedGroups.map((g) => {
@@ -1018,7 +1018,7 @@ export function ProjectAssistantClient({
               }}
               className={`flex flex-col items-start justify-between rounded-card border p-3 text-left transition ${
                 isActive
-                  ? 'border-td-blue bg-[#EFF6FF]/60 ring-1 ring-td-blue/25'
+                  ? 'border-td-blue bg-td-blue-light/60 ring-1 ring-td-blue/25'
                   : 'border-td-border bg-white hover:border-td-blue/40'
               }`}
             >
@@ -1026,12 +1026,12 @@ export function ProjectAssistantClient({
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-amber-200 bg-[#FFFBEB] text-[#B45309]">
                   <IconFolder className="h-3.5 w-3.5" />
                 </span>
-                <span className="rounded border border-amber-200 bg-[#FFFBEB] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#B45309] tabular-nums">
+                <span className="rounded border border-amber-200 bg-[#FFFBEB] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#B45309] tabular-nums">
                   {visibleCount} 案
                 </span>
               </div>
               <p className="mt-2 text-xs font-semibold text-td-blue-dark">{g.label}</p>
-              <p className="mt-0.5 line-clamp-1 text-[11px] text-td-muted">
+              <p className="mt-0.5 line-clamp-1 text-xs text-td-muted">
                 {g.projects.map((p) => p.code).join(' · ')}
               </p>
             </button>
@@ -1043,7 +1043,7 @@ export function ProjectAssistantClient({
       {selectedProject ? (
         <section className="rounded-2xl border border-td-border bg-white p-5 shadow-card">
           {/* Top Navigation Bar */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-3">
             <nav className="flex flex-wrap items-center gap-1.5 text-xs">
               <button
                 type="button"
@@ -1055,7 +1055,7 @@ export function ProjectAssistantClient({
               >
                 歷史資料
               </button>
-              <span className="text-slate-300">/</span>
+              <span className="text-td-muted">/</span>
               <button
                 type="button"
                 onClick={() => {
@@ -1067,7 +1067,7 @@ export function ProjectAssistantClient({
               >
                 {selectedProject.startYear} 年起始專案
               </button>
-              <span className="text-slate-300">/</span>
+              <span className="text-td-muted">/</span>
               <span className="font-bold text-td-blue-dark">{selectedProject.name}</span>
             </nav>
 
@@ -1085,7 +1085,7 @@ export function ProjectAssistantClient({
                   setSelectedProjectId(null);
                   setActiveFile(null);
                 }}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-td-border bg-td-subtle px-2.5 py-1 text-xs font-semibold text-td-body hover:bg-td-line"
               >
                 ← 返回年份專案列表
               </button>
@@ -1134,7 +1134,7 @@ export function ProjectAssistantClient({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-td-muted">
                   專案完整目錄樹（共 {projectTreeStats.folders} 個資料夾 · {projectTreeStats.files} 個檔案）
                 </h3>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
                   點擊資料夾無縫展開
                 </span>
               </div>
@@ -1143,14 +1143,14 @@ export function ProjectAssistantClient({
                 <button
                   type="button"
                   onClick={expandAllFolders}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-td-blue-dark hover:border-td-blue hover:text-td-blue"
+                  className="rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs font-semibold text-td-blue-dark hover:border-td-blue hover:text-td-blue"
                 >
                   ▼ 全部展開
                 </button>
                 <button
                   type="button"
                   onClick={collapseAllFolders}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                  className="rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs font-semibold text-td-muted hover:border-td-border-strong hover:bg-td-subtle"
                 >
                   ▶ 全部收合
                 </button>
@@ -1158,11 +1158,11 @@ export function ProjectAssistantClient({
             </div>
 
             {renderTreeNodes(selectedProject.files, 0, []) ?? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center">
-                <p className="text-sm font-semibold text-slate-600">
+              <div className="rounded-xl border border-dashed border-td-border bg-td-subtle/60 p-8 text-center">
+                <p className="text-sm font-semibold text-td-muted">
                   無授權檔案
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-td-muted">
                   可點「顯示所有項目」檢視權限說明。
                 </p>
               </div>
@@ -1178,7 +1178,7 @@ export function ProjectAssistantClient({
               className="overflow-hidden rounded-card border border-td-border bg-white shadow-card"
             >
               {/* Year Group Banner */}
-              <div className="border-b border-td-border bg-[#F8FAFC] px-5 py-3">
+              <div className="border-b border-td-border bg-td-subtle px-5 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-200 bg-[#FFFBEB] text-[#B45309]">
@@ -1225,25 +1225,25 @@ export function ProjectAssistantClient({
                       }}
                       className={`group flex flex-col justify-between rounded-card border p-4 text-left transition ${
                         access.allowed
-                          ? 'cursor-pointer border-td-border bg-white hover:border-td-blue hover:bg-[#F8FAFC]/80 focus:outline-none focus:ring-2 focus:ring-td-blue/30'
-                          : 'cursor-not-allowed border-slate-200 bg-slate-50/80 opacity-75'
+                          ? 'cursor-pointer border-td-border bg-white hover:border-td-blue hover:bg-td-subtle/80 focus:outline-none focus:ring-2 focus:ring-td-blue/30'
+                          : 'cursor-not-allowed border-td-border bg-td-subtle/80 opacity-75'
                       }`}
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-td-blue-dark">
+                            <span className="rounded border border-td-border bg-td-subtle px-2 py-0.5 font-mono text-xs font-semibold text-td-blue-dark">
                               {proj.code}
                             </span>
                             <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-medium ${scopeMeta.badgeClass}`}
+                              className={`rounded px-2 py-0.5 text-xs font-medium ${scopeMeta.badgeClass}`}
                             >
                               {scopeMeta.shortLabel}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`rounded px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+                              className={`rounded px-2 py-0.5 text-xs font-medium ${statusMeta.badgeClass}`}
                             >
                               {statusMeta.label}
                             </span>
@@ -1259,7 +1259,7 @@ export function ProjectAssistantClient({
                           {proj.highlights.slice(0, 3).map((h) => (
                             <span
                               key={h}
-                              className="rounded border border-slate-200/80 bg-[#F8FAFC] px-2 py-0.5 text-[11px] text-td-muted"
+                              className="rounded border border-td-border/80 bg-td-subtle px-2 py-0.5 text-xs text-td-muted"
                             >
                               {h}
                             </span>
@@ -1267,12 +1267,12 @@ export function ProjectAssistantClient({
                         </div>
                       </div>
 
-                      <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                        <span className="text-[11px] text-td-muted tabular-nums">
+                      <div className="mt-3.5 flex items-center justify-between border-t border-td-line pt-2.5">
+                        <span className="text-xs text-td-muted tabular-nums">
                           共 {stats.folders} 個資料夾 · {stats.files} 個檔案
                         </span>
                         {!access.allowed && (
-                          <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1 rounded border border-td-border-strong bg-td-line px-2.5 py-0.5 text-xs font-medium text-td-muted">
                             <IconLock className="h-3 w-3" />
                             無存取權限
                           </span>

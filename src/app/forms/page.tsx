@@ -21,7 +21,7 @@ export default async function FormsHubPage() {
       <main className="page-shell space-y-5">
         {categories.map((category) => (
           <section key={category.id} id={category.id} className="card scroll-mt-20 space-y-3.5">
-            <div className="border-b border-slate-100 pb-3">
+            <div className="border-b border-td-line pb-3">
               <h2 className="text-sm font-semibold text-td-blue-dark">{category.title}</h2>
               <p className="mt-0.5 text-xs text-td-muted">{category.description}</p>
             </div>
@@ -30,7 +30,7 @@ export default async function FormsHubPage() {
                 <Link
                   key={f.href}
                   href={f.href}
-                  className="group flex flex-col justify-between rounded-md border border-td-border bg-white p-3.5 transition hover:border-td-blue hover:bg-[#F8FAFC]"
+                  className="group flex flex-col justify-between rounded-md border border-td-border bg-white p-3.5 transition hover:border-td-blue hover:bg-td-subtle"
                 >
                   <div>
                     <span className="block text-sm font-semibold text-td-blue-dark group-hover:text-td-blue">

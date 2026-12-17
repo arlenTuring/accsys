@@ -69,7 +69,7 @@ export function TravelCostGroupedEditor({
       : TRAVEL_CURRENCIES.map((c) => ({ value: c.code, label: c.label }));
   }, [field.columns]);
 
-  const rows = value.rows ?? [];
+  const rows = useMemo(() => value.rows ?? [], [value.rows]);
   const maxRows = field.maxRows || MAX_TRAVEL_LINES;
 
   const grouped = useMemo(
@@ -176,7 +176,7 @@ export function TravelCostGroupedEditor({
                   <th
                     key={sec.key}
                     colSpan={Math.max(1, sec.tagGroups.length)}
-                    className="border border-[#CBD5E1] border-r-2 border-r-[#94A3B8]/60 px-3 py-1.5 text-center whitespace-nowrap"
+                    className="border border-td-border-strong border-r-2 border-r-[#94A3B8]/60 px-3 py-1.5 text-center whitespace-nowrap"
                   >
                     <button
                       type="button"
@@ -191,7 +191,7 @@ export function TravelCostGroupedEditor({
                       title={sec.entries.length === 0 ? `點擊新增「${sec.label}」明細` : `跳至「${sec.label}」區塊`}
                     >
                       <span className="font-bold">{sec.label}</span>
-                      <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-td-blue-dark">
+                      <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
                         NT$ {amountText(sec.subtotalNumber)}
                       </span>
                     </button>
@@ -199,7 +199,7 @@ export function TravelCostGroupedEditor({
                 ))}
                 <th
                   rowSpan={2}
-                  className="border border-[#CBD5E1] bg-td-blue-light px-3 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
+                  className="border border-td-border-strong bg-td-blue-light px-3 py-2 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
                 >
                   報支總額 (NT$)
                 </th>
@@ -211,7 +211,7 @@ export function TravelCostGroupedEditor({
                     return (
                       <th
                         key={g.category}
-                        className={`border border-[#CBD5E1] ${
+                        className={`border border-td-border-strong ${
                           isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
                         } px-2.5 py-1.5 text-center whitespace-nowrap`}
                       >
@@ -233,7 +233,7 @@ export function TravelCostGroupedEditor({
                         >
                           <span>{g.category}</span>
                           {g.itemCount > 0 && (
-                            <span className="rounded-full bg-td-blue/10 px-1.5 py-0.2 text-[10px] font-semibold text-td-blue tabular-nums">
+                            <span className="rounded-full bg-td-blue/10 px-1.5 py-0.2 text-xs font-semibold text-td-blue tabular-nums">
                               {g.itemCount}
                             </span>
                           )}
@@ -252,7 +252,7 @@ export function TravelCostGroupedEditor({
                     return (
                       <td
                         key={g.category}
-                        className={`border border-[#CBD5E1] ${
+                        className={`border border-td-border-strong ${
                           isSectionEnd ? 'border-r-2 border-r-[#94A3B8]/60' : ''
                         } px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap ${
                           g.subtotalCents > 0
@@ -265,7 +265,7 @@ export function TravelCostGroupedEditor({
                     );
                   })
                 )}
-                <td className="border border-[#CBD5E1] bg-td-blue-light/40 px-3 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
+                <td className="border border-td-border-strong bg-td-blue-light/40 px-3 py-2.5 text-center font-mono text-base font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                   NT$ {amountText(grouped.grandTotalNumber)}
                 </td>
               </tr>
@@ -274,7 +274,7 @@ export function TravelCostGroupedEditor({
         </div>
 
         {advanceCents > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t border-slate-200/80 pt-2 text-xs">
+          <div className="mt-2.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t border-td-border/80 pt-2 text-xs">
             <span className="text-td-muted">
               報支總額：<strong className="font-mono tabular-nums text-td-blue-dark">NT$ {amountText(grouped.grandTotalNumber)}</strong>
             </span>
@@ -312,23 +312,23 @@ export function TravelCostGroupedEditor({
               className={`max-w-full overflow-hidden rounded-lg border transition-colors ${
                 hasEntries
                   ? 'border-td-border bg-white shadow-sm'
-                  : 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
+                  : 'border-td-border/90 bg-td-subtle/60 hover:border-td-border-strong'
               }`}
             >
               {/* 類別區塊標題列：左側標題＋說明，右側小計＋快速新增按鈕；手機版自動折行不超出邊框 */}
               <div
                 className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 sm:gap-3 sm:px-4 ${
-                  hasEntries ? 'border-b border-slate-200/80 bg-[#F8FAFC]' : ''
+                  hasEntries ? 'border-b border-td-border/80 bg-td-subtle' : ''
                 }`}
               >
                 <div className="min-w-0 flex-1 basis-52">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-td-blue-dark">{secLabel}</span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      className={`rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
                         hasEntries
                           ? 'bg-td-blue-light text-td-blue'
-                          : 'bg-slate-200/70 text-slate-500'
+                          : 'bg-slate-200/70 text-td-muted'
                       }`}
                     >
                       {entries.length} 筆
@@ -340,7 +340,7 @@ export function TravelCostGroupedEditor({
                           .map((tg) => (
                             <span
                               key={tg.category}
-                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${tg.meta.badgeCls}`}
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${tg.meta.badgeCls}`}
                             >
                               <span>{tg.category}</span>
                               <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
@@ -388,7 +388,7 @@ export function TravelCostGroupedEditor({
                 <div className="w-full max-w-full overflow-x-auto p-2.5 sm:p-3">
                   <table className="w-full min-w-[900px] border-collapse text-sm">
                     <thead>
-                      <tr className="bg-slate-50 text-xs text-td-muted">
+                      <tr className="bg-td-subtle text-xs text-td-muted">
                         <th className="w-9 border border-td-border px-2 py-2 text-center font-semibold">#</th>
                         <th className="w-28 min-w-[6.75rem] border border-td-border px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                           項目標籤<Req />
@@ -473,6 +473,9 @@ export function TravelCostGroupedEditor({
                                   errCategory ? '!border-red-500' : ''
                                 }`}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列項目標籤`}
+                                aria-required="true"
+                                aria-invalid={Boolean(errCategory) || undefined}
+                                aria-describedby={errCategory ? `travel-${entry.originalIndex}-category-error` : undefined}
                               >
                                 {grouped.sections.map((optSec) => (
                                   <optgroup key={optSec.key} label={optSec.label}>
@@ -484,7 +487,7 @@ export function TravelCostGroupedEditor({
                                   </optgroup>
                                 ))}
                               </select>
-                              {errCategory && <p className="mt-0.5 text-[11px] text-red-600">{errCategory}</p>}
+                              {errCategory && <p id={`travel-${entry.originalIndex}-category-error`} className="mt-0.5 text-xs text-red-600">{errCategory}</p>}
                             </td>
 
                             <td className="border border-td-border px-2 py-1.5">
@@ -494,8 +497,11 @@ export function TravelCostGroupedEditor({
                                 onChange={(e) => updateRowAt(entry.originalIndex, { expenseDate: e.target.value })}
                                 className={`${cellInput} ${errDate ? '!border-red-500' : ''}`}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列日期`}
+                                aria-required="true"
+                                aria-invalid={Boolean(errDate) || undefined}
+                                aria-describedby={errDate ? `travel-${entry.originalIndex}-date-error` : undefined}
                               />
-                              {errDate && <p className="mt-0.5 text-[11px] text-red-600">{errDate}</p>}
+                              {errDate && <p id={`travel-${entry.originalIndex}-date-error`} className="mt-0.5 text-xs text-red-600">{errDate}</p>}
                             </td>
 
                             {secMeta.hasRoute && (
@@ -508,8 +514,10 @@ export function TravelCostGroupedEditor({
                                     placeholder="起站"
                                     className={`${cellInput} ${errFrom ? '!border-red-500' : ''}`}
                                     aria-label={`${secLabel}第 ${localIdx + 1} 列起站`}
+                                    aria-invalid={Boolean(errFrom) || undefined}
+                                    aria-describedby={errFrom ? `travel-${entry.originalIndex}-from-error` : undefined}
                                   />
-                                  {errFrom && <p className="mt-0.5 text-[11px] text-red-600">{errFrom}</p>}
+                                  {errFrom && <p id={`travel-${entry.originalIndex}-from-error`} className="mt-0.5 text-xs text-red-600">{errFrom}</p>}
                                 </td>
                                 <td className="border border-td-border px-2 py-1.5">
                                   <input
@@ -519,8 +527,10 @@ export function TravelCostGroupedEditor({
                                     placeholder="迄站"
                                     className={`${cellInput} ${errTo ? '!border-red-500' : ''}`}
                                     aria-label={`${secLabel}第 ${localIdx + 1} 列迄站`}
+                                    aria-invalid={Boolean(errTo) || undefined}
+                                    aria-describedby={errTo ? `travel-${entry.originalIndex}-to-error` : undefined}
                                   />
-                                  {errTo && <p className="mt-0.5 text-[11px] text-red-600">{errTo}</p>}
+                                  {errTo && <p id={`travel-${entry.originalIndex}-to-error`} className="mt-0.5 text-xs text-red-600">{errTo}</p>}
                                 </td>
                               </>
                             )}
@@ -541,12 +551,14 @@ export function TravelCostGroupedEditor({
                                       ? '私車公用油資補助里程 (km)'
                                       : '項目標籤選為「車資」時可填寫里程 (km)'
                                   }
-                                  className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400 ${
+                                  className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-td-line disabled:text-td-muted ${
                                     errMileage ? '!border-red-500' : ''
                                   }`}
                                   aria-label={`${secLabel}第 ${localIdx + 1} 列里程`}
+                                  aria-invalid={Boolean(errMileage) || undefined}
+                                  aria-describedby={errMileage ? `travel-${entry.originalIndex}-mileage-error` : undefined}
                                 />
-                                {errMileage && <p className="mt-0.5 text-[11px] text-red-600">{errMileage}</p>}
+                                {errMileage && <p id={`travel-${entry.originalIndex}-mileage-error`} className="mt-0.5 text-xs text-red-600">{errMileage}</p>}
                               </td>
                             )}
 
@@ -558,8 +570,11 @@ export function TravelCostGroupedEditor({
                                 placeholder={rowMeta.summaryPlaceholder}
                                 className={`${cellInput} ${errSummary ? '!border-red-500' : ''}`}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列備註說明`}
+                                aria-required="true"
+                                aria-invalid={Boolean(errSummary) || undefined}
+                                aria-describedby={errSummary ? `travel-${entry.originalIndex}-summary-error` : undefined}
                               />
-                              {errSummary && <p className="mt-0.5 text-[11px] text-red-600">{errSummary}</p>}
+                              {errSummary && <p id={`travel-${entry.originalIndex}-summary-error`} className="mt-0.5 text-xs text-red-600">{errSummary}</p>}
                             </td>
 
                             <td className="border border-td-border px-2 py-1.5">
@@ -573,6 +588,7 @@ export function TravelCostGroupedEditor({
                                 }
                                 className={cellSelect}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列幣別`}
+                                aria-required="true"
                               >
                                 {currencyOptions.map((o) => (
                                   <option key={o.value} value={o.value}>
@@ -593,8 +609,11 @@ export function TravelCostGroupedEditor({
                                 placeholder="0"
                                 className={`${cellInput} text-right font-mono tabular-nums ${errAmount ? '!border-red-500' : ''}`}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列原幣金額`}
+                                aria-required="true"
+                                aria-invalid={Boolean(errAmount) || undefined}
+                                aria-describedby={errAmount ? `travel-${entry.originalIndex}-amount-error` : undefined}
                               />
-                              {errAmount && <p className="mt-0.5 text-[11px] text-red-600">{errAmount}</p>}
+                              {errAmount && <p id={`travel-${entry.originalIndex}-amount-error`} className="mt-0.5 text-xs text-red-600">{errAmount}</p>}
                             </td>
 
                             <td className="border border-td-border px-2 py-1.5">
@@ -607,21 +626,21 @@ export function TravelCostGroupedEditor({
                                 disabled={isTwd}
                                 onChange={(e) => updateRowAt(entry.originalIndex, { exchangeRate: e.target.value })}
                                 placeholder="匯率"
-                                className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-slate-100 disabled:text-slate-400 ${
+                                className={`${cellInput} text-right font-mono tabular-nums disabled:!bg-td-line disabled:text-td-muted ${
                                   errRate ? '!border-red-500' : ''
                                 }`}
                                 aria-label={`${secLabel}第 ${localIdx + 1} 列匯率`}
                               />
-                              {errRate && <p className="mt-0.5 text-[11px] text-red-600">{errRate}</p>}
+                              {errRate && <p className="mt-0.5 text-xs text-red-600">{errRate}</p>}
                             </td>
 
-                            <td className="border border-td-border bg-slate-50/50 px-2.5 py-1.5 text-right align-middle font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap">
+                            <td className="border border-td-border bg-td-subtle/50 px-2.5 py-1.5 text-right align-middle font-mono text-sm font-semibold tabular-nums text-td-blue-dark whitespace-nowrap">
                               {entry.twdCents === null ? (
                                 <span className="text-td-muted">—</span>
                               ) : (
                                 `NT$ ${amountText(centsToNumber(entry.twdCents))}`
                               )}
-                              {errTwd && <p className="mt-0.5 font-sans text-[11px] font-normal text-red-600">{errTwd}</p>}
+                              {errTwd && <p className="mt-0.5 font-sans text-xs font-normal text-red-600">{errTwd}</p>}
                             </td>
 
                             <td className="border border-td-border px-2 py-1.5 text-center align-middle">
@@ -635,7 +654,7 @@ export function TravelCostGroupedEditor({
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="bg-slate-50 font-semibold">
+                      <tr className="bg-td-subtle font-semibold">
                         <td
                           colSpan={
                             7 +
@@ -649,7 +668,7 @@ export function TravelCostGroupedEditor({
                         <td className="border border-td-border px-2.5 py-2 text-right font-mono text-sm font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
                           NT$ {amountText(subtotalNumber)}
                         </td>
-                        <td className="border border-td-border bg-slate-50" />
+                        <td className="border border-td-border bg-td-subtle" />
                       </tr>
                     </tfoot>
                   </table>

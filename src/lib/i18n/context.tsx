@@ -132,7 +132,8 @@ export function LanguageSwitcher({ variant = 'row' }: { variant?: 'row' | 'rail'
         type="button"
         onClick={() => setLocale(nextOrder[locale])}
         title={`切換語言 / Language / 言語 (${meta.native})`}
-        className="flex h-9 w-9 flex-col items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[10px] font-bold text-slate-700 shadow-2xs transition hover:scale-105 hover:border-td-blue/60 hover:text-td-blue"
+        aria-label={`切換語言 (${meta.native})`}
+        className="flex h-11 w-11 md:h-9 md:w-9 flex-col items-center justify-center rounded-xl border border-td-border bg-white text-xs font-bold text-td-body shadow-2xs transition hover:border-td-blue/60 hover:text-td-blue"
       >
         <span className="leading-none">{meta.short}</span>
       </button>
@@ -140,7 +141,7 @@ export function LanguageSwitcher({ variant = 'row' }: { variant?: 'row' | 'rail'
   }
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-lg bg-td-line p-0.5 text-xs">
       {SUPPORTED_LOCALES.map((loc) => {
         const active = locale === loc;
         const meta = LOCALE_LABELS[loc];
@@ -149,10 +150,10 @@ export function LanguageSwitcher({ variant = 'row' }: { variant?: 'row' | 'rail'
             key={loc}
             type="button"
             onClick={() => setLocale(loc)}
-            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+            className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
               active
                 ? 'bg-white text-td-blue shadow-2xs'
-                : 'text-slate-600 hover:text-td-blue-dark'
+                : 'text-td-muted hover:text-td-blue-dark'
             }`}
           >
             {meta.native}

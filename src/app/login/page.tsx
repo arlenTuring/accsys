@@ -87,11 +87,11 @@ export default async function LoginPage({
 
         {isDevLoginAllowed() && (
           <details className="card mt-4 w-full !p-0">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-semibold text-td-blue-dark hover:bg-slate-50">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-semibold text-td-blue-dark hover:bg-td-subtle">
               <span>開發測試帳號快速登入（{DEV_PERSONAS.length} 組簽核角色）</span>
               <span className="text-td-muted">展開選擇</span>
             </summary>
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-100 p-4 text-xs">
+            <div className="grid grid-cols-2 gap-2 border-t border-td-line p-4 text-xs">
               {DEV_PERSONAS.map((p) => (
                 <a
                   key={p.id}

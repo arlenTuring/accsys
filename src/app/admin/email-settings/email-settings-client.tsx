@@ -407,14 +407,14 @@ export function EmailSettingsClient({
       )}
 
       {/* 頂部切換頁籤 */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-td-border pb-3">
         <button
           type="button"
           onClick={() => setActiveTab('connection')}
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
             activeTab === 'connection'
               ? 'bg-td-blue text-white shadow-xs'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           1. 憑證金鑰 (Token) 與指定寄件信箱
@@ -425,7 +425,7 @@ export function EmailSettingsClient({
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
             activeTab === 'templates'
               ? 'bg-td-blue text-white shadow-xs'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           2. 系統功能分類與信箱內容模板 ({templatesDraft.length})
@@ -436,7 +436,7 @@ export function EmailSettingsClient({
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
             activeTab === 'scenarios'
               ? 'bg-td-blue text-white shadow-xs'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           3. 全系統工作情境模擬與信箱實測 ({WORK_SCENARIOS.length})
@@ -447,7 +447,7 @@ export function EmailSettingsClient({
           className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
             activeTab === 'logs'
               ? 'bg-td-blue text-white shadow-xs'
-              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
           }`}
         >
           4. 發信與安全攔截紀錄 ({config.recentLogs.length})
@@ -461,7 +461,7 @@ export function EmailSettingsClient({
             onSubmit={handleSaveConnection}
             className="card space-y-5 p-6 lg:col-span-2"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div className="flex items-center justify-between border-b border-td-line pb-4">
               <div>
                 <h2 className="text-base font-bold text-td-blue-dark">
                   Google Service Account 憑證與寄件信箱設定
@@ -475,7 +475,7 @@ export function EmailSettingsClient({
                   type="checkbox"
                   checked={enabled}
                   onChange={(e) => setEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-td-blue"
+                  className="h-4 w-4 rounded border-td-border-strong text-td-blue"
                 />
                 啟用 Gmail API 發信
               </label>
@@ -483,37 +483,37 @@ export function EmailSettingsClient({
 
             {/* 目前已掛載的金鑰資訊摘要 */}
             {config.serviceAccountSummary && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+              <div className="rounded-xl border border-td-border bg-td-subtle/80 p-4 text-xs">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-bold text-td-blue-dark">
                     目前伺服器已掛載之 Service Account 憑證
                   </span>
-                  <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                  <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-800">
                     Active
                   </span>
                 </div>
                 <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
-                    <dt className="text-slate-500">GCP Project ID</dt>
-                    <dd className="font-mono font-semibold text-slate-800">
+                    <dt className="text-td-muted">GCP Project ID</dt>
+                    <dd className="font-mono font-semibold text-td-ink">
                       {config.serviceAccountSummary.projectId}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Service Account Email</dt>
-                    <dd className="truncate font-mono font-semibold text-slate-800">
+                    <dt className="text-td-muted">Service Account Email</dt>
+                    <dd className="truncate font-mono font-semibold text-td-ink">
                       {config.serviceAccountSummary.clientEmail}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Client ID (Domain-Wide Delegation)</dt>
-                    <dd className="font-mono font-semibold text-slate-800">
+                    <dt className="text-td-muted">Client ID (Domain-Wide Delegation)</dt>
+                    <dd className="font-mono font-semibold text-td-ink">
                       {config.serviceAccountSummary.clientId}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Private Key ID / OAuth Scope</dt>
-                    <dd className="truncate font-mono text-slate-700">
+                    <dt className="text-td-muted">Private Key ID / OAuth Scope</dt>
+                    <dd className="truncate font-mono text-td-body">
                       {config.serviceAccountSummary.privateKeyId} · gmail.send
                     </dd>
                   </div>
@@ -558,7 +558,7 @@ export function EmailSettingsClient({
                     ? '目前已掛載有效金鑰（基於資安考量不回顯私鑰內容）。若需更換金鑰，請點擊右上角「選擇上傳 .json 金鑰檔案」或直接在此貼上新的 JSON 內容...'
                     : '請貼上 Google Service Account .json 完整內容，或點擊上方按鈕上傳檔案...'
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-800 focus:border-td-blue focus:outline-none"
+                className="w-full rounded-xl border border-td-border bg-white px-3.5 py-2.5 font-mono text-xs text-td-ink focus:border-td-blue focus:outline-none"
               />
             </div>
 
@@ -568,7 +568,7 @@ export function EmailSettingsClient({
                 <label className="block text-sm font-semibold text-td-blue-dark">
                   2. 委派發信信箱位置（DELEGATED_USER）
                 </label>
-                <p className="mb-1.5 text-[11px] text-td-muted">
+                <p className="mb-1.5 text-xs text-td-muted">
                   Workspace 網域內信箱或別名
                 </p>
                 <input
@@ -577,7 +577,7 @@ export function EmailSettingsClient({
                   value={delegatedUser}
                   onChange={(e) => setDelegatedUser(e.target.value)}
                   placeholder="no-reply@turing-drive.com"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 font-mono text-sm focus:border-td-blue focus:outline-none"
+                  className="w-full rounded-xl border border-td-border px-3.5 py-2 font-mono text-sm focus:border-td-blue focus:outline-none"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {[
@@ -589,7 +589,7 @@ export function EmailSettingsClient({
                       key={preset}
                       type="button"
                       onClick={() => setDelegatedUser(preset)}
-                      className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100"
+                      className="rounded border border-td-border bg-td-subtle px-2 py-0.5 font-mono text-xs text-td-muted hover:bg-td-line"
                     >
                       {preset}
                     </button>
@@ -601,7 +601,7 @@ export function EmailSettingsClient({
                 <label className="block text-sm font-semibold text-td-blue-dark">
                   顯示寄件者信箱與名稱（From Header）
                 </label>
-                <p className="mb-1.5 text-[11px] text-td-muted">
+                <p className="mb-1.5 text-xs text-td-muted">
                   收件者在信箱內看到的寄件者顯示名稱與信箱標頭
                 </p>
                 <div className="space-y-2">
@@ -610,14 +610,14 @@ export function EmailSettingsClient({
                     value={displayFromName}
                     onChange={(e) => setDisplayFromName(e.target.value)}
                     placeholder="TURING DRIVE ACCSYS 系統通知"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-td-blue focus:outline-none"
+                    className="w-full rounded-xl border border-td-border px-3.5 py-2 text-sm focus:border-td-blue focus:outline-none"
                   />
                   <input
                     type="email"
                     value={displayFromEmail}
                     onChange={(e) => setDisplayFromEmail(e.target.value)}
                     placeholder="no-reply@turing-drive.com"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 font-mono text-xs text-slate-700 focus:border-td-blue focus:outline-none"
+                    className="w-full rounded-xl border border-td-border px-3.5 py-2 font-mono text-xs text-td-body focus:border-td-blue focus:outline-none"
                   />
                 </div>
               </div>
@@ -635,7 +635,7 @@ export function EmailSettingsClient({
                   />
                   強制啟用「測試階段白名單限制」（嚴禁發送給白名單以外的任何人）
                 </label>
-                <span className="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+                <span className="rounded bg-amber-200/80 px-2 py-0.5 text-xs font-bold text-amber-950">
                   測試保護中
                 </span>
               </div>
@@ -648,7 +648,7 @@ export function EmailSettingsClient({
                   value={allowedRecipientInput}
                   onChange={(e) => setAllowedRecipientInput(e.target.value)}
                   placeholder="test-recipient@turing-drive.com"
-                  className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900"
+                  className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs font-bold text-td-ink"
                 />
               </div>
             </div>
@@ -667,7 +667,7 @@ export function EmailSettingsClient({
           {/* 右側：即時發送測試信卡片 */}
           <div className="card flex flex-col justify-between space-y-5 p-6">
             <div className="space-y-4">
-              <div className="border-b border-slate-100 pb-3">
+              <div className="border-b border-td-line pb-3">
                 <h3 className="text-base font-bold text-td-blue-dark">
                   🧪 立即發送測試信
                 </h3>
@@ -677,28 +677,28 @@ export function EmailSettingsClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-td-body">
                   測試收件人信箱
                 </label>
                 <input
                   type="email"
                   value={testRecipient}
                   onChange={(e) => setTestRecipient(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-900"
+                  className="mt-1 w-full rounded-xl border border-td-border bg-td-subtle px-3 py-2 font-mono text-xs font-semibold text-td-ink"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-td-muted">
                   目前登入：<code>{viewerEmail}</code>
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-td-body">
                   套用測試模板樣式
                 </label>
                 <select
                   value={testTemplateId}
                   onChange={(e) => setTestTemplateId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800"
+                  className="mt-1 w-full rounded-xl border border-td-border bg-white px-3 py-2 text-xs font-medium text-td-ink"
                 >
                   {templatesDraft.map((tpl) => (
                     <option key={tpl.id} value={tpl.id}>
@@ -718,14 +718,14 @@ export function EmailSettingsClient({
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1.5">
-              <p className="font-bold text-slate-800">架構與資安說明</p>
+            <div className="rounded-xl border border-td-border bg-td-subtle p-3.5 text-xs text-td-muted space-y-1.5">
+              <p className="font-bold text-td-ink">架構與資安說明</p>
               <p>
                 • 採用 Google 官方 <code>google-auth-library</code> JWT 委派（Impersonate）機制。
               </p>
               <p>
                 • 權限範圍僅限{' '}
-                <code className="text-[11px]">gmail.send</code>，無法讀取任何信件或刪除郵件。
+                <code className="text-xs">gmail.send</code>，無法讀取任何信件或刪除郵件。
               </p>
               <p>
                 • 若指定之 <code>no-reply@turing-drive.com</code> 尚未於 Google Admin 建立信箱或別名，系統會自動透過網域授權帳號代發並保留顯示標頭。
@@ -746,7 +746,7 @@ export function EmailSettingsClient({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 selectedCategory === 'all'
                   ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
               }`}
             >
               全部系統功能 ({templatesDraft.length})
@@ -769,7 +769,7 @@ export function EmailSettingsClient({
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     selectedCategory === cat.key
                       ? 'bg-td-blue text-white'
-                      : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                      : 'bg-white text-td-body ring-1 ring-td-border hover:bg-td-subtle'
                   }`}
                 >
                   {cat.title} ({count})
@@ -791,22 +791,22 @@ export function EmailSettingsClient({
                     onClick={() => setActiveTemplateId(tpl.id)}
                     className={`w-full rounded-2xl border p-4 text-left transition ${
                       isSelected
-                        ? 'border-td-blue bg-blue-50/40 shadow-xs ring-1 ring-td-blue'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-td-blue bg-td-blue-light/40 shadow-xs ring-1 ring-td-blue'
+                        : 'border-td-border bg-white hover:border-td-border-strong'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
                           catMeta?.badgeColor ||
-                          'bg-slate-100 text-slate-700 border-slate-200'
+                          'bg-td-line text-td-body border-td-border'
                         }`}
                       >
                         {catMeta?.title || tpl.category}
                       </span>
                       <span
-                        className={`text-[11px] font-bold ${
-                          tpl.enabled ? 'text-emerald-600' : 'text-slate-400'
+                        className={`text-xs font-bold ${
+                          tpl.enabled ? 'text-emerald-600' : 'text-td-muted'
                         }`}
                       >
                         {tpl.enabled ? '● 啟用中' : '○ 已停用'}
@@ -815,10 +815,10 @@ export function EmailSettingsClient({
                     <p className="mt-2 text-sm font-bold text-td-blue-dark">
                       {tpl.name}
                     </p>
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+                    <p className="mt-1 line-clamp-2 text-xs text-td-muted">
                       {tpl.description}
                     </p>
-                    <p className="mt-2 truncate font-mono text-[11px] text-slate-400">
+                    <p className="mt-2 truncate font-mono text-xs text-td-muted">
                       觸發：{tpl.triggerEvent}
                     </p>
                   </button>
@@ -829,13 +829,13 @@ export function EmailSettingsClient({
             {/* 右側：模板編輯器與即時預覽 */}
             {activeTemplate && (
               <div className="card space-y-5 p-6 lg:col-span-8">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-td-line pb-4">
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-base font-bold text-td-blue-dark">
                         {activeTemplate.name}
                       </h3>
-                      <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">
+                      <code className="rounded bg-td-line px-2 py-0.5 font-mono text-xs text-td-muted">
                         {activeTemplate.id}
                       </code>
                     </div>
@@ -844,7 +844,7 @@ export function EmailSettingsClient({
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-td-body">
                       <input
                         type="checkbox"
                         checked={activeTemplate.enabled}
@@ -853,7 +853,7 @@ export function EmailSettingsClient({
                             enabled: e.target.checked,
                           })
                         }
-                        className="h-4 w-4 rounded border-slate-300 text-td-blue"
+                        className="h-4 w-4 rounded border-td-border-strong text-td-blue"
                       />
                       啟用此通知模板
                     </label>
@@ -863,7 +863,7 @@ export function EmailSettingsClient({
                         handleResetSingleTemplate(activeTemplate.id)
                       }
                       disabled={isPending}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      className="rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs font-medium text-td-muted hover:bg-td-subtle"
                     >
                       還原預設樣板
                     </button>
@@ -871,8 +871,8 @@ export function EmailSettingsClient({
                 </div>
 
                 {/* 可用動態變數膠囊列 */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <p className="mb-2 text-xs font-bold text-slate-700">
+                <div className="rounded-xl border border-td-border bg-td-subtle/70 p-3">
+                  <p className="mb-2 text-xs font-bold text-td-body">
                     點擊插入動態變數（點擊下方標籤可插入至信件內文）：
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -886,9 +886,9 @@ export function EmailSettingsClient({
                           insertVariableIntoActiveSubject(v.key);
                         }}
                         title={`範例值：${v.sample}（左鍵插入內文，右鍵插入主旨）`}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-td-blue hover:text-td-blue"
+                        className="rounded-lg border border-td-border bg-white px-2 py-1 text-xs font-medium text-td-body shadow-2xs transition hover:border-td-blue hover:text-td-blue"
                       >
-                        <span className="font-mono text-[11px] font-bold text-td-blue">
+                        <span className="font-mono text-xs font-bold text-td-blue">
                           {`{{${v.key}}}`}
                         </span>{' '}
                         {v.label}
@@ -910,7 +910,7 @@ export function EmailSettingsClient({
                         subjectTemplate: e.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-td-blue focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-td-border px-3.5 py-2 text-sm font-medium text-td-ink focus:border-td-blue focus:outline-none"
                   />
                 </div>
 
@@ -928,7 +928,7 @@ export function EmailSettingsClient({
                           bodyTextTemplate: e.target.value,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-slate-800 focus:border-td-blue focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-td-border px-3.5 py-2.5 font-mono text-xs leading-relaxed text-td-ink focus:border-td-blue focus:outline-none"
                     />
                   </div>
                   <div>
@@ -943,19 +943,19 @@ export function EmailSettingsClient({
                           bodyHtmlTemplate: e.target.value,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-slate-800 focus:border-td-blue focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-td-border px-3.5 py-2.5 font-mono text-xs leading-relaxed text-td-ink focus:border-td-blue focus:outline-none"
                     />
                   </div>
                 </div>
 
                 {/* 即時渲染預覽區 */}
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="rounded-2xl border border-td-border bg-td-subtle/70 p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <div>
                       <span className="text-xs font-bold text-td-blue-dark">
                         信件即時預覽
                       </span>
-                      <p className="mt-0.5 text-xs font-semibold text-slate-700">
+                      <p className="mt-0.5 text-xs font-semibold text-td-body">
                         主旨：{renderedPreview.subject}
                       </p>
                     </div>
@@ -966,7 +966,7 @@ export function EmailSettingsClient({
                         className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
                           previewMode === 'html'
                             ? 'bg-white text-td-blue-dark shadow-2xs'
-                            : 'text-slate-600'
+                            : 'text-td-muted'
                         }`}
                       >
                         HTML 視覺樣式
@@ -977,7 +977,7 @@ export function EmailSettingsClient({
                         className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
                           previewMode === 'text'
                             ? 'bg-white text-td-blue-dark shadow-2xs'
-                            : 'text-slate-600'
+                            : 'text-td-muted'
                         }`}
                       >
                         純文字預覽
@@ -990,17 +990,17 @@ export function EmailSettingsClient({
                     <iframe
                       title="信件 HTML 預覽"
                       sandbox=""
-                      className="min-h-[320px] w-full rounded-xl border border-slate-100 bg-white"
+                      className="min-h-[320px] w-full rounded-xl border border-td-line bg-white"
                       srcDoc={renderedPreview.html}
                     />
                   ) : (
-                    <pre className="whitespace-pre-wrap rounded-xl bg-white p-4 font-sans text-xs leading-relaxed text-slate-800 shadow-2xs">
+                    <pre className="whitespace-pre-wrap rounded-xl bg-white p-4 font-sans text-xs leading-relaxed text-td-ink shadow-2xs">
                       {renderedPreview.text}
                     </pre>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between border-t border-td-line pt-4">
                   <button
                     type="button"
                     onClick={() => {
@@ -1067,9 +1067,9 @@ export function EmailSettingsClient({
                           {sc.code}
                         </span>
                         <span
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
                             catMeta?.badgeColor ||
-                            'bg-slate-100 text-slate-700 border-slate-200'
+                            'bg-td-line text-td-body border-td-border'
                           }`}
                         >
                           {sc.moduleName}
@@ -1090,7 +1090,7 @@ export function EmailSettingsClient({
                               : `✕ ${execRes.actualStatus}`}
                         </span>
                       ) : (
-                        <span className="font-mono text-[11px] text-slate-400">
+                        <span className="font-mono text-xs text-td-muted">
                           模板：{sc.templateId}
                         </span>
                       )}
@@ -1099,21 +1099,21 @@ export function EmailSettingsClient({
                     <h4 className="text-sm font-bold text-td-blue-dark">
                       {sc.title}
                     </h4>
-                    <p className="text-xs leading-relaxed text-slate-600">
+                    <p className="text-xs leading-relaxed text-td-muted">
                       {sc.description}
                     </p>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs space-y-1">
+                    <div className="rounded-xl border border-td-border bg-td-subtle/80 p-3 text-xs space-y-1">
                       <div>
-                        <span className="font-semibold text-slate-500">
+                        <span className="font-semibold text-td-muted">
                           發起／簽核角色：
                         </span>
-                        <span className="font-medium text-slate-800">
+                        <span className="font-medium text-td-ink">
                           {sc.actorDisplay}
                         </span>
                       </div>
                       <div>
-                        <span className="font-semibold text-slate-500">
+                        <span className="font-semibold text-td-muted">
                           通知收件人：
                         </span>
                         <span className="font-mono font-semibold text-td-blue-dark">
@@ -1121,29 +1121,29 @@ export function EmailSettingsClient({
                         </span>
                       </div>
                       <div>
-                        <span className="font-semibold text-slate-500">
+                        <span className="font-semibold text-td-muted">
                           單號／案號：
                         </span>
-                        <code className="font-mono font-bold text-slate-800">
+                        <code className="font-mono font-bold text-td-ink">
                           {sc.vars.caseNumber}
                         </code>
-                        <span className="mx-2 text-slate-300">|</span>
-                        <span className="font-semibold text-slate-500">
+                        <span className="mx-2 text-td-muted">|</span>
+                        <span className="font-semibold text-td-muted">
                           金額／規模：
                         </span>
-                        <span className="font-medium text-slate-800">
+                        <span className="font-medium text-td-ink">
                           {sc.vars.amount}
                         </span>
                       </div>
                       {execRes && (
-                        <div className="pt-1 text-[11px] font-medium text-emerald-700">
+                        <div className="pt-1 text-xs font-medium text-emerald-700">
                           ✓ {execRes.dbRecordSummary}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                  <div className="flex items-center justify-between border-t border-td-line pt-3">
                     <a
                       href={sc.systemPath}
                       className="text-xs font-semibold text-td-blue hover:underline"
@@ -1169,7 +1169,7 @@ export function EmailSettingsClient({
       {/* TAB 4: 發信與安全攔截紀錄 */}
       {activeTab === 'logs' && (
         <div className="card overflow-hidden">
-          <div className="border-b border-slate-100 px-6 py-4">
+          <div className="border-b border-td-line px-6 py-4">
             <h3 className="text-base font-bold text-td-blue-dark">
               最近發信與測試防線攔截紀錄
             </h3>
@@ -1184,7 +1184,7 @@ export function EmailSettingsClient({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <thead className="border-b border-td-border bg-td-subtle text-td-muted">
                   <tr>
                     <th className="px-4 py-3 font-semibold">時間</th>
                     <th className="px-4 py-3 font-semibold">狀態</th>
@@ -1194,10 +1194,10 @@ export function EmailSettingsClient({
                     <th className="px-4 py-3 font-semibold">詳細說明 / Gmail ID</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-td-line">
                   {config.recentLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-500">
+                    <tr key={log.id} className="hover:bg-td-subtle/70">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-td-muted">
                         {formatTaipeiDateTime(log.timestamp)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
@@ -1217,16 +1217,16 @@ export function EmailSettingsClient({
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-800">
+                      <td className="px-4 py-3 font-mono font-semibold text-td-ink">
                         {log.originalRecipient}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-600">
+                      <td className="px-4 py-3 font-mono text-td-muted">
                         {log.delegatedUser}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      <td className="px-4 py-3 font-medium text-td-ink">
                         {log.subject}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
+                      <td className="px-4 py-3 text-td-muted">
                         {log.note || log.gmailMessageId || '—'}
                       </td>
                     </tr>

@@ -122,7 +122,7 @@ export function ConditionEditor({
       {state.leaves.map((leaf, i) => {
         const field = fields.find((f) => f.id === leaf.field);
         return (
-          <div key={i} className="space-y-1 rounded border border-td-border bg-slate-50 p-2">
+          <div key={i} className="space-y-1 rounded border border-td-border bg-td-subtle p-2">
             <div className="flex gap-1">
               <select
                 className={smallInput}

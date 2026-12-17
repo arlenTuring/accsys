@@ -160,7 +160,7 @@ export function SourceRulesEditor({
       {rules.map((r, i) => {
         const src = formOf(r.form);
         return (
-          <div key={i} className="space-y-2 rounded border border-td-border bg-slate-50 p-2">
+          <div key={i} className="space-y-2 rounded border border-td-border bg-td-subtle p-2">
             <div className="flex gap-1">
               <select className={smallInput} aria-label="來源表單" value={r.form} onChange={(e) => setRule(i, { form: e.target.value })}>
                 {!src && <option value={r.form}>{r.form ? `${r.form}（找不到）` : '選擇來源表單'}</option>}

@@ -126,7 +126,7 @@ export function AttachmentsPanel({
                     <button
                       type="button"
                       onClick={() => openViewer(a.id)}
-                      className="h-16 w-16 shrink-0 overflow-hidden rounded bg-slate-100"
+                      className="h-16 w-16 shrink-0 overflow-hidden rounded bg-td-line"
                       title="預覽"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -139,7 +139,7 @@ export function AttachmentsPanel({
                   ) : isCad && !blocked ? (
                     <Link
                       href={cadViewerHref}
-                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-td-blue-light font-mono text-[10px] font-semibold text-td-blue hover:bg-blue-100"
+                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-td-blue-light font-mono text-xs font-semibold text-td-blue hover:bg-blue-100"
                       title="開啟 3D 互動檢視器"
                     >
                       3D CAD
@@ -149,7 +149,7 @@ export function AttachmentsPanel({
                       type="button"
                       disabled={blocked}
                       onClick={() => (!blocked ? openViewer(a.id) : undefined)}
-                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-slate-100 text-[10px] text-td-muted disabled:cursor-default"
+                      className="flex h-16 w-16 shrink-0 items-center justify-center rounded bg-td-line text-xs text-td-muted disabled:cursor-default"
                       title={blocked ? undefined : '預覽'}
                     >
                       {blocked ? '掃描中' : a.mimeType.includes('pdf') ? 'PDF' : isCad ? '3D CAD' : '檔案'}
@@ -199,7 +199,7 @@ export function AttachmentsPanel({
                       </p>
                     )}
                     {extra?.confirmationNote && (
-                      <p className="text-xs text-slate-600">申請人已確認提醒：{extra.confirmationNote}</p>
+                      <p className="text-xs text-td-muted">申請人已確認提醒：{extra.confirmationNote}</p>
                     )}
                   </div>
                 </div>

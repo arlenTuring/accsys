@@ -1006,8 +1006,8 @@ export function ProjectLiveCoAuthor({
     const isEditing = editingUserMsgId === m.id;
     const containerClass =
       variant === 'inside'
-        ? 'mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-slate-200/80 pt-1.5 text-slate-500'
-        : 'mt-1 flex flex-wrap items-center justify-end gap-1 px-1 text-slate-500';
+        ? 'mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-td-border/80 pt-1.5 text-td-muted'
+        : 'mt-1 flex flex-wrap items-center justify-end gap-1 px-1 text-td-muted';
 
     return (
       <div className={containerClass}>
@@ -1020,7 +1020,7 @@ export function ProjectLiveCoAuthor({
           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
             isCopied
               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-              : 'hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-40'
+              : 'hover:bg-slate-200/70 hover:text-td-ink disabled:opacity-40'
           }`}
         >
           {isCopied ? (
@@ -1049,7 +1049,7 @@ export function ProjectLiveCoAuthor({
           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
             isEditing
               ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-300'
-              : 'hover:bg-slate-200/70 hover:text-slate-800'
+              : 'hover:bg-slate-200/70 hover:text-td-ink'
           }`}
         >
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -1099,7 +1099,7 @@ export function ProjectLiveCoAuthor({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-td-blue" />
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-td-border border-t-td-blue" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -1107,7 +1107,7 @@ export function ProjectLiveCoAuthor({
                   {currentStepText}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-td-muted">
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-td-muted">
                 <span>正在執行文件分析與協作處理</span>
                 <span>·</span>
                 <span className="tabular-nums">步驟 {stepIndex + 1} / 4</span>
@@ -1115,13 +1115,13 @@ export function ProjectLiveCoAuthor({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
+          <div className="flex shrink-0 items-center gap-1.5 rounded border border-td-border bg-td-subtle px-2 py-0.5 font-mono text-xs font-medium text-td-blue-dark tabular-nums">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
             <span>{formatThinkingTimerLabel(aiThinkingElapsedMs)}</span>
           </div>
         </div>
 
-        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-td-line">
           <div
             className="h-full rounded-full bg-td-blue transition-all duration-300"
             style={{
@@ -1139,7 +1139,7 @@ export function ProjectLiveCoAuthor({
     const isSpeaking = speakingMsgId === m.id;
 
     return (
-      <div className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-2 text-slate-500">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-td-line pt-2 text-td-muted">
         {/* 1. Copy button (Image 3 first icon) */}
         <button
           type="button"
@@ -1149,7 +1149,7 @@ export function ProjectLiveCoAuthor({
           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
             isCopied
               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-              : 'hover:bg-slate-100 hover:text-slate-800'
+              : 'hover:bg-td-line hover:text-td-ink'
           }`}
         >
           {isCopied ? (
@@ -1176,7 +1176,7 @@ export function ProjectLiveCoAuthor({
           onClick={() => handleFollowUpQuoteMessage(m)}
           title="針對此內容接續追問"
           aria-label="針對此內容接續追問"
-          className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          className="inline-flex items-center justify-center rounded-lg p-1.5 text-td-muted transition hover:bg-td-line hover:text-td-ink"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 3h6v6M14 10l6.1-6.1M9 21H3v-6M10 14l-6.1 6.1" />
@@ -1192,7 +1192,7 @@ export function ProjectLiveCoAuthor({
           className={`inline-flex items-center justify-center rounded-lg p-1.5 transition ${
             isPinned
               ? 'bg-amber-100 text-amber-700 ring-1 ring-amber-300'
-              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+              : 'text-td-muted hover:bg-td-line hover:text-td-ink'
           }`}
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9">
@@ -1209,7 +1209,7 @@ export function ProjectLiveCoAuthor({
           className={`inline-flex items-center justify-center rounded-lg p-1.5 transition ${
             isSpeaking
               ? 'bg-indigo-100 text-indigo-700 ring-1 ring-indigo-300'
-              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+              : 'text-td-muted hover:bg-td-line hover:text-td-ink'
           }`}
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -1219,7 +1219,7 @@ export function ProjectLiveCoAuthor({
         </button>
 
         {/* 5. Timestamp (Image 3 right side) */}
-        <span className="ml-1.5 text-xs text-slate-400" suppressHydrationWarning>
+        <span className="ml-1.5 text-xs text-td-muted" suppressHydrationWarning>
           {m.timestamp}
         </span>
       </div>
@@ -5343,32 +5343,32 @@ export function ProjectLiveCoAuthor({
   // ============================================================================
   if (!activeDoc) {
     return (
-      <div className="relative flex h-[calc(100vh-3.5rem)] w-full overflow-hidden bg-slate-50/60">
+      <div className="relative flex h-[calc(100vh-3.5rem)] w-full overflow-hidden bg-td-subtle/60">
         {uploadingDocState && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/35 backdrop-blur-xs">
-            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="w-full max-w-md rounded-2xl border border-td-border bg-white p-6 shadow-2xl">
               <div className="flex items-center gap-3.5">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-td-blue">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-td-blue-light text-td-blue">
                   <span className="h-6 w-6 animate-spin rounded-full border-3 border-td-blue border-t-transparent" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold uppercase tracking-wider text-td-blue">
                     正在準備雲端原生編輯環境
                   </p>
-                  <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900">
+                  <p className="mt-0.5 truncate text-sm font-extrabold text-td-ink">
                     {uploadingDocState.fileName}
                   </p>
                 </div>
               </div>
 
               <div className="mt-4">
-                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-600">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-td-muted">
                   <span>{uploadingDocState.stepLabel}</span>
                   <span className="font-mono font-bold text-td-blue">
                     {uploadingDocState.progressPercent}%
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-td-line">
                   <div
                     className="h-full rounded-full bg-td-blue transition-all duration-300"
                     style={{ width: `${uploadingDocState.progressPercent}%` }}
@@ -5399,16 +5399,16 @@ export function ProjectLiveCoAuthor({
           }}
           className={`hidden w-72 shrink-0 flex-col border-r transition lg:flex ${
             isDraggingFileOverSidebar
-              ? 'border-td-blue bg-blue-50/60 ring-2 ring-inset ring-td-blue'
-              : 'border-slate-200/80 bg-white'
+              ? 'border-td-blue bg-td-blue-light/60 ring-2 ring-inset ring-td-blue'
+              : 'border-td-border/80 bg-white'
           }`}
         >
-          <div className="border-b border-slate-100 p-3.5">
+          <div className="border-b border-td-line p-3.5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold text-td-blue-dark">
                 專案助手 · 對話清單
               </h2>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+              <span className="rounded-full bg-td-line px-2 py-0.5 text-xs font-bold text-td-muted">
                 {conversations.length} 則對話
               </span>
             </div>
@@ -5440,10 +5440,10 @@ export function ProjectLiveCoAuthor({
               onClick={() => fileInputRef.current?.click()}
               className={`mt-2 flex w-full flex-col items-center justify-center rounded-xl border border-dashed px-3 py-2 text-center transition ${
                 uploadingDocState
-                  ? 'border-td-blue bg-blue-50/80 text-td-blue'
+                  ? 'border-td-blue bg-td-blue-light/80 text-td-blue'
                   : isDraggingFileOverSidebar
                   ? 'border-td-blue bg-blue-100/70 text-td-blue'
-                  : 'border-slate-300 bg-slate-50/70 text-slate-600 hover:border-td-blue hover:bg-blue-50/30 hover:text-td-blue'
+                  : 'border-td-border-strong bg-td-subtle/70 text-td-muted hover:border-td-blue hover:bg-td-blue-light/30 hover:text-td-blue'
               }`}
             >
               {uploadingDocState ? (
@@ -5458,7 +5458,7 @@ export function ProjectLiveCoAuthor({
                   <span className="text-xs font-bold">
                     拖放檔案至此開啟新對話
                   </span>
-                  <span className="mt-0.5 text-[10px] text-slate-400">
+                  <span className="mt-0.5 text-xs text-td-muted">
                     支援 Word / Excel / PPT / PDF / 圖片（或點擊上傳）
                   </span>
                 </>
@@ -5470,21 +5470,21 @@ export function ProjectLiveCoAuthor({
               <button
                 type="button"
                 onClick={() => createNewBlankDocument('word')}
-                className="flex items-center justify-center rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100/80"
+                className="flex items-center justify-center rounded-lg border border-blue-200 bg-td-blue-light/60 px-2 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100/80"
               >
                 <span>+ 新 Word</span>
               </button>
               <button
                 type="button"
                 onClick={() => createNewBlankDocument('excel')}
-                className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/60 px-2 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100/80"
+                className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/60 px-2 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100/80"
               >
                 <span>+ 新 Excel</span>
               </button>
               <button
                 type="button"
                 onClick={() => createNewBlankDocument('ppt')}
-                className="flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50/60 px-2 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100/80"
+                className="flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50/60 px-2 py-1.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100/80"
               >
                 <span>+ 新 PPT</span>
               </button>
@@ -5497,17 +5497,17 @@ export function ProjectLiveCoAuthor({
                 value={convSearchQuery}
                 onChange={(e) => setConvSearchQuery(e.target.value)}
                 placeholder="搜尋對話標題或處理檔案…"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-td-blue focus:bg-white focus:outline-hidden"
+                className="w-full rounded-lg border border-td-border bg-td-subtle/70 px-2.5 py-1.5 text-xs text-td-ink placeholder:text-td-faint focus:border-td-blue focus:bg-white focus:outline-hidden"
               />
             </div>
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
             <div className="flex items-center justify-between px-1">
-              <p className="text-[11px] font-bold text-slate-400">
+              <p className="text-xs font-bold text-td-muted">
                 對話清單
               </p>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-xs text-td-muted">
                 依對話內容自動命名
               </span>
             </div>
@@ -5520,14 +5520,14 @@ export function ProjectLiveCoAuthor({
                 : null;
               const badgeColor =
                 conv.docType === 'word'
-                  ? 'bg-blue-50 text-blue-700 ring-blue-200'
+                  ? 'bg-td-blue-light text-blue-700 ring-blue-200'
                   : conv.docType === 'excel'
                   ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
                   : conv.docType === 'ppt'
                   ? 'bg-amber-50 text-amber-800 ring-amber-200'
                   : conv.docType === 'attachment' || conv.fileName
                   ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
-                  : 'bg-slate-100 text-slate-500 ring-slate-200';
+                  : 'bg-td-line text-td-muted ring-td-border';
               const badgeLabel =
                 conv.docType === 'word'
                   ? 'WORD'
@@ -5547,8 +5547,8 @@ export function ProjectLiveCoAuthor({
                   }}
                   className={`group relative flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border p-3 text-left transition ${
                     isActive
-                      ? 'border-td-blue bg-blue-50/50 shadow-xs ring-1 ring-td-blue/30'
-                      : 'border-slate-200/80 bg-white hover:border-td-blue/60 hover:bg-blue-50/20 hover:shadow-2xs'
+                      ? 'border-td-blue bg-td-blue-light/50 shadow-xs ring-1 ring-td-blue/30'
+                      : 'border-td-border/80 bg-white hover:border-td-blue/60 hover:bg-td-blue-light/20 hover:shadow-2xs'
                   }`}
                 >
                   {isRenaming ? (
@@ -5565,11 +5565,11 @@ export function ProjectLiveCoAuthor({
                         value={renameDraftTitle}
                         onChange={(e) => setRenameDraftTitle(e.target.value)}
                         autoFocus
-                        className="min-w-0 flex-1 rounded-lg border border-td-blue bg-white px-2 py-1 text-xs font-bold text-slate-900 focus:outline-hidden"
+                        className="min-w-0 flex-1 rounded-lg border border-td-blue bg-white px-2 py-1 text-xs font-bold text-td-ink focus:outline-hidden"
                       />
                       <button
                         type="submit"
-                        className="shrink-0 rounded-lg bg-td-blue px-2 py-1 text-[11px] font-bold text-white"
+                        className="shrink-0 rounded-lg bg-td-blue px-2 py-1 text-xs font-bold text-white"
                       >
                         儲存
                       </button>
@@ -5587,7 +5587,7 @@ export function ProjectLiveCoAuthor({
                             prev === conv.id ? null : conv.id
                           );
                         }}
-                        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-td-muted hover:bg-td-line hover:text-td-body"
                         title="對話選項"
                       >
                         ⋯
@@ -5596,19 +5596,19 @@ export function ProjectLiveCoAuthor({
                   )}
 
                   {/* File being processed indicator */}
-                  <div className="flex items-center gap-1.5 rounded-lg bg-slate-50/90 px-2 py-1 ring-1 ring-slate-200/70">
+                  <div className="flex items-center gap-1.5 rounded-lg bg-td-subtle/90 px-2 py-1 ring-1 ring-td-border/70">
                     <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ring-1 ${badgeColor}`}
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-bold ring-1 ${badgeColor}`}
                     >
                       {badgeLabel}
                     </span>
                     {conv.projectCode && (
-                      <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-400">
+                      <span className="shrink-0 font-mono text-xs font-semibold text-td-muted">
                         {conv.projectCode}
                       </span>
                     )}
                     <span
-                      className="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-600"
+                      className="min-w-0 flex-1 truncate text-xs font-medium text-td-muted"
                       title={conv.fileName || '尚未綁定特定檔案（可直接對話或拖放檔案）'}
                     >
                       {conv.fileName || '尚未綁定特定檔案'}
@@ -5616,7 +5616,7 @@ export function ProjectLiveCoAuthor({
                   </div>
 
                   {/* Bottom row: timestamp + quick open workbench button if bound to a document */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400">
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-td-muted">
                     <span suppressHydrationWarning>
                       {formatTaipeiDateTime(conv.updatedAt, 'short') || '—'}
                     </span>
@@ -5628,7 +5628,7 @@ export function ProjectLiveCoAuthor({
                           handleSelectConversation(conv);
                           openDocumentInWorkbench(boundDoc, false);
                         }}
-                        className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-td-blue ring-1 ring-td-blue/30 transition hover:bg-td-blue hover:text-white"
+                        className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-td-blue ring-1 ring-td-blue/30 transition hover:bg-td-blue hover:text-white"
                       >
                         開啟檔案畫布 →
                       </button>
@@ -5639,7 +5639,7 @@ export function ProjectLiveCoAuthor({
                   {convMenuOpenId === conv.id && !isRenaming && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="mt-1 flex items-center justify-end gap-3 border-t border-slate-100 pt-1.5 text-[11px]"
+                      className="mt-1 flex items-center justify-end gap-3 border-t border-td-line pt-1.5 text-xs"
                     >
                       <button
                         type="button"
@@ -5648,7 +5648,7 @@ export function ProjectLiveCoAuthor({
                           setRenamingConvId(conv.id);
                           setConvMenuOpenId(null);
                         }}
-                        className="font-semibold text-slate-600 underline hover:text-td-blue"
+                        className="font-semibold text-td-muted underline hover:text-td-blue"
                       >
                         重新命名
                       </button>
@@ -5669,7 +5669,7 @@ export function ProjectLiveCoAuthor({
               <button
                 type="button"
                 onClick={onSwitchToHistoryTab}
-                className="mt-2 flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-td-blue hover:text-td-blue"
+                className="mt-2 flex w-full items-center justify-center rounded-xl border border-td-border bg-white px-3 py-2 text-xs font-semibold text-td-muted transition hover:border-td-blue hover:text-td-blue"
               >
                 從「歷史文件」挑選檔案
               </button>
@@ -5680,24 +5680,24 @@ export function ProjectLiveCoAuthor({
         {/* Center Main AI Project Assistant Chat Area */}
         <div className="flex flex-1 flex-col overflow-hidden">
           {/* Active Conversation Header Bar showing Conversation Title & File being processed */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2.5 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-border/80 bg-white px-4 py-2.5 sm:px-8">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h3 className="truncate text-sm font-extrabold text-td-blue-dark">
                   {activeConversation?.title || '新對話'}
                 </h3>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                <span className="shrink-0 rounded-full bg-td-line px-2 py-0.5 text-xs font-semibold text-td-muted">
                   對話內容自動命名
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-                <span className="shrink-0 font-semibold text-slate-400">處理檔案：</span>
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-td-muted">
+                <span className="shrink-0 font-semibold text-td-muted">處理檔案：</span>
                 {activeConversation?.fileName ? (
                   <span className="truncate font-semibold text-indigo-700">
                     {activeConversation.fileName}
                   </span>
                 ) : (
-                  <span className="truncate text-slate-400">
+                  <span className="truncate text-td-muted">
                     尚未綁定特定檔案（可直接提問、貼上圖片或從左側拖放檔案）
                   </span>
                 )}
@@ -5730,11 +5730,11 @@ export function ProjectLiveCoAuthor({
                             editingUserMsgId === m.id ? 'ring-2 ring-indigo-300 ring-offset-2' : ''
                           }`
                         : m.refusedCompanyAdmin
-                        ? 'border border-amber-300 bg-amber-50/90 text-slate-800'
-                        : 'border border-slate-200/90 bg-white text-slate-800'
+                        ? 'border border-amber-300 bg-amber-50/90 text-td-ink'
+                        : 'border border-td-border/90 bg-white text-td-ink'
                     }`}
                   >
-                    <div className="mb-1 flex items-center gap-2 text-[11px] opacity-75">
+                    <div className="mb-1 flex items-center gap-2 text-xs opacity-75">
                       <span className="font-bold">
                         {m.role === 'user' ? viewer.name : '專案助手'}
                       </span>
@@ -5748,7 +5748,7 @@ export function ProjectLiveCoAuthor({
                             className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                               m.role === 'user'
                                 ? 'bg-white/15 text-white ring-1 ring-white/25'
-                                : 'bg-slate-100 text-slate-700'
+                                : 'bg-td-line text-td-body'
                             }`}
                           >
                             {att.previewDataUrl && (
@@ -5783,7 +5783,7 @@ export function ProjectLiveCoAuthor({
                                 href={src.uri}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center rounded bg-white px-2 py-0.5 text-[11px] font-medium text-sky-700 underline-offset-2 ring-1 ring-sky-200 hover:underline"
+                                className="inline-flex items-center rounded bg-white px-2 py-0.5 text-xs font-medium text-sky-700 underline-offset-2 ring-1 ring-sky-200 hover:underline"
                               >
                                 {src.title}
                               </a>
@@ -5793,20 +5793,20 @@ export function ProjectLiveCoAuthor({
                       </div>
                     )}
                     {m.role === 'assistant' && m.graphRetrieval && !m.webSearch && (
-                      <div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-900">
+                      <div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2.5 py-1.5 text-xs text-indigo-900">
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold">
                           <span>
                             Graphify 知識圖譜檢索（{m.graphRetrieval.totalNodes} 節點 ·{' '}
                             {m.graphRetrieval.totalEdges} 關聯邊）
                           </span>
                           {m.graphRetrieval.autoOptimized && (
-                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white">
                               新檔案已動態優化索引
                             </span>
                           )}
                         </div>
                         {m.graphRetrieval.matchedFileNames.length > 0 && (
-                          <div className="mt-0.5 truncate text-[10px] text-indigo-700">
+                          <div className="mt-0.5 truncate text-xs text-indigo-700">
                             引用歷史檔案：{m.graphRetrieval.matchedFileNames.slice(0, 2).join('、')}
                           </div>
                         )}
@@ -5821,7 +5821,7 @@ export function ProjectLiveCoAuthor({
                             <button
                               type="button"
                               onClick={onSwitchToHistoryTab}
-                              className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 shadow-2xs ring-1 ring-indigo-200 transition hover:bg-indigo-600 hover:text-white"
+                              className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-2xs ring-1 ring-indigo-200 transition hover:bg-indigo-600 hover:text-white"
                             >
                               切換至「歷史文件」總覽 →
                             </button>
@@ -5834,11 +5834,11 @@ export function ProjectLiveCoAuthor({
                               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs shadow-2xs"
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="font-semibold text-slate-800">
+                                <div className="font-semibold text-td-ink">
                                   {loc.historyPath}
                                 </div>
                                 {loc.summary && (
-                                  <div className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                                  <div className="mt-0.5 line-clamp-1 text-xs text-td-muted">
                                     {loc.summary}
                                   </div>
                                 )}
@@ -5868,8 +5868,8 @@ export function ProjectLiveCoAuthor({
                       </div>
                     )}
                     {m.role === 'assistant' && m.suggestedOptions && m.suggestedOptions.length > 0 && (
-                      <div className="mt-3 border-t border-slate-100 pt-2.5">
-                        <div className="mb-1.5 text-xs font-semibold text-slate-500">
+                      <div className="mt-3 border-t border-td-line pt-2.5">
+                        <div className="mb-1.5 text-xs font-semibold text-td-muted">
                           您可以點選以下選項繼續詢問：
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -5931,7 +5931,7 @@ export function ProjectLiveCoAuthor({
                         />
                       )}
                       <span>參考資料：{rf.name}</span>
-                      <span className="text-[10px] text-indigo-500">({rf.kindLabel})</span>
+                      <span className="text-xs text-indigo-500">({rf.kindLabel})</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -5947,7 +5947,7 @@ export function ProjectLiveCoAuthor({
                 </div>
               )}
               {promptQueue.length > 0 && (
-                <div className="mb-2 space-y-1.5 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2 text-xs text-slate-700">
+                <div className="mb-2 space-y-1.5 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2 text-xs text-td-body">
                   <div className="flex items-center justify-between font-semibold text-amber-800">
                     <span className="flex items-center gap-1.5">
                       <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
@@ -5960,17 +5960,17 @@ export function ProjectLiveCoAuthor({
                       className="flex items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-1.5 ring-1 ring-amber-200/70"
                     >
                       <div className="min-w-0 flex-1 truncate">
-                        <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                        <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-800">
                           #{idx + 1}
                         </span>
-                        <span className="font-medium text-slate-800">{qItem.text}</span>
+                        <span className="font-medium text-td-ink">{qItem.text}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
                           setPromptQueue((prev) => prev.filter((item) => item.id !== qItem.id))
                         }
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                        className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line hover:text-rose-600"
                         title="從佇列移除此筆指令"
                       >
                         移除 ×
@@ -6017,7 +6017,7 @@ export function ProjectLiveCoAuthor({
   // - Right: Resizable AI Co-Author Sprite (專案協作小精靈)
   // ============================================================================
   return (
-    <div className="relative flex h-screen w-full flex-col overflow-hidden bg-slate-100">
+    <div className="relative flex h-screen w-full flex-col overflow-hidden bg-td-line">
       {/* Cloud Storage Location Picker & New Folder Modal */}
       {showLocationModal && (
         <div
@@ -6025,23 +6025,23 @@ export function ProjectLiveCoAuthor({
           onClick={() => setShowLocationModal(false)}
         >
           <div
-            className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-td-border bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-td-line bg-td-subtle/80 px-5 py-3.5">
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-extrabold text-slate-900">
+                <h3 className="text-sm font-extrabold text-td-ink">
                   設定雲端硬碟儲存位置
                 </h3>
-                <p className="mt-0.5 truncate text-xs text-slate-500">
+                <p className="mt-0.5 truncate text-xs text-td-muted">
                   檔案：{activeDoc.title}（帳號：{locationAccountEmail || viewer.email}）
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowLocationModal(false)}
-                className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                className="ml-2 rounded-lg p-1.5 text-td-muted hover:bg-slate-200/60 hover:text-td-body"
                 aria-label="關閉"
               >
                 ✕
@@ -6049,13 +6049,13 @@ export function ProjectLiveCoAuthor({
             </div>
 
             {/* Current File Location Banner */}
-            <div className="border-b border-slate-100 bg-blue-50/50 px-5 py-2.5 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-600">
-                <span className="shrink-0 text-slate-500">當前檔案位置：</span>
+            <div className="border-b border-td-line bg-td-blue-light/50 px-5 py-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-td-muted">
+                <span className="shrink-0 text-td-muted">當前檔案位置：</span>
                 <div className="flex flex-wrap items-center gap-1 font-bold text-td-blue-dark">
                   {currentFolderPath.map((seg, idx) => (
                     <span key={seg.id + idx} className="inline-flex items-center gap-1">
-                      {idx > 0 && <span className="text-slate-400">/</span>}
+                      {idx > 0 && <span className="text-td-muted">/</span>}
                       <span>{seg.name}</span>
                     </span>
                   ))}
@@ -6064,13 +6064,13 @@ export function ProjectLiveCoAuthor({
             </div>
 
             {/* Breadcrumb Bar + New Folder Button */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line px-5 py-2.5">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs">
                 {browseFolderPath.map((crumb, idx) => {
                   const isLast = idx === browseFolderPath.length - 1;
                   return (
                     <span key={crumb.id + idx} className="inline-flex items-center gap-1">
-                      {idx > 0 && <span className="text-slate-300">›</span>}
+                      {idx > 0 && <span className="text-td-muted">›</span>}
                       <button
                         type="button"
                         onClick={() => {
@@ -6079,8 +6079,8 @@ export function ProjectLiveCoAuthor({
                         }}
                         className={`rounded px-1.5 py-0.5 font-bold transition ${
                           isLast
-                            ? 'bg-slate-100 text-slate-900'
-                            : 'text-td-blue hover:bg-blue-50'
+                            ? 'bg-td-line text-td-ink'
+                            : 'text-td-blue hover:bg-td-blue-light'
                         }`}
                       >
                         {crumb.name}
@@ -6096,7 +6096,7 @@ export function ProjectLiveCoAuthor({
                   setShowNewFolderInput((v) => !v);
                   setLocationFeedback(null);
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-td-blue/30 bg-blue-50/70 px-2.5 py-1 text-xs font-bold text-td-blue transition hover:bg-blue-100/80"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-td-blue/30 bg-td-blue-light/70 px-2.5 py-1 text-xs font-bold text-td-blue transition hover:bg-blue-100/80"
               >
                 <span>＋ 新增資料夾</span>
               </button>
@@ -6118,7 +6118,7 @@ export function ProjectLiveCoAuthor({
                   }}
                   placeholder="輸入新資料夾名稱後，請點擊右側「新建」…"
                   autoFocus
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-td-blue focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-td-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-td-ink focus:border-td-blue focus:outline-none"
                 />
                 <button
                   type="button"
@@ -6134,7 +6134,7 @@ export function ProjectLiveCoAuthor({
                     setShowNewFolderInput(false);
                     setNewFolderName('');
                   }}
-                  className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="shrink-0 rounded-lg border border-td-border bg-white px-2.5 py-1.5 text-xs font-semibold text-td-muted hover:bg-td-subtle"
                 >
                   取消
                 </button>
@@ -6144,7 +6144,7 @@ export function ProjectLiveCoAuthor({
             {/* Folder List */}
             <div className="max-h-72 min-h-[210px] overflow-y-auto px-5 py-3">
               {locationLoading ? (
-                <div className="flex h-44 flex-col items-center justify-center gap-2 text-xs text-slate-500">
+                <div className="flex h-44 flex-col items-center justify-center gap-2 text-xs text-td-muted">
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-td-blue border-t-transparent" />
                   <span>正在讀取雲端硬碟資料夾…</span>
                 </div>
@@ -6155,8 +6155,8 @@ export function ProjectLiveCoAuthor({
                     onClick={() => setSelectedFolderId(browseFolderId)}
                     className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
                       selectedFolderId === browseFolderId
-                        ? 'border-td-blue bg-blue-50/80 font-bold text-td-blue-dark ring-1 ring-td-blue/30'
-                        : 'border-slate-200/80 bg-slate-50/60 text-slate-700 hover:bg-slate-100/70'
+                        ? 'border-td-blue bg-td-blue-light/80 font-bold text-td-blue-dark ring-1 ring-td-blue/30'
+                        : 'border-td-border/80 bg-td-subtle/60 text-td-body hover:bg-td-line/70'
                     }`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -6180,14 +6180,14 @@ export function ProjectLiveCoAuthor({
                               browseFolderPath[browseFolderPath.length - 1]?.name || '此資料夾';
                             void handleDeleteDriveFolder(browseFolderId, curName, true);
                           }}
-                          className="rounded-md border border-rose-200 bg-rose-50/80 px-2 py-0.5 text-[11px] font-bold text-rose-600 transition hover:bg-rose-100 disabled:opacity-50"
+                          className="rounded-md border border-rose-200 bg-rose-50/80 px-2 py-0.5 text-xs font-bold text-rose-600 transition hover:bg-rose-100 disabled:opacity-50"
                           title="刪除此雲端資料夾並返回上一層"
                         >
                           {deletingFolderId === browseFolderId ? '刪除中…' : '刪除此資料夾'}
                         </button>
                       )}
                       {selectedFolderId === browseFolderId && (
-                        <span className="rounded bg-td-blue px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded bg-td-blue px-2 py-0.5 text-xs font-bold text-white">
                           已選取此位置
                         </span>
                       )}
@@ -6195,7 +6195,7 @@ export function ProjectLiveCoAuthor({
                   </div>
 
                   {childFolders.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
+                    <div className="py-8 text-center text-xs text-td-muted">
                       此資料夾內尚無子資料夾，可直接儲存於此或點擊右上角「＋ 新增資料夾」
                     </div>
                   ) : (
@@ -6213,8 +6213,8 @@ export function ProjectLiveCoAuthor({
                           }}
                           className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
                             isSelected
-                              ? 'border-td-blue bg-blue-50/90 font-bold text-td-blue-dark ring-1 ring-td-blue/30'
-                              : 'border-slate-200/80 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+                              ? 'border-td-blue bg-td-blue-light/90 font-bold text-td-blue-dark ring-1 ring-td-blue/30'
+                              : 'border-td-border/80 bg-white text-td-ink hover:border-td-border-strong hover:bg-td-subtle'
                           }`}
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -6227,7 +6227,7 @@ export function ProjectLiveCoAuthor({
                             </svg>
                             <span className="truncate">{folder.name}</span>
                             {isCurrentFileFolder && (
-                              <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                              <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-bold text-emerald-700">
                                 目前所在
                               </span>
                             )}
@@ -6241,7 +6241,7 @@ export function ProjectLiveCoAuthor({
                                 e.stopPropagation();
                                 void handleDeleteDriveFolder(folder.id, folder.name, false);
                               }}
-                              className="rounded-md border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50 disabled:opacity-50"
+                              className="rounded-md border border-rose-200 bg-white px-2 py-0.5 text-xs font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50 disabled:opacity-50"
                               title={`刪除資料夾「${folder.name}」`}
                             >
                               {isDeletingThis ? '刪除中…' : '刪除'}
@@ -6253,7 +6253,7 @@ export function ProjectLiveCoAuthor({
                                 const fid = getEffectiveActiveDriveFileId(activeDoc);
                                 void fetchDriveLocationData(fid, folder.id);
                               }}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-td-blue hover:text-td-blue"
+                              className="rounded-md border border-td-border bg-white px-2 py-0.5 text-xs font-semibold text-td-muted hover:border-td-blue hover:text-td-blue"
                             >
                               進入 ›
                             </button>
@@ -6280,10 +6280,10 @@ export function ProjectLiveCoAuthor({
             )}
 
             {/* Footer Actions */}
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-5 py-3">
-              <div className="truncate text-xs text-slate-600">
+            <div className="flex items-center justify-between border-t border-td-line bg-td-subtle px-5 py-3">
+              <div className="truncate text-xs text-td-muted">
                 將儲存至：
-                <span className="ml-1 font-bold text-slate-900">
+                <span className="ml-1 font-bold text-td-ink">
                   {selectedFolderId === browseFolderId
                     ? browseFolderPath[browseFolderPath.length - 1]?.name || '我的雲端硬碟'
                     : childFolders.find((f) => f.id === selectedFolderId)?.name || '選取的資料夾'}
@@ -6294,7 +6294,7 @@ export function ProjectLiveCoAuthor({
                 <button
                   type="button"
                   onClick={() => setShowLocationModal(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  className="rounded-xl border border-td-border bg-white px-3.5 py-1.5 text-xs font-bold text-td-muted hover:bg-td-line"
                 >
                   取消
                 </button>
@@ -6318,7 +6318,7 @@ export function ProjectLiveCoAuthor({
           <button
             type="button"
             onClick={() => setSpriteMinimized(false)}
-            className="absolute right-4 top-3 z-30 inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_16px_rgba(15,23,42,0.08)] backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-900"
+            className="absolute right-4 top-3 z-30 inline-flex items-center gap-2 rounded-xl border border-td-border/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-td-body shadow-[0_4px_16px_rgba(15,23,42,0.08)] backdrop-blur-md transition hover:border-td-border-strong hover:bg-white hover:text-td-ink"
           >
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
             <span>協作助手</span>
@@ -6327,14 +6327,14 @@ export function ProjectLiveCoAuthor({
 
         {/* Left Sidebar (Codex-style unified light surface — 上格：回到上一頁、檔案名稱、變更儲存位置；下格：當前檔案內容索引) */}
         {chapterIndexCollapsed ? (
-          <div className="hidden w-12 shrink-0 flex-col items-center gap-2 border-r border-slate-200/75 bg-[#f9f9fb] p-1.5 md:flex">
+          <div className="hidden w-12 shrink-0 flex-col items-center gap-2 border-r border-td-border/75 bg-[#f9f9fb] p-1.5 md:flex">
             {/* Collapsed Upper Box: Back to List + Change Location + Expand */}
-            <div className="flex w-full flex-col items-center gap-1.5 border-b border-slate-200/70 pb-2">
+            <div className="flex w-full flex-col items-center gap-1.5 border-b border-td-border/70 pb-2">
               <button
                 type="button"
                 onClick={() => setActiveDocId(null)}
                 title="回到上一頁（對話清單）"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-slate-600 transition hover:bg-slate-200/60 hover:text-slate-900"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-td-muted transition hover:bg-slate-200/60 hover:text-td-ink"
               >
                 ←
               </button>
@@ -6352,12 +6352,12 @@ export function ProjectLiveCoAuthor({
                 type="button"
                 onClick={() => setChapterIndexCollapsed(false)}
                 title={`展開檔案資訊與內容索引（${activeDoc.title}）`}
-                className="flex w-full flex-col items-center gap-1 rounded-lg py-1.5 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-900"
+                className="flex w-full flex-col items-center gap-1 rounded-lg py-1.5 text-td-muted transition hover:bg-slate-200/60 hover:text-td-ink"
               >
-                <span className="text-[10px] font-bold leading-none">▶</span>
+                <span className="text-xs font-bold leading-none">▶</span>
                 <span
                   style={{ writingMode: 'vertical-rl' }}
-                  className="text-[10px] font-semibold tracking-widest"
+                  className="text-xs font-semibold tracking-widest"
                 >
                   展開側欄
                 </span>
@@ -6377,12 +6377,12 @@ export function ProjectLiveCoAuthor({
                       void jumpToWordSectionInEditor('toc-index', '計畫書目錄');
                     }}
                     title="0.0 目錄索引與頁碼配置 (TOC)（點兩下跳至該內容位置）"
-                    className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold transition ${
+                    className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold transition ${
                       selectedSectionId === 'toc-index' && scopeMode === 'target_region'
                         ? 'bg-emerald-600 text-white'
                         : selectedSectionId === 'toc-index'
-                        ? 'bg-slate-200/90 text-slate-900'
-                        : 'text-slate-500 hover:bg-slate-200/50 hover:text-slate-800'
+                        ? 'bg-slate-200/90 text-td-ink'
+                        : 'text-td-muted hover:bg-slate-200/50 hover:text-td-ink'
                     }`}
                   >
                     0.0
@@ -6402,12 +6402,12 @@ export function ProjectLiveCoAuthor({
                           void jumpToWordSectionInEditor(sec.id, sec.title, sec.headingId);
                         }}
                         title={`${sec.code} ${displayTitle}（點兩下跳至該內容位置）`}
-                        className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold transition ${
+                        className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold transition ${
                           isLocked
                             ? 'bg-emerald-600 text-white'
                             : isCurrent
-                            ? 'bg-slate-200/90 text-slate-900'
-                            : 'text-slate-500 hover:bg-slate-200/50 hover:text-slate-800'
+                            ? 'bg-slate-200/90 text-td-ink'
+                            : 'text-td-muted hover:bg-slate-200/50 hover:text-td-ink'
                         }`}
                       >
                         {sec.code}
@@ -6434,12 +6434,12 @@ export function ProjectLiveCoAuthor({
                         setSelectedCell(null);
                       }}
                       title={`${sh.name}（點兩下跳至該工作表）`}
-                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold transition ${
+                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold transition ${
                         isLocked
                           ? 'bg-emerald-600 text-white'
                           : isCurrent
-                          ? 'bg-slate-200/90 text-slate-900'
-                          : 'text-slate-500 hover:bg-slate-200/50 hover:text-slate-800'
+                          ? 'bg-slate-200/90 text-td-ink'
+                          : 'text-td-muted hover:bg-slate-200/50 hover:text-td-ink'
                       }`}
                     >
                       S{idx + 1}
@@ -6462,12 +6462,12 @@ export function ProjectLiveCoAuthor({
                         jumpToPptSlideInEditor(sl, { lockSlide: true });
                       }}
                       title={`Slide ${sl.slideNumber}：${sl.title}（點擊跳至該頁，點兩下鎖定改稿）`}
-                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold transition ${
+                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold transition ${
                         isLocked
                           ? 'bg-emerald-600 text-white'
                           : isCurrent
-                          ? 'bg-slate-200/90 text-slate-900'
-                          : 'text-slate-500 hover:bg-slate-200/50 hover:text-slate-800'
+                          ? 'bg-slate-200/90 text-td-ink'
+                          : 'text-td-muted hover:bg-slate-200/50 hover:text-td-ink'
                       }`}
                     >
                       P{sl.slideNumber}
@@ -6477,31 +6477,31 @@ export function ProjectLiveCoAuthor({
             </div>
           </div>
         ) : (
-          <div className="hidden w-64 shrink-0 flex-col border-r border-slate-200/75 bg-[#f9f9fb] md:flex">
+          <div className="hidden w-64 shrink-0 flex-col border-r border-td-border/75 bg-[#f9f9fb] md:flex">
             {/* ================================================================= */}
             {/* 上面一格 (UPPER SECTION): 回到上一頁 ＋ 檔案名稱 ＋ 變更雲端儲存位置 */}
             {/* ================================================================= */}
-            <div className="flex shrink-0 flex-col gap-2 border-b border-slate-200/70 px-3 py-2.5">
+            <div className="flex shrink-0 flex-col gap-2 border-b border-td-border/70 px-3 py-2.5">
               {/* Row 1: Back to list + Format Badge + Collapse button */}
               <div className="flex items-center justify-between gap-1">
                 <button
                   type="button"
                   onClick={() => setActiveDocId(null)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-200/60 hover:text-slate-900"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-td-muted transition hover:bg-slate-200/60 hover:text-td-ink"
                 >
                   <span>←</span>
                   <span>對話清單</span>
                 </button>
 
                 <div className="flex items-center gap-1">
-                  <span className="shrink-0 rounded-md bg-slate-200/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  <span className="shrink-0 rounded-md bg-slate-200/75 px-1.5 py-0.5 font-mono text-xs font-semibold text-td-muted">
                     {activeDoc.docType.toUpperCase()}
                   </span>
                   <button
                     type="button"
                     onClick={() => setChapterIndexCollapsed(true)}
                     title="收合側邊欄以放大檢視空間"
-                    className="rounded-lg p-1 text-[11px] text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
+                    className="rounded-lg p-1 text-xs text-td-muted transition hover:bg-slate-200/60 hover:text-td-body"
                   >
                     ◀
                   </button>
@@ -6510,9 +6510,9 @@ export function ProjectLiveCoAuthor({
 
               {/* Row 2: Editable Document Title Input */}
               <div>
-                <div className="mb-0.5 flex items-center justify-between px-0.5 text-[10px] font-medium text-slate-400">
+                <div className="mb-0.5 flex items-center justify-between px-0.5 text-xs font-medium text-td-muted">
                   <span>檔案名稱</span>
-                  <span className="font-mono text-slate-400">{activeDoc.projectCode}</span>
+                  <span className="font-mono text-td-muted">{activeDoc.projectCode}</span>
                 </div>
                 <input
                   type="text"
@@ -6524,7 +6524,7 @@ export function ProjectLiveCoAuthor({
                       prev.map((d) => (d.id === activeDoc.id ? { ...d, title: val } : d))
                     );
                   }}
-                  className="w-full rounded-lg border border-transparent bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/70 transition hover:ring-slate-300 focus:bg-white focus:ring-slate-400 focus:outline-none"
+                  className="w-full rounded-lg border border-transparent bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-td-ink shadow-[0_1px_2px_rgba(15,23,42,0.03)] ring-1 ring-td-border/70 transition hover:ring-td-border-strong focus:bg-white focus:ring-slate-400 focus:outline-none"
                 />
               </div>
 
@@ -6533,28 +6533,28 @@ export function ProjectLiveCoAuthor({
                 type="button"
                 onClick={openDriveLocationModal}
                 title={`目前雲端儲存位置：${currentFolderPath.map((p) => p.name).join(' / ')}（點擊變更儲存位置或管理資料夾）`}
-                className="flex w-full items-center justify-between gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-left text-xs font-medium text-slate-600 ring-1 ring-slate-200/70 transition hover:bg-white hover:text-slate-900 hover:ring-slate-300"
+                className="flex w-full items-center justify-between gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-left text-xs font-medium text-td-muted ring-1 ring-td-border/70 transition hover:bg-white hover:text-td-ink hover:ring-td-border-strong"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <svg
-                    className="h-3.5 w-3.5 shrink-0 text-slate-400"
+                    className="h-3.5 w-3.5 shrink-0 text-td-muted"
                     viewBox="0 0 20 20"
                     fill="currentColor"
                     aria-hidden="true"
                   >
                     <path d="M2 6a2 2 0 012-2h4l2 2h6a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
                   </svg>
-                  <span className="truncate text-[11px]">
+                  <span className="truncate text-xs">
                     {currentFolderPath[currentFolderPath.length - 1]?.name || '我的雲端硬碟'}
                   </span>
                 </div>
-                <span className="shrink-0 text-[10px] font-semibold text-slate-500">
+                <span className="shrink-0 text-xs font-semibold text-td-muted">
                   變更位置
                 </span>
               </button>
 
               {isAiWriting && (
-                <div className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-white">
+                <div className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-white">
                   <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
                   <span className="truncate">撰寫中：{aiWritingTargetLabel}</span>
                 </div>
@@ -6566,7 +6566,7 @@ export function ProjectLiveCoAuthor({
             {/* ================================================================= */}
             <div className="flex min-h-0 flex-1 flex-col px-2 py-2.5">
               <div className="mb-1.5 flex items-center justify-between gap-1 px-1.5">
-                <span className="text-[11px] font-semibold text-slate-400">
+                <span className="text-xs font-semibold text-td-muted">
                   當前檔案內容索引
                 </span>
                 <button
@@ -6648,7 +6648,7 @@ export function ProjectLiveCoAuthor({
                       setScopeMode('target_region');
                     }
                   }}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-td-muted transition hover:bg-slate-200/60 hover:text-td-ink"
                 >
                   + 新增
                 </button>
@@ -6677,7 +6677,7 @@ export function ProjectLiveCoAuthor({
                         setExpandedSectionIds(next);
                       }}
                       title="展開或收合所有第二層細項分類"
-                      className="rounded-md bg-slate-200/65 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-300/70 hover:text-slate-900"
+                      className="rounded-md bg-slate-200/65 px-1.5 py-0.5 text-xs font-semibold text-td-muted transition hover:bg-slate-300/70 hover:text-td-ink"
                     >
                       {(activeDoc.wordSections ?? []).some((s, i) => {
                         const subs = getSubSectionsForWordSection(s, i);
@@ -6720,17 +6720,17 @@ export function ProjectLiveCoAuthor({
                         title="點擊直接跳至「目錄索引與頁碼配置」位置"
                         className={`group flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition select-none ${
                           isTocViewing
-                            ? 'bg-slate-200/55 text-slate-900'
-                            : 'text-slate-600 hover:bg-slate-200/45 hover:text-slate-900'
+                            ? 'bg-slate-200/55 text-td-ink'
+                            : 'text-td-muted hover:bg-slate-200/45 hover:text-td-ink'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] font-semibold text-slate-400">
+                            <span className="font-mono text-xs font-semibold text-td-muted">
                               0.0 索引與頁碼
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-xs font-medium text-slate-800">
+                          <p className="mt-0.5 truncate text-xs font-medium text-td-ink">
                             目錄索引與頁碼配置 (TOC)
                           </p>
                         </div>
@@ -6776,8 +6776,8 @@ export function ProjectLiveCoAuthor({
                           title={`點擊直接跳至「${sec.code} ${displayTitle}」位置；點擊左側箭頭可摺疊/展開細項`}
                           className={`group flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2 py-2 text-left transition select-none ${
                             isViewing
-                              ? 'bg-slate-200/55 text-slate-900'
-                              : 'text-slate-700 hover:bg-slate-200/45 hover:text-slate-900'
+                              ? 'bg-slate-200/55 text-td-ink'
+                              : 'text-td-body hover:bg-slate-200/45 hover:text-td-ink'
                           }`}
                         >
                           {hasSubs ? (
@@ -6791,19 +6791,19 @@ export function ProjectLiveCoAuthor({
                                 }));
                               }}
                               title={isExpanded ? '收合此章節細項' : `展開此章節細項（共 ${subSections.length} 項）`}
-                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-slate-500 transition hover:bg-slate-300/70 hover:text-slate-900"
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-xs font-bold text-td-muted transition hover:bg-slate-300/70 hover:text-td-ink"
                             >
                               {isExpanded ? '▼' : '▶'}
                             </button>
                           ) : (
-                            <span className="flex h-5 w-3.5 shrink-0 items-center justify-center text-[9px] text-slate-300">
+                            <span className="flex h-5 w-3.5 shrink-0 items-center justify-center text-xs text-td-muted">
                               •
                             </span>
                           )}
 
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="font-mono text-[10px] font-semibold text-slate-400">
+                              <span className="font-mono text-xs font-semibold text-td-muted">
                                 {sec.code}
                               </span>
                               {hasSubs && (
@@ -6816,18 +6816,18 @@ export function ProjectLiveCoAuthor({
                                       [sec.id]: !isExpanded,
                                     }));
                                   }}
-                                  className="rounded bg-slate-200/80 px-1.5 py-0.2 text-[9px] font-semibold text-slate-600 transition hover:bg-slate-300/80"
+                                  className="rounded bg-slate-200/80 px-1.5 py-0.2 text-xs font-semibold text-td-muted transition hover:bg-slate-300/80"
                                 >
                                   {subSections.length} 小節
                                 </button>
                               )}
                               {isStreamingThis && (
-                                <span className="animate-pulse rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                                <span className="animate-pulse rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-white">
                                   撰寫中
                                 </span>
                               )}
                             </div>
-                            <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-slate-800">
+                            <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-td-ink">
                               {displayTitle}
                             </p>
                           </div>
@@ -6835,7 +6835,7 @@ export function ProjectLiveCoAuthor({
 
                         {/* LEVEL 2: 可摺疊收合細項分類 (Collapsible Sub-Sections Tree) */}
                         {hasSubs && isExpanded && (
-                          <div className="ml-3.5 space-y-0.5 border-l-2 border-slate-200/90 py-0.5 pl-2">
+                          <div className="ml-3.5 space-y-0.5 border-l-2 border-td-border/90 py-0.5 pl-2">
                             {subSections.map((sub) => {
                               const isSubViewing = selectedSectionId === sub.id;
                               const isLevel3 = sub.level === 3;
@@ -6877,21 +6877,21 @@ export function ProjectLiveCoAuthor({
                                     isLevel3 ? 'pl-3.5' : 'pl-2'
                                   } ${
                                     isSubViewing
-                                      ? 'bg-slate-200/70 text-slate-900 font-medium'
-                                      : 'text-slate-600 hover:bg-slate-200/45 hover:text-slate-900'
+                                      ? 'bg-slate-200/70 text-td-ink font-medium'
+                                      : 'text-td-muted hover:bg-slate-200/45 hover:text-td-ink'
                                   }`}
                                 >
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1">
-                                      <span className="font-mono text-[9px] font-semibold text-slate-400">
+                                      <span className="font-mono text-xs font-semibold text-td-muted">
                                         {sub.code}
                                       </span>
                                     </div>
                                     <p
                                       className={`mt-0.5 line-clamp-2 leading-snug ${
                                         isLevel3
-                                          ? 'text-[11px] text-slate-700'
-                                          : 'text-[11.5px] font-semibold text-slate-800'
+                                          ? 'text-xs text-td-body'
+                                          : 'text-xs font-semibold text-td-ink'
                                       }`}
                                     >
                                       {sub.title}
@@ -6927,17 +6927,17 @@ export function ProjectLiveCoAuthor({
                         title={`點兩下切換至工作表「${sh.name}」`}
                         className={`group flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition select-none ${
                           active
-                            ? 'bg-slate-200/55 text-slate-900'
-                            : 'text-slate-600 hover:bg-slate-200/45 hover:text-slate-900'
+                            ? 'bg-slate-200/55 text-td-ink'
+                            : 'text-td-muted hover:bg-slate-200/45 hover:text-td-ink'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] font-semibold text-slate-400">
+                            <span className="font-mono text-xs font-semibold text-td-muted">
                               工作表 ({sh.rows.length} 列)
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-xs font-medium text-slate-800">{sh.name}</p>
+                          <p className="mt-0.5 truncate text-xs font-medium text-td-ink">{sh.name}</p>
                         </div>
                       </div>
 
@@ -6959,16 +6959,16 @@ export function ProjectLiveCoAuthor({
                                     setScopeMode('target_region');
                                   }
                                 }}
-                                className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-[11px] transition ${
+                                className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-xs transition ${
                                   rowLocked
                                     ? 'bg-slate-800 font-semibold text-white'
-                                    : 'text-slate-600 hover:bg-slate-200/50'
+                                    : 'text-td-muted hover:bg-slate-200/50'
                                 }`}
                               >
                                 <span className="truncate">
                                   第 {rIdx + 1} 列：{r[0] || ''} {r[1] || ''}
                                 </span>
-                                {rowLocked && <span className="ml-1 shrink-0 text-[9px]">已鎖定</span>}
+                                {rowLocked && <span className="ml-1 shrink-0 text-xs">已鎖定</span>}
                               </button>
                             );
                           })}
@@ -6996,22 +6996,22 @@ export function ProjectLiveCoAuthor({
                       title={`點擊切換至「第 ${sl.slideNumber} 頁：${sl.title}」，點兩下鎖定改稿`}
                       className={`group flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition select-none ${
                         active
-                          ? 'bg-slate-200/55 text-slate-900'
-                          : 'text-slate-600 hover:bg-slate-200/45 hover:text-slate-900'
+                          ? 'bg-slate-200/55 text-td-ink'
+                          : 'text-td-muted hover:bg-slate-200/45 hover:text-td-ink'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-semibold text-slate-400">
+                          <span className="font-mono text-xs font-semibold text-td-muted">
                             Slide {sl.slideNumber}
                           </span>
                           {isStreamingThis && (
-                            <span className="animate-pulse rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                            <span className="animate-pulse rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-white">
                               撰寫中
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 line-clamp-2 text-xs font-medium text-slate-800">
+                        <p className="mt-0.5 line-clamp-2 text-xs font-medium text-td-ink">
                           {sl.title}
                         </p>
                       </div>
@@ -7086,7 +7086,7 @@ export function ProjectLiveCoAuthor({
                   <>
                     {isIframeLoading && (
                       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-center bg-gradient-to-b from-white/95 via-white/80 to-transparent py-3">
-                        <div className="inline-flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
+                        <div className="inline-flex items-center gap-2.5 rounded-full border border-td-border bg-white px-4 py-1.5 text-xs font-semibold text-td-body shadow-sm">
                           <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-600 border-t-transparent" />
                           <span>正在載入「{activeDoc.title}」雲端編輯畫面…</span>
                         </div>
@@ -7114,9 +7114,9 @@ export function ProjectLiveCoAuthor({
                     />
                   </>
                 ) : uploadingDocState ? (
-                  <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-3 bg-[#f9fbfd] text-slate-600">
+                  <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-3 bg-[#f9fbfd] text-td-muted">
                     <span className="h-6 w-6 animate-spin rounded-full border-2 border-slate-600 border-t-transparent" />
-                    <p className="text-sm font-semibold text-slate-700">
+                    <p className="text-sm font-semibold text-td-body">
                       正在載入「{activeDoc.title}」原生編輯畫面…
                     </p>
                   </div>
@@ -7154,8 +7154,8 @@ export function ProjectLiveCoAuthor({
                       </div>
                     </div>
                     <div className="flex-1 overflow-y-auto px-6 py-8">
-                      <div className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-                        <h2 className="mb-6 border-b border-slate-100 pb-4 text-xl font-bold text-slate-900">
+                      <div className="mx-auto max-w-4xl rounded-xl border border-td-border bg-white p-8 shadow-sm">
+                        <h2 className="mb-6 border-b border-td-line pb-4 text-xl font-bold text-td-ink">
                           {activeDoc.title}
                         </h2>
                         <div className="space-y-8">
@@ -7166,7 +7166,7 @@ export function ProjectLiveCoAuthor({
                               className={`rounded-lg border p-5 transition ${
                                 selectedSectionId === sec.id
                                   ? 'border-sky-400 bg-sky-50/30 ring-1 ring-sky-300'
-                                  : 'border-slate-100 bg-white hover:border-slate-200'
+                                  : 'border-td-line bg-white hover:border-td-border'
                               }`}
                               onClick={() => {
                                 setSelectedSectionId(sec.id);
@@ -7181,14 +7181,14 @@ export function ProjectLiveCoAuthor({
                               }}
                             >
                               <div className="mb-3 flex items-center justify-between">
-                                <h3 className="text-base font-bold text-slate-800">
+                                <h3 className="text-base font-bold text-td-ink">
                                   {sec.code} {sec.title}
                                 </h3>
-                                <span className="text-[11px] font-medium text-sky-600">
+                                <span className="text-xs font-medium text-sky-600">
                                   點擊此章節即可鎖定讓 AI 改寫或補充
                                 </span>
                               </div>
-                              <div className="whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                              <div className="whitespace-pre-wrap text-sm leading-7 text-td-body">
                                 {sec.content}
                               </div>
                             </div>
@@ -7214,8 +7214,8 @@ export function ProjectLiveCoAuthor({
                 {activeDoc.docType === 'ppt' && activePptSlideForStage && (
                   <>
                     {/* Floating Top-Right Slide Target & Box-Select Bar (never blocks Google Slides menus) */}
-                    <div className="pointer-events-auto absolute right-3 top-2 z-30 flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200/95 bg-white/95 px-2.5 py-1 text-xs shadow-md backdrop-blur-xs">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                    <div className="pointer-events-auto absolute right-3 top-2 z-30 flex flex-wrap items-center gap-1.5 rounded-full border border-td-border/95 bg-white/95 px-2.5 py-1 text-xs shadow-md backdrop-blur-xs">
+                      <span className="inline-flex items-center gap-1 font-semibold text-td-body">
                         <span className="h-2 w-2 rounded-full bg-indigo-500" />
                         <span>目前目標：</span>
                       </span>
@@ -7228,7 +7228,7 @@ export function ProjectLiveCoAuthor({
                           if (target) jumpToPptSlideInEditor(target);
                         }}
                         title="切換助手鎖定的簡報頁碼（同步跳轉投影片）"
-                        className="max-w-[180px] truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-semibold text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none"
+                        className="max-w-[180px] truncate rounded-md border border-td-border bg-td-subtle px-1.5 py-0.5 text-xs font-semibold text-td-ink focus:border-indigo-400 focus:bg-white focus:outline-none"
                       >
                         {(activeDoc.pptSlides ?? []).map((sl) => (
                           <option key={sl.id} value={sl.id}>
@@ -7247,10 +7247,10 @@ export function ProjectLiveCoAuthor({
                                   type="button"
                                   onClick={() => jumpToPptSlideInEditor(sl)}
                                   title={`跳至第 ${sl.slideNumber} 頁：${sl.title}`}
-                                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                                  className={`rounded-full px-1.5 py-0.5 font-mono text-xs font-bold transition ${
                                     isCur
                                       ? 'bg-indigo-600 text-white shadow-2xs'
-                                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                                      : 'text-td-muted hover:bg-td-line hover:text-td-ink'
                                   }`}
                                 >
                                   P{sl.slideNumber}
@@ -7267,7 +7267,7 @@ export function ProjectLiveCoAuthor({
                           setSlideMarqueeRect(null);
                         }}
                         title="開啟透明框選模式，直接在投影片上拖曳框選或點選要修改的文字區塊"
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                           isSlideBoxSelectMode
                             ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
                             : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
@@ -7384,7 +7384,7 @@ export function ProjectLiveCoAuthor({
                           className="relative m-auto aspect-video max-h-full max-w-full w-full cursor-crosshair rounded-md border-2 border-dashed border-indigo-500/80 bg-indigo-500/[0.04] shadow-inner select-none"
                         >
                           {/* Top helper banner inside selection stage */}
-                          <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-center justify-between rounded-lg bg-slate-900/85 px-3 py-1.5 text-[11px] font-medium text-white shadow-md">
+                          <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-center justify-between rounded-lg bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-white shadow-md">
                             <span>
                               請拖曳滑鼠框選範圍，或直接點選下方虛線文字區塊（按 Esc 離開框選）
                             </span>
@@ -7400,7 +7400,7 @@ export function ProjectLiveCoAuthor({
                                   composerTextareaRef.current?.focus();
                                 });
                               }}
-                              className="pointer-events-auto shrink-0 rounded bg-indigo-500 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-indigo-400"
+                              className="pointer-events-auto shrink-0 rounded bg-indigo-500 px-2 py-0.5 text-xs font-bold text-white hover:bg-indigo-400"
                             >
                               直接鎖定整頁
                             </button>
@@ -7468,7 +7468,7 @@ export function ProjectLiveCoAuthor({
                               >
                                 <span
                                   data-element-chip="true"
-                                  className={`truncate rounded-br px-1 py-0.5 text-[10px] font-bold leading-none ${
+                                  className={`truncate rounded-br px-1 py-0.5 text-xs font-bold leading-none ${
                                     isSelected
                                       ? 'bg-emerald-600 text-white'
                                       : 'bg-sky-700/85 text-white'
@@ -7770,23 +7770,23 @@ export function ProjectLiveCoAuthor({
               {linkedSelection?.anchor && (
                 <div className="mb-2 rounded-card border border-td-border bg-white px-3 py-2 text-xs shadow-card">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-[11px] font-medium text-white">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-xs font-medium text-white">
                       <span>已連結段落</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setLinkedChipExpanded((v) => !v)}
                       title={linkedChipExpanded ? '收合原文' : '展開查看連結的原文'}
-                      className="flex min-w-0 flex-1 items-center gap-1 text-left text-slate-700 hover:text-slate-900"
+                      className="flex min-w-0 flex-1 items-center gap-1 text-left text-td-body hover:text-td-ink"
                     >
                       <span className="shrink-0 font-semibold">{linkedSelection.label}</span>
                       {linkedSelection.ordinalInSection ? (
-                        <span className="shrink-0 text-slate-500">・第 {linkedSelection.ordinalInSection} 段</span>
+                        <span className="shrink-0 text-td-muted">・第 {linkedSelection.ordinalInSection} 段</span>
                       ) : null}
-                      <span className="truncate text-slate-500">
+                      <span className="truncate text-td-muted">
                         ・「{previewSnippet(linkedSelection.snippetText)}」（{countVisibleChars(linkedSelection.snippetText)} 字）
                       </span>
-                      <span className="shrink-0 text-slate-400">{linkedChipExpanded ? '▴' : '▾'}</span>
+                      <span className="shrink-0 text-td-muted">{linkedChipExpanded ? '▴' : '▾'}</span>
                     </button>
                     {isResolvingVisualSelection && (
                       <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-td-blue" />
@@ -7797,17 +7797,17 @@ export function ProjectLiveCoAuthor({
                         clearLinkedSelection();
                         setSelectionOrb((prev) => ({ ...prev, visible: false }));
                       }}
-                      className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line hover:text-td-body"
                       title="解除段落連結"
                     >
                       取消連結 ×
                     </button>
                   </div>
                   {linkedSelection.partial && (
-                    <p className="mt-1 text-[11px] text-slate-500">已選取部分文字，將改寫整段並保留未選取部分。</p>
+                    <p className="mt-1 text-xs text-td-muted">已選取部分文字，將改寫整段並保留未選取部分。</p>
                   )}
                   {linkedChipExpanded && (
-                    <p className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md bg-[#F8FAFC] px-2.5 py-2 text-sm leading-relaxed text-slate-700">
+                    <p className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md bg-td-subtle px-2.5 py-2 text-sm leading-relaxed text-td-body">
                       {linkedSelection.snippetText}
                     </p>
                   )}
@@ -7817,11 +7817,11 @@ export function ProjectLiveCoAuthor({
                 <div className="mb-2 flex flex-col gap-1.5 rounded-card border border-td-border bg-white px-3 py-2 text-xs shadow-card">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-[11px] font-medium text-white">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded bg-td-blue-dark px-2 py-0.5 text-xs font-medium text-white">
                         <span>已連結段落與前後文</span>
                       </span>
                       {isResolvingVisualSelection && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-blue-200 bg-[#EFF6FF] px-2 py-0.5 text-[10.5px] font-medium text-td-blue">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-blue-200 bg-td-blue-light px-2 py-0.5 text-xs font-medium text-td-blue">
                           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-td-blue" />
                           <span>同步選取文字中…</span>
                         </span>
@@ -7834,7 +7834,7 @@ export function ProjectLiveCoAuthor({
                             selectSemanticBlockByGlobalIndex(Number(e.target.value))
                           }
                           title="切換目前鎖定的文件段落（自動載入該段前後文）"
-                          className="max-w-[240px] truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-800 focus:border-slate-400 focus:bg-white focus:outline-none"
+                          className="max-w-[240px] truncate rounded-md border border-td-border bg-td-subtle px-2 py-0.5 text-xs font-semibold text-td-ink focus:border-slate-400 focus:bg-white focus:outline-none"
                         >
                           {allDocSemanticBlocks.map((b) => (
                             <option key={b.globalIndex} value={b.globalIndex}>
@@ -7843,7 +7843,7 @@ export function ProjectLiveCoAuthor({
                           ))}
                         </select>
                       ) : (
-                        <span className="shrink-0 font-semibold text-slate-800">
+                        <span className="shrink-0 font-semibold text-td-ink">
                           {linkedSelection.label}：
                         </span>
                       )}
@@ -7886,7 +7886,7 @@ export function ProjectLiveCoAuthor({
                           }
                         }}
                         placeholder="可在此確認或調整框選的目標段落文字…"
-                        className="min-w-0 flex-1 truncate rounded-md border border-slate-200 bg-slate-50/70 px-2 py-0.5 text-xs text-slate-700 focus:border-slate-400 focus:bg-white focus:outline-none"
+                        className="min-w-0 flex-1 truncate rounded-md border border-td-border bg-td-subtle/70 px-2 py-0.5 text-xs text-td-body focus:border-slate-400 focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -7901,7 +7901,7 @@ export function ProjectLiveCoAuthor({
                                   Math.max(0, (linkedSelection.blockIndex ?? 0) - 1)
                                 )
                               }
-                              className="rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                              className="rounded-md border border-td-border px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line disabled:opacity-40"
                               title="切換至上一段落"
                             >
                               ◀ 上一段
@@ -7919,7 +7919,7 @@ export function ProjectLiveCoAuthor({
                                   )
                                 )
                               }
-                              className="rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                              className="rounded-md border border-td-border px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line disabled:opacity-40"
                               title="切換至下一段落"
                             >
                               下一段 ▶
@@ -7933,7 +7933,7 @@ export function ProjectLiveCoAuthor({
                           setSelectionOrb((prev) => ({ ...prev, linked: false, visible: false }));
                           setScopeMode('whole_doc');
                         }}
-                        className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line hover:text-td-body"
                         title="解除框選段落連結"
                       >
                         取消連結 ×
@@ -7941,16 +7941,16 @@ export function ProjectLiveCoAuthor({
                     </div>
                   </div>
                   {(linkedSelection.contextBefore || linkedSelection.contextAfter) && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-100 pt-1 text-[10.5px] text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-td-line pt-1 text-xs text-td-muted">
                       {linkedSelection.contextBefore && (
                         <span className="max-w-[46%] truncate">
-                          <strong className="font-semibold text-slate-500">前文：</strong>
+                          <strong className="font-semibold text-td-muted">前文：</strong>
                           {linkedSelection.contextBefore.replace(/\s+/g, ' ')}
                         </span>
                       )}
                       {linkedSelection.contextAfter && (
                         <span className="max-w-[46%] truncate">
-                          <strong className="font-semibold text-slate-500">後文：</strong>
+                          <strong className="font-semibold text-td-muted">後文：</strong>
                           {linkedSelection.contextAfter.replace(/\s+/g, ' ')}
                         </span>
                       )}
@@ -7964,24 +7964,24 @@ export function ProjectLiveCoAuthor({
                   {stagedRefFiles.map((rf) => (
                     <span
                       key={rf.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs font-medium text-td-body shadow-2xs"
                     >
                       {rf.mimeType.startsWith('image/') && rf.base64Data && (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={`data:${rf.mimeType};base64,${rf.base64Data}`}
                           alt={rf.name}
-                          className="h-7 w-7 rounded object-cover ring-1 ring-slate-200"
+                          className="h-7 w-7 rounded object-cover ring-1 ring-td-border"
                         />
                       )}
                       <span>參考資料：{rf.name}</span>
-                      <span className="text-[10px] text-slate-400">({rf.kindLabel})</span>
+                      <span className="text-xs text-td-muted">({rf.kindLabel})</span>
                       <button
                         type="button"
                         onClick={() =>
                           setStagedRefFiles((prev) => prev.filter((item) => item.id !== rf.id))
                         }
-                        className="ml-0.5 rounded px-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                        className="ml-0.5 rounded px-1 text-td-muted hover:bg-td-line hover:text-rose-600"
                         title="移除此參考資料"
                       >
                         ×
@@ -8005,7 +8005,7 @@ export function ProjectLiveCoAuthor({
               )}
 
               {promptQueue.length > 0 && (
-                <div className="mb-2 space-y-1.5 rounded-xl border border-amber-200/90 bg-amber-50/75 px-3 py-2 text-xs text-slate-700 shadow-2xs">
+                <div className="mb-2 space-y-1.5 rounded-xl border border-amber-200/90 bg-amber-50/75 px-3 py-2 text-xs text-td-body shadow-2xs">
                   <div className="flex items-center justify-between font-semibold text-amber-800">
                     <span className="flex items-center gap-1.5">
                       <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
@@ -8018,22 +8018,22 @@ export function ProjectLiveCoAuthor({
                       className="flex items-center justify-between gap-2 rounded-lg bg-white/95 px-2.5 py-1.5 ring-1 ring-amber-200/80"
                     >
                       <div className="min-w-0 flex-1 truncate">
-                        <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                        <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-800">
                           佇列 #{idx + 1}
                         </span>
                         {qItem.linkedSelectionSnapshot?.label && (
-                          <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="mr-1.5 rounded bg-td-line px-1.5 py-0.5 text-xs font-medium text-td-muted">
                             {qItem.linkedSelectionSnapshot.label}
                           </span>
                         )}
-                        <span className="font-medium text-slate-800">{qItem.text}</span>
+                        <span className="font-medium text-td-ink">{qItem.text}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
                           setPromptQueue((prev) => prev.filter((item) => item.id !== qItem.id))
                         }
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                        className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-td-line hover:text-rose-600"
                         title="從佇列移除此筆指令"
                       >
                         移除 ×
@@ -8114,14 +8114,14 @@ export function ProjectLiveCoAuthor({
                       ? 'border-slate-400 ring-2 ring-slate-400/30'
                       : isDraggingOverChat
                       ? 'border-td-blue ring-2 ring-td-blue/30'
-                      : 'border-slate-200/85'
+                      : 'border-td-border/85'
                   } ${isResizingSprite ? 'select-none' : ''}`
                 : `relative flex shrink-0 flex-col overflow-hidden border-l bg-white transition-colors duration-200 ${
                     spriteSignalFlash
                       ? 'border-slate-400'
                       : isDraggingOverChat
-                      ? 'border-td-blue bg-blue-50/10'
-                      : 'border-slate-200/80'
+                      ? 'border-td-blue bg-td-blue-light/10'
+                      : 'border-td-border/80'
                   } ${isResizingSprite ? 'select-none' : ''}`
             }
           >
@@ -8150,12 +8150,12 @@ export function ProjectLiveCoAuthor({
             )}
 
             {/* Codex-style Clean Light Header (matches 圖一 card header & 圖三 split-pane header) */}
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white/95 px-4">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-td-line bg-white/95 px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
-                <p className="truncate text-base font-bold text-slate-800">協作助手</p>
+                <p className="truncate text-base font-bold text-td-ink">協作助手</p>
                 {linkedSelection && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-td-line px-2 py-0.5 text-xs font-semibold text-td-muted">
                     已連結段落
                   </span>
                 )}
@@ -8172,7 +8172,7 @@ export function ProjectLiveCoAuthor({
                       ? '切換為並排分欄模式（如圖三，固定於右側並排）'
                       : '切換為懸浮小視窗模式（如圖一，懸浮於右上角不壓縮文件寬度）'
                   }
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-medium text-td-muted transition hover:bg-td-line hover:text-td-ink"
                 >
                   {spriteLayoutMode === 'floating' ? (
                     <>
@@ -8196,7 +8196,7 @@ export function ProjectLiveCoAuthor({
                   type="button"
                   onClick={() => setSpriteMinimized(true)}
                   title="收合協作助手"
-                  className="rounded-lg px-2.5 py-1 text-sm font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-lg px-2.5 py-1 text-sm font-medium text-td-muted transition hover:bg-td-line hover:text-td-body"
                 >
                   收合
                 </button>
@@ -8204,8 +8204,8 @@ export function ProjectLiveCoAuthor({
             </div>
 
             {/* Codex-style subtle metadata / status strip (like 圖一 syncdrive_t3 summary row) */}
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100/90 bg-slate-50/50 px-4 py-2 text-sm text-slate-500">
-              <span className="truncate font-semibold text-slate-600">{activeDoc.title}</span>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-td-line/90 bg-td-subtle/50 px-4 py-2 text-sm text-td-muted">
+              <span className="truncate font-semibold text-td-muted">{activeDoc.title}</span>
               <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700">
                 {activeDoc.docType === 'ppt'
                   ? linkedSelection?.targetElementIds?.length
@@ -8223,28 +8223,28 @@ export function ProjectLiveCoAuthor({
                   key={m.id}
                   className={`rounded-xl p-3 leading-relaxed ${
                     m.role === 'user'
-                      ? `ml-4 bg-slate-100 text-slate-800 ${
+                      ? `ml-4 bg-td-line text-td-ink ${
                           editingUserMsgId === m.id ? 'ring-2 ring-indigo-300' : ''
                         }`
                       : m.refusedCompanyAdmin
-                      ? 'border border-amber-200/80 bg-amber-50/70 text-slate-800'
+                      ? 'border border-amber-200/80 bg-amber-50/70 text-td-ink'
                       : m.linkedSnippet
-                      ? 'border border-slate-200 bg-slate-50/70 text-slate-800'
-                      : 'text-slate-700'
+                      ? 'border border-td-border bg-td-subtle/70 text-td-ink'
+                      : 'text-td-body'
                   }`}
                 >
-                    <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
-                      <span className="font-semibold text-slate-500">
+                    <div className="mb-1.5 flex items-center justify-between text-xs text-td-muted">
+                      <span className="font-semibold text-td-muted">
                         {m.role === 'user' ? '您' : '協作助手'}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {m.role === 'assistant' && m.writeResult?.status === 'applied' && (
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-bold text-emerald-700">
                             已更新文件
                           </span>
                         )}
                         {m.role === 'assistant' && m.writeResult && m.writeResult.status !== 'applied' && (
-                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-bold text-rose-700">
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">
                             未寫入文件
                           </span>
                         )}
@@ -8253,11 +8253,11 @@ export function ProjectLiveCoAuthor({
                     </div>
                   {m.linkedSnippet && (
                     <div
-                      className="mb-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500"
+                      className="mb-1.5 flex min-w-0 items-center gap-1.5 text-xs text-td-muted"
                       title={m.linkedSnippet.text}
                     >
-                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">段落</span>
-                      <span className="shrink-0 font-semibold text-slate-600">{m.linkedSnippet.label}</span>
+                      <span className="shrink-0 rounded bg-td-line px-1.5 py-0.5 text-xs font-semibold text-td-muted">段落</span>
+                      <span className="shrink-0 font-semibold text-td-muted">{m.linkedSnippet.label}</span>
                       <span className="truncate">「{previewSnippet(m.linkedSnippet.text, 24)}」</span>
                     </div>
                   )}
@@ -8266,14 +8266,14 @@ export function ProjectLiveCoAuthor({
                       {m.attachments.map((att, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-200/70 px-2.5 py-1 text-xs font-medium text-slate-700"
+                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-200/70 px-2.5 py-1 text-xs font-medium text-td-body"
                         >
                           {att.previewDataUrl && (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               src={att.previewDataUrl}
                               alt={att.name}
-                              className="h-7 w-7 rounded object-cover ring-1 ring-slate-300"
+                              className="h-7 w-7 rounded object-cover ring-1 ring-td-border-strong"
                             />
                           )}
                           <span>參考資料：{att.name}</span>
@@ -8300,7 +8300,7 @@ export function ProjectLiveCoAuthor({
                               href={src.uri}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center rounded bg-white px-2 py-0.5 text-[11px] font-medium text-sky-700 underline-offset-2 ring-1 ring-sky-200 hover:underline"
+                              className="inline-flex items-center rounded bg-white px-2 py-0.5 text-xs font-medium text-sky-700 underline-offset-2 ring-1 ring-sky-200 hover:underline"
                             >
                               {src.title}
                             </a>
@@ -8310,19 +8310,19 @@ export function ProjectLiveCoAuthor({
                     </div>
                   )}
                   {m.role === 'assistant' && m.graphRetrieval && !m.webSearch && (
-                    <div className="mb-2 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                      <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-700">
+                    <div className="mb-2 rounded-lg border border-td-border/80 bg-td-subtle px-2.5 py-1.5 text-xs text-td-muted">
+                      <div className="flex flex-wrap items-center gap-1 font-semibold text-td-body">
                         <span>
                           Graphify 圖譜檢索（{m.graphRetrieval.totalNodes} 節點）
                         </span>
                         {m.graphRetrieval.autoOptimized && (
-                          <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                          <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-semibold text-white">
                             已動態優化索引
                           </span>
                         )}
                       </div>
                       {m.graphRetrieval.matchedFileNames.length > 0 && (
-                        <div className="mt-0.5 truncate text-xs text-slate-500">
+                        <div className="mt-0.5 truncate text-xs text-td-muted">
                           關聯歷史檔：{m.graphRetrieval.matchedFileNames.slice(0, 2).join('、')}
                         </div>
                       )}
@@ -8331,13 +8331,13 @@ export function ProjectLiveCoAuthor({
                   <div className="whitespace-pre-wrap">{m.text.replace(/\*\*/g, '')}</div>
                   {m.role === 'assistant' && m.historicalLocations && m.historicalLocations.length > 0 && (
                     <div className="mt-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-indigo-900">
                         <span>歷史文件整理位置（點擊直接導引）</span>
                         {onSwitchToHistoryTab && (
                           <button
                             type="button"
                             onClick={onSwitchToHistoryTab}
-                            className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-600 hover:text-white"
+                            className="rounded bg-white px-2 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-600 hover:text-white"
                           >
                             歷史文件總覽 →
                           </button>
@@ -8349,7 +8349,7 @@ export function ProjectLiveCoAuthor({
                             key={`${loc.projectId}-${loc.fileId ?? lIdx}`}
                             className="flex flex-col gap-1.5 rounded-lg border border-indigo-100 bg-white p-2 text-xs shadow-2xs"
                           >
-                            <div className="font-semibold text-slate-800">
+                            <div className="font-semibold text-td-ink">
                               {loc.historyPath}
                             </div>
                             <button
@@ -8365,7 +8365,7 @@ export function ProjectLiveCoAuthor({
                                   onSwitchToHistoryTab?.();
                                 }
                               }}
-                              className="self-start rounded-md bg-td-blue px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-td-blue-dark"
+                              className="self-start rounded-md bg-td-blue px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-td-blue-dark"
                             >
                               {loc.fileId && loc.kind === 'file'
                                 ? '前往歷史文件並預覽 →'
@@ -8377,8 +8377,8 @@ export function ProjectLiveCoAuthor({
                     </div>
                   )}
                   {m.role === 'assistant' && m.suggestedOptions && m.suggestedOptions.length > 0 && (
-                    <div className="mt-2.5 border-t border-slate-100 pt-2">
-                      <div className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                    <div className="mt-2.5 border-t border-td-line pt-2">
+                      <div className="mb-1.5 text-xs font-semibold text-td-muted">
                         您可以點選以下選項繼續詢問：
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -8387,7 +8387,7 @@ export function ProjectLiveCoAuthor({
                             key={`${m.id}-sopt-${oIdx}`}
                             type="button"
                             onClick={() => void handleSendPrompt(opt)}
-                            className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-left text-[11px] font-semibold text-indigo-800 transition hover:border-indigo-400 hover:bg-indigo-100"
+                            className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-left text-xs font-semibold text-indigo-800 transition hover:border-indigo-400 hover:bg-indigo-100"
                           >
                             {opt} →
                           </button>
@@ -8404,7 +8404,7 @@ export function ProjectLiveCoAuthor({
                   {m.role === 'assistant' && m.selectionConfirm && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       {m.selectionConfirm.resolved ? (
-                        <span className="text-xs text-slate-400">
+                        <span className="text-xs text-td-muted">
                           {m.selectionConfirm.resolved === 'kept' ? '已沿用這段' : '請重新複製'}
                         </span>
                       ) : (
@@ -8419,7 +8419,7 @@ export function ProjectLiveCoAuthor({
                           <button
                             type="button"
                             onClick={() => resolveSelectionConfirm(m.id, 'recopy')}
-                            className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            className="rounded-lg border border-td-border-strong px-3 py-1 text-xs font-semibold text-td-body hover:bg-td-line"
                           >
                             我重新複製
                           </button>
@@ -8443,7 +8443,7 @@ export function ProjectLiveCoAuthor({
                       {m.generatedImages.map((img, iIdx) => (
                         <div
                           key={iIdx}
-                          className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs"
+                          className="overflow-hidden rounded-lg border border-td-border bg-white shadow-2xs"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -8451,7 +8451,7 @@ export function ProjectLiveCoAuthor({
                             alt={img.caption}
                             className="h-auto w-full object-cover"
                           />
-                          <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                          <div className="flex items-center justify-between gap-2 bg-td-subtle px-3 py-2 text-sm text-td-body">
                             <span className="truncate font-semibold">{img.caption}</span>
                             {img.insertedInDoc && (
                               <span className="shrink-0 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
@@ -8475,7 +8475,7 @@ export function ProjectLiveCoAuthor({
                   {promptQueue.map((qItem, idx) => (
                     <div
                       key={qItem.id}
-                      className="ml-4 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3 leading-relaxed text-slate-800"
+                      className="ml-4 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3 leading-relaxed text-td-ink"
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
@@ -8483,13 +8483,13 @@ export function ProjectLiveCoAuthor({
                           <span>您 · 佇列中 #{idx + 1}（等待當前完成後開始）</span>
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="text-slate-400">{qItem.timestamp}</span>
+                          <span className="text-td-muted">{qItem.timestamp}</span>
                           <button
                             type="button"
                             onClick={() =>
                               setPromptQueue((prev) => prev.filter((item) => item.id !== qItem.id))
                             }
-                            className="rounded px-1.5 py-0.5 text-xs font-medium text-slate-500 hover:bg-amber-100/80 hover:text-rose-600"
+                            className="rounded px-1.5 py-0.5 text-xs font-medium text-td-muted hover:bg-amber-100/80 hover:text-rose-600"
                             title="取消此筆佇列指令"
                           >
                             取消 ×
@@ -8497,8 +8497,8 @@ export function ProjectLiveCoAuthor({
                         </div>
                       </div>
                       {qItem.linkedSelectionSnapshot && (
-                        <div className="mb-2 rounded-md border border-amber-200/80 bg-white/90 px-2.5 py-1.5 text-xs text-slate-600">
-                          <span className="font-semibold text-slate-700">
+                        <div className="mb-2 rounded-md border border-amber-200/80 bg-white/90 px-2.5 py-1.5 text-xs text-td-muted">
+                          <span className="font-semibold text-td-body">
                             鎖定段落：{qItem.linkedSelectionSnapshot.label}
                           </span>
                         </div>
@@ -8533,9 +8533,9 @@ function EditResultPanel({
     [showDiff, edit.before, edit.after]
   );
   return (
-    <div className="mt-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600">
+    <div className="mt-2 rounded-lg border border-td-border bg-white px-2.5 py-2 text-xs text-td-muted">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-slate-700">{edit.label}</span>
+        <span className="font-semibold text-td-body">{edit.label}</span>
         <span>
           {beforeCount} → {afterCount} 字（{delta >= 0 ? `+${delta}` : delta}）
         </span>
@@ -8543,7 +8543,7 @@ function EditResultPanel({
         <button
           type="button"
           onClick={() => setShowDiff((v) => !v)}
-          className="rounded-md border border-slate-200 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100"
+          className="rounded-md border border-td-border px-2 py-0.5 font-medium text-td-body hover:bg-td-line"
         >
           {showDiff ? '收合差異' : '查看差異'}
         </button>
@@ -8551,14 +8551,14 @@ function EditResultPanel({
           type="button"
           disabled={edit.reverted || edit.reverting}
           onClick={onRevert}
-          className="rounded-md border border-slate-200 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-default disabled:opacity-50"
+          className="rounded-md border border-td-border px-2 py-0.5 font-medium text-td-body hover:bg-td-line disabled:cursor-default disabled:opacity-50"
         >
           {edit.reverted ? '已復原' : edit.reverting ? '復原中…' : '復原'}
         </button>
       </div>
       {edit.revertError && <p className="mt-1.5 text-rose-600">{edit.revertError}</p>}
       {showDiff && (
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-td-body">
           {parts.map((part, i) =>
             part.type === 'same' ? (
               <span key={i}>{part.text}</span>

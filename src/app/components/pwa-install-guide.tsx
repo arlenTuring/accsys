@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 import { IconClose } from '@/app/components/ui-icons';
 import {
   detectIsIosDevice,
@@ -109,7 +110,7 @@ export function PwaInstallButton({
                 <span className="block text-xs font-semibold text-td-blue-dark">
                   {installPrompt ? '一鍵安裝 ACCSYS App 到桌面' : '安裝 ACCSYS 到手機／電腦主畫面'}
                 </span>
-                <span className="block truncate text-[11px] text-td-muted">
+                <span className="block truncate text-xs text-td-muted">
                   免商店上架 · 全螢幕操作 · 支援簽核推播通知
                 </span>
               </div>
@@ -149,7 +150,7 @@ export function PwaInstallButton({
         <button
           type="button"
           onClick={handleClick}
-          className="inline-flex items-center gap-1 rounded border border-td-blue/30 bg-td-blue-light/50 px-2.5 py-1 text-[11px] font-semibold text-td-blue transition hover:border-td-blue hover:bg-td-blue hover:text-white"
+          className="inline-flex items-center gap-1 rounded border border-td-blue/30 bg-td-blue-light/50 px-2.5 py-1 text-xs font-semibold text-td-blue transition hover:border-td-blue hover:bg-td-blue hover:text-white"
         >
           <InstallPhoneIcon className="h-3.5 w-3.5" />
           <span>{installPrompt ? '一鍵安裝桌面 App' : '安裝到手機／電腦桌面'}</span>
@@ -181,6 +182,7 @@ export function PwaInstallButton({
  * Automatically disappears once installed (`standalone`) OR when user taps `✕` (saved in localStorage).
  */
 export function PwaMobileInstallBanner() {
+  const pathname = usePathname() || '';
   const installPrompt = useSyncExternalStore(
     subscribePwaStore,
     getDeferredInstallPrompt,
@@ -190,6 +192,19 @@ export function PwaMobileInstallBanner() {
   const [visible, setVisible] = useState(false);
   const [platform, setPlatform] = useState<InstallPlatformKind>('desktop-browser');
   const [modalOpen, setModalOpen] = useState(false);
+
+  const isDocumentOrFormView =
+    pathname.startsWith('/f/') ||
+    pathname.startsWith('/requests/') ||
+    pathname.startsWith('/purchase-orders/') ||
+    pathname.startsWith('/acceptances/') ||
+    pathname.startsWith('/expense-requests/') ||
+    pathname.startsWith('/expense-claims/') ||
+    pathname.startsWith('/travel-expenses/') ||
+    pathname.startsWith('/seal-requests/') ||
+    pathname.startsWith('/asset-transfers/') ||
+    pathname.startsWith('/email-approval') ||
+    pathname.startsWith('/cases/');
 
   useEffect(() => {
     let active = true;
@@ -211,7 +226,7 @@ export function PwaMobileInstallBanner() {
     };
   }, []);
 
-  if (!visible) return null;
+  if (!visible || isDocumentOrFormView) return null;
 
   function handleDismiss() {
     setVisible(false);
@@ -241,7 +256,7 @@ export function PwaMobileInstallBanner() {
 
   return (
     <>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-200/80 bg-td-blue-light/70 px-3.5 py-2 text-xs md:hidden print:hidden">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-200/80 bg-td-blue-light/70 px-3.5 py-1.5 text-xs md:hidden print:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-td-blue text-white">
             <InstallPhoneIcon className="h-3.5 w-3.5" />
@@ -255,7 +270,7 @@ export function PwaMobileInstallBanner() {
           <button
             type="button"
             onClick={handleInstallTap}
-            className="rounded bg-td-blue px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#0F4BC4]"
+            className="min-h-9 rounded bg-td-blue px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-td-blue-hover"
           >
             {installPrompt ? '一鍵安裝' : '查看安裝'}
           </button>
@@ -263,7 +278,7 @@ export function PwaMobileInstallBanner() {
             type="button"
             onClick={handleDismiss}
             aria-label="關閉安裝提示（不再顯示）"
-            className="-mr-1.5 flex h-8 w-8 items-center justify-center rounded text-td-muted hover:bg-white/70 hover:text-td-blue-dark"
+            className="-mr-2 flex h-11 w-11 items-center justify-center rounded text-td-muted hover:bg-white/70 hover:text-td-blue-dark"
           >
             <IconClose className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -322,7 +337,7 @@ function PwaInstallGuideModal({
         className="w-full max-w-md overflow-hidden rounded-xl border border-td-border bg-white text-td-blue-dark shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 bg-[#F8FAFC] px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-td-line bg-td-subtle px-4 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-td-blue text-white">
               <InstallPhoneIcon className="h-4 w-4" />
@@ -331,7 +346,7 @@ function PwaInstallGuideModal({
               <h3 className="text-sm font-semibold text-td-blue-dark">
                 免上架安裝 ACCSYS App
               </h3>
-              <p className="text-[11px] text-td-muted">
+              <p className="text-xs text-td-muted">
                 全螢幕獨立視窗 · 30 天免重登 · 可開關手機簽核推播
               </p>
             </div>
@@ -347,13 +362,13 @@ function PwaInstallGuideModal({
         </div>
 
         {/* Platform Switcher Tabs */}
-        <div className="grid grid-cols-3 gap-1 border-b border-slate-100 bg-slate-50/70 p-1.5 text-xs">
+        <div className="grid grid-cols-3 gap-1 border-b border-td-line bg-td-subtle/70 p-1.5 text-xs">
           <button
             type="button"
             onClick={() => setSelectedTab('ios')}
             className={`rounded-md py-1.5 font-semibold transition ${
               selectedTab === 'ios'
-                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-slate-200'
+                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-td-border'
                 : 'text-td-muted hover:text-td-blue-dark'
             }`}
           >
@@ -364,7 +379,7 @@ function PwaInstallGuideModal({
             onClick={() => setSelectedTab('android')}
             className={`rounded-md py-1.5 font-semibold transition ${
               selectedTab === 'android'
-                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-slate-200'
+                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-td-border'
                 : 'text-td-muted hover:text-td-blue-dark'
             }`}
           >
@@ -375,7 +390,7 @@ function PwaInstallGuideModal({
             onClick={() => setSelectedTab('desktop')}
             className={`rounded-md py-1.5 font-semibold transition ${
               selectedTab === 'desktop'
-                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-slate-200'
+                ? 'bg-white text-td-blue shadow-2xs ring-1 ring-td-border'
                 : 'text-td-muted hover:text-td-blue-dark'
             }`}
           >
@@ -406,7 +421,7 @@ function PwaInstallGuideModal({
                 </div>
               )}
 
-              <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-td-border bg-td-subtle p-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-td-blue font-mono text-xs font-bold text-white">
                   1
                 </span>
@@ -416,14 +431,14 @@ function PwaInstallGuideModal({
                   </p>
                   <p className="mt-0.5 text-td-muted">
                     在 iPhone Safari 底部工具列（或 Chrome 網址列右側）找到向上箭頭圖示：
-                    <span className="ml-1 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold text-td-blue">
+                    <span className="ml-1 inline-flex items-center gap-1 rounded border border-td-border-strong bg-white px-1.5 py-0.5 font-semibold text-td-blue">
                       <IosShareSvg /> 分享
                     </span>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-td-border bg-td-subtle p-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-td-blue font-mono text-xs font-bold text-white">
                   2
                 </span>
@@ -433,7 +448,7 @@ function PwaInstallGuideModal({
                   </p>
                   <p className="mt-0.5 text-td-muted">
                     選單中點選
-                    <span className="mx-1 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold text-td-blue-dark">
+                    <span className="mx-1 inline-flex items-center gap-1 rounded border border-td-border-strong bg-white px-1.5 py-0.5 font-semibold text-td-blue-dark">
                       ＋ 加入主畫面
                     </span>
                     後，iPhone 桌面就會出現獨立的 <strong>ACCSYS</strong> 圖示！
@@ -445,7 +460,7 @@ function PwaInstallGuideModal({
 
           {selectedTab === 'android' && (
             <div className="space-y-2.5">
-              <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-td-border bg-td-subtle p-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-td-blue font-mono text-xs font-bold text-white">
                   1
                 </span>
@@ -459,7 +474,7 @@ function PwaInstallGuideModal({
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-td-border bg-td-subtle p-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-td-blue font-mono text-xs font-bold text-white">
                   2
                 </span>
@@ -477,7 +492,7 @@ function PwaInstallGuideModal({
 
           {selectedTab === 'desktop' && (
             <div className="space-y-2.5">
-              <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="rounded-lg border border-td-border bg-td-subtle p-3">
                 <p className="font-semibold text-td-blue-dark">
                   Chrome / Edge（Mac & Windows）：
                 </p>
@@ -485,7 +500,7 @@ function PwaInstallGuideModal({
                   點選網址列最右側的 <strong className="text-td-blue-dark">「安裝 ACCSYS」螢幕下載圖示</strong>（或右上角 <strong className="text-td-blue-dark">⋮ → 投放、儲存及分享 → 安裝頁面為應用程式</strong>）。
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="rounded-lg border border-td-border bg-td-subtle p-3">
                 <p className="font-semibold text-td-blue-dark">
                   Mac Safari（macOS Sonoma 以上）：
                 </p>
@@ -497,7 +512,7 @@ function PwaInstallGuideModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-slate-100 bg-[#F8FAFC] px-4 py-2.5">
+        <div className="flex justify-end border-t border-td-line bg-td-subtle px-4 py-2.5">
           <button
             type="button"
             onClick={onClose}

@@ -85,7 +85,7 @@ function CopyableCodeBadge({ value }: { value: string }) {
         className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium transition-colors ${
           copied
             ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-td-blue/40 hover:bg-slate-50 hover:text-td-blue-dark'
+            : 'border-td-border bg-white text-td-muted hover:border-td-blue/40 hover:bg-td-subtle hover:text-td-blue-dark'
         }`}
       >
         {copied ? (
@@ -156,7 +156,7 @@ export function SafeMarkdown({ text, className }: { text: string; className?: st
           return <div key={i} className="h-2" />;
         }
         if (/^-{3,}$/.test(trimmed)) {
-          return <hr key={i} className="my-2.5 border-slate-200" />;
+          return <hr key={i} className="my-2.5 border-td-border" />;
         }
         const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
         if (hMatch) {

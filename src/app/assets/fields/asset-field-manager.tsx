@@ -162,7 +162,7 @@ export function AssetFieldManager({ initialFields }: Props) {
           )}
         </div>
 
-        <div className="rounded-lg border border-dashed border-td-border bg-slate-50 px-3 py-3 text-sm">
+        <div className="rounded-lg border border-dashed border-td-border bg-td-subtle px-3 py-3 text-sm">
           <p className="font-medium text-td-blue-dark">預覽</p>
           <p className="mt-1 text-td-muted">{label || '（顯示名稱）'}</p>
           {help && <p className="mt-0.5 text-xs text-td-muted">{help}</p>}

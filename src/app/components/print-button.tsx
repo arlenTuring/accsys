@@ -242,7 +242,7 @@ export function PrintDocumentBanner({
     <header className="accsys-print-masthead hidden print:block">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold tracking-wide text-td-muted">
+          <p className="text-xs font-semibold tracking-wide text-td-muted">
             TURING DRIVE · ACCSYS  ｜  企業電子表單簽核憑證
           </p>
           <h1 className="mt-0.5 text-lg font-bold tracking-tight text-td-blue-dark">
@@ -251,7 +251,7 @@ export function PrintDocumentBanner({
         </div>
         <span className={statusBadgeClass ?? 'badge-withdrawn'}>{statusLabel}</span>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-1.5 text-[10.5px] text-td-muted">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-4 border-t border-td-border pt-1.5 text-xs text-td-muted">
         <div className="flex items-center gap-4">
           <span>
             正式單號：<strong className="mono-case text-td-blue-dark">{formNumber}</strong>
@@ -324,7 +324,7 @@ export function PrintButton({
     <div
       role="group"
       aria-label="單據輸出與列印工具列"
-      className="inline-flex flex-wrap items-center overflow-hidden rounded-md border border-[#CBD5E1] bg-white shadow-sm print:hidden"
+      className="inline-flex flex-wrap items-center overflow-hidden rounded-md border border-td-border-strong bg-white shadow-sm print:hidden"
     >
       <a
         href={previewHref}
@@ -340,7 +340,7 @@ export function PrintButton({
         href={downloadHref}
         title="直接下載正式排版 PDF 檔案"
         aria-label="下載正式 PDF 檔案"
-        className="inline-flex min-h-9 items-center justify-center border-l border-[#E2E8F0] px-2.5 py-1.5 text-td-muted transition-colors hover:bg-slate-50 hover:text-td-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-td-blue/35"
+        className="inline-flex min-h-9 items-center justify-center border-l border-td-border px-2.5 py-1.5 text-td-muted transition-colors hover:bg-td-subtle hover:text-td-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-td-blue/35"
       >
         <DownloadSvg className="h-4 w-4" />
       </a>
@@ -348,7 +348,7 @@ export function PrintButton({
         type="button"
         onClick={() => window.print()}
         title={label}
-        className="inline-flex min-h-9 items-center gap-1.5 border-l border-[#E2E8F0] px-3 py-1.5 text-sm font-semibold text-td-blue-dark transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-td-blue/35"
+        className="inline-flex min-h-9 items-center gap-1.5 border-l border-td-border px-3 py-1.5 text-sm font-semibold text-td-blue-dark transition-colors hover:bg-td-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-td-blue/35"
       >
         <PrinterSvg className="h-4 w-4 text-td-muted" />
         <span>列印</span>
@@ -388,7 +388,7 @@ export function QuickPrintButton({
           void triggerPrintUrl(href, () => setPrinting(false));
         }}
         title="直接準備此單據完整內容並開啟印表機列印"
-        className={`inline-flex ${heightCls} ${padCls} shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white font-medium text-td-blue-dark transition hover:border-[#94A3B8] hover:bg-slate-50 disabled:cursor-wait disabled:opacity-50 print:hidden`}
+        className={`inline-flex ${heightCls} ${padCls} shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-td-border-strong bg-white font-medium text-td-blue-dark transition hover:border-td-hover hover:bg-td-subtle disabled:cursor-wait disabled:opacity-50 print:hidden`}
       >
         <PrinterSvg className="h-3.5 w-3.5 text-td-muted" />
         <span>{printing ? t.approvalsPage.printingShortcut : t.approvalsPage.printShortcut}</span>
@@ -400,7 +400,7 @@ export function QuickPrintButton({
 
   return (
     <span
-      className={`inline-flex ${heightCls} shrink-0 items-stretch overflow-hidden rounded-md border border-[#CBD5E1] bg-white print:hidden`}
+      className={`inline-flex ${heightCls} shrink-0 items-stretch overflow-hidden rounded-md border border-td-border-strong bg-white print:hidden`}
       onClick={(e) => e.stopPropagation()}
     >
       <a
@@ -424,7 +424,7 @@ export function QuickPrintButton({
           void triggerPrintUrl(href, () => setPrinting(false));
         }}
         title="直接準備此單據完整內容並開啟印表機列印"
-        className={`inline-flex items-center gap-1 whitespace-nowrap border-l border-[#E2E8F0] ${padCls} font-medium text-td-blue-dark transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-50`}
+        className={`inline-flex items-center gap-1 whitespace-nowrap border-l border-td-border ${padCls} font-medium text-td-blue-dark transition hover:bg-td-subtle disabled:cursor-wait disabled:opacity-50`}
       >
         <PrinterSvg className="h-3.5 w-3.5 text-td-muted" />
         <span>{printing ? t.approvalsPage.printingShortcut : t.approvalsPage.printShortcut}</span>

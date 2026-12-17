@@ -6,6 +6,9 @@ const config: Config = {
     extend: {
       colors: {
         td: {
+          mark: '#265BA5',
+          'mark-dark': '#1D4B8F',
+          'mark-bright': '#1964C8',
           blue: '#155EEF',
           'blue-hover': '#0F4BC4',
           'blue-active': '#0B3A9E',
@@ -16,14 +19,19 @@ const config: Config = {
           'apex-light': '#FEF6E8',
           accent: '#155EEF',
           text: '#0F2544',
+          ink: '#1E293B',
+          body: '#334155',
           canvas: '#F6F8FA',
           rail: '#F1F4F8',
           surface: '#F6F8FA',
           container: '#FFFFFF',
           subtle: '#F8FAFC',
+          line: '#F1F5F9',
           border: '#E2E8F0',
           'border-strong': '#CBD5E1',
+          hover: '#94A3B8',
           muted: '#526075',
+          faint: '#64748B',
         },
         status: {
           pending: '#1558B0',

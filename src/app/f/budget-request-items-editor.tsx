@@ -586,7 +586,7 @@ export function BudgetRequestItemsEditor({
   return (
     <div className="space-y-4">
       {/* 年份標題與新增會計科目工具列 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-td-border bg-[#F8FAFC] px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-td-border bg-td-subtle px-4 py-3 text-xs">
         <span className="text-sm font-semibold text-td-blue-dark">
           {westYear} 年度（民國 {rocYear} 年）預算編列表
         </span>
@@ -605,14 +605,14 @@ export function BudgetRequestItemsEditor({
       {/* 檢視模式切換 + 在每一格內顯示去年填寫資料輔助開關 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100 p-1 text-xs">
+          <div className="inline-flex flex-wrap rounded-lg border border-td-border bg-td-line p-1 text-xs">
             <button
               type="button"
               onClick={() => setViewMode('monthly')}
               className={`rounded-md px-3 py-1.5 font-semibold transition ${
                 viewMode === 'monthly'
                   ? 'bg-white text-td-blue-dark shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-td-muted hover:text-td-ink'
               }`}
             >
               📅 1～12 月預算編列表（部門／專案預算表）
@@ -623,7 +623,7 @@ export function BudgetRequestItemsEditor({
               className={`rounded-md px-3 py-1.5 font-semibold transition ${
                 viewMode === 'variance'
                   ? 'bg-white text-td-blue-dark shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-td-muted hover:text-td-ink'
               }`}
             >
               年度預算差異分析表（含 {prevWestYear} 歷年比較）
@@ -634,7 +634,7 @@ export function BudgetRequestItemsEditor({
               className={`rounded-md px-3 py-1.5 font-semibold transition ${
                 viewMode === 'all'
                   ? 'bg-white text-td-blue-dark shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-td-muted hover:text-td-ink'
               }`}
             >
               展開全部欄位
@@ -648,7 +648,7 @@ export function BudgetRequestItemsEditor({
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition shadow-sm ${
               showPrevYearInCells
                 ? 'border-amber-400 bg-amber-50 text-amber-900 ring-1 ring-amber-300'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                : 'border-td-border-strong bg-white text-td-body hover:bg-td-subtle'
             }`}
             title="於儲存格內顯示去年資料對照"
           >
@@ -658,8 +658,8 @@ export function BudgetRequestItemsEditor({
           </button>
         </div>
 
-        <div className="text-xs text-slate-600">
-          共 <strong className="text-slate-900">{rows.length}</strong> 項科目 ·
+        <div className="text-xs text-td-muted">
+          共 <strong className="text-td-ink">{rows.length}</strong> 項科目 ·
           全年預算總計：
           <strong className="ml-1 text-sm tabular-nums text-td-blue-dark">
             NT$ {amountText(totals.annualTotal)}
@@ -668,7 +668,7 @@ export function BudgetRequestItemsEditor({
       </div>
 
       {/* 今年度線上預算編列主表格 */}
-      <div className="overflow-x-auto rounded-xl border border-slate-300 shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-td-border-strong shadow-sm">
         <table className="w-full min-w-[72rem] border-collapse text-xs">
           <thead>
             <tr className="bg-[#0F2D5C] text-white">
@@ -704,7 +704,7 @@ export function BudgetRequestItemsEditor({
                   >
                     <div>{mIdx + 1}月</div>
                     {showPrevYearInCells && (
-                      <div className="mt-0.5 text-[10px] font-normal text-amber-200">
+                      <div className="mt-0.5 text-xs font-normal text-amber-200">
                         含去年對照
                       </div>
                     )}
@@ -714,7 +714,7 @@ export function BudgetRequestItemsEditor({
               <th className="min-w-[10rem] border border-slate-600 bg-blue-950 px-2.5 py-2.5 text-right font-semibold whitespace-nowrap">
                 <div>{westYear}年全年預算合計(C) *</div>
                 {showPrevYearInCells && (
-                  <div className="mt-0.5 text-[10px] font-normal text-amber-200">
+                  <div className="mt-0.5 text-xs font-normal text-amber-200">
                     含去年合計對照
                   </div>
                 )}
@@ -801,21 +801,21 @@ export function BudgetRequestItemsEditor({
                     userAdded
                       ? 'bg-emerald-50/30 hover:bg-emerald-50/60'
                       : i % 2 === 0
-                        ? 'bg-white hover:bg-blue-50/30'
-                        : 'bg-slate-50/60 hover:bg-blue-50/30'
+                        ? 'bg-white hover:bg-td-blue-light/30'
+                        : 'bg-td-subtle/60 hover:bg-td-blue-light/30'
                   }
                 >
                   {/* 第 1 欄 (#)：使用者自行新增之科目可直接在最前面第一格整筆刪除 */}
-                  <td className="sticky left-0 z-10 border border-slate-200 bg-inherit px-1.5 py-2 text-center align-middle">
+                  <td className="sticky left-0 z-10 border border-td-border bg-inherit px-1.5 py-2 text-center align-middle">
                     {userAdded ? (
                       <div className="flex flex-col items-center justify-center gap-1">
-                        <span className="font-mono text-[11px] font-semibold text-emerald-800">
+                        <span className="font-mono text-xs font-semibold text-emerald-800">
                           {i + 1}
                         </span>
                         <button
                           type="button"
                           onClick={() => removeUserAddedRow(i)}
-                          className="inline-flex items-center gap-0.5 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600 whitespace-nowrap hover:bg-red-100"
+                          className="inline-flex items-center gap-0.5 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-bold text-red-600 whitespace-nowrap hover:bg-red-100"
                           title="直接刪除此筆自訂新增的會計科目"
                           aria-label={`刪除第 ${i + 1} 列`}
                         >
@@ -823,18 +823,18 @@ export function BudgetRequestItemsEditor({
                         </button>
                       </div>
                     ) : (
-                      <span className="font-mono text-xs text-slate-500">
+                      <span className="font-mono text-xs text-td-muted">
                         {i + 1}
                       </span>
                     )}
                   </td>
 
                   {/* 第 2 欄 (會計科目)：去除下方重複的「代碼 / 科目編號」小方框，保持單一清爽呈現 */}
-                  <td className="border border-slate-200 p-2 align-middle">
+                  <td className="border border-td-border p-2 align-middle">
                     {userAdded ? (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
+                          <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-bold text-emerald-800 whitespace-nowrap">
                             新增會計科目（可更改）
                           </span>
                         </div>
@@ -844,7 +844,7 @@ export function BudgetRequestItemsEditor({
                             setCell(i, 'category', e.target.value)
                           }
                           aria-label={`第 ${i + 1} 列 會計科目`}
-                          className={`w-full rounded border px-2 py-1.5 text-xs font-semibold text-slate-800 ${
+                          className={`w-full rounded border px-2 py-1.5 text-xs font-semibold text-td-ink ${
                             catErr
                               ? 'border-red-500 bg-red-50'
                               : 'border-emerald-400 bg-white'
@@ -860,29 +860,29 @@ export function BudgetRequestItemsEditor({
                       </div>
                     ) : (
                       <div
-                        className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-100/90 px-2.5 py-2"
+                        className="flex items-center justify-between gap-2 rounded-md border border-td-border bg-td-line/90 px-2.5 py-2"
                         title="財會派發之會計科目（代碼／編號／名稱）已鎖定，不可更改"
                       >
                         <div className="min-w-0">
-                          <div className="font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                          <div className="font-mono text-xs font-semibold text-td-muted whitespace-nowrap">
                             {itemCode || '—'}｜{accountNo || '—'}
                           </div>
-                          <div className="mt-0.5 font-bold text-xs text-slate-900">
+                          <div className="mt-0.5 font-bold text-xs text-td-ink">
                             {categoryName}
                           </div>
                         </div>
-                        <span className="shrink-0 rounded bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                        <span className="shrink-0 rounded bg-slate-200/90 px-1.5 py-0.5 text-xs font-semibold text-td-muted whitespace-nowrap">
                           財會核發
                         </span>
                       </div>
                     )}
                     {catErr && (
-                      <p className="mt-1 text-[11px] text-red-600">{catErr}</p>
+                      <p className="mt-1 text-xs text-red-600">{catErr}</p>
                     )}
                   </td>
 
                   {/* 第 3 欄 (預算編號)：上下兩層對齊，下方「去年編號」與「整列帶入」強制單行不換行 */}
-                  <td className="border border-slate-200 p-2 align-middle">
+                  <td className="border border-td-border p-2 align-middle">
                     {userAdded ? (
                       <input
                         type="text"
@@ -906,7 +906,7 @@ export function BudgetRequestItemsEditor({
                       />
                     ) : (
                       <div
-                        className="rounded border border-slate-200 bg-slate-100/90 px-2.5 py-1.5 font-mono text-xs font-bold text-slate-800 whitespace-nowrap select-all"
+                        className="rounded border border-td-border bg-td-line/90 px-2.5 py-1.5 font-mono text-xs font-bold text-td-ink whitespace-nowrap select-all"
                         title="財會派發之預算編號已鎖定，不可修改"
                       >
                         {String(row.code ?? '—')}
@@ -914,7 +914,7 @@ export function BudgetRequestItemsEditor({
                     )}
 
                     {showPrevYearInCells && (
-                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-[11px] text-amber-950 whitespace-nowrap">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-xs text-amber-950 whitespace-nowrap">
                         <span className="font-mono whitespace-nowrap">
                           去年：{prevRow ? String(prevRow.code ?? '—') : '無'}
                         </span>
@@ -922,7 +922,7 @@ export function BudgetRequestItemsEditor({
                           <button
                             type="button"
                             onClick={() => copyPrevYearRowToCurrent(i, prevRow)}
-                            className="shrink-0 rounded bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs transition whitespace-nowrap hover:bg-blue-700"
+                            className="shrink-0 rounded bg-td-blue px-2 py-0.5 text-xs font-bold text-white shadow-2xs transition whitespace-nowrap hover:bg-td-blue-hover"
                             title="將此科目去年的 1～12 月填寫數字全部抄入今年格子中"
                           >
                             整列帶入
@@ -931,28 +931,28 @@ export function BudgetRequestItemsEditor({
                       </div>
                     )}
                     {codeErr && (
-                      <p className="mt-1 text-[11px] text-red-600">{codeErr}</p>
+                      <p className="mt-1 text-xs text-red-600">{codeErr}</p>
                     )}
                   </td>
 
                   {/* 歷年核定與實際執行數（若去年未編列則顯示「無」） */}
                   {showVariance && (
                     <>
-                      <td className="border border-slate-200 p-1.5 align-middle">
-                        <div className="rounded border border-slate-200 bg-slate-100/90 px-2 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                      <td className="border border-td-border p-1.5 align-middle">
+                        <div className="rounded border border-td-border bg-td-line/90 px-2 py-1.5 text-right font-mono tabular-nums text-td-body whitespace-nowrap">
                           {!hadInPrevYear && prevA === 0
                             ? '無'
                             : amountText(prevA)}
                         </div>
                       </td>
-                      <td className="border border-slate-200 p-1.5 align-middle">
-                        <div className="rounded border border-slate-200 bg-slate-100/90 px-2 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                      <td className="border border-td-border p-1.5 align-middle">
+                        <div className="rounded border border-td-border bg-td-line/90 px-2 py-1.5 text-right font-mono tabular-nums text-td-body whitespace-nowrap">
                           {!hadInPrevYear && prevB === 0
                             ? '無'
                             : amountText(prevB)}
                         </div>
                       </td>
-                      <td className="border border-slate-200 px-2 py-2 text-right align-middle font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                      <td className="border border-td-border px-2 py-2 text-right align-middle font-mono tabular-nums text-td-muted whitespace-nowrap">
                         {!hadInPrevYear && prevA === 0 ? '無' : achieveRate}
                       </td>
                     </>
@@ -965,10 +965,10 @@ export function BudgetRequestItemsEditor({
                       return (
                         <td
                           key={mk}
-                          className="border border-slate-200 p-1.5 align-middle"
+                          className="border border-td-border p-1.5 align-middle"
                         >
                           {showPrevYearInCells && (
-                            <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-50/90 px-1.5 py-0.5 text-[10px] whitespace-nowrap">
+                            <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-50/90 px-1.5 py-0.5 text-xs whitespace-nowrap">
                               <span className="text-amber-800/80">去年:</span>
                               {prevRow ? (
                                 <button
@@ -998,16 +998,16 @@ export function BudgetRequestItemsEditor({
                             onChange={(e) => setCell(i, mk, e.target.value)}
                             placeholder="0"
                             aria-label={`第 ${i + 1} 列 ${mIdx + 1}月`}
-                            className="w-full rounded border border-slate-200 bg-white px-1.5 py-1.5 text-right tabular-nums focus:border-td-blue"
+                            className="w-full rounded border border-td-border bg-white px-1.5 py-1.5 text-right tabular-nums focus:border-td-blue"
                           />
                         </td>
                       );
                     })}
 
                   {/* 全年預算合計(C)（格內同步顯示去年合計或「無」） */}
-                  <td className="border border-slate-200 bg-blue-50/40 p-1.5 align-middle">
+                  <td className="border border-td-border bg-td-blue-light/40 p-1.5 align-middle">
                     {showPrevYearInCells && (
-                      <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-50/90 px-1.5 py-0.5 text-[10px] whitespace-nowrap">
+                      <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-50/90 px-1.5 py-0.5 text-xs whitespace-nowrap">
                         <span className="text-amber-800/80">去年合計:</span>
                         {prevRow ? (
                           <span className="font-mono font-bold tabular-nums text-amber-950">
@@ -1043,14 +1043,14 @@ export function BudgetRequestItemsEditor({
                       <button
                         type="button"
                         onClick={() => distributeEvenlyToMonths(i)}
-                        className="mt-1 block w-full text-right text-[10px] font-medium text-blue-600 whitespace-nowrap hover:underline"
+                        className="mt-1 block w-full text-right text-xs font-medium text-td-blue whitespace-nowrap hover:underline"
                         title="將全年預算金額平均分攤至 1～12 月"
                       >
                         ⇄ 均攤至 12 個月
                       </button>
                     )}
                     {amtErr && (
-                      <p className="mt-1 text-[11px] text-red-600">{amtErr}</p>
+                      <p className="mt-1 text-xs text-red-600">{amtErr}</p>
                     )}
                   </td>
 
@@ -1058,12 +1058,12 @@ export function BudgetRequestItemsEditor({
                   {showVariance && (
                     <>
                       <td
-                        className={`border border-slate-200 px-2 py-2 text-right align-middle font-mono tabular-nums whitespace-nowrap ${
+                        className={`border border-td-border px-2 py-2 text-right align-middle font-mono tabular-nums whitespace-nowrap ${
                           diffCB > 0
                             ? 'text-amber-700'
                             : diffCB < 0
                               ? 'text-emerald-700'
-                              : 'text-slate-500'
+                              : 'text-td-muted'
                         }`}
                       >
                         {!hadInPrevYear && prevB === 0 && currC === 0
@@ -1073,17 +1073,17 @@ export function BudgetRequestItemsEditor({
                             : '—'}
                       </td>
                       <td
-                        className={`border border-slate-200 px-2 py-2 text-right align-middle font-mono font-semibold tabular-nums whitespace-nowrap ${
+                        className={`border border-td-border px-2 py-2 text-right align-middle font-mono font-semibold tabular-nums whitespace-nowrap ${
                           needsVarianceNote
                             ? 'text-amber-700'
-                            : 'text-slate-600'
+                            : 'text-td-muted'
                         }`}
                       >
                         {!hadInPrevYear && prevB === 0
                           ? '無（今年新增）'
                           : growthRateStr}
                         {needsVarianceNote && (
-                          <span className="block text-[10px] font-normal text-amber-700">
+                          <span className="block text-xs font-normal text-amber-700">
                             ±10%以上請說明
                           </span>
                         )}
@@ -1092,10 +1092,10 @@ export function BudgetRequestItemsEditor({
                   )}
 
                   {/* 說明與差異分析（格內同步顯示去年填寫說明或「無」） */}
-                  <td className="border border-slate-200 p-1.5 align-middle">
+                  <td className="border border-td-border p-1.5 align-middle">
                     {showPrevYearInCells && (
                       <div
-                        className="mb-1 truncate rounded bg-amber-50/90 px-1.5 py-0.5 text-[10px] text-amber-950"
+                        className="mb-1 truncate rounded bg-amber-50/90 px-1.5 py-0.5 text-xs text-amber-950"
                         title={
                           prevRow
                             ? String(prevRow.description ?? '—')
@@ -1126,11 +1126,11 @@ export function BudgetRequestItemsEditor({
                           ? 'border-red-500 bg-red-50'
                           : needsVarianceNote
                             ? 'border-amber-400 bg-amber-50/30'
-                            : 'border-slate-300 bg-white'
+                            : 'border-td-border-strong bg-white'
                       }`}
                     />
                     {descErr && (
-                      <p className="mt-1 text-[11px] text-red-600">{descErr}</p>
+                      <p className="mt-1 text-xs text-red-600">{descErr}</p>
                     )}
                   </td>
                 </tr>
@@ -1173,43 +1173,43 @@ export function BudgetRequestItemsEditor({
                         </td>
                       </tr>
                     )}
-                    <tr className="bg-amber-50/60 text-slate-600">
-                      <td className="sticky left-0 z-10 border border-slate-200 bg-amber-50 px-1.5 py-2 text-center font-mono text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                    <tr className="bg-amber-50/60 text-td-muted">
+                      <td className="sticky left-0 z-10 border border-td-border bg-amber-50 px-1.5 py-2 text-center font-mono text-xs font-semibold text-amber-800 whitespace-nowrap">
                         去年
                       </td>
-                      <td className="border border-slate-200 p-2 align-middle">
+                      <td className="border border-td-border p-2 align-middle">
                         <div className="flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-100/60 px-2.5 py-2">
                           <div className="min-w-0">
-                            <div className="font-mono text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                            <div className="font-mono text-xs font-semibold text-amber-800 whitespace-nowrap">
                               {itemCode || '—'}｜{accountNo || '—'}
                             </div>
                             <div className="mt-0.5 font-bold text-xs text-amber-950">
                               {categoryName}
                             </div>
                           </div>
-                          <span className="shrink-0 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">
+                          <span className="shrink-0 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-bold text-amber-900 whitespace-nowrap">
                             去年多出
                           </span>
                         </div>
                       </td>
-                      <td className="border border-slate-200 p-2 align-middle font-mono text-xs text-amber-900">
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-td-muted whitespace-nowrap">
+                      <td className="border border-td-border p-2 align-middle font-mono text-xs text-amber-900">
+                        <div className="rounded border border-dashed border-td-border bg-td-line/80 px-2.5 py-1.5 text-xs font-medium text-td-muted whitespace-nowrap">
                           今年：無
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between rounded border border-amber-200/80 bg-amber-100/70 px-2 py-1 text-[11px] text-amber-950 whitespace-nowrap">
+                        <div className="mt-1.5 flex items-center justify-between rounded border border-amber-200/80 bg-amber-100/70 px-2 py-1 text-xs text-amber-950 whitespace-nowrap">
                           <span>去年：{String(prevRow.code ?? '—')}</span>
                         </div>
                       </td>
 
                       {showVariance && (
                         <>
-                          <td className="border border-slate-200 p-1.5 text-right align-middle font-mono tabular-nums text-amber-950 whitespace-nowrap">
+                          <td className="border border-td-border p-1.5 text-right align-middle font-mono tabular-nums text-amber-950 whitespace-nowrap">
                             {amountText(prevA)}
                           </td>
-                          <td className="border border-slate-200 p-1.5 text-right align-middle font-mono tabular-nums text-amber-950 whitespace-nowrap">
+                          <td className="border border-td-border p-1.5 text-right align-middle font-mono tabular-nums text-amber-950 whitespace-nowrap">
                             {amountText(prevB)}
                           </td>
-                          <td className="border border-slate-200 px-2 py-2 text-right align-middle font-mono tabular-nums whitespace-nowrap">
+                          <td className="border border-td-border px-2 py-2 text-right align-middle font-mono tabular-nums whitespace-nowrap">
                             {achieveRate}
                           </td>
                         </>
@@ -1221,52 +1221,52 @@ export function BudgetRequestItemsEditor({
                           return (
                             <td
                               key={mk}
-                              className="border border-slate-200 p-1.5 align-middle"
+                              className="border border-td-border p-1.5 align-middle"
                             >
-                              <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] whitespace-nowrap">
+                              <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-100/80 px-1.5 py-0.5 text-xs whitespace-nowrap">
                                 <span className="text-amber-800/80">去年:</span>
                                 <span className="font-mono font-semibold tabular-nums text-amber-950">
                                   {mVal > 0 ? amountText(mVal) : '0'}
                                 </span>
                               </div>
-                              <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-1.5 py-1.5 text-center text-[11px] text-td-muted whitespace-nowrap">
+                              <div className="rounded border border-dashed border-td-border bg-td-line/70 px-1.5 py-1.5 text-center text-xs text-td-muted whitespace-nowrap">
                                 無
                               </div>
                             </td>
                           );
                         })}
 
-                      <td className="border border-slate-200 bg-amber-100/40 p-1.5 align-middle">
-                        <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] whitespace-nowrap">
+                      <td className="border border-td-border bg-amber-100/40 p-1.5 align-middle">
+                        <div className="mb-1 flex items-center justify-between gap-1 rounded bg-amber-100/80 px-1.5 py-0.5 text-xs whitespace-nowrap">
                           <span className="text-amber-800/80">去年合計:</span>
                           <span className="font-mono font-bold tabular-nums text-amber-950">
                             {amountText(prevA)}
                           </span>
                         </div>
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-center text-[11px] font-medium text-td-muted whitespace-nowrap">
+                        <div className="rounded border border-dashed border-td-border bg-td-line/70 px-2 py-1.5 text-center text-xs font-medium text-td-muted whitespace-nowrap">
                           無（今年未編列）
                         </div>
                       </td>
 
                       {showVariance && (
                         <>
-                          <td className="border border-slate-200 px-2 py-2 text-right align-middle font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                          <td className="border border-td-border px-2 py-2 text-right align-middle font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                             -{amountText(prevB)}
                           </td>
-                          <td className="border border-slate-200 px-2 py-2 text-right align-middle font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                          <td className="border border-td-border px-2 py-2 text-right align-middle font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                             -100.0%
                           </td>
                         </>
                       )}
 
-                      <td className="border border-slate-200 p-1.5 align-middle text-xs text-amber-900">
-                        <div className="mb-1 truncate rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] text-amber-950">
+                      <td className="border border-td-border p-1.5 align-middle text-xs text-amber-900">
+                        <div className="mb-1 truncate rounded bg-amber-100/80 px-1.5 py-0.5 text-xs text-amber-950">
                           <span className="text-amber-800/80">去年說明: </span>
                           {String(
                             prevRow.description ?? '去年編列項目，今年度未續編'
                           )}
                         </div>
-                        <div className="rounded border border-dashed border-slate-200 bg-slate-100/70 px-2 py-1.5 text-[11px] text-td-muted whitespace-nowrap">
+                        <div className="rounded border border-dashed border-td-border bg-td-line/70 px-2 py-1.5 text-xs text-td-muted whitespace-nowrap">
                           無（今年未編列此科目）
                         </div>
                       </td>
@@ -1277,27 +1277,27 @@ export function BudgetRequestItemsEditor({
           </tbody>
 
           <tfoot>
-            <tr className="bg-slate-100 font-bold text-slate-900">
+            <tr className="bg-td-line font-bold text-td-ink">
               <td
                 colSpan={3}
-                className="sticky left-0 z-10 border border-slate-300 bg-slate-100 px-3 py-2.5 text-right whitespace-nowrap"
+                className="sticky left-0 z-10 border border-td-border-strong bg-td-line px-3 py-2.5 text-right whitespace-nowrap"
               >
                 <div>合計（今年共 {rows.length} 項科目）</div>
                 {showPrevYearInCells && (
-                  <div className="mt-0.5 text-[11px] font-normal text-amber-900">
+                  <div className="mt-0.5 text-xs font-normal text-amber-900">
                     去年（{prevRocYear}年）填寫總計對照
                   </div>
                 )}
               </td>
               {showVariance && (
                 <>
-                  <td className="border border-slate-300 px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  <td className="border border-td-border-strong px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
                     NT$ {amountText(totals.prevApprovedTotal)}
                   </td>
-                  <td className="border border-slate-300 px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  <td className="border border-td-border-strong px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
                     NT$ {amountText(totals.prevActualTotal)}
                   </td>
-                  <td className="border border-slate-300 px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                  <td className="border border-td-border-strong px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                     {totals.prevApprovedTotal > 0
                       ? `${(
                           (totals.prevActualTotal / totals.prevApprovedTotal) *
@@ -1311,27 +1311,27 @@ export function BudgetRequestItemsEditor({
                 totals.monthTotals.map((mSum, idx) => (
                   <td
                     key={MONTH_KEYS[idx]}
-                    className="border border-slate-300 px-1.5 py-2.5 text-right tabular-nums whitespace-nowrap"
+                    className="border border-td-border-strong px-1.5 py-2.5 text-right tabular-nums whitespace-nowrap"
                   >
                     <div>{mSum > 0 ? amountText(mSum) : '0'}</div>
                     {showPrevYearInCells && (
-                      <div className="mt-0.5 font-mono text-[10px] font-normal text-amber-800">
+                      <div className="mt-0.5 font-mono text-xs font-normal text-amber-800">
                         去年: {amountText(totals.prevMonthTotals[idx] ?? 0)}
                       </div>
                     )}
                   </td>
                 ))}
-              <td className="border border-slate-300 bg-blue-100/70 px-2.5 py-2.5 text-right text-sm tabular-nums text-td-blue-dark whitespace-nowrap">
+              <td className="border border-td-border-strong bg-blue-100/70 px-2.5 py-2.5 text-right text-sm tabular-nums text-td-blue-dark whitespace-nowrap">
                 <div>NT$ {amountText(totals.annualTotal)}</div>
                 {showPrevYearInCells && (
-                  <div className="mt-0.5 font-mono text-[11px] font-normal text-amber-900">
+                  <div className="mt-0.5 font-mono text-xs font-normal text-amber-900">
                     去年: NT$ {amountText(totals.prevSheetAnnualTotal)}
                   </div>
                 )}
               </td>
               {showVariance && (
                 <>
-                  <td className="border border-slate-300 px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
+                  <td className="border border-td-border-strong px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
                     {totals.prevActualTotal > 0 || totals.annualTotal > 0
                       ? `${
                           totals.annualTotal - totals.prevActualTotal > 0
@@ -1342,7 +1342,7 @@ export function BudgetRequestItemsEditor({
                         )}`
                       : '—'}
                   </td>
-                  <td className="border border-slate-300 px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                  <td className="border border-td-border-strong px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                     {totals.prevActualTotal > 0
                       ? `${(
                           ((totals.annualTotal - totals.prevActualTotal) /
@@ -1353,7 +1353,7 @@ export function BudgetRequestItemsEditor({
                   </td>
                 </>
               )}
-              <td className="border border-slate-300 px-2.5 py-2.5" />
+              <td className="border border-td-border-strong px-2.5 py-2.5" />
             </tr>
           </tfoot>
         </table>
@@ -1364,11 +1364,11 @@ export function BudgetRequestItemsEditor({
           <button
             type="button"
             onClick={addUserSubjectRow}
-            className="rounded-lg border border-td-blue bg-white px-3.5 py-1.5 text-xs font-semibold text-td-blue hover:bg-blue-50"
+            className="rounded-lg border border-td-blue bg-white px-3.5 py-1.5 text-xs font-semibold text-td-blue hover:bg-td-blue-light"
           >
             ＋ 新增會計科目
           </button>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-td-muted">
             財會核發科目僅填金額；自增科目可刪除。
           </span>
         </div>

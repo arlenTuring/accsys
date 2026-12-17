@@ -125,7 +125,7 @@ function BlockView({
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded-full bg-td-blue-light/60 px-2 py-0.5 text-[11px] font-medium text-td-blue-dark">
+              <span className="rounded-full bg-td-blue-light/60 px-2 py-0.5 text-xs font-medium text-td-blue-dark">
                 {tr('草稿')}
               </span>
               <button
@@ -269,14 +269,14 @@ function ApprovalStepper({ steps }: { steps: CardStep[] }) {
         return (
           <li key={step.key} className="flex min-w-[4.25rem] flex-1 flex-col items-center text-center">
             <span
-              className={`mb-0.5 text-[10px] leading-none ${
+              className={`mb-0.5 text-xs leading-none ${
                 step.state === 'current'
                   ? 'font-semibold text-td-blue'
                   : step.state === 'done'
                     ? 'font-medium text-emerald-600'
                     : step.state === 'returned'
                       ? 'font-semibold text-amber-700'
-                      : 'text-slate-400'
+                      : 'text-td-muted'
               }`}
             >
               {stateText}
@@ -287,14 +287,14 @@ function ApprovalStepper({ steps }: { steps: CardStep[] }) {
                 aria-hidden
               />
               <span
-                className={`relative z-[1] flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${
+                className={`relative z-[1] flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
                   step.state === 'done'
                     ? 'border-emerald-500 bg-emerald-500 text-white'
                     : step.state === 'current'
                       ? 'border-2 border-td-blue bg-white text-td-blue ring-2 ring-td-blue/15'
                       : step.state === 'returned'
                         ? 'border-amber-500 bg-amber-500 text-white'
-                        : 'border-slate-300 bg-white text-slate-400'
+                        : 'border-td-border-strong bg-white text-td-muted'
                 }`}
                 title={`${localizedStepLabel}（${stateText}）`}
               >
@@ -337,7 +337,7 @@ function ApprovalStepper({ steps }: { steps: CardStep[] }) {
               >
                 {step.name || tr('未指定')}
               </span>
-              <span className="truncate text-[10px] text-td-muted">{localizedStepLabel}</span>
+              <span className="truncate text-xs text-td-muted">{localizedStepLabel}</span>
             </div>
           </li>
         );
@@ -414,18 +414,18 @@ function SubmissionCardBlock({
           : action.phase === 'returning'
             ? { text: tr('退回中…'), className: 'bg-amber-50 text-amber-900' }
             : block.mode === 'approve'
-              ? { text: tr('待您簽核'), className: 'bg-slate-100 text-td-muted' }
+              ? { text: tr('待您簽核'), className: 'bg-td-line text-td-muted' }
               : block.status === 'pending_approval'
-                ? { text: tr('簽核中'), className: 'bg-blue-50 text-td-blue-dark' }
+                ? { text: tr('簽核中'), className: 'bg-td-blue-light text-td-blue-dark' }
                 : block.status === 'approved'
                   ? { text: tr('已核准'), className: 'bg-emerald-100 text-emerald-800' }
                   : block.status === 'returned'
                     ? { text: tr('已退回'), className: 'bg-amber-100 text-amber-900' }
                     : block.status === 'withdrawn'
-                      ? { text: tr('已撤回'), className: 'bg-slate-100 text-slate-600' }
+                      ? { text: tr('已撤回'), className: 'bg-td-line text-td-muted' }
                       : block.status === 'draft'
-                        ? { text: tr('草稿'), className: 'bg-slate-100 text-slate-600' }
-                        : { text: tr(block.status), className: 'bg-slate-100 text-td-muted' };
+                        ? { text: tr('草稿'), className: 'bg-td-line text-td-muted' }
+                        : { text: tr(block.status), className: 'bg-td-line text-td-muted' };
 
   const canAct = block.canApprove && action.phase !== 'approved' && action.phase !== 'returned';
 
@@ -473,16 +473,16 @@ function SubmissionCardBlock({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}>
             {badge.text}
           </span>
-          {waitingText && <span className="text-[11px] text-td-muted">{waitingText}</span>}
+          {waitingText && <span className="text-xs text-td-muted">{waitingText}</span>}
         </div>
       </div>
 
       {/* Compact Summary Line */}
       {cleanSummary && (
-        <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-600">{cleanSummary}</p>
+        <p className="mt-1 line-clamp-2 text-xs leading-snug text-td-muted">{cleanSummary}</p>
       )}
       {extraLines.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
@@ -495,10 +495,10 @@ function SubmissionCardBlock({
       )}
 
       {/* Compact Approval Progress + Inline Action Buttons */}
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-2 border-t border-slate-100 pt-1.5">
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-2 border-t border-td-line pt-1.5">
         {liveProgress && liveProgress.total > 0 ? (
           <div className="min-w-[14rem] flex-1 space-y-1" aria-label={tr('簽核進度')}>
-            <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-td-blue-dark">
                 {locale === 'en'
                   ? `Approval Progress ${liveProgress.done}/${liveProgress.total}`
@@ -529,7 +529,7 @@ function SubmissionCardBlock({
             ) : (
               <>
                 <div
-                  className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+                  className="h-1.5 overflow-hidden rounded-full bg-td-line"
                   role="progressbar"
                   aria-valuenow={liveProgress.percent}
                   aria-valuemin={0}
@@ -548,7 +548,7 @@ function SubmissionCardBlock({
                 </div>
                 {(liveProgress.currentLabel ||
                   (liveProgress.waitingNames && liveProgress.waitingNames.length > 0)) && (
-                  <p className="text-[11px] text-td-muted">
+                  <p className="text-xs text-td-muted">
                     {liveProgress.currentLabel
                       ? `${locale === 'en' ? 'Current: ' : locale === 'ja' ? '現在：' : '目前：'}${tr(liveProgress.currentLabel)}`
                       : null}
@@ -706,7 +706,7 @@ function ChoiceBlock({
       block.options.find((o) => o.id === block.selectedOptionId)?.label ?? block.selectedOptionId ?? ''
     );
     return (
-      <div className="rounded-lg border border-td-border bg-slate-50 px-3 py-2 text-base text-td-muted">
+      <div className="rounded-lg border border-td-border bg-td-subtle px-3 py-2 text-base text-td-muted">
         {tr(block.prompt)}
         <p className="mt-1 text-sm">
           {block.selectedOptionId
@@ -812,7 +812,7 @@ function ProjectPickerBlock({
 
   if (block.status !== 'open' || selected) {
     return (
-      <div className="rounded-lg border border-td-border bg-slate-50 px-3 py-2 text-base">
+      <div className="rounded-lg border border-td-border bg-td-subtle px-3 py-2 text-base">
         {selected ?? (block.status === 'expired' ? '草稿已更新，這張專案卡片已過期。' : '專案選取已完成或已失效')}
       </div>
     );
@@ -893,7 +893,7 @@ function NudgeBlock({
 
   if (status !== 'open') {
     return (
-      <div className="rounded-lg border border-td-border bg-slate-50 px-3 py-2 text-base text-td-muted">
+      <div className="rounded-lg border border-td-border bg-td-subtle px-3 py-2 text-base text-td-muted">
         催簽：{block.caseNumber}
         {status === 'already_today' && ' — 今日已催簽'}
         {status === 'notified' && ' — 站內通知已建立'}

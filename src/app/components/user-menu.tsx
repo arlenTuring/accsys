@@ -145,7 +145,7 @@ export function UserMenu({ employee }: UserMenuProps) {
             <form action="/auth/logout" method="post">
               <button
                 type="submit"
-                className="block w-full rounded-md px-3 py-2 text-left text-sm text-td-muted hover:bg-slate-50 hover:text-td-blue-dark"
+                className="block w-full rounded-md px-3 py-2 text-left text-sm text-td-muted hover:bg-td-subtle hover:text-td-blue-dark"
               >
                 登出
               </button>

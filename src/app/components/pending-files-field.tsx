@@ -156,7 +156,7 @@ export function PendingFilesField({
                 key={k}
                 className="flex flex-col overflow-hidden rounded-lg border border-td-border bg-white text-xs"
               >
-                <div className="relative flex h-24 items-center justify-center bg-slate-100">
+                <div className="relative flex h-24 items-center justify-center bg-td-line">
                   {thumb ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={thumb} alt="" className="h-full w-full object-cover" />

@@ -53,8 +53,8 @@ It is built around Turing Drive's own organisation and approval rules. Approval 
 
 ## Brand Commitments
 
-- Keep the existing Turing Drive mark (`src/app/components/turing-drive-mark.png`) and the ACCSYS wordmark (`src/app/components/brand-logo.tsx`), which is colour-matched to the mark's blue `#265BA5`. Neither may be altered.
-- Keep the company brand colour. The current UI accent is `#155EEF` (`tailwind.config`); whether that accent is itself a brand commitment or only an implementation choice is undecided.
+- Keep the existing Turing Drive mark (`src/app/components/turing-drive-mark.png`) and the ACCSYS wordmark (`src/app/components/brand-logo.tsx`), which is colour-matched to the mark's blue `#265BA5` (`td-mark`). Neither may be altered.
+- Keep the two-tier corporate blue hierarchy: `#265BA5` (`td-mark`) is reserved for the Turing Drive corporate logotype, while `#155EEF` (`td-blue`, 5.18:1 contrast on white) is the interactive UI action accent paired with `#0F2544` (`td-blue-dark`) for primary ink and `#E8A838` (`td-apex`) for warm amber highlights.
 
 ## Evidence on Hand
 

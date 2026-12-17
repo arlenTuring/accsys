@@ -187,7 +187,7 @@ function RoleRow({
         : `${role.permissions.slice(0, 3).map(permissionLabel).join('、')} 等 ${role.permissions.length} 項`;
 
   return (
-    <li className={!role.active ? 'bg-slate-50/80' : undefined}>
+    <li className={!role.active ? 'bg-td-subtle/80' : undefined}>
       <div className="flex flex-wrap items-start gap-2 px-3 py-3 sm:flex-nowrap">
         <button
           type="button"
@@ -200,7 +200,7 @@ function RoleRow({
             <Chevron open={open} />
             <span className="text-sm font-semibold text-td-blue-dark">{role.name}</span>
             <span className="mono-case text-xs text-td-muted">{role.code}</span>
-            {role.isSystem && <span className="badge bg-slate-100 text-slate-700">系統</span>}
+            {role.isSystem && <span className="badge bg-td-line text-td-body">系統</span>}
             {!role.active && <span className="badge-withdrawn">已停用</span>}
           </div>
           <p className="mt-1 pl-6 text-xs text-td-muted">

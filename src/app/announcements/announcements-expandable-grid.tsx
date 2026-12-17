@@ -36,7 +36,7 @@ const PRIORITY_STYLE: Record<string, { badge: string; ring: string }> = {
     ring: 'border-amber-300',
   },
   normal: {
-    badge: 'bg-slate-100 text-slate-700 border-slate-200',
+    badge: 'bg-td-line text-td-body border-td-border',
     ring: 'border-td-border',
   },
 };
@@ -304,7 +304,7 @@ export function AnnouncementsExpandableGrid({
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === 'all'
                 ? 'bg-td-blue-dark text-white shadow-2xs'
-                : 'bg-white text-td-text ring-1 ring-td-border hover:bg-slate-50'
+                : 'bg-white text-td-text ring-1 ring-td-border hover:bg-td-subtle'
             }`}
           >
             {t.announcementsPage.allTab(items.length)}
@@ -319,8 +319,8 @@ export function AnnouncementsExpandableGrid({
               filter === 'unread'
                 ? 'bg-td-blue text-white shadow-2xs'
                 : unreadCount > 0
-                  ? 'bg-blue-50 text-td-blue ring-1 ring-blue-200 hover:bg-blue-100/70'
-                  : 'bg-white text-td-text ring-1 ring-td-border hover:bg-slate-50'
+                  ? 'bg-td-blue-light text-td-blue ring-1 ring-blue-200 hover:bg-blue-100/70'
+                  : 'bg-white text-td-text ring-1 ring-td-border hover:bg-td-subtle'
             }`}
           >
             {t.announcementsPage.unreadTab(unreadCount)}
@@ -391,7 +391,7 @@ export function AnnouncementsExpandableGrid({
                         isAnimating ? 'z-10' : 'z-0'
                       } col-span-1 flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-5 text-left shadow-2xs transition-shadow duration-200 will-change-transform hover:-translate-y-0.5 hover:border-td-blue/60 hover:shadow-md ${
                         !isRead
-                          ? 'border-l-4 border-l-td-blue border-t-td-border border-r-td-border border-b-td-border bg-blue-50/15'
+                          ? 'border-l-4 border-l-td-blue border-t-td-border border-r-td-border border-b-td-border bg-td-blue-light/15'
                           : prio.ring
                       }`
                 }
@@ -399,7 +399,7 @@ export function AnnouncementsExpandableGrid({
                 {isExpanded ? (
                   <>
                     {/* Top Banner */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#F8FAFC] px-6 py-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line bg-td-subtle px-6 py-3.5">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.pinned && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
@@ -411,7 +411,7 @@ export function AnnouncementsExpandableGrid({
                         >
                           {pLabel}
                         </span>
-                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-td-muted ring-1 ring-td-border">
                           {catLabel}
                         </span>
                         <span className="text-xs text-td-muted">
@@ -429,7 +429,7 @@ export function AnnouncementsExpandableGrid({
                               e.stopPropagation();
                               handleSelectCard(prevItem.id);
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-td-blue/50 hover:text-td-blue"
+                            className="inline-flex items-center gap-1 rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs font-medium text-td-muted transition hover:border-td-blue/50 hover:text-td-blue"
                             title={prevItem.title}
                           >
                             {t.announcementsPage.prevBtn}
@@ -442,7 +442,7 @@ export function AnnouncementsExpandableGrid({
                               e.stopPropagation();
                               handleSelectCard(nextItem.id);
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-td-blue/50 hover:text-td-blue"
+                            className="inline-flex items-center gap-1 rounded-lg border border-td-border bg-white px-2.5 py-1 text-xs font-medium text-td-muted transition hover:border-td-blue/50 hover:text-td-blue"
                             title={nextItem.title}
                           >
                             {t.announcementsPage.nextBtn}
@@ -454,7 +454,7 @@ export function AnnouncementsExpandableGrid({
                             e.stopPropagation();
                             handleSelectCard(null);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                          className="inline-flex items-center gap-1 rounded-lg border border-td-border bg-white px-3 py-1 text-xs font-semibold text-td-body transition hover:bg-td-line"
                         >
                           <span>{t.announcementsPage.collapseCard}</span>
                         </button>
@@ -467,13 +467,13 @@ export function AnnouncementsExpandableGrid({
                         {item.title}
                       </h2>
 
-                      <div className="whitespace-pre-wrap break-words rounded-xl bg-slate-50/70 p-5 text-base leading-relaxed text-td-blue-dark ring-1 ring-slate-100">
+                      <div className="whitespace-pre-wrap break-words rounded-xl bg-td-subtle/70 p-5 text-base leading-relaxed text-td-blue-dark ring-1 ring-slate-100">
                         {item.body}
                       </div>
 
                       {/* Attachments */}
                       {item.files.length > 0 && (
-                        <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white p-4">
+                        <div className="space-y-2 rounded-xl border border-td-border/80 bg-white p-4">
                           <h3 className="text-xs font-bold uppercase tracking-wider text-td-muted">
                             {t.announcementsPage.attachmentsHeader(item.files.length)}
                           </h3>
@@ -486,17 +486,17 @@ export function AnnouncementsExpandableGrid({
                                   {ready ? (
                                     <a
                                       href={`/api/announcements/${item.id}/attachments/${f.id}`}
-                                      className="inline-flex items-center gap-2 rounded-lg border border-td-border bg-slate-50/70 px-3 py-2 text-xs font-semibold text-td-blue transition hover:border-td-blue hover:bg-blue-50/50"
+                                      className="inline-flex items-center gap-2 rounded-lg border border-td-border bg-td-subtle/70 px-3 py-2 text-xs font-semibold text-td-blue transition hover:border-td-blue hover:bg-td-blue-light/50"
                                     >
                                       <span>{f.fileName}</span>
-                                      <span className="text-[11px] font-normal text-td-muted">
+                                      <span className="text-xs font-normal text-td-muted">
                                         ({formatBytesLabel(f.fileSizeBytes)})
                                       </span>
                                     </a>
                                   ) : (
                                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                       <span>{f.fileName}</span>
-                                      <span className="text-[11px]">
+                                      <span className="text-xs">
                                         （{formatAttachmentScanStatusLabel(f.scanStatus)}）
                                       </span>
                                     </span>
@@ -509,13 +509,13 @@ export function AnnouncementsExpandableGrid({
                       )}
 
                       {/* Bottom Action Bar */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-td-line pt-4">
                         <div className="flex items-center gap-2 text-xs">
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">
                             {t.announcementsPage.readBadge}
                           </span>
                           {isAck && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-td-blue">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-td-blue-light px-2.5 py-1 font-semibold text-td-blue">
                               {t.announcementsPage.acknowledgedBadge}
                             </span>
                           )}
@@ -545,30 +545,30 @@ export function AnnouncementsExpandableGrid({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {item.pinned && (
-                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                               {t.announcementsPage.pinnedBadge}
                             </span>
                           )}
                           <span
-                            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${prio.badge}`}
+                            className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${prio.badge}`}
                           >
                             {pLabel}
                           </span>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                          <span className="rounded-md bg-td-line px-2 py-0.5 text-xs text-td-muted">
                             {catLabel}
                           </span>
                         </div>
 
                         {!isRead ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-td-blue px-2 py-0.5 text-[10px] font-bold text-white">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-td-blue px-2 py-0.5 text-xs font-bold text-white">
                             {t.announcementsPage.unreadBadge}
                           </span>
                         ) : isAck ? (
-                          <span className="text-[11px] font-medium text-emerald-700">
+                          <span className="text-xs font-medium text-emerald-700">
                             {t.announcementsPage.acknowledgedShort}
                           </span>
                         ) : (
-                          <span className="text-[11px] text-td-muted">
+                          <span className="text-xs text-td-muted">
                             {t.announcementsPage.readShort}
                           </span>
                         )}
@@ -586,11 +586,11 @@ export function AnnouncementsExpandableGrid({
                     </div>
 
                     {/* Card Footer */}
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-td-muted">
+                    <div className="mt-4 flex items-center justify-between border-t border-td-line pt-3 text-xs text-td-muted">
                       <div className="flex items-center gap-2">
                         <span>{item.dateLabel}</span>
                         {item.files.length > 0 && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                          <span className="rounded bg-td-line px-1.5 py-0.5 text-xs font-medium text-td-muted">
                             {t.announcementsPage.attachmentsCountBadge(item.files.length)}
                           </span>
                         )}

@@ -144,7 +144,7 @@ export function PurchaseRequestForm({
         return (
           <div key={i} className="space-y-2 rounded border p-3">
             <div className="flex items-center gap-2">
-              <span className="w-8 text-sm text-gray-500">第 {i + 1} 項</span>
+              <span className="w-8 text-sm text-td-muted">第 {i + 1} 項</span>
               <div className="flex-1">
                 <TwoTierBudgetSelect
                   value={row.budgetCodeId}
@@ -162,7 +162,7 @@ export function PurchaseRequestForm({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex w-24 items-center rounded border bg-gray-50 px-2 py-1 text-sm text-gray-600">
+              <span className="flex w-24 items-center rounded border bg-td-subtle px-2 py-1 text-sm text-td-muted">
                 {row.itemCategory || '項目'}
               </span>
               <input
@@ -183,7 +183,7 @@ export function PurchaseRequestForm({
                 aria-label={`第 ${i + 1} 項數量`}
                 className="w-20 rounded border px-2 py-1"
               />
-              <span className="text-sm text-gray-400">×</span>
+              <span className="text-sm text-td-muted">×</span>
               <input
                 type="number"
                 min="0"
@@ -197,7 +197,7 @@ export function PurchaseRequestForm({
                 aria-label={`第 ${i + 1} 項單價`}
                 className="w-32 rounded border px-2 py-1"
               />
-              <span className="min-w-[110px] text-right text-sm font-medium text-gray-700">
+              <span className="min-w-[110px] text-right text-sm font-medium text-td-body">
                 小計：NT$ {amount.toLocaleString()}
               </span>
               {rows.length > 1 && (
@@ -210,7 +210,7 @@ export function PurchaseRequestForm({
                 </button>
               )}
             </div>
-            {bc && <p className="text-xs text-gray-500">預算負責人：{bc.ownerName}</p>}
+            {bc && <p className="text-xs text-td-muted">預算負責人：{bc.ownerName}</p>}
             {row.quantity.trim() !== '' && Number(row.quantity) < 0 && (
               <p className="text-xs text-red-600">
                 第 {i + 1} 項的「數量」不可為負數（目前輸入：{row.quantity}），請修改為正整數
@@ -246,7 +246,7 @@ export function PurchaseRequestForm({
         type="button"
         onClick={onSubmit}
         disabled={submitting}
-        className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-td-blue px-4 py-2 text-white hover:bg-td-blue-hover disabled:opacity-50"
       >
         {submitting ? '送出中…' : mode === 'edit' ? '儲存修改' : '送出簽核'}
       </button>

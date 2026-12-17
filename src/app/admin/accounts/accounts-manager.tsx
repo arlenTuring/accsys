@@ -210,8 +210,8 @@ export function AccountsManager({
                                     ? 'border border-emerald-300 bg-emerald-50 text-emerald-800'
                                     : r.code === 'seal_custodian'
                                       ? 'border border-rose-300 bg-rose-50 text-rose-800'
-                                      : 'border border-slate-300 bg-slate-100 text-td-blue-dark'
-                                : 'border border-dashed border-slate-300 bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
+                                      : 'border border-td-border-strong bg-td-line text-td-blue-dark'
+                                : 'border border-dashed border-td-border-strong bg-white text-td-muted hover:border-td-blue hover:text-td-blue'
                             } disabled:cursor-not-allowed disabled:opacity-60`}
                           >
                             <span>{held ? '✓' : '+'}</span>
