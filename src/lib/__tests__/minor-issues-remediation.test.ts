@@ -596,12 +596,12 @@ describe('Round 2 Batch B5 — 輕微等級問題修復驗證（7 題 × 3 情�
       }
     });
 
-    it('Scenario 2: ensure-stage-test-accounts.ts 明確為 0075 綁定 seal_custodian + seals.execute 且移除 0001 / 0002 之 admin 角色', () => {
+    it('Scenario 2: ensure-stage-test-accounts.ts 明確為 0075 綁定 seal_custodian + seals.execute 且不移除 0001 / 0002 之 admin 角色', () => {
       const ensureSrc = readRel('src/lib/auth/ensure-stage-test-accounts.ts');
       expect(ensureSrc).toContain("'seal_custodian'");
       expect(ensureSrc).toContain("'seals.execute'");
       expect(ensureSrc).toContain("where e.employee_code = '0075'");
-      expect(ensureSrc).toContain("where employee_code in ('0001', '0002')");
+      expect(ensureSrc).not.toContain('delete from employee_access_roles');
     });
 
     it('Scenario 3: DEV_PERSONAS 10 大測試人設完整性與 db/seed-local-dev.sql 種子腳本同步驗證', () => {

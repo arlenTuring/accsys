@@ -36,7 +36,8 @@ export async function ensureStageTestAccounts(): Promise<void> {
         (select id from departments where code = 'CO' limit 1),
         '董事長',
         'wlc@turing-drive.com',
-        'staff',
+        -- 測試需求：總經理與董事長測試帳號固定擁有全部權限（取代 ISS-025 的隔離設定）
+        'admin',
         false,
         true,
         true
@@ -47,8 +48,7 @@ export async function ensureStageTestAccounts(): Promise<void> {
         (select id from departments where code = 'GO' limit 1),
         '執行長',
         'david_shen@turing-drive.com',
-        -- ISS-025: 僅總經理核決，勿給 admin
-        'staff',
+        'admin',
         true,
         false,
         true
@@ -161,11 +161,7 @@ export async function ensureStageTestAccounts(): Promise<void> {
   `);
 
   await db.execute(sql`
-    -- 2b. ISS-025: 同步 employee_access_roles，確保 0002 (gm-test) 不殘留 admin 次要角色，且 0065 具備 admin 角色
-    delete from employee_access_roles
-    where role_code = 'admin'
-      and employee_id in (select id from employees where employee_code in ('0001', '0002'));
-
+    -- 2b. 同步 employee_access_roles，使 0001、0002、0065 具備 admin 角色
     insert into employee_access_roles (employee_id, role_code)
     select id, role from employees where employee_code in ('0001', '0002', '0009', '0017', '0032', '0046', '0053', '0060', '0065', '0075')
     on conflict (employee_id, role_code) do nothing;

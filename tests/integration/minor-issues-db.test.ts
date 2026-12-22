@@ -133,7 +133,7 @@ describe('Minor issues remediation & re-audit — PostgreSQL 16 integration asse
     ).toBe(true);
   });
 
-  it('ISS-087 Scenario 2: 權限最小化隔離驗證——0009 許雲茹（純財會）、0002 沈大維（總經理）與 0001 陳維隆（董事長）不誤獲 seal_custodian 或 admin', async () => {
+  it('ISS-087 Scenario 2: 權限最小化隔離驗證——0009 許雲茹（純財會）不誤獲 seal_custodian 或 admin；0001、0002 測試帳號固定為 admin', async () => {
     await ensureStageTestAccounts();
     const db = getDb();
 
@@ -167,7 +167,9 @@ describe('Minor issues remediation & re-audit — PostgreSQL 16 integration asse
 
     expect(rows).toHaveLength(3);
     for (const emp of rows) {
-      expect(emp.roles, `${emp.employee_code} 不應持有 admin`).not.toContain('admin');
+      const isAdmin = emp.employee_code !== '0009';
+      expect(emp.primary_role).toBe(isAdmin ? 'admin' : 'finance');
+      expect(emp.roles.includes('admin'), `${emp.employee_code} admin 角色`).toBe(isAdmin);
       expect(emp.roles, `${emp.employee_code} 不應誤綁 seal_custodian`).not.toContain(
         'seal_custodian',
       );
@@ -178,7 +180,7 @@ describe('Minor issues remediation & re-audit — PostgreSQL 16 integration asse
           roles: emp.roles,
           permissions: emp.permissions,
         }),
-      ).toBe(false);
+      ).toBe(isAdmin);
     }
   });
 
@@ -292,13 +294,14 @@ describe('Minor issues remediation & re-audit — PostgreSQL 16 integration asse
       { role_code: 'seal_custodian', cnt: 1 },
     ]);
 
-    const leakedExecAdmins = await db.execute<{ employee_code: string }>(sql`
+    const execAdmins = await db.execute<{ employee_code: string }>(sql`
       select e.employee_code
       from employee_access_roles ear
       join employees e on e.id = ear.employee_id
       where e.employee_code in ('0001', '0002') and ear.role_code = 'admin'
+      order by e.employee_code
     `);
-    expect(leakedExecAdmins).toHaveLength(0);
+    expect(execAdmins.map((r) => r.employee_code)).toEqual(['0001', '0002']);
   });
 
   it('ISS-087 Re-Audit Scenario 3: 0075 汪怡伶實庫載入同時具備總務主要簽核職務、財會權限與用印工作台執行權（且無越權 admin）', async () => {

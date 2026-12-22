@@ -13,12 +13,12 @@ values
   ('S&M', '營業行銷部', true)
 on conflict (code) do update set name = excluded.name, active = true;
 
+-- 測試需求：0001（chairman-test）與 0002（gm-test）固定擁有全部權限（取代 ISS-025 的隔離設定）
 insert into employees (
   employee_code, name, department_id, title, google_email, role, is_general_manager, is_chairman, access_enabled
 ) values
-  ('0001', '陳維隆', (select id from departments where code = 'CO' limit 1),  '董事長',             'wlc@turing-drive.com',        'staff',   false, true,  true),
-  -- ISS-025: gm-test（0002）僅總經理核決身分，勿給 admin，以便驗證非管理員越權阻擋
-  ('0002', '沈大維', (select id from departments where code = 'GO' limit 1),  '執行長',             'david_shen@turing-drive.com', 'staff',   true,  false, true),
+  ('0001', '陳維隆', (select id from departments where code = 'CO' limit 1),  '董事長',             'wlc@turing-drive.com',        'admin',   false, true,  true),
+  ('0002', '沈大維', (select id from departments where code = 'GO' limit 1),  '執行長',             'david_shen@turing-drive.com', 'admin',   true,  false, true),
   ('0009', '許雲茹', (select id from departments where code = 'AD' limit 1),  '行政財會',           'lucia@turing-drive.com',      'finance', false, false, true),
   ('0017', '阮振瑋', (select id from departments where code = 'ADS' limit 1), '工程經理',           'wayne@turing-drive.com',      'staff',   false, false, true),
   ('0032', '陳冠文', (select id from departments where code = 'VD' limit 1),  '副總經理',           'henry@turing-drive.com',      'staff',   false, false, true),
@@ -43,11 +43,6 @@ update departments set manager_employee_id = (select id from employees where emp
 update departments set manager_employee_id = (select id from employees where employee_code = '0065' limit 1) where code = 'AD';
 update departments set manager_employee_id = (select id from employees where employee_code = '0053' limit 1) where code in ('ADS', 'D&C');
 update departments set manager_employee_id = (select id from employees where employee_code = '0032' limit 1) where code = 'VD';
-
--- ISS-025: 同步 employee_access_roles，移除 0001 / 0002 殘留之 admin 次要角色
-delete from employee_access_roles
-where role_code = 'admin'
-  and employee_id in (select id from employees where employee_code in ('0001', '0002'));
 
 insert into employee_access_roles (employee_id, role_code)
 select id, role from employees where employee_code in ('0001', '0002', '0009', '0017', '0032', '0046', '0053', '0060', '0065', '0075')
