@@ -23,8 +23,12 @@ import {
 import {
   MAX_BUDGET_FILE_BYTES,
   parseBudgetWorkbook,
+  parseBudgetWorkbookDetailed,
+  type BudgetSubItem,
   type ParsedBudgetRow,
+  type ParsedBudgetSheetDetail,
 } from '@/lib/budget-codes/parse-budget-workbook';
+import { countBudgetCodeReferences } from '@/lib/budget-codes/queries';
 import { notifyAndEmail } from '@/lib/notifications/notify';
 
 export type BudgetCodeSnapshot = {
@@ -42,6 +46,8 @@ export type BudgetCodeInput = {
   fiscalYear: string;
   annualBudgetAmount: number;
   ownerEmployeeCode: string | null;
+  /** 支援由 Excel「部門負責人／專案負責人」姓名反查員工主檔 */
+  ownerName?: string | null;
   /**
    * 'create'：新增模式，若預算編號已存在將拒絕覆寫並回傳唯一值衝突錯誤
    * 'update'：編輯模式，允許更新原預算編號（若改名則檢查新編號是否已被其他項目佔用）
@@ -199,6 +205,15 @@ async function upsertOneBudgetCode(
     if (!owner) return { ok: false, error: `負責人工號「${input.ownerEmployeeCode}」查無此員工` };
     if (!owner.access_enabled) return { ok: false, error: `負責人工號「${input.ownerEmployeeCode}」的帳號已停用` };
     ownerEmployeeId = owner.id;
+  } else if (input.ownerName?.trim()) {
+    const { data: ownerByName } = await db
+      .from('employees')
+      .select('id, access_enabled')
+      .eq('name', input.ownerName.trim())
+      .maybeSingle();
+    if (ownerByName && ownerByName.access_enabled) {
+      ownerEmployeeId = ownerByName.id;
+    }
   }
 
   // 編輯模式下（含改名與未改名）進行原子更新與 ISS-056 樂觀鎖比對
@@ -654,44 +669,42 @@ export async function deleteBudgetCode(budgetCodeId: string): Promise<DeleteResu
   if (!isUuid(budgetCodeId)) return { ok: false, error: '找不到這個預算編號' };
 
   const db = createAppDb();
-  const { count } = await db
-    .from('purchase_request_items')
-    .select('id', { count: 'exact', head: true })
-    .eq('budget_code_id', budgetCodeId);
-  if ((count ?? 0) > 0) {
-    return { ok: false, error: '此預算編號已被請購單使用，無法刪除' };
-  }
+  // 第 2 條：曾被單據、線上簽核表單或草稿引用者僅可「停用」不可刪除；查不到結果時一律不刪
+  try {
+    const { count, error: prError } = await db
+      .from('purchase_request_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('budget_code_id', budgetCodeId);
+    if (prError) throw new Error(prError.message);
+    if ((count ?? 0) > 0) {
+      return { ok: false, error: '此預算編號已被請購單使用，無法刪除' };
+    }
 
-  // 第 2 條：檢查是否曾被費用申請、資產異動、線上簽核表單或草稿引用；已引用者僅可「停用」不可刪除
-  const [ecRes, atRes, subRes] = await Promise.all([
-    db.from('expense_claims').select('id', { count: 'exact', head: true }).eq('budget_code_id', budgetCodeId),
-    db.from('asset_transfers').select('id', { count: 'exact', head: true }).eq('use_budget_code_id', budgetCodeId),
-    db.from('form_submissions').select('id', { count: 'exact', head: true }).eq('budget_code_id', budgetCodeId),
-  ]);
-  const otherDirectCount = (ecRes.count ?? 0) + (atRes.count ?? 0) + (subRes.count ?? 0);
-  if (otherDirectCount > 0) {
-    return {
-      ok: false,
-      error: '此預算編號已被單據（費用申請、資產異動或簽核表單）引用，無法刪除，請改用「停用」',
-    };
-  }
+    if ((await countBudgetCodeReferences(budgetCodeId)).size > 0) {
+      return {
+        ok: false,
+        error: '此預算編號已被單據（採購、費用申請、資產異動或簽核表單）引用，無法刪除，請改用「停用」',
+      };
+    }
 
-  const drizzleDb = getDb();
-  const jsonRefRows = await drizzleDb.execute<{ cnt: number }>(
-    // Check JSON payload references in form_submissions or form_drafts
-    (await import('drizzle-orm')).sql`
-      select (
-        (select count(*)::int from form_submissions where data::text like ${`%${budgetCodeId}%`}) +
-        (select count(*)::int from form_drafts where data::text like ${`%${budgetCodeId}%`})
-      ) as cnt
-    `
-  );
-  const jsonRefCount = Number(jsonRefRows[0]?.cnt ?? 0);
-  if (jsonRefCount > 0) {
-    return {
-      ok: false,
-      error: '此預算編號已被線上表單明細或草稿引用，無法刪除，請改用「停用」',
-    };
+    const jsonRefRows = await getDb().execute<{ cnt: number }>(
+      // Check JSON payload references in form_submissions or form_drafts
+      (await import('drizzle-orm')).sql`
+        select (
+          (select count(*)::int from form_submissions where data::text like ${`%${budgetCodeId}%`}) +
+          (select count(*)::int from form_drafts where data::text like ${`%${budgetCodeId}%`})
+        ) as cnt
+      `
+    );
+    if (Number(jsonRefRows[0]?.cnt ?? 0) > 0) {
+      return {
+        ok: false,
+        error: '此預算編號已被線上表單明細或草稿引用，無法刪除，請改用「停用」',
+      };
+    }
+  } catch (err) {
+    console.error('[budget-codes] 無法確認預算編號是否已被引用', err);
+    return { ok: false, error: '無法確認此預算編號是否已被使用，因此沒有刪除，請稍後再試' };
   }
 
   const { data: previous } = await db
@@ -707,12 +720,323 @@ export async function deleteBudgetCode(budgetCodeId: string): Promise<DeleteResu
 }
 
 export type ImportRowError = { row: number; reason: string };
+export type ImportedSheetSummary = {
+  sheetName: string;
+  scope: 'department' | 'project';
+  fiscalYear: string;
+  unitCode: string;
+  unitName: string;
+  ownerName: string | null;
+  totalSubjectsCount: number;
+  activeSubjectsCount: number;
+  subItemsCount: number;
+  totalCashflowAmount: number;
+  totalExpenseAmount: number;
+  headcountMonths: number[];
+};
 export type ImportSummary = {
   successCount: number;
   historicalCount?: number;
   errors: ImportRowError[];
+  sheetSummaries?: ImportedSheetSummary[];
+  /** 預算編號已寫入，但雙軌預算表與子細項沒有存成功的分頁 */
+  sheetErrors?: { sheetName: string; reason: string }[];
 };
-export type ImportOutcome = { ok: true; summary: ImportSummary } | { ok: false; error: string };
+export type ImportOutcome =
+  | { ok: true; summary: ImportSummary }
+  /** overwrites：會被覆蓋的預算表與預算編號；尚未寫入任何資料，需使用者確認覆蓋後帶 overwrite=true 重送 */
+  | { ok: false; error: string; overwrites?: string[] };
+
+export type ParseExcelForEditorOutcome =
+  | {
+      ok: true;
+      sheets: ParsedBudgetSheetDetail[];
+      rows: ParsedBudgetRow[];
+    }
+  | { ok: false; error: string };
+
+/**
+ * 供線上預算填報表單（/f/budget-request/...）直接上傳 Excel 預算表並帶入雙軌 1~12 月與子細項明細
+ */
+export async function parseBudgetExcelForEditor(
+  formData: FormData
+): Promise<ParseExcelForEditorOutcome> {
+  const gate = await checkFeatureFlagEnabled('budget_management_platform');
+  if (!gate.ok) return { ok: false, error: gate.error };
+  const employee = await getCurrentEmployee();
+  if (!employee) {
+    return { ok: false, error: '找不到您的員工資料，請重新登入' };
+  }
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { ok: false, error: '請選擇 Excel 檔案' };
+  if (file.size > MAX_BUDGET_FILE_BYTES) {
+    return { ok: false, error: 'Excel 檔案不可超過 5 MB' };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const { scanWorkbookImportBytes } = await import('@/lib/assets/import-scan');
+  const scan = await scanWorkbookImportBytes({
+    actorEmployeeId: employee.id,
+    fileName: file.name,
+    bytes: buffer,
+    auditAction: 'budget_code.import_scan_rejected',
+    auditEntityType: 'budget_code_import',
+  });
+  if (!scan.ok) {
+    return { ok: false, error: scan.error };
+  }
+
+  try {
+    const detailed = await parseBudgetWorkbookDetailed(buffer);
+    return {
+      ok: true,
+      sheets: detailed.sheets,
+      rows: detailed.rows,
+    };
+  } catch {
+    return { ok: false, error: '無法解析此 Excel 檔案，請確認格式是否正確' };
+  }
+}
+
+function importedFormNumber(sheet: ParsedBudgetSheetDetail): string {
+  const unitCode =
+    (sheet.scope === 'project' ? sheet.projectCode : sheet.departmentCode) ??
+    'UNIT';
+  return `BA-${sheet.fiscalYear}-${unitCode}`
+    .replace(/[^A-Za-z0-9_-]/g, '_')
+    .slice(0, 48);
+}
+
+/**
+ * 將匯入之「部門預算／專案預算」雙軌完整工作表（含左表現金流、右表未稅部門費用、下半部 XX明細(If Any) 與預計部門人數）
+ * 同步寫入或更新至 `form_submissions`，使「預算管理」、「預算分析」與「歷年預算紀錄」可完整檢視雙軌數據與細項。
+ */
+async function syncImportedSheetToSubmission(
+  db: ReturnType<typeof createAppDb>,
+  sheet: ParsedBudgetSheetDetail,
+  actorId: string,
+  fileName: string
+): Promise<string | null> {
+  try {
+    const { data: defRow, error: defRowError } = await db
+      .from('form_definitions')
+      .select('id')
+      .eq('key', 'budget-request')
+      .maybeSingle();
+    if (defRowError) throw new Error(defRowError.message);
+    if (!defRow?.id) return '系統尚未建立「預算新增申請書」表單';
+
+    const { data: verRows, error: verRowsError } = await db
+      .from('form_definition_versions')
+      .select('id')
+      .eq('definition_id', defRow.id)
+      .order('version', { ascending: false })
+      .limit(1);
+    if (verRowsError) throw new Error(verRowsError.message);
+    const versionId = verRows?.[0]?.id;
+    if (!versionId) return '「預算新增申請書」尚未發布任何版本';
+
+    let deptId: string | null = null;
+    let projId: string | null = null;
+    let ownerEmployeeId: string | null = null;
+
+    if (sheet.scope === 'department' && sheet.departmentCode) {
+      const { data: dept, error: deptError } = await db
+        .from('departments')
+        .select('id, manager_employee_id')
+        .eq('code', sheet.departmentCode)
+        .maybeSingle();
+      if (deptError) throw new Error(deptError.message);
+      if (dept) {
+        deptId = dept.id;
+        ownerEmployeeId = dept.manager_employee_id;
+      }
+    } else if (sheet.scope === 'project' && sheet.projectCode) {
+      const { data: proj, error: projError } = await db
+        .from('projects')
+        .select('id')
+        .eq('code', sheet.projectCode)
+        .maybeSingle();
+      if (projError) throw new Error(projError.message);
+      if (proj) {
+        projId = proj.id;
+      }
+    }
+
+    if (sheet.ownerEmployeeCode) {
+      const { data: emp, error: empError } = await db
+        .from('employees')
+        .select('id, department_id')
+        .eq('employee_code', sheet.ownerEmployeeCode)
+        .maybeSingle();
+      if (empError) throw new Error(empError.message);
+      if (emp) {
+        ownerEmployeeId = emp.id;
+        if (!deptId) deptId = emp.department_id;
+      }
+    } else if (sheet.ownerName) {
+      const { data: emp, error: empError } = await db
+        .from('employees')
+        .select('id, department_id')
+        .eq('name', sheet.ownerName)
+        .maybeSingle();
+      if (empError) throw new Error(empError.message);
+      if (emp) {
+        ownerEmployeeId = emp.id;
+        if (!deptId) deptId = emp.department_id;
+      }
+    }
+
+    if (!deptId) {
+      const { data: actorEmp, error: actorEmpError } = await db
+        .from('employees')
+        .select('department_id')
+        .eq('id', actorId)
+        .maybeSingle();
+      if (actorEmpError) throw new Error(actorEmpError.message);
+      deptId = actorEmp?.department_id ?? null;
+    }
+    if (!deptId) return '查無對應部門';
+
+    const formNumber = importedFormNumber(sheet);
+
+    const serializedRows = sheet.allRows.map((r) => {
+      const cm = r.cashflowMonths ?? Array(12).fill(0);
+      const em = r.expenseMonths ?? Array(12).fill(0);
+      const subItems: BudgetSubItem[] = r.subItems ?? [];
+      const hc = r.headcountMonths ?? [];
+      return {
+        code: r.code,
+        category: r.category,
+        sheetSummaryName: r.sheetSummaryName ?? r.category,
+        itemCode: r.itemCode ?? '',
+        accountNumber: r.accountNumber ?? '',
+        prevApprovedBudget: 0,
+        prevActualAmount: r.historicalActualAmount ?? 0,
+        m1: cm[0] ?? 0,
+        m2: cm[1] ?? 0,
+        m3: cm[2] ?? 0,
+        m4: cm[3] ?? 0,
+        m5: cm[4] ?? 0,
+        m6: cm[5] ?? 0,
+        m7: cm[6] ?? 0,
+        m8: cm[7] ?? 0,
+        m9: cm[8] ?? 0,
+        m10: cm[9] ?? 0,
+        m11: cm[10] ?? 0,
+        m12: cm[11] ?? 0,
+        annualBudgetAmount: r.annualBudgetAmount ?? 0,
+        expenseM1: em[0] ?? 0,
+        expenseM2: em[1] ?? 0,
+        expenseM3: em[2] ?? 0,
+        expenseM4: em[3] ?? 0,
+        expenseM5: em[4] ?? 0,
+        expenseM6: em[5] ?? 0,
+        expenseM7: em[6] ?? 0,
+        expenseM8: em[7] ?? 0,
+        expenseM9: em[8] ?? 0,
+        expenseM10: em[9] ?? 0,
+        expenseM11: em[10] ?? 0,
+        expenseM12: em[11] ?? 0,
+        expenseMonthsJson: JSON.stringify(em),
+        annualExpenseAmount: r.annualExpenseAmount ?? 0,
+        subItems,
+        subItemsJson:
+          subItems.length > 0 ? JSON.stringify(subItems) : '',
+        headcountMonths: hc,
+        headcountJson: hc.length > 0 ? JSON.stringify(hc) : '',
+        description: r.description || '',
+        rowOrigin: 'excel_import',
+      };
+    });
+
+    const submissionData = {
+      fiscalYear: sheet.fiscalYear,
+      budgetScope: sheet.scope,
+      targetDepartmentId: sheet.scope === 'department' ? deptId : null,
+      targetProjectId: sheet.scope === 'project' ? projId : null,
+      departmentCode: sheet.departmentCode,
+      projectCode: sheet.projectCode,
+      ownerEmployeeId: ownerEmployeeId ?? actorId,
+      currency: sheet.currency ?? '新台幣(含稅)',
+      exchangeRate: sheet.exchangeRate ?? 1,
+      headcountMonths: sheet.headcountMonths,
+      totalCashflowAmount: sheet.totalCashflowAmount,
+      totalExpenseAmount: sheet.totalExpenseAmount,
+      reason: `由 Excel《${fileName}（${sheet.sheetName}）》匯入｜左表：預算編製現金流（含稅）NT$ ${sheet.totalCashflowAmount.toLocaleString('en-US')}、右表：部門費用預算編製（未稅／權責）NT$ ${sheet.totalExpenseAmount.toLocaleString('en-US')}`,
+      items: {
+        rows: serializedRows,
+        total: String(sheet.totalCashflowAmount),
+      },
+    };
+
+    const { data: existingSub, error: existingSubError } = await db
+      .from('form_submissions')
+      .select('id')
+      .eq('form_number', formNumber)
+      .maybeSingle();
+    if (existingSubError) throw new Error(existingSubError.message);
+
+    if (existingSub?.id) {
+      const { error: updateError } = await db
+        .from('form_submissions')
+        .update({
+          applicant_employee_id: ownerEmployeeId ?? actorId,
+          department_id: deptId,
+          status: 'approved',
+          data: submissionData,
+          total_amount: sheet.totalCashflowAmount,
+          project_id: projId,
+        })
+        .eq('id', existingSub.id);
+      if (updateError) throw new Error(updateError.message);
+      return null;
+    }
+
+    const { data: existingCase, error: existingCaseError } = await db
+      .from('procurement_cases')
+      .select('id')
+      .eq('case_number', formNumber)
+      .maybeSingle();
+    if (existingCaseError) throw new Error(existingCaseError.message);
+
+    let caseId = existingCase?.id ?? null;
+    if (!caseId) {
+      const { data: createdCase, error: createdCaseError } = await db
+        .from('procurement_cases')
+        .insert({
+          case_number: formNumber,
+          created_by_employee_id: ownerEmployeeId ?? actorId,
+          case_type: 'custom',
+        })
+        .select('id')
+        .single();
+      if (createdCaseError) throw new Error(createdCaseError.message);
+      caseId = createdCase?.id ?? null;
+    }
+    if (!caseId) return '無法建立案件編號';
+
+    const { error: insertError } = await db.from('form_submissions').insert({
+      procurement_case_id: caseId,
+      definition_id: defRow.id,
+      version_id: versionId,
+      form_number: formNumber,
+      applicant_employee_id: ownerEmployeeId ?? actorId,
+      filed_by_employee_id: actorId,
+      department_id: deptId,
+      status: 'approved',
+      data: submissionData,
+      total_amount: sheet.totalCashflowAmount,
+      project_id: projId,
+    });
+    if (insertError) throw new Error(insertError.message);
+    return null;
+  } catch (err) {
+    // budget_codes 主檔已寫入，不中斷匯入；回傳原因由匯入結果告知使用者
+    console.error('[budget-import] 雙軌預算表寫入失敗', sheet.sheetName, err);
+    return '寫入資料庫失敗，請重新匯入或聯絡系統管理員';
+  }
+}
 
 export async function importBudgetCodesFromExcel(formData: FormData): Promise<ImportOutcome> {
   const gate = await checkFeatureFlagEnabled('budget_management_platform');
@@ -729,6 +1053,7 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
   const includeHistorical = formData.get('includeHistorical') === 'true';
 
   let rows: ParsedBudgetRow[];
+  let detailedSheets: ParsedBudgetSheetDetail[] = [];
   const buffer = Buffer.from(await file.arrayBuffer());
   const { scanWorkbookImportBytes } = await import('@/lib/assets/import-scan');
   const scan = await scanWorkbookImportBytes({
@@ -743,11 +1068,45 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
   }
   try {
     rows = await parseBudgetWorkbook(buffer);
+    const detailed = await parseBudgetWorkbookDetailed(buffer);
+    detailedSheets = detailed.sheets;
   } catch {
     return { ok: false, error: '無法解析此 Excel 檔案，請確認格式是否正確' };
   }
 
   const db = createAppDb();
+
+  if (formData.get('overwrite') !== 'true') {
+    // 線上簽核核准的預算單號與匯入單號不同，因此除了預算表單號，也要比對預算編號主檔的金額
+    const formNumbers = detailedSheets
+      .filter((s) => s.activeRows.length > 0)
+      .map(importedFormNumber);
+    const amountByCode = new Map(
+      rows.map((row) => [row.code.trim().toUpperCase(), row.annualBudgetAmount])
+    );
+    const [sheetsFound, codesFound] = await Promise.all([
+      db.from('form_submissions').select('form_number').in('form_number', formNumbers),
+      db
+        .from('budget_codes')
+        .select('code, annual_budget_amount')
+        .in('code', [...amountByCode.keys()]),
+    ]);
+    if (sheetsFound.error || codesFound.error) {
+      return { ok: false, error: '無法確認是否會覆蓋既有預算，因此沒有匯入，請稍後再試' };
+    }
+    const changedCodes = (codesFound.data ?? []).filter((c) => {
+      const current = Number(c.annual_budget_amount);
+      return current > 0 && current !== amountByCode.get(String(c.code));
+    });
+    const overwrites = [
+      ...(sheetsFound.data ?? []).map((f) => `預算表 ${String(f.form_number)}`),
+      ...changedCodes.map((c) => `預算編號 ${String(c.code)}`),
+    ];
+    if (overwrites.length > 0) {
+      return { ok: false, error: '這份檔案會覆蓋既有預算，尚未匯入任何資料', overwrites };
+    }
+  }
+
   const errors: ImportRowError[] = [];
   let successCount = 0;
   let historicalCount = 0;
@@ -791,6 +1150,7 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
         fiscalYear: row.fiscalYear,
         annualBudgetAmount: row.annualBudgetAmount,
         ownerEmployeeCode: row.ownerEmployeeCode,
+        ownerName: row.ownerName,
       },
       employee.id
     );
@@ -823,6 +1183,7 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
             fiscalYear: row.historicalFiscalYear,
             annualBudgetAmount: row.historicalActualAmount,
             ownerEmployeeCode: row.ownerEmployeeCode,
+            ownerName: row.ownerName,
           },
           employee.id
         );
@@ -833,8 +1194,57 @@ export async function importBudgetCodesFromExcel(formData: FormData): Promise<Im
     }
   }
 
+  const sheetSummaries: ImportedSheetSummary[] = [];
+  const sheetErrors: { sheetName: string; reason: string }[] = [];
+  if (detailedSheets.length > 0 && successCount > 0) {
+    for (const sheet of detailedSheets) {
+      if (sheet.activeRows.length === 0) continue;
+      const syncError = await syncImportedSheetToSubmission(db, sheet, employee.id, file.name);
+      if (syncError) {
+        sheetErrors.push({ sheetName: sheet.sheetName, reason: syncError });
+        continue;
+      }
+      const unitCode =
+        (sheet.scope === 'project'
+          ? sheet.projectCode
+          : sheet.departmentCode) ?? '';
+      const unitName =
+        (sheet.scope === 'project'
+          ? sheet.projectName
+          : sheet.departmentName) ?? unitCode;
+      const subItemsCount = sheet.allRows.reduce(
+        (sum, r) => sum + (r.subItems?.length ?? 0),
+        0
+      );
+      sheetSummaries.push({
+        sheetName: sheet.sheetName,
+        scope: sheet.scope,
+        fiscalYear: sheet.fiscalYear,
+        unitCode,
+        unitName,
+        ownerName: sheet.ownerName,
+        totalSubjectsCount: sheet.allRows.length,
+        activeSubjectsCount: sheet.activeRows.length,
+        subItemsCount,
+        totalCashflowAmount: sheet.totalCashflowAmount,
+        totalExpenseAmount: sheet.totalExpenseAmount,
+        headcountMonths: sheet.headcountMonths,
+      });
+    }
+  }
+
   revalidatePath('/budget-codes');
-  return { ok: true, summary: { successCount, historicalCount, errors } };
+  revalidatePath('/my-tasks/budget');
+  return {
+    ok: true,
+    summary: {
+      successCount,
+      historicalCount,
+      errors,
+      ...(sheetSummaries.length > 0 ? { sheetSummaries } : {}),
+      ...(sheetErrors.length > 0 ? { sheetErrors } : {}),
+    },
+  };
 }
 
 import {

@@ -1,11 +1,16 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import {
   STANDARD_ACCOUNT_CATEGORIES,
   buildStandardBudgetCode,
+  computeDefaultExpenseMonths,
   findStandardAccountCategory,
 } from './constants';
-import { parseBudgetWorkbook } from './parse-budget-workbook';
+import {
+  parseBudgetWorkbook,
+  parseBudgetWorkbookDetailed,
+} from './parse-budget-workbook';
 import { generateBudgetExcelTemplate } from './templates';
 import { normalizeCascadingBudgetItem } from '@/app/components/two-tier-budget-select';
 
@@ -167,5 +172,391 @@ describe('parseBudgetWorkbook & Budget Module (五、預算模組)', () => {
     });
     expect(parsedPipe.groupName).toBe('管理部');
     expect(parsedPipe.itemLabel).toBe('薪資支出(應稅)（116ADSE01）');
+  });
+
+  it('parses corporate V1 dual-table (預算編製現金流 vs 部門費用預算編製) + lower sub-item details (XX明細 If Any) and ignores auxiliary sheets', async () => {
+    const wb = new ExcelJS.Workbook();
+    // Sheet 1: 各項費用定義與範例 (auxiliary sheet — must NOT be misparsed as flat budget rows)
+    const defSheet = wb.addWorksheet('各項費用定義與範例');
+    defSheet.addRow(['科目編號', '會計科目', '定義', '舉例']);
+    defSheet.addRow(['69000101', '薪資支出(應稅)', '常態性員工薪資應稅部分', '本薪、獎金']);
+
+    // Sheet 2: 匯率 (auxiliary sheet)
+    const rateSheet = wb.addWorksheet('匯率');
+    rateSheet.addRow(['外幣幣別', '代號', '換算匯率']);
+    rateSheet.addRow(['新台幣', 'NTD', 1]);
+
+    // Sheet 3: 部門預算 (Dual-table + sub-items)
+    const deptSheet = wb.addWorksheet('部門預算');
+    deptSheet.addRow(['台灣智慧駕駛股份有限公司']);
+    deptSheet.addRow(['2027年度部門預算']);
+    deptSheet.addRow([]);
+    deptSheet.addRow([
+      '部門代碼：',
+      'AD',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      '預算編列幣別：',
+      '新台幣(含稅)',
+    ]);
+    deptSheet.addRow([
+      '部門名稱：',
+      '管理部',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      '外幣轉換幣別：',
+      '新台幣(NTD)',
+    ]);
+    deptSheet.addRow([
+      '部門負責人：',
+      '吳旭東',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      '外幣換算匯率：',
+      1,
+    ]);
+    deptSheet.addRow([]);
+    deptSheet.addRow([
+      '預算項目',
+      '預算項目',
+      '預算編製現金流',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      '部門費用預算編製',
+    ]);
+    deptSheet.addRow([
+      '預算編號(*)：',
+      '項目彙總',
+      '116-01(F)',
+      '116-02(F)',
+      '116-03(F)',
+      '116-04(F)',
+      '116-05(F)',
+      '116-06(F)',
+      '116-07(F)',
+      '116-08(F)',
+      '116-09(F)',
+      '116-10(F)',
+      '116-11(F)',
+      '116-12(F)',
+      '116年度(F)',
+      null,
+      '116-01(F)',
+      '116-02(F)',
+      '116-03(F)',
+      '116-04(F)',
+      '116-05(F)',
+      '116-06(F)',
+      '116-07(F)',
+      '116-08(F)',
+      '116-09(F)',
+      '116-10(F)',
+      '116-11(F)',
+      '116-12(F)',
+      '116年度(F)',
+    ]);
+    // SE01 人事費: same in cashflow and expense
+    deptSheet.addRow([
+      '116ADSE01',
+      '人事費(薪資、伙食、各項獎金)',
+      323500,
+      545500,
+      323500,
+      325500,
+      323500,
+      403500,
+      331500,
+      388500,
+      468500,
+      396500,
+      394500,
+      396500,
+      4621000,
+      null,
+      323500,
+      545500,
+      323500,
+      325500,
+      323500,
+      403500,
+      331500,
+      388500,
+      468500,
+      396500,
+      394500,
+      396500,
+      4621000,
+    ]);
+    // SE04 運費: cashflow 400/m (4800), expense 381/m (4572)
+    deptSheet.addRow([
+      '116ADSE04',
+      '運費',
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      4800,
+      null,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      381,
+      4572,
+    ]);
+    // SE03 旅費: 0
+    deptSheet.addRow(['116ADSE03', '旅費']);
+    // 合計 row
+    deptSheet.addRow([
+      '合計',
+      '合計',
+      323900,
+      545900,
+      323900,
+      325900,
+      323900,
+      403900,
+      331900,
+      388900,
+      468900,
+      396900,
+      394900,
+      396900,
+      4625800,
+      null,
+      323881,
+      545881,
+      323881,
+      325881,
+      323881,
+      403881,
+      331881,
+      388881,
+      468881,
+      396881,
+      394881,
+      396881,
+      4625572,
+    ]);
+    deptSheet.addRow([]);
+    // Lower detail block for 人事費明細(If Any)
+    deptSheet.addRow([
+      null,
+      '人事費明細(If Any)',
+      '116-01(F)',
+      '116-02(F)',
+      '116-03(F)',
+      '116-04(F)',
+      '116-05(F)',
+      '116-06(F)',
+      '116-07(F)',
+      '116-08(F)',
+      '116-09(F)',
+      '116-10(F)',
+      '116-11(F)',
+      '116-12(F)',
+      '116年度(F)',
+    ]);
+    deptSheet.addRow([
+      '*部門主管填寫',
+      '在職人員薪資（含調薪計畫)',
+      318000,
+      318000,
+      318000,
+      318000,
+      318000,
+      326000,
+      326000,
+      381000,
+      381000,
+      389000,
+      389000,
+      389000,
+      4171000,
+    ]);
+    deptSheet.addRow([
+      null,
+      '預計部門人數（在職+招募(預計8月1位MIS)）',
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+    ]);
+    deptSheet.addRow(['*會計填寫', '薪資支出-勞務出資']);
+    deptSheet.addRow([
+      '*人資填寫',
+      '工作獎金',
+      0,
+      227500,
+      5500,
+      7500,
+      5500,
+      77500,
+      5500,
+      7500,
+      87500,
+      7500,
+      5500,
+      7500,
+      450000,
+    ]);
+    deptSheet.addRow([
+      null,
+      '人事費(薪資、伙食、各項獎金)合計',
+      323500,
+      545500,
+      323500,
+      325500,
+      323500,
+      403500,
+      331500,
+      388500,
+      468500,
+      396500,
+      394500,
+      396500,
+      4621000,
+    ]);
+
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    const detailed = await parseBudgetWorkbookDetailed(buf);
+
+    expect(detailed.rows).toHaveLength(2);
+    expect(detailed.sheets).toHaveLength(1);
+    const sheet = detailed.sheets[0]!;
+    expect(sheet.departmentCode).toBe('AD');
+    expect(sheet.departmentName).toBe('管理部');
+    expect(sheet.ownerName).toBe('吳旭東');
+    expect(sheet.fiscalYear).toBe('116');
+    expect(sheet.headcountMonths).toEqual([5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6]);
+    expect(sheet.totalCashflowAmount).toBe(4625800);
+    expect(sheet.totalExpenseAmount).toBe(4625572);
+    expect(sheet.allRows).toHaveLength(3);
+
+    const se01 = detailed.rows.find((r) => r.code === '116ADSE01')!;
+    expect(se01.annualBudgetAmount).toBe(4621000);
+    expect(se01.annualExpenseAmount).toBe(4621000);
+    expect(se01.subItems).toHaveLength(3);
+    expect(se01.subItems?.[0]).toMatchObject({
+      name: '在職人員薪資（含調薪計畫)',
+      ownerRole: 'manager',
+      annualAmount: 4171000,
+    });
+    expect(se01.subItems?.[1]).toMatchObject({
+      name: '薪資支出-勞務出資',
+      ownerRole: 'accounting',
+      annualAmount: 0,
+    });
+    expect(se01.subItems?.[2]).toMatchObject({
+      name: '工作獎金',
+      ownerRole: 'hr',
+      annualAmount: 450000,
+    });
+
+    const se04 = detailed.rows.find((r) => r.code === '116ADSE04')!;
+    expect(se04.annualBudgetAmount).toBe(4800);
+    expect(se04.annualExpenseAmount).toBe(4572);
+  });
+
+  it('computes default untaxed expense months (ROUND(m/1.05, 0) vs 1:1 vs accounting accrual)', () => {
+    // SE04 運費 is taxable_5pct: 400 / 1.05 = 380.95 -> 381
+    expect(computeDefaultExpenseMonths('SE04', [400, 400])).toEqual([381, 381]);
+    // SE01 人事費 is same_as_cashflow: 1:1
+    expect(computeDefaultExpenseMonths('SE01', [323500])).toEqual([323500]);
+    // SE11 各項折舊 is accounting_accrual: defaults to 0 until filled by accounting
+    expect(computeDefaultExpenseMonths('SE11', [40000])).toEqual([0]);
+  });
+
+  it('parses the real /Users/arlen/Desktop/2027年度部門預算表-AD.xlsx when present on disk', async () => {
+    const realPath = '/Users/arlen/Desktop/2027年度部門預算表-AD.xlsx';
+    if (!existsSync(realPath)) return;
+
+    const buf = readFileSync(realPath);
+    const detailed = await parseBudgetWorkbookDetailed(buf);
+
+    expect(detailed.sheets).toHaveLength(1);
+    const adSheet = detailed.sheets[0]!;
+    expect(adSheet.sheetName).toBe('部門預算');
+    expect(adSheet.departmentCode).toBe('AD');
+    expect(adSheet.departmentName).toBe('管理部');
+    expect(adSheet.ownerName).toBe('吳旭東');
+    expect(adSheet.fiscalYear).toBe('116');
+    expect(adSheet.headcountMonths).toEqual([5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6]);
+    expect(adSheet.allRows).toHaveLength(24);
+    expect(adSheet.activeRows).toHaveLength(19);
+    expect(adSheet.totalCashflowAmount).toBe(9139360);
+    expect(adSheet.totalExpenseAmount).toBe(8952213);
+
+    // Check specific key items from Sheet 3
+    const se23 = adSheet.allRows.find((r) => r.code === '116ADSE23')!;
+    expect(se23.annualBudgetAmount).toBe(312000);
+    expect(se23.annualExpenseAmount).toBe(312000);
+    // Right table accrual months for SE23: July=242500, Oct=14500, Nov=32500
+    expect(se23.expenseMonths?.[6]).toBe(242500);
+    expect(se23.expenseMonths?.[9]).toBe(14500);
+    expect(se23.expenseMonths?.[10]).toBe(32500);
+    expect(se23.subItems).toHaveLength(5);
   });
 });

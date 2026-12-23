@@ -14,6 +14,7 @@ import {
 } from '@/lib/budget-codes/actions';
 import type { BudgetCodeListItem } from '@/lib/budget-codes/queries';
 import type { ProjectListItem } from '@/lib/projects/queries';
+import { BudgetCodeImportForm } from './budget-code-import-form';
 import type { DepartmentOption, EmployeeOption } from './budget-codes-manager';
 import {
   formatBudgetCodeByConfig,
@@ -973,6 +974,9 @@ export function BudgetPlanWorkspace({
           </button>
         </div>
       )}
+
+      {/* ==================== 預算 Excel 雙軌匯入與範本下載區 ==================== */}
+      <BudgetCodeImportForm compact />
 
       {/* ==================== 主畫面：財會人員已製作好的「預算規劃清單」 ==================== */}
       <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-5">

@@ -395,7 +395,7 @@ function ColumnsEditor({
                 className={`${smallInput} !w-20`}
                 type="number"
                 min={1}
-                max={SCHEMA_LIMITS.textMax}
+                max={SCHEMA_LIMITS.textareaMax}
                 value={c.maxLength ?? 500}
                 onChange={(e) => setCol(i, { maxLength: Number(e.target.value) })}
               />

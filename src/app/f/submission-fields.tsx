@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
-import { isDisplayOnly, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
+import { isDisplayOnly, isInternalColumn, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import type { TableValue } from '@/lib/custom-forms/validate';
 import { centsToNumber } from '@/lib/money';
 import {
@@ -463,7 +463,7 @@ function TableView({
 }) {
   const rows = value?.rows ?? [];
   if (rows.length === 0) return <p className="text-sm text-td-muted">—</p>;
-  const displayCols = orderDisplayColumns(field.columns);
+  const displayCols = orderDisplayColumns(field.columns.filter((c) => !isInternalColumn(c)));
   const totalIndex = field.totalColumn ? displayCols.findIndex((c) => c.id === field.totalColumn) : -1;
   return (
     <div className="overflow-x-auto">

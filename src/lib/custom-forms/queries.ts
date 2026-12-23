@@ -55,7 +55,7 @@ import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from './definition';
 import { publishDefinition } from './publish';
 import { runInTransaction } from '@/lib/workflow/tx';
-import { allFields, sourceFieldOf, type BudgetScope, type FieldDef, type FormSchema } from './schema';
+import { allFields, SCHEMA_LIMITS, sourceFieldOf, type BudgetScope, type FieldDef, type FormSchema } from './schema';
 import { canSeeSensitive, maskSensitive } from './sensitive';
 import { expectedPaymentDateOf, paymentBatchOf, type PaymentBatch } from './payment';
 import { ruleHolds, sourceOptions, type SourceOption } from './source';
@@ -417,7 +417,11 @@ export async function ensureBudgetFormsPublished(actorId: string): Promise<void>
           itemsField.columns.some((c) => c.id === 'rowOrigin');
         const hasDeprecatedReasonField =
           check.ok && allFields(check.schema).some((f) => f.id === 'reason');
-        if (!hasRowOriginCol || hasDeprecatedReasonField) {
+        // 舊版缺 subItemsJson 或字數上限不足時，送出的子細項會遺失或被擋下
+        const subItemsCol =
+          itemsField?.type === 'table' ? itemsField.columns.find((c) => c.id === 'subItemsJson') : undefined;
+        const hasSubItemsCol = (subItemsCol?.maxLength ?? 0) >= SCHEMA_LIMITS.textareaMax;
+        if (!hasRowOriginCol || !hasSubItemsCol || hasDeprecatedReasonField) {
           const upgraded = parseDefinition(BUDGET_REQUEST_FORM.schema, BUDGET_REQUEST_FORM.flow);
           if (upgraded.ok) {
             await publishUpgradedSchemaVersion({

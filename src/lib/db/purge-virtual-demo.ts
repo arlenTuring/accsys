@@ -107,8 +107,7 @@ export async function ensureVirtualAndDemoDataPurged(): Promise<void> {
         // 清除自動塞入之範例草稿
         await db.execute(sql`
           DELETE FROM form_drafts
-          WHERE form_key = 'budget-request'
-             OR owner_employee_id::text LIKE '10000000-%'
+          WHERE owner_employee_id::text LIKE '10000000-%'
              OR owner_employee_id::text LIKE '20000000-%'
         `);
 

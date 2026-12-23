@@ -15,7 +15,7 @@ import {
 import { isUuid } from '@/lib/authz/forms';
 import { formatAssetTransferTypeLabel } from '@/lib/asset-transfers/constants';
 import { parseDefinition } from '@/lib/custom-forms/definition';
-import { allFields, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
+import { allFields, isInternalColumn, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import { FORM_LABELS, FORM_TABLE, type FormType } from '@/lib/procurement/form-registry';
 
 /**
@@ -121,7 +121,7 @@ function firstRowText(schema: FormSchema, fieldId: string, value: unknown): stri
   if (rows.length === 0) return null;
 
   // 1. Prefer semantic human-readable text columns over raw technical code columns
-  const textCols = field.columns.filter((c) => c.type === 'text');
+  const textCols = field.columns.filter((c) => c.type === 'text' && !isInternalColumn(c));
   const preferredCol =
     textCols.find(
       (c) =>

@@ -121,6 +121,16 @@ export function toError(err: unknown): DbError {
   return { message: `database_error (ref ${ref})` };
 }
 
+/**
+ * Adds a written value and returns its placeholder. Drizzle turns off JSON
+ * serialization on the shared client, so objects for jsonb columns are sent as text.
+ */
+function writeParam(params: unknown[], value: unknown): string {
+  const isJson = typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+  params.push(isJson ? JSON.stringify(value) : (value ?? null));
+  return isJson ? `$${params.length}::text::jsonb` : `$${params.length}`;
+}
+
 class TableQuery implements PromiseLike<DbResult<DbRow[]>> {
   private op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
   private selectRaw: string | undefined;
@@ -312,8 +322,7 @@ class TableQuery implements PromiseLike<DbResult<DbRow[]>> {
     const valueGroups = rowsIn.map((row) => {
       const rec = row as Record<string, unknown>;
       const placeholders = keys.map((k) => {
-        params.push(rec[k] ?? null);
-        return `$${params.length}`;
+        return writeParam(params, rec[k]);
       });
       return `(${placeholders.join(', ')})`;
     });
@@ -335,8 +344,7 @@ class TableQuery implements PromiseLike<DbResult<DbRow[]>> {
     const keys = Object.keys(rec);
     const params: unknown[] = [];
     const sets = keys.map((k) => {
-      params.push(rec[k] ?? null);
-      return `${ident(k)} = $${params.length}`;
+      return `${ident(k)} = ${writeParam(params, rec[k])}`;
     });
     const returning = this.returning ? ' returning *' : '';
     const sqlText = `update ${ident(this.table)} as t set ${sets.join(', ')}${this.whereSql('t', params)}${returning}`;

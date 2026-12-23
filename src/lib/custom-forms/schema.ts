@@ -275,6 +275,10 @@ export const SCHEMA_LIMITS = {
   ruleMessage: 200,
 } as const;
 
+/** Columns that store JSON for the budget editor; never show them to people (detail page, PDF, AI summary). */
+const INTERNAL_COLUMN_IDS: ReadonlySet<string> = new Set(['expenseMonthsJson', 'subItemsJson', 'headcountJson']);
+export const isInternalColumn = (col: { id: string }): boolean => INTERNAL_COLUMN_IDS.has(col.id);
+
 const ID = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const FORM_KEY = /^[a-z][a-z0-9-]{1,39}$/;
 const COLUMN_TYPES: readonly ColumnType[] = ['text', 'number', 'money', 'date', 'select', 'employee', 'asset', 'budget_code'];
@@ -474,7 +478,7 @@ export function parseFormSchema(raw: unknown): ParseSchemaResult {
     const col: TableColumn = { id, label, type, required: bool(v.required) };
     if (type === 'number') col.decimals = int(v.decimals, `${where} 小數位數`, 0, 6, 0);
     if (type === 'text' && v.maxLength !== undefined && v.maxLength !== null) {
-      col.maxLength = int(v.maxLength, `${where} 字數上限`, 1, SCHEMA_LIMITS.textMax, 500);
+      col.maxLength = int(v.maxLength, `${where} 字數上限`, 1, SCHEMA_LIMITS.textareaMax, 500);
     }
     if ((type === 'number' || type === 'money') && v.min !== undefined && v.min !== null) {
       col.min = optionalNumber(v.min, `${where} 最小值`);

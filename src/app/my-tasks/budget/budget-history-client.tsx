@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import type { BudgetSubItem } from '@/lib/budget-codes/parse-budget-workbook';
 
 export type HistoricalBudgetLine = {
   code: string;
@@ -12,6 +13,10 @@ export type HistoricalBudgetLine = {
   prevActualAmount: number;
   months: number[];
   annualBudgetAmount: number;
+  expenseMonths?: number[];
+  annualExpenseAmount?: number;
+  subItems?: BudgetSubItem[];
+  headcountMonths?: number[];
   description: string;
 };
 
@@ -28,6 +33,7 @@ export type HistoricalBudgetRecord = {
   totalPrevApproved: number;
   totalPrevActual: number;
   totalAnnualBudget: number;
+  totalExpenseBudget?: number;
   lines: HistoricalBudgetLine[];
   detailHref: string;
 };
@@ -66,9 +72,16 @@ export function BudgetHistoryListClient({
     records[0] ? [records[0].id] : []
   );
   const [tabByRecordId, setTabByRecordId] = useState<
-    Record<string, 'variance' | 'monthly'>
+    Record<string, 'variance' | 'monthly' | 'expense'>
+  >({});
+  const [expandedSubKeys, setExpandedSubKeys] = useState<
+    Record<string, boolean>
   >({});
   const [filterYear, setFilterYear] = useState<string>('ALL');
+
+  const toggleSubKey = (key: string) => {
+    setExpandedSubKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const years = [...new Set(records.map((r) => r.fiscalYear))].sort(
     (a, b) => Number(b) - Number(a)
@@ -270,7 +283,23 @@ export function BudgetHistoryListClient({
                             : 'text-td-muted hover:text-td-ink'
                         }`}
                       >
-                        📅 1～12 月分月編列明細表
+                        💰 左表：1～12 月預算編製現金流（含稅）
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTabByRecordId((prev) => ({
+                            ...prev,
+                            [rec.id]: 'expense',
+                          }))
+                        }
+                        className={`rounded-md px-3 py-1 font-semibold transition ${
+                          activeTab === 'expense'
+                            ? 'bg-emerald-700 text-white shadow-2xs'
+                            : 'text-td-muted hover:text-td-ink'
+                        }`}
+                      >
+                        📊 右表：1～12 月部門費用編製（未稅／權責）
                       </button>
                     </div>
 
@@ -405,36 +434,127 @@ export function BudgetHistoryListClient({
                                 {m}
                               </th>
                             ))}
-                            <th className="bg-td-blue-light/60 px-3 py-2 text-right font-bold text-td-blue-dark">
-                              年度合計
+                            <th
+                              className={`px-3 py-2 text-right font-bold ${
+                                activeTab === 'expense'
+                                  ? 'bg-emerald-50 text-emerald-900'
+                                  : 'bg-td-blue-light/60 text-td-blue-dark'
+                              }`}
+                            >
+                              {activeTab === 'expense'
+                                ? '部門費用合計(未稅)'
+                                : '現金流合計(含稅)'}
+                            </th>
+                            <th className="px-2.5 py-2 font-semibold">
+                              細項明細
                             </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-td-line">
-                          {rec.lines.map((line, idx) => (
-                            <tr
-                              key={`m-${line.code}-${idx}`}
-                              className="hover:bg-td-subtle/70"
-                            >
-                              <td className="px-2.5 py-2 font-mono font-bold text-td-blue-dark whitespace-nowrap">
-                                {line.code}
-                              </td>
-                              <td className="px-2.5 py-2 font-semibold text-td-ink whitespace-nowrap">
-                                {line.category}
-                              </td>
-                              {line.months.map((mv, mIdx) => (
-                                <td
-                                  key={mIdx}
-                                  className="px-2 py-2 text-right font-mono text-td-muted tabular-nums"
-                                >
-                                  {formatMoney(mv)}
-                                </td>
-                              ))}
-                              <td className="bg-td-blue-light/30 px-3 py-2 text-right font-mono font-bold text-td-blue-dark tabular-nums">
-                                {formatMoney(line.annualBudgetAmount)}
-                              </td>
-                            </tr>
-                          ))}
+                          {rec.lines.map((line, idx) => {
+                            const subKey = `${rec.id}:${line.code}`;
+                            const subs = line.subItems ?? [];
+                            const hc = line.headcountMonths ?? [];
+                            const hasSubs = subs.length > 0 || hc.length > 0;
+                            const isSubOpen = Boolean(expandedSubKeys[subKey]);
+                            const dispMonths =
+                              activeTab === 'expense'
+                                ? (line.expenseMonths ?? line.months)
+                                : line.months;
+                            const dispAnnual =
+                              activeTab === 'expense'
+                                ? (line.annualExpenseAmount ??
+                                  line.annualBudgetAmount)
+                                : line.annualBudgetAmount;
+
+                            return (
+                              <Fragment key={`m-${line.code}-${idx}`}>
+                                <tr className="hover:bg-td-subtle/70">
+                                  <td className="px-2.5 py-2 font-mono font-bold text-td-blue-dark whitespace-nowrap">
+                                    {line.code}
+                                  </td>
+                                  <td className="px-2.5 py-2 font-semibold text-td-ink whitespace-nowrap">
+                                    {line.category}
+                                  </td>
+                                  {dispMonths.map((mv, mIdx) => (
+                                    <td
+                                      key={mIdx}
+                                      className="px-2 py-2 text-right font-mono text-td-muted tabular-nums"
+                                    >
+                                      {formatMoney(mv)}
+                                    </td>
+                                  ))}
+                                  <td
+                                    className={`px-3 py-2 text-right font-mono font-bold tabular-nums ${
+                                      activeTab === 'expense'
+                                        ? 'bg-emerald-50/60 text-emerald-900'
+                                        : 'bg-td-blue-light/30 text-td-blue-dark'
+                                    }`}
+                                  >
+                                    {formatMoney(dispAnnual)}
+                                  </td>
+                                  <td className="px-2.5 py-2 whitespace-nowrap">
+                                    {hasSubs ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleSubKey(subKey)}
+                                        className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                                      >
+                                        {isSubOpen
+                                          ? '▲ 收合'
+                                          : `📋 明細 (${subs.length}筆)`}
+                                      </button>
+                                    ) : (
+                                      <span className="text-td-muted">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                                {isSubOpen && hasSubs && (
+                                  <tr className="bg-amber-50/30">
+                                    <td colSpan={16} className="p-3">
+                                      <div className="rounded-lg border border-amber-200 bg-white p-2.5 space-y-1.5">
+                                        {hc.length === 12 && (
+                                          <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1 text-xs font-semibold text-td-blue">
+                                            <span>
+                                              👤 *部門主管填寫：預計部門人數（在職+招募）
+                                            </span>
+                                            <span className="font-mono">
+                                              1~12月：{hc.join(' / ')} 人
+                                            </span>
+                                          </div>
+                                        )}
+                                        {subs.map((s, sIdx) => (
+                                          <div
+                                            key={sIdx}
+                                            className={`flex flex-wrap items-center justify-between gap-2 rounded px-2.5 py-1 text-xs ${
+                                              s.ownerRole === 'hr'
+                                                ? 'bg-[#C5E0B3]/35'
+                                                : s.ownerRole === 'accounting'
+                                                  ? 'bg-[#FFF2CB]/70'
+                                                  : 'bg-td-subtle'
+                                            }`}
+                                          >
+                                            <div>
+                                              <span className="mr-2 font-semibold text-td-muted">
+                                                {s.roleTag || '*部門主管填寫'}
+                                              </span>
+                                              <span className="font-semibold text-td-ink">
+                                                {s.name}
+                                              </span>
+                                            </div>
+                                            <span className="font-mono font-bold text-td-blue-dark">
+                                              全年合計：NT${' '}
+                                              {formatMoney(s.annualAmount)}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

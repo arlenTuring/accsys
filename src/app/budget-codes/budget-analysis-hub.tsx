@@ -6,13 +6,17 @@ import {
   publishBudgetAnalysisReport,
   type BudgetAnalysisUnitSummary,
 } from '@/lib/budget-codes/actions';
+import { getExpenseRuleLabel } from '@/lib/budget-codes/constants';
+import type { BudgetSubItem } from '@/lib/budget-codes/parse-budget-workbook';
 import type { BudgetCodeListItem } from '@/lib/budget-codes/queries';
 import type { ProjectListItem } from '@/lib/projects/queries';
+import { BudgetCodeImportForm } from './budget-code-import-form';
 import type { DepartmentOption, EmployeeOption } from './budget-codes-manager';
 
 export type BudgetSubmissionLine = {
   code: string;
   category: string;
+  sheetSummaryName?: string;
   itemCode?: string;
   accountNumber?: string;
   prevApprovedBudget: number;
@@ -30,6 +34,23 @@ export type BudgetSubmissionLine = {
   m11: number;
   m12: number;
   annualBudgetAmount: number;
+  /** 右表：部門費用預算編製（未稅／權責）1~12 月與全年合計 */
+  expenseM1?: number;
+  expenseM2?: number;
+  expenseM3?: number;
+  expenseM4?: number;
+  expenseM5?: number;
+  expenseM6?: number;
+  expenseM7?: number;
+  expenseM8?: number;
+  expenseM9?: number;
+  expenseM10?: number;
+  expenseM11?: number;
+  expenseM12?: number;
+  annualExpenseAmount?: number;
+  /** 下半部「XX明細(If Any)」子細項清單與預計部門人數 */
+  subItems?: BudgetSubItem[];
+  headcountMonths?: number[];
   description: string;
 };
 
@@ -141,6 +162,21 @@ export function BudgetAnalysisHub({
   const [expandedRecordId, setExpandedRecordId] = useState<string | null>(
     () => formRecords[0]?.id ?? null
   );
+  // 雙軌檢視模式：'cashflow' = 左表：預算編製現金流(含稅，申請簽核基準)；'expense' = 右表：部門費用預算編製(未稅/權責，會計差異分析基準)
+  const [basisViewMode, setBasisViewMode] = useState<'cashflow' | 'expense'>(
+    'cashflow'
+  );
+  // 紀錄展開子細項明細 (XX明細 If Any) 的列 key (`${recordId}:${lineCode}`)
+  const [expandedSubItemKeys, setExpandedSubItemKeys] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleSubItemExpand = (key: string) => {
+    setExpandedSubItemKeys((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
 
   const availableYears = useMemo(() => {
     const set = new Set<string>(['116', '115', '114']);
@@ -883,6 +919,8 @@ export function BudgetAnalysisHub({
     <div className="space-y-8">
       {/* ==================== 區塊 1：各部門與各專案本年度／歷年預算表與預算變更表查詢 ==================== */}
       {(mode === 'all' || mode === 'records_only' || mode === 'management_view') && (
+      <>
+      <BudgetCodeImportForm compact />
       <section className="rounded-xl border border-td-border bg-white p-6 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-td-line pb-4">
           <div>
@@ -1225,107 +1263,495 @@ export function BudgetAnalysisHub({
                                   </table>
                                 </div>
                               ) : rec.lines && rec.lines.length > 0 ? (
-                                <div className="overflow-x-auto rounded-lg border border-td-border">
-                                  <table className="w-full min-w-[1040px] border-collapse text-xs">
-                                    <thead>
-                                      <tr className="border-b border-td-border bg-td-line text-left text-td-body">
-                                        <th className="w-12 border-r border-td-border px-2 py-2 text-center">
-                                          項次
-                                        </th>
-                                        <th className="border-r border-td-border px-2.5 py-2">
-                                          預算編號（唯一值）
-                                        </th>
-                                        <th className="border-r border-td-border px-2.5 py-2">
-                                          會計科目（代碼／科目編號／名稱）
-                                        </th>
-                                        <th className="border-r border-td-border px-2 py-2 text-right">
-                                          前期核定 (A)
-                                        </th>
-                                        <th className="border-r border-td-border px-2 py-2 text-right">
-                                          前期實際 (B)
-                                        </th>
-                                        {Array.from(
-                                          { length: 12 },
-                                          (_, idx) => (
-                                            <th
-                                              key={idx}
-                                              className="border-r border-td-border px-1.5 py-2 text-right whitespace-nowrap"
+                                (() => {
+                                  const lines = rec.lines!;
+                                  const totalCashflow = lines.reduce(
+                                    (s, l) => s + (l.annualBudgetAmount || 0),
+                                    0
+                                  );
+                                  const totalExpense = lines.reduce(
+                                    (s, l) =>
+                                      s +
+                                      (l.annualExpenseAmount ??
+                                        l.annualBudgetAmount ??
+                                        0),
+                                    0
+                                  );
+                                  const totalSubItems = lines.reduce(
+                                    (s, l) => s + (l.subItems?.length ?? 0),
+                                    0
+                                  );
+                                  const linesWithSubItems = lines.filter(
+                                    (l) =>
+                                      (l.subItems && l.subItems.length > 0) ||
+                                      (l.headcountMonths &&
+                                        l.headcountMonths.length > 0)
+                                  );
+                                  const allSubItemsExpanded =
+                                    linesWithSubItems.length > 0 &&
+                                    linesWithSubItems.every(
+                                      (l) =>
+                                        expandedSubItemKeys[
+                                          `${rec.id}:${l.code}`
+                                        ]
+                                    );
+
+                                  const toggleAllSubItemsForRec = () => {
+                                    setExpandedSubItemKeys((prev) => {
+                                      const next = { ...prev };
+                                      for (const l of linesWithSubItems) {
+                                        next[`${rec.id}:${l.code}`] =
+                                          !allSubItemsExpanded;
+                                      }
+                                      return next;
+                                    });
+                                  };
+
+                                  return (
+                                    <div className="space-y-3">
+                                      {/* 雙軌檢視切換器：左表（現金流・含稅）vs 右表（部門費用・未稅/權責）＋ 展開全部細項 */}
+                                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-td-border bg-td-subtle p-2.5 text-xs">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setBasisViewMode('cashflow')
+                                            }
+                                            className={`rounded-md px-3 py-1.5 font-semibold transition ${
+                                              basisViewMode === 'cashflow'
+                                                ? 'bg-td-blue text-white shadow-2xs'
+                                                : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
+                                            }`}
+                                          >
+                                            💰 左表：預算編製現金流（含稅｜申請簽核＆請購控管：NT${' '}
+                                            {totalCashflow.toLocaleString()}）
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setBasisViewMode('expense')
+                                            }
+                                            className={`rounded-md px-3 py-1.5 font-semibold transition ${
+                                              basisViewMode === 'expense'
+                                                ? 'bg-emerald-700 text-white shadow-2xs'
+                                                : 'border border-td-border-strong bg-white text-td-body hover:bg-td-line'
+                                            }`}
+                                          >
+                                            📊 右表：部門費用預算編製（未稅／權責｜會計差異分析：NT${' '}
+                                            {totalExpense.toLocaleString()}）
+                                          </button>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          {linesWithSubItems.length > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={toggleAllSubItemsForRec}
+                                              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
                                             >
-                                              {idx + 1}月
-                                            </th>
-                                          )
-                                        )}
-                                        <th className="border-r border-td-border bg-td-blue-light px-2.5 py-2 text-right font-bold text-td-blue-dark">
-                                          本年合計 (C)
-                                        </th>
-                                        <th className="px-2.5 py-2">
-                                          編列說明／差異分析
-                                        </th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-td-border">
-                                      {rec.lines.map((line, lIdx) => (
-                                        <tr
-                                          key={lIdx}
-                                          className="hover:bg-td-subtle"
-                                        >
-                                          <td className="border-r border-td-border px-2 py-1.5 text-center font-mono font-semibold text-td-muted">
-                                            {lIdx + 1}
-                                          </td>
-                                          <td className="border-r border-td-border px-2.5 py-1.5 font-mono font-semibold text-td-ink whitespace-nowrap">
-                                            {line.code}
-                                          </td>
-                                          <td className="border-r border-td-border px-2.5 py-1.5 font-medium text-td-ink whitespace-nowrap">
-                                            {line.itemCode ? (
-                                              <span className="mr-1.5 font-mono text-xs font-semibold text-blue-700">
-                                                {line.itemCode}
-                                                {line.accountNumber
-                                                  ? `｜${line.accountNumber}`
-                                                  : ''}
-                                              </span>
-                                            ) : null}
-                                            <span>{line.category}</span>
-                                          </td>
-                                          <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
-                                            {line.prevApprovedBudget.toLocaleString()}
-                                          </td>
-                                          <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
-                                            {line.prevActualAmount.toLocaleString()}
-                                          </td>
-                                          {(
-                                            [
-                                              line.m1,
-                                              line.m2,
-                                              line.m3,
-                                              line.m4,
-                                              line.m5,
-                                              line.m6,
-                                              line.m7,
-                                              line.m8,
-                                              line.m9,
-                                              line.m10,
-                                              line.m11,
-                                              line.m12,
-                                            ] as const
-                                          ).map((mVal, mIdx) => (
-                                            <td
-                                              key={mIdx}
-                                              className="border-r border-td-border px-1.5 py-1.5 text-right font-mono tabular-nums text-td-body"
-                                            >
-                                              {mVal.toLocaleString()}
-                                            </td>
-                                          ))}
-                                          <td className="border-r border-td-border bg-td-blue-light/40 px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-td-blue-dark">
-                                            {line.annualBudgetAmount.toLocaleString()}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 text-td-muted">
-                                            {line.description}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
+                                              {allSubItemsExpanded
+                                                ? `▲ 收合全部子細項明細（共 ${totalSubItems} 筆）`
+                                                : `📋 展開全部子細項明細（共 ${totalSubItems} 筆・含三方分工標籤）`}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="overflow-x-auto rounded-lg border border-td-border">
+                                        <table className="w-full min-w-[1080px] border-collapse text-xs">
+                                          <thead>
+                                            <tr className="border-b border-td-border bg-td-line text-left text-td-body">
+                                              <th className="w-12 border-r border-td-border px-2 py-2 text-center">
+                                                項次
+                                              </th>
+                                              <th className="border-r border-td-border px-2.5 py-2">
+                                                預算編號（唯一值）
+                                              </th>
+                                              <th className="border-r border-td-border px-2.5 py-2">
+                                                會計科目（代碼／科目編號／項目彙總）
+                                              </th>
+                                              <th className="border-r border-td-border px-2 py-2 text-right">
+                                                前期核定 (A)
+                                              </th>
+                                              <th className="border-r border-td-border px-2 py-2 text-right">
+                                                前期實際 (B)
+                                              </th>
+                                              {Array.from(
+                                                { length: 12 },
+                                                (_, idx) => (
+                                                  <th
+                                                    key={idx}
+                                                    className="border-r border-td-border px-1.5 py-2 text-right whitespace-nowrap"
+                                                  >
+                                                    {idx + 1}月
+                                                  </th>
+                                                )
+                                              )}
+                                              <th
+                                                className={`border-r border-td-border px-2.5 py-2 text-right font-bold whitespace-nowrap ${
+                                                  basisViewMode === 'expense'
+                                                    ? 'bg-emerald-50 text-emerald-900'
+                                                    : 'bg-td-blue-light text-td-blue-dark'
+                                                }`}
+                                              >
+                                                {basisViewMode === 'expense'
+                                                  ? '部門費用合計(未稅)'
+                                                  : '現金流合計(含稅)'}
+                                              </th>
+                                              <th className="px-2.5 py-2">
+                                                編列說明／子細項展開
+                                              </th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-td-border">
+                                            {lines.map((line, lIdx) => {
+                                              const subKey = `${rec.id}:${line.code}`;
+                                              const subItems =
+                                                line.subItems ?? [];
+                                              const hcMonths =
+                                                line.headcountMonths ?? [];
+                                              const hasSubDetails =
+                                                subItems.length > 0 ||
+                                                hcMonths.length > 0;
+                                              const isSubExpanded = Boolean(
+                                                expandedSubItemKeys[subKey]
+                                              );
+
+                                              const cashMonths = [
+                                                line.m1,
+                                                line.m2,
+                                                line.m3,
+                                                line.m4,
+                                                line.m5,
+                                                line.m6,
+                                                line.m7,
+                                                line.m8,
+                                                line.m9,
+                                                line.m10,
+                                                line.m11,
+                                                line.m12,
+                                              ];
+                                              const expMonths = [
+                                                line.expenseM1 ?? line.m1,
+                                                line.expenseM2 ?? line.m2,
+                                                line.expenseM3 ?? line.m3,
+                                                line.expenseM4 ?? line.m4,
+                                                line.expenseM5 ?? line.m5,
+                                                line.expenseM6 ?? line.m6,
+                                                line.expenseM7 ?? line.m7,
+                                                line.expenseM8 ?? line.m8,
+                                                line.expenseM9 ?? line.m9,
+                                                line.expenseM10 ?? line.m10,
+                                                line.expenseM11 ?? line.m11,
+                                                line.expenseM12 ?? line.m12,
+                                              ];
+                                              const displayMonths =
+                                                basisViewMode === 'expense'
+                                                  ? expMonths
+                                                  : cashMonths;
+                                              const displayTotal =
+                                                basisViewMode === 'expense'
+                                                  ? (line.annualExpenseAmount ??
+                                                    line.annualBudgetAmount)
+                                                  : line.annualBudgetAmount;
+
+                                              return (
+                                                <Fragment key={lIdx}>
+                                                  <tr className="hover:bg-td-subtle">
+                                                    <td className="border-r border-td-border px-2 py-1.5 text-center font-mono font-semibold text-td-muted">
+                                                      {lIdx + 1}
+                                                    </td>
+                                                    <td className="border-r border-td-border px-2.5 py-1.5 font-mono font-semibold text-td-ink whitespace-nowrap">
+                                                      {line.code}
+                                                    </td>
+                                                    <td className="border-r border-td-border px-2.5 py-1.5 font-medium text-td-ink whitespace-nowrap">
+                                                      <div>
+                                                        {line.itemCode ? (
+                                                          <span className="mr-1.5 font-mono text-xs font-semibold text-blue-700">
+                                                            {line.itemCode}
+                                                            {line.accountNumber
+                                                              ? `｜${line.accountNumber}`
+                                                              : ''}
+                                                          </span>
+                                                        ) : null}
+                                                        <span>
+                                                          {line.category}
+                                                        </span>
+                                                        {line.sheetSummaryName &&
+                                                          line.sheetSummaryName !==
+                                                            line.category && (
+                                                            <span className="ml-1 text-xs text-td-muted">
+                                                              （
+                                                              {
+                                                                line.sheetSummaryName
+                                                              }
+                                                              ）
+                                                            </span>
+                                                          )}
+                                                      </div>
+                                                      {basisViewMode ===
+                                                        'expense' &&
+                                                        line.itemCode && (
+                                                          <div className="mt-0.5 text-xs text-emerald-700">
+                                                            規則：
+                                                            {getExpenseRuleLabel(
+                                                              line.itemCode
+                                                            )}
+                                                          </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
+                                                      {line.prevApprovedBudget.toLocaleString()}
+                                                    </td>
+                                                    <td className="border-r border-td-border px-2 py-1.5 text-right font-mono tabular-nums text-td-muted">
+                                                      {line.prevActualAmount.toLocaleString()}
+                                                    </td>
+                                                    {displayMonths.map(
+                                                      (mVal, mIdx) => (
+                                                        <td
+                                                          key={mIdx}
+                                                          className="border-r border-td-border px-1.5 py-1.5 text-right font-mono tabular-nums text-td-body"
+                                                        >
+                                                          {mVal.toLocaleString()}
+                                                        </td>
+                                                      )
+                                                    )}
+                                                    <td
+                                                      className={`border-r border-td-border px-2.5 py-1.5 text-right font-mono font-bold tabular-nums ${
+                                                        basisViewMode ===
+                                                        'expense'
+                                                          ? 'bg-emerald-50/60 text-emerald-900'
+                                                          : 'bg-td-blue-light/40 text-td-blue-dark'
+                                                      }`}
+                                                    >
+                                                      <div>
+                                                        {displayTotal.toLocaleString()}
+                                                      </div>
+                                                      {basisViewMode ===
+                                                        'cashflow' &&
+                                                        line.annualExpenseAmount !==
+                                                          undefined &&
+                                                        line.annualExpenseAmount !==
+                                                          line.annualBudgetAmount && (
+                                                          <div className="text-xs font-normal text-emerald-700">
+                                                            未稅:{' '}
+                                                            {line.annualExpenseAmount.toLocaleString()}
+                                                          </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-2.5 py-1.5 text-td-muted">
+                                                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                        <span className="truncate max-w-[260px]">
+                                                          {line.description}
+                                                        </span>
+                                                        {hasSubDetails && (
+                                                          <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                              toggleSubItemExpand(
+                                                                subKey
+                                                              )
+                                                            }
+                                                            className="shrink-0 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                                                          >
+                                                            {isSubExpanded
+                                                              ? `▲ 收合細項`
+                                                              : `📋 明細 (${subItems.length}筆)`}
+                                                          </button>
+                                                        )}
+                                                      </div>
+                                                    </td>
+                                                  </tr>
+
+                                                  {/* 下半部「XX明細(If Any)」子細項展開列（重現圖 2 結構與三方分工底色） */}
+                                                  {isSubExpanded &&
+                                                    hasSubDetails && (
+                                                      <tr className="bg-amber-50/30">
+                                                        <td
+                                                          colSpan={19}
+                                                          className="border-b border-amber-200 px-6 py-3"
+                                                        >
+                                                          <div className="rounded-lg border border-amber-300/80 bg-white p-3 shadow-2xs space-y-2">
+                                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-line pb-2 text-xs">
+                                                              <div className="font-bold text-td-blue-dark">
+                                                                📋{' '}
+                                                                {line.sheetSummaryName ||
+                                                                  line.category}
+                                                                明細 (If Any) —
+                                                                對應預算編號{' '}
+                                                                <code className="font-mono text-td-blue">
+                                                                  {line.code}
+                                                                </code>
+                                                              </div>
+                                                              <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                                <span className="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-td-body">
+                                                                  👤
+                                                                  *部門主管填寫（白底）
+                                                                </span>
+                                                                <span className="rounded border border-emerald-300 bg-[#C5E0B3]/50 px-2 py-0.5 font-medium text-emerald-950">
+                                                                  👥
+                                                                  *人資填寫（綠底）
+                                                                </span>
+                                                                <span className="rounded border border-amber-300 bg-[#FFF2CB] px-2 py-0.5 font-medium text-amber-950">
+                                                                  🧮
+                                                                  *會計填寫（黃底）
+                                                                </span>
+                                                              </div>
+                                                            </div>
+
+                                                            <table className="w-full border-collapse text-xs">
+                                                              <thead>
+                                                                <tr className="border-b border-td-border bg-td-subtle text-left text-td-muted">
+                                                                  <th className="w-40 border-r border-td-border px-2.5 py-1.5">
+                                                                    填寫角色／門檻標記
+                                                                  </th>
+                                                                  <th className="w-56 border-r border-td-border px-2.5 py-1.5">
+                                                                    細項項目名稱
+                                                                  </th>
+                                                                  {Array.from(
+                                                                    {
+                                                                      length: 12,
+                                                                    },
+                                                                    (_, m) => (
+                                                                      <th
+                                                                        key={m}
+                                                                        className="border-r border-td-border px-1.5 py-1.5 text-right whitespace-nowrap"
+                                                                      >
+                                                                        {m + 1}月
+                                                                      </th>
+                                                                    )
+                                                                  )}
+                                                                  <th className="bg-amber-50 px-2.5 py-1.5 text-right font-bold text-amber-950">
+                                                                    年度合計
+                                                                  </th>
+                                                                </tr>
+                                                              </thead>
+                                                              <tbody className="divide-y divide-td-line">
+                                                                {hcMonths.length ===
+                                                                  12 && (
+                                                                  <tr className="bg-slate-50 text-td-body">
+                                                                    <td className="border-r border-td-border px-2.5 py-1.5 font-semibold text-td-blue">
+                                                                      👤
+                                                                      *部門主管填寫（人數列）
+                                                                    </td>
+                                                                    <td className="border-r border-td-border px-2.5 py-1.5 font-semibold">
+                                                                      預計部門人數（在職+招募）
+                                                                    </td>
+                                                                    {hcMonths.map(
+                                                                      (
+                                                                        hc,
+                                                                        mIdx
+                                                                      ) => (
+                                                                        <td
+                                                                          key={
+                                                                            mIdx
+                                                                          }
+                                                                          className="border-r border-td-border px-1.5 py-1.5 text-right font-mono font-bold text-td-blue"
+                                                                        >
+                                                                          {hc}人
+                                                                        </td>
+                                                                      )
+                                                                    )}
+                                                                    <td className="bg-slate-100 px-2.5 py-1.5 text-right font-mono font-bold text-td-blue">
+                                                                      年底{' '}
+                                                                      {hcMonths[11] ??
+                                                                        0}
+                                                                      人
+                                                                    </td>
+                                                                  </tr>
+                                                                )}
+                                                                {subItems.map(
+                                                                  (
+                                                                    sub,
+                                                                    sIdx
+                                                                  ) => {
+                                                                    const rowBg =
+                                                                      sub.ownerRole ===
+                                                                      'hr'
+                                                                        ? 'bg-[#C5E0B3]/35'
+                                                                        : sub.ownerRole ===
+                                                                            'accounting'
+                                                                          ? 'bg-[#FFF2CB]/70'
+                                                                          : 'bg-white';
+                                                                    const roleLabel =
+                                                                      sub.roleTag ||
+                                                                      (sub.ownerRole ===
+                                                                      'hr'
+                                                                        ? '*人資填寫'
+                                                                        : sub.ownerRole ===
+                                                                            'accounting'
+                                                                          ? '*會計填寫'
+                                                                          : '*部門主管填寫');
+                                                                    return (
+                                                                      <tr
+                                                                        key={
+                                                                          sIdx
+                                                                        }
+                                                                        className={
+                                                                          rowBg
+                                                                        }
+                                                                      >
+                                                                        <td className="border-r border-td-border px-2.5 py-1.5 font-medium text-td-body">
+                                                                          {
+                                                                            roleLabel
+                                                                          }
+                                                                        </td>
+                                                                        <td className="border-r border-td-border px-2.5 py-1.5 font-medium text-td-ink">
+                                                                          {
+                                                                            sub.name
+                                                                          }
+                                                                        </td>
+                                                                        {Array.from(
+                                                                          {
+                                                                            length: 12,
+                                                                          },
+                                                                          (
+                                                                            _,
+                                                                            mIdx
+                                                                          ) => {
+                                                                            const v =
+                                                                              sub
+                                                                                .months[
+                                                                                mIdx
+                                                                              ] ??
+                                                                              0;
+                                                                            return (
+                                                                              <td
+                                                                                key={
+                                                                                  mIdx
+                                                                                }
+                                                                                className="border-r border-td-border px-1.5 py-1.5 text-right font-mono tabular-nums"
+                                                                              >
+                                                                                {v !==
+                                                                                0
+                                                                                  ? v.toLocaleString()
+                                                                                  : '-'}
+                                                                              </td>
+                                                                            );
+                                                                          }
+                                                                        )}
+                                                                        <td className="bg-amber-50/70 px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-amber-950">
+                                                                          {sub.annualAmount.toLocaleString()}
+                                                                        </td>
+                                                                      </tr>
+                                                                    );
+                                                                  }
+                                                                )}
+                                                              </tbody>
+                                                            </table>
+                                                          </div>
+                                                        </td>
+                                                      </tr>
+                                                    )}
+                                                </Fragment>
+                                              );
+                                            })}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  );
+                                })()
                               ) : null}
                             </div>
                           </td>
@@ -1339,6 +1765,7 @@ export function BudgetAnalysisHub({
           </div>
         )}
       </section>
+      </>
       )}
 
       {/* ==================== 區塊 2：獨立「預算分析」頁面（下拉選擇部門或專案・全圖表數據視覺化呈現） ==================== */}

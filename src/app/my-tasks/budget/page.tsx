@@ -2,6 +2,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { and, desc, eq } from 'drizzle-orm';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import {
+  computeDefaultExpenseMonths,
+  findStandardAccountCategory,
+} from '@/lib/budget-codes/constants';
+import type { BudgetSubItem } from '@/lib/budget-codes/parse-budget-workbook';
 import { ensureEmployeeBudgetTasksAndHistory } from '@/lib/budget-codes/seed-budget-demo';
 import { BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import { getDb } from '@/lib/db';
@@ -143,15 +148,85 @@ export default async function MyBudgetTasksPage() {
         ];
         const monthSum = months.reduce((a, b) => a + b, 0);
         const annual = toNum(r.annualBudgetAmount) || monthSum;
+        const std =
+          findStandardAccountCategory(String(r.itemCode ?? '')) ??
+          findStandardAccountCategory(String(r.category ?? ''));
+        const itemCode = String(r.itemCode ?? std?.itemCode ?? 'SE99');
+        let parsedExpJson: number[] | null = null;
+        if (
+          typeof r.expenseMonthsJson === 'string' &&
+          r.expenseMonthsJson.trim()
+        ) {
+          try {
+            const p = JSON.parse(r.expenseMonthsJson);
+            if (Array.isArray(p) && p.length === 12) {
+              parsedExpJson = p.map(toNum);
+            }
+          } catch {
+            // ignore
+          }
+        }
+        const hasExp =
+          parsedExpJson !== null ||
+          r.annualExpenseAmount !== undefined ||
+          r.expenseM1 !== undefined;
+        const rawExpMonths = parsedExpJson ?? [
+          toNum(r.expenseM1),
+          toNum(r.expenseM2),
+          toNum(r.expenseM3),
+          toNum(r.expenseM4),
+          toNum(r.expenseM5),
+          toNum(r.expenseM6),
+          toNum(r.expenseM7),
+          toNum(r.expenseM8),
+          toNum(r.expenseM9),
+          toNum(r.expenseM10),
+          toNum(r.expenseM11),
+          toNum(r.expenseM12),
+        ];
+        const expenseMonths = hasExp
+          ? rawExpMonths
+          : computeDefaultExpenseMonths(itemCode, months);
+        const expSum = expenseMonths.reduce((a, b) => a + b, 0);
+        const annualExpenseAmount = toNum(r.annualExpenseAmount) || expSum;
+
+        let subItems: BudgetSubItem[] = [];
+        if (Array.isArray(r.subItems)) {
+          subItems = r.subItems as BudgetSubItem[];
+        } else if (typeof r.subItemsJson === 'string' && r.subItemsJson.trim()) {
+          try {
+            const p = JSON.parse(r.subItemsJson);
+            if (Array.isArray(p)) subItems = p as BudgetSubItem[];
+          } catch {
+            // ignore
+          }
+        }
+
+        let headcountMonths: number[] = [];
+        if (Array.isArray(r.headcountMonths)) {
+          headcountMonths = r.headcountMonths.map(toNum);
+        } else if (typeof r.headcountJson === 'string' && r.headcountJson.trim()) {
+          try {
+            const p = JSON.parse(r.headcountJson);
+            if (Array.isArray(p)) headcountMonths = p.map(toNum);
+          } catch {
+            // ignore
+          }
+        }
+
         return {
           code: String(r.code ?? ''),
           category: String(r.category ?? ''),
-          itemCode: String(r.itemCode ?? ''),
-          accountNumber: String(r.accountNumber ?? ''),
+          itemCode,
+          accountNumber: String(r.accountNumber ?? std?.accountNumber ?? ''),
           prevApprovedBudget: toNum(r.prevApprovedBudget),
           prevActualAmount: toNum(r.prevActualAmount),
           months,
           annualBudgetAmount: annual,
+          expenseMonths,
+          annualExpenseAmount,
+          subItems,
+          headcountMonths,
           description: String(r.description ?? ''),
         };
       });
@@ -167,6 +242,10 @@ export default async function MyBudgetTasksPage() {
       const totalAnnualBudget =
         lines.reduce((s, l) => s + l.annualBudgetAmount, 0) ||
         toNum(sub.totalAmount);
+      const totalExpenseBudget = lines.reduce(
+        (s, l) => s + (l.annualExpenseAmount ?? l.annualBudgetAmount),
+        0
+      );
 
       return {
         id: sub.id,
@@ -183,6 +262,7 @@ export default async function MyBudgetTasksPage() {
         totalPrevApproved,
         totalPrevActual,
         totalAnnualBudget,
+        totalExpenseBudget,
         lines,
         detailHref: `/f/${BUDGET_REQUEST_KEY}/${sub.id}`,
       };

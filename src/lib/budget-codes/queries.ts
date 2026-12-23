@@ -1,5 +1,17 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
+import {
+  assetTransfers,
+  departmentExpenses,
+  expenseRequests,
+  formSubmissions,
+  minorExpenses,
+  projectExpenses,
+  purchaseOrderItems,
+  purchaseRequestItems,
+  revenueExpenses,
+  travelExpenses,
+} from '@/lib/db/schema';
 import { createAppDb } from '@/lib/db/app-client';
 import { isFinanceOrAdmin } from '@/lib/authz/forms';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
@@ -20,6 +32,36 @@ export type BudgetCodeListItem = {
   /** 第 2 條：統計此預算代號被單據（請購、費用、資產異動、通用表單、草稿）引用的總次數；> 0 時僅可停用不可刪除。 */
   usageCount?: number;
 };
+
+/** 所有以外鍵引用預算編號的單據欄位；新增這類資料表時要一併加入。 */
+const BUDGET_CODE_REFERENCES = [
+  purchaseRequestItems.budgetCodeId,
+  purchaseOrderItems.budgetCodeId,
+  expenseRequests.budgetCodeId,
+  travelExpenses.budgetCodeId,
+  departmentExpenses.budgetCodeId,
+  projectExpenses.budgetCodeId,
+  revenueExpenses.budgetCodeId,
+  minorExpenses.budgetCodeId,
+  assetTransfers.useBudgetCodeId,
+  formSubmissions.budgetCodeId,
+];
+
+/** 每個預算編號被單據引用的次數；查詢失敗時會丟出例外，不會當成 0 次。 */
+export async function countBudgetCodeReferences(budgetCodeId?: string): Promise<Map<string, number>> {
+  const refs = BUDGET_CODE_REFERENCES.map(
+    (col) =>
+      sql`select ${col} as budget_code_id from ${col.table} where ${
+        budgetCodeId ? sql`${col} = ${budgetCodeId}::uuid` : sql`${col} is not null`
+      }`
+  );
+  const rows = await getDb().execute<{ budget_code_id: string; cnt: number }>(sql`
+    select budget_code_id::text as budget_code_id, count(*)::int as cnt
+    from (${sql.join(refs, sql` union all `)}) refs
+    group by budget_code_id
+  `);
+  return new Map(rows.map((r) => [r.budget_code_id, Number(r.cnt)]));
+}
 
 /** Everyone may pick active budget codes on forms; only finance/admin see the budget amounts and inactive codes in management. */
 export async function getBudgetCodeList(opts?: {
@@ -47,24 +89,10 @@ export async function getBudgetCodeList(opts?: {
   let usageByCodeId = new Map<string, number>();
   if (includeUsage && data && data.length > 0) {
     try {
-      const db = getDb();
-      const usageRows = await db.execute<{ budget_code_id: string; cnt: number }>(sql`
-        with refs as (
-          select budget_code_id from purchase_request_items where budget_code_id is not null
-          union all
-          select budget_code_id from expense_claims where budget_code_id is not null
-          union all
-          select use_budget_code_id as budget_code_id from asset_transfers where use_budget_code_id is not null
-          union all
-          select budget_code_id from form_submissions where budget_code_id is not null
-        )
-        select budget_code_id::text as budget_code_id, count(*)::int as cnt
-        from refs
-        group by budget_code_id
-      `);
-      usageByCodeId = new Map(usageRows.map((r) => [r.budget_code_id, Number(r.cnt)]));
-    } catch {
-      usageByCodeId = new Map();
+      usageByCodeId = await countBudgetCodeReferences();
+    } catch (err) {
+      // 清單仍可顯示；deleteBudgetCode 會重新檢查，查詢失敗時不允許刪除
+      console.error('[budget-codes] 無法統計預算編號引用次數', err);
     }
   }
 

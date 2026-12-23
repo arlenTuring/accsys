@@ -235,6 +235,7 @@ export async function upsertSupplier(input: SupplierInput) {
         .update(suppliers)
         .set({
           ...values,
+          registeredAddress: values.address,
           isActive: nextIsActive,
           version: sql`${suppliers.version} + 1`,
           updatedAt: new Date(),
@@ -277,6 +278,7 @@ export async function upsertSupplier(input: SupplierInput) {
     .insert(suppliers)
     .values({
       ...values,
+      registeredAddress: values.address,
       isActive: typeof input.isActive === 'boolean' ? input.isActive : true,
     })
     .returning({

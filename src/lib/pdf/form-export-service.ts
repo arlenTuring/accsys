@@ -12,7 +12,7 @@ import {
 } from '@/lib/contract-seals/constants';
 import { getContractSealDetail } from '@/lib/contract-seals/queries';
 import { getSubmissionDetail, referenceLabels, type SubmissionAssetLine } from '@/lib/custom-forms/queries';
-import { allFields, isDisplayOnly, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
+import { allFields, isDisplayOnly, isInternalColumn, type FieldDef, type FormSchema, type TableColumn } from '@/lib/custom-forms/schema';
 import { maskSensitive } from '@/lib/custom-forms/sensitive';
 import { PAYEE_TYPE_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/expense-claims/constants';
 import { EDITIONS, type ExpenseEdition } from '@/lib/expense-claims/editions';
@@ -309,7 +309,7 @@ function buildCustomTableBlocks(
     });
   }
 
-  const ordered = orderPdfTableColumns(field.columns);
+  const ordered = orderPdfTableColumns(field.columns.filter((c) => !isInternalColumn(c)));
   const currency = currencyCodeOf(field, data);
 
   // Special case: 18-column annual + m1..m12 budget sheet -> split into summary table + monthly grid so A4 portrait stays crisp

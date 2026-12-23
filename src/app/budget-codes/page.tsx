@@ -8,14 +8,17 @@ import {
   formDrafts,
   formSubmissions,
   procurementCases,
+  suppliers as supplierTable,
 } from '@/lib/db/schema';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import {
   DEPARTMENT_ACCOUNT_CATEGORIES,
   PROJECT_ACCOUNT_CATEGORIES,
   buildStandardBudgetCode,
+  computeDefaultExpenseMonths,
   findStandardAccountCategory,
 } from '@/lib/budget-codes/constants';
+import type { BudgetSubItem } from '@/lib/budget-codes/parse-budget-workbook';
 import { getBudgetCodeList, type BudgetCodeListItem } from '@/lib/budget-codes/queries';
 import { ensureEmployeeBudgetTasksAndHistory } from '@/lib/budget-codes/seed-budget-demo';
 import {
@@ -43,6 +46,36 @@ const VALID_TABS: readonly BudgetPlatformTab[] = [
   'projects',
 ];
 
+function parseSubItemsFromRow(r: Record<string, unknown>): BudgetSubItem[] {
+  if (Array.isArray(r.subItems)) {
+    return r.subItems as BudgetSubItem[];
+  }
+  if (typeof r.subItemsJson === 'string' && r.subItemsJson.trim()) {
+    try {
+      const parsed = JSON.parse(r.subItemsJson);
+      if (Array.isArray(parsed)) return parsed as BudgetSubItem[];
+    } catch {
+      // ignore invalid json
+    }
+  }
+  return [];
+}
+
+function parseHeadcountFromRow(r: Record<string, unknown>): number[] {
+  if (Array.isArray(r.headcountMonths)) {
+    return r.headcountMonths.map((v) => Number(v) || 0);
+  }
+  if (typeof r.headcountJson === 'string' && r.headcountJson.trim()) {
+    try {
+      const parsed = JSON.parse(r.headcountJson);
+      if (Array.isArray(parsed)) return parsed.map((v) => Number(v) || 0);
+    } catch {
+      // ignore invalid json
+    }
+  }
+  return [];
+}
+
 function parseRawLines(rawData: Record<string, unknown>): BudgetSubmissionLine[] {
   const bcObj = (rawData.budgetCodes ?? rawData.items) as
     | { rows?: Record<string, unknown>[] }
@@ -57,28 +90,99 @@ function parseRawLines(rawData: Record<string, unknown>): BudgetSubmissionLine[]
     const std =
       findStandardAccountCategory(String(r.itemCode ?? '')) ??
       findStandardAccountCategory(String(r.category ?? ''));
+    const itemCode = r.itemCode ? String(r.itemCode) : std?.itemCode ?? 'SE99';
+    const cashMonths = [
+      Number(r.m1 ?? 0) || 0,
+      Number(r.m2 ?? 0) || 0,
+      Number(r.m3 ?? 0) || 0,
+      Number(r.m4 ?? 0) || 0,
+      Number(r.m5 ?? 0) || 0,
+      Number(r.m6 ?? 0) || 0,
+      Number(r.m7 ?? 0) || 0,
+      Number(r.m8 ?? 0) || 0,
+      Number(r.m9 ?? 0) || 0,
+      Number(r.m10 ?? 0) || 0,
+      Number(r.m11 ?? 0) || 0,
+      Number(r.m12 ?? 0) || 0,
+    ];
+    let parsedExpJson: number[] | null = null;
+    if (typeof r.expenseMonthsJson === 'string' && r.expenseMonthsJson.trim()) {
+      try {
+        const p = JSON.parse(r.expenseMonthsJson);
+        if (Array.isArray(p) && p.length === 12) {
+          parsedExpJson = p.map((v) => Number(v) || 0);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const hasExplicitExpense =
+      parsedExpJson !== null ||
+      r.annualExpenseAmount !== undefined ||
+      r.expenseM1 !== undefined;
+    const rawExpMonths = parsedExpJson ?? [
+      Number(r.expenseM1 ?? 0) || 0,
+      Number(r.expenseM2 ?? 0) || 0,
+      Number(r.expenseM3 ?? 0) || 0,
+      Number(r.expenseM4 ?? 0) || 0,
+      Number(r.expenseM5 ?? 0) || 0,
+      Number(r.expenseM6 ?? 0) || 0,
+      Number(r.expenseM7 ?? 0) || 0,
+      Number(r.expenseM8 ?? 0) || 0,
+      Number(r.expenseM9 ?? 0) || 0,
+      Number(r.expenseM10 ?? 0) || 0,
+      Number(r.expenseM11 ?? 0) || 0,
+      Number(r.expenseM12 ?? 0) || 0,
+    ];
+    const expMonths = hasExplicitExpense
+      ? rawExpMonths
+      : computeDefaultExpenseMonths(itemCode, cashMonths);
+    const expSum = expMonths.reduce((a, b) => a + b, 0);
+    const annualExp =
+      Number(r.annualExpenseAmount ?? 0) > 0
+        ? Number(r.annualExpenseAmount)
+        : expSum;
+
     return {
       code: String(r.code ?? ''),
       category: String(r.category ?? std?.categoryName ?? ''),
-      itemCode: r.itemCode ? String(r.itemCode) : std?.itemCode,
+      sheetSummaryName: String(
+        r.sheetSummaryName ?? std?.sheetSummaryName ?? r.category ?? std?.categoryName ?? ''
+      ),
+      itemCode,
       accountNumber: r.accountNumber
         ? String(r.accountNumber)
         : std?.accountNumber,
       prevApprovedBudget: Number(r.prevApprovedBudget ?? 0) || 0,
       prevActualAmount: Number(r.prevActualAmount ?? 0) || 0,
-      m1: Number(r.m1 ?? 0) || 0,
-      m2: Number(r.m2 ?? 0) || 0,
-      m3: Number(r.m3 ?? 0) || 0,
-      m4: Number(r.m4 ?? 0) || 0,
-      m5: Number(r.m5 ?? 0) || 0,
-      m6: Number(r.m6 ?? 0) || 0,
-      m7: Number(r.m7 ?? 0) || 0,
-      m8: Number(r.m8 ?? 0) || 0,
-      m9: Number(r.m9 ?? 0) || 0,
-      m10: Number(r.m10 ?? 0) || 0,
-      m11: Number(r.m11 ?? 0) || 0,
-      m12: Number(r.m12 ?? 0) || 0,
+      m1: cashMonths[0]!,
+      m2: cashMonths[1]!,
+      m3: cashMonths[2]!,
+      m4: cashMonths[3]!,
+      m5: cashMonths[4]!,
+      m6: cashMonths[5]!,
+      m7: cashMonths[6]!,
+      m8: cashMonths[7]!,
+      m9: cashMonths[8]!,
+      m10: cashMonths[9]!,
+      m11: cashMonths[10]!,
+      m12: cashMonths[11]!,
       annualBudgetAmount: Number(r.annualBudgetAmount ?? 0) || 0,
+      expenseM1: expMonths[0]!,
+      expenseM2: expMonths[1]!,
+      expenseM3: expMonths[2]!,
+      expenseM4: expMonths[3]!,
+      expenseM5: expMonths[4]!,
+      expenseM6: expMonths[5]!,
+      expenseM7: expMonths[6]!,
+      expenseM8: expMonths[7]!,
+      expenseM9: expMonths[8]!,
+      expenseM10: expMonths[9]!,
+      expenseM11: expMonths[10]!,
+      expenseM12: expMonths[11]!,
+      annualExpenseAmount: annualExp,
+      subItems: parseSubItemsFromRow(r),
+      headcountMonths: parseHeadcountFromRow(r),
       description: String(r.description ?? std?.description ?? ''),
     };
   });
@@ -146,6 +250,8 @@ function buildCompleteUnitLines(params: {
         itemCode: cat.itemCode,
         accountNumber: cat.accountNumber,
         category: existingLine.category || cat.categoryName,
+        sheetSummaryName:
+          existingLine.sheetSummaryName || cat.sheetSummaryName || cat.categoryName,
         description: existingLine.description || cat.description,
       };
     }
@@ -160,10 +266,27 @@ function buildCompleteUnitLines(params: {
     const prevAmt = dbPrev?.annualBudgetAmount ?? 0;
     const perMonth = annual > 0 ? Math.floor(annual / 12) : 0;
     const m12 = annual > 0 ? annual - perMonth * 11 : 0;
+    const cashMonths = [
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      perMonth,
+      m12,
+    ];
+    const expMonths = computeDefaultExpenseMonths(cat.itemCode, cashMonths);
+    const annualExpenseAmount = expMonths.reduce((a, b) => a + b, 0);
 
     return {
       code: stdCode,
       category: cat.categoryName,
+      sheetSummaryName: cat.sheetSummaryName ?? cat.categoryName,
       itemCode: cat.itemCode,
       accountNumber: cat.accountNumber,
       prevApprovedBudget: prevAmt,
@@ -181,6 +304,21 @@ function buildCompleteUnitLines(params: {
       m11: perMonth,
       m12,
       annualBudgetAmount: annual,
+      expenseM1: expMonths[0]!,
+      expenseM2: expMonths[1]!,
+      expenseM3: expMonths[2]!,
+      expenseM4: expMonths[3]!,
+      expenseM5: expMonths[4]!,
+      expenseM6: expMonths[5]!,
+      expenseM7: expMonths[6]!,
+      expenseM8: expMonths[7]!,
+      expenseM9: expMonths[8]!,
+      expenseM10: expMonths[9]!,
+      expenseM11: expMonths[10]!,
+      expenseM12: expMonths[11]!,
+      annualExpenseAmount,
+      subItems: [],
+      headcountMonths: [],
       description: cat.description,
     };
   });
@@ -226,7 +364,7 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
   const supabase = createAppDb();
   const drizzleDb = getDb();
 
-  const [budgetCodes, projects, deptRes, empRes, supplierRes, budgetDefs, draftRows, analysisLogs] =
+  const [budgetCodes, projects, deptRes, empRes, suppliers, budgetDefs, draftRows, analysisLogs] =
     await Promise.all([
       getBudgetCodeList({ includeInactive: true, includeUsage: true }),
       getProjectList(),
@@ -240,10 +378,21 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
         .select('id, employee_code, name, department_id, role, title')
         .eq('access_enabled', true)
         .order('employee_code'),
-      supabase
-        .from('suppliers')
-        .select('id, name, short_name, tax_id, phone, email, contact_name, address, is_active, version')
-        .order('name'),
+      drizzleDb
+        .select({
+          id: supplierTable.id,
+          name: supplierTable.name,
+          shortName: supplierTable.shortName,
+          taxId: supplierTable.taxId,
+          phone: supplierTable.phone,
+          email: supplierTable.email,
+          contactName: supplierTable.contactName,
+          address: supplierTable.registeredAddress,
+          isActive: supplierTable.isActive,
+          version: supplierTable.version,
+        })
+        .from(supplierTable)
+        .orderBy(supplierTable.name),
       drizzleDb
         .select({ id: formDefinitions.id, key: formDefinitions.key })
         .from(formDefinitions)
@@ -299,19 +448,6 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
     role: (e as { role?: string | null }).role ?? 'staff',
     title: (e as { title?: string | null }).title ?? null,
   }));
-  const suppliers = (supplierRes.data ?? []).map((s) => ({
-    id: s.id,
-    name: s.name,
-    shortName: (s as { short_name?: string | null }).short_name ?? null,
-    taxId: (s as { tax_id?: string | null }).tax_id ?? null,
-    phone: (s as { phone?: string | null }).phone ?? null,
-    email: (s as { email?: string | null }).email ?? null,
-    contactName: (s as { contact_name?: string | null }).contact_name ?? null,
-    address: (s as { address?: string | null }).address ?? null,
-    isActive: (s as { is_active?: boolean | null }).is_active ?? true,
-    version: (s as { version?: number | null }).version ?? 1,
-  }));
-
   const deptById = new Map(departments.map((d) => [d.id, d]));
   const deptByCode = new Map(departments.map((d) => [d.code, d]));
   const projById = new Map(projects.map((p) => [p.id, p]));
