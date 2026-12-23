@@ -16,8 +16,9 @@
  *
  * Applying revokes the bindings and sessions of suspended / archived accounts,
  * follows email renames and refreshes the snapshot the admin reviews on
- * /admin/org/directory. Nothing is created, restored or re-enabled. A fixture
- * listing is never applied. Exit code 1 on any failure or refusal.
+ * /admin/org/directory. New accounts with an employee code and a known
+ * department become staff employees; nothing is restored or re-enabled. A
+ * fixture listing is never applied. Exit code 1 on any failure or refusal.
  */
 import { readFileSync } from 'node:fs';
 import { getSql } from '../src/lib/db';
@@ -93,6 +94,9 @@ async function main() {
   for (const m of plan.missing) console.log(`  ${m.employeeCode}  ${m.email ?? ''}`);
   console.log(`\nActive accounts without a binding (review on /admin/org/directory): ${plan.unbound.length}`);
   for (const u of plan.unbound) console.log(`  ${u.email}  ${u.fullName}`);
+  const hires = outcome.ok ? outcome.hires : [];
+  console.log(`\nEmployees ${apply ? 'created' : 'that would be created'}: ${hires.length}`);
+  for (const h of hires) console.log(`  ${h.employeeCode}  ${h.user.primaryEmail}  ${h.user.fullName}  -> ${h.departmentCode}`);
   if (!outcome.ok) process.exitCode = 1;
 }
 

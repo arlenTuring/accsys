@@ -165,6 +165,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'employee.directory_updated': '同步 Google Directory 人員資料',
   'directory.sync_blocked': '攔截異常比例 Google Directory 同步',
   'directory.sync_applied': '套用 Google Directory 同步變更',
+  'directory.sync_requested': '要求立即同步人員目錄',
   'company_profile.updated': '更新公司基本資料',
   'company_profile.created': '建立公司基本資料',
   'project.created_from_budget_approval': '專案預算核准自動建立專案',

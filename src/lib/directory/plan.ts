@@ -7,8 +7,9 @@ import type { DirectoryUser } from '@/lib/directory/users';
  *     and its sessions (it can only come back through a new admin approval);
  *   - the email shown for a binding follows the directory.
  * Everything else (accounts missing from the list, active accounts without a
- * binding) is reported for an admin; nothing is restored, created or
- * re-enabled automatically, and roles / approvers are never taken from GWS.
+ * binding) is reported; nothing is restored or re-enabled automatically, and
+ * roles / approvers are never taken from GWS. New employees are created by
+ * runDirectorySync, only when code and department are both known.
  */
 
 export type LocalIdentity = { identityId: string; employeeId: string; employeeCode: string; subject: string; email: string | null };

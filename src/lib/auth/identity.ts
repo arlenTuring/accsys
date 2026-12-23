@@ -138,6 +138,18 @@ export async function completeLogin(
             })
             .returning({ id: employeeIdentities.id });
           if (identityRow) {
+            // An earlier attempt may have left a request waiting for an admin; it is settled now.
+            await tx
+              .update(identityLinkRequests)
+              .set({ status: 'approved', decidedAt: sql`now()`, approvedEmployeeId: matched.id })
+              .where(
+                and(
+                  eq(identityLinkRequests.provider, 'google'),
+                  eq(identityLinkRequests.issuer, identity.issuer),
+                  eq(identityLinkRequests.subject, identity.subject),
+                  eq(identityLinkRequests.status, 'pending')
+                )
+              );
             if (options.previousToken) await revokeSessionToken(tx, options.previousToken, 'replaced_by_login');
             const session = await createSession(tx, {
               employeeId: matched.id,

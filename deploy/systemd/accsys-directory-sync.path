@@ -1,0 +1,11 @@
+# Starts the directory sync when an admin presses 立即同步員工資料: the web app
+# leaves this file (src/lib/directory/request.ts) and never sees the Google
+# credentials. The path is ACCSYS_DATA_DIR/attachments; adjust it with that setting.
+[Unit]
+Description=ACCSYS directory sync on request
+
+[Path]
+PathExists=/srv/accsys/attachments/.directory-sync-request
+
+[Install]
+WantedBy=multi-user.target

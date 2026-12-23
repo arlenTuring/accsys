@@ -14,6 +14,14 @@ import {
   type EmployeeActionResult,
   type ImportPreviewResult,
 } from '@/lib/admin/employees/service';
+import { requestDirectorySync } from '@/lib/directory/request';
+
+/** Runs the Google Workspace sync job now (it otherwise runs every 4 hours). */
+export async function requestDirectorySyncAction() {
+  const result = await requestDirectorySync(await getCurrentEmployee());
+  if (result.ok) await done({ ok: true });
+  return result;
+}
 
 // Thin wrappers: the actor always comes from the server-side session. Checks live in service.ts.
 

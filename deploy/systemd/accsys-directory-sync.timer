@@ -1,8 +1,8 @@
 [Unit]
-Description=ACCSYS directory sync every 15 minutes
+Description=ACCSYS directory sync every 4 hours
 
 [Timer]
-OnCalendar=*:0/15
+OnCalendar=*-*-* 00/4:00:00
 RandomizedDelaySec=2min
 Persistent=true
 

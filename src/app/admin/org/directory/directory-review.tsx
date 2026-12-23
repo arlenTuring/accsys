@@ -7,8 +7,9 @@ import { ACCOUNT_ERRORS } from '@/app/admin/accounts/messages';
 import { confirmDialog } from '@/app/components/dialog';
 import { setEmployeeAccessAction } from '@/lib/admin/accounts/actions';
 import type { DirectoryPageData, LeaverWithHandover, SyncRunRow } from '@/lib/admin/directory/queries';
-import { applyDirectoryChangesAction, createEmployeeFromDirectoryAction } from '@/lib/admin/employees/actions';
+import { applyDirectoryChangesAction, createEmployeeFromDirectoryAction, requestDirectorySyncAction } from '@/lib/admin/employees/actions';
 import { addRoleHolderAction } from '@/lib/admin/org/actions';
+import { resolveDepartment } from '@/lib/directory/department';
 import type { ChangeField, NewHire, ProfileChange } from '@/lib/directory/review';
 import { FORM_LABELS, FORM_ROUTE_PREFIX, type FormType } from '@/lib/procurement/form-registry';
 import { ActionMessage, dangerBtn, Section, smallBtn, smallInput, useOrgAction } from '../org-ui';
@@ -33,7 +34,7 @@ const LEAVER_REASONS: Record<LeaverWithHandover['reason'], string> = {
   missing: '目錄中找不到綁定的帳號',
 };
 const STATUS_LABELS = { succeeded: '成功', blocked: '已阻擋', failed: '失敗' } as const;
-const SYNC_MODES: Record<string, string> = { manual: '手動確認（同步後由管理員在本頁套用）' };
+const SYNC_MODES: Record<string, string> = { manual: '每 4 小時自動同步' };
 
 function authorization(run: SyncRunRow | null): { text: string; tone: string } {
   if (!run) return { text: '尚未授權或尚未執行 Workspace 同步', tone: 'text-amber-700' };
@@ -57,7 +58,7 @@ export function DirectoryReview({ data, currentEmployeeId }: { data: DirectoryPa
   return (
     <div className="space-y-5">
       <ActionMessage msg={msg} />
-      <SyncStatus data={data} idMismatch={idMismatch} />
+      <SyncStatus data={data} idMismatch={idMismatch} pending={pending} run={run} />
       <NewHires items={data.newHires} departments={data.departments} jobRoles={data.jobRoles} pending={pending} run={run} />
       <Changes items={data.changes} pending={pending} run={run} />
       <Leavers items={data.leavers} currentEmployeeId={currentEmployeeId} pending={pending} run={run} />
@@ -67,11 +68,21 @@ export function DirectoryReview({ data, currentEmployeeId }: { data: DirectoryPa
 
 type Run = ReturnType<typeof useOrgAction>['run'];
 
-function SyncStatus({ data, idMismatch }: { data: DirectoryPageData; idMismatch: boolean }) {
+function SyncStatus({ data, idMismatch, pending, run }: { data: DirectoryPageData; idMismatch: boolean; pending: boolean; run: Run }) {
   return (
     <Section
       title="同步狀態"
-      description="排程同步目錄快照；建立／停用員工須在本頁確認。"
+      description="新進人員在 Google 有員工編號、部門也對得上時，會自動建立為一般員工；停權帳號會同時失去登入權限。其餘異動在本頁確認。"
+      actions={
+        <button
+          type="button"
+          className={smallBtn}
+          disabled={pending}
+          onClick={() => run(requestDirectorySyncAction, (r) => (r.created > 0 ? `同步完成，已自動建立 ${r.created} 位員工` : '同步完成'))}
+        >
+          {pending ? '處理中，同步約需 10 秒…' : '立即同步員工資料'}
+        </button>
+      }
     >
       <dl className="grid gap-2 text-sm sm:grid-cols-3">
         <div>
@@ -125,7 +136,7 @@ function SyncStatus({ data, idMismatch }: { data: DirectoryPageData; idMismatch:
                 <td className={td}>{r.source === 'directory' ? 'Workspace' : '測試資料'}</td>
                 <td className={`${td} ${r.status === 'succeeded' ? 'text-emerald-700' : 'text-red-700'}`}>{STATUS_LABELS[r.status]}</td>
                 <td className={td}>{r.directoryCount === null ? '—' : `${r.directoryCount}（${r.activeCount ?? 0}）`}</td>
-                <td className={`${td} text-xs text-td-muted`}>{r.error ?? ''}</td>
+                <td className={`${td} text-xs text-td-muted`}>{r.error ?? (r.created > 0 ? `自動建立 ${r.created} 位員工` : '')}</td>
               </tr>
             ))}
           </tbody>
@@ -139,7 +150,7 @@ function NewHires({ items, departments, jobRoles, pending, run }: { items: NewHi
   return (
     <Section
       title={`新進人員（${items.length}）`}
-      description="尚未綁定的 Workspace 帳號；建立後請到「帳號與權限」核准登入。"
+      description="還沒登入過，或資料不足而無法自動建立的 Google 帳號。建立後，本人用 Google 登入即可使用。"
     >
       {items.length === 0 ? (
         <p className="text-sm text-td-muted">沒有待處理的新進人員。</p>
@@ -165,8 +176,8 @@ function NewHires({ items, departments, jobRoles, pending, run }: { items: NewHi
 
 function NewHireRow({ hire, departments, jobRoles, pending, run }: { hire: NewHire; departments: Departments; jobRoles: JobRoles; pending: boolean; run: Run }) {
   const router = useRouter();
-  const directoryDepartment = hire.department?.trim();
-  const suggested = directoryDepartment ? departments.find((d) => d.name === directoryDepartment) : undefined;
+  const suggested = resolveDepartment(hire, departments);
+  const missing = [!hire.employeeCode && '員工編號', !suggested && '可辨識的部門'].filter(Boolean).join('、');
   const [code, setCode] = useState(hire.employeeCode ?? '');
   const [departmentId, setDepartmentId] = useState(suggested?.id ?? '');
   const [role, setRole] = useState('staff');
@@ -223,7 +234,9 @@ function NewHireRow({ hire, departments, jobRoles, pending, run }: { hire: NewHi
               </div>
             )}
             <div className="text-xs text-td-muted">
-              {hire.linkRequestId ? (
+              {m.by === 'email' ? (
+                '已建立員工，本人用 Google 登入時會自動綁定'
+              ) : hire.linkRequestId ? (
                 <Link className="font-semibold text-td-blue underline" href="/admin/accounts">
                   本人已登入申請，前往核准綁定
                 </Link>
@@ -275,7 +288,8 @@ function NewHireRow({ hire, departments, jobRoles, pending, run }: { hire: NewHi
             >
               建立員工
             </button>
-            {suggested && departmentId === suggested.id && <span className="w-full text-xs text-td-muted">部門依目錄「{hire.department}」預選，請確認</span>}
+            {suggested && departmentId === suggested.id && <span className="w-full text-xs text-td-muted">部門依 Google 資料預選，請確認</span>}
+            {missing && <span className="w-full text-xs text-td-muted">未自動建立：Google 帳號缺少{missing}</span>}
           </div>
         )}
       </td>

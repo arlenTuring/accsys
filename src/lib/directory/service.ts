@@ -1,9 +1,12 @@
 import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { EMPLOYEE_CODE } from '@/lib/admin/employees/import';
 import { recordAudit } from '@/lib/audit/record';
 import { revokeEmployeeSessions } from '@/lib/auth/sessions';
 import { getDb } from '@/lib/db';
-import { auditEvents, directorySyncRuns, directoryUsers, employeeIdentities, employees } from '@/lib/db/schema';
+import { auditEvents, departments, directorySyncRuns, directoryUsers, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
+import { resolveDepartment } from '@/lib/directory/department';
 import { planDirectorySync, type LocalIdentity, type PlanLimits, type SyncPlan } from '@/lib/directory/plan';
+import { splitPhone } from '@/lib/directory/review';
 import type { DirectoryUser } from '@/lib/directory/users';
 import type { Tx } from '@/lib/workflow/tx';
 
@@ -12,10 +15,80 @@ const APPLIED = 'directory.sync_applied';
 const LOCK_KEY = sql`hashtext('accsys.directory_sync')`;
 
 export type SyncOutcome =
-  | { ok: true; applied: boolean; plan: SyncPlan }
+  | { ok: true; applied: boolean; plan: SyncPlan; hires: AutoHire[] }
   | { ok: false; error: 'busy' | 'blocked'; plan?: SyncPlan };
 
 export type SyncSource = 'directory' | 'fixture';
+
+export type AutoHire = { user: DirectoryUser; employeeCode: string; departmentId: string; departmentCode: string };
+
+/**
+ * New accounts that become employees without an admin: they carry an employee
+ * code and a department ACCSYS knows, and nobody here has their code, email or
+ * Google account yet. A revoked binding or a rejected login keeps them out.
+ */
+async function findAutoHires(tx: Tx, users: DirectoryUser[], unbound: Set<string>, issuer: string): Promise<AutoHire[]> {
+  const [activeDepartments, staff, bound, rejected] = await Promise.all([
+    tx.select({ id: departments.id, code: departments.code, name: departments.name }).from(departments).where(eq(departments.active, true)),
+    tx.select({ code: employees.employeeCode, email: employees.googleEmail }).from(employees),
+    tx
+      .select({ subject: employeeIdentities.subject })
+      .from(employeeIdentities)
+      .where(and(eq(employeeIdentities.provider, 'google'), eq(employeeIdentities.issuer, issuer))),
+    tx
+      .select({ subject: identityLinkRequests.subject })
+      .from(identityLinkRequests)
+      .where(and(eq(identityLinkRequests.provider, 'google'), eq(identityLinkRequests.issuer, issuer), eq(identityLinkRequests.status, 'rejected'))),
+  ]);
+  const codes = new Set(staff.map((e) => e.code));
+  const emails = new Set(staff.map((e) => e.email?.toLowerCase()));
+  const excluded = new Set([...bound, ...rejected].map((i) => i.subject));
+  const hires: AutoHire[] = [];
+  for (const user of users) {
+    const code = user.profile.employeeCode;
+    if (!unbound.has(user.id) || excluded.has(user.id) || !user.fullName) continue;
+    if (!code || !EMPLOYEE_CODE.test(code) || codes.has(code) || emails.has(user.primaryEmail)) continue;
+    const department = resolveDepartment({ orgUnitPath: user.orgUnitPath, department: user.profile.department }, activeDepartments);
+    if (!department) continue;
+    codes.add(code);
+    hires.push({ user, employeeCode: code, departmentId: department.id, departmentCode: department.code });
+  }
+  return hires;
+}
+
+/** Inserts an employee with the directory's name, email, phone and title. The caller has checked uniqueness. */
+export async function insertDirectoryEmployee(
+  tx: Tx,
+  dir: { directoryUserId: string; primaryEmail: string; fullName: string; phone: string | null; title: string | null },
+  choice: { employeeCode: string; departmentId: string; role: string; actorEmployeeId: string | null }
+): Promise<string> {
+  const [row] = await tx
+    .insert(employees)
+    .values({
+      employeeCode: choice.employeeCode,
+      name: dir.fullName.trim() || dir.primaryEmail,
+      departmentId: choice.departmentId,
+      title: dir.title,
+      googleEmail: dir.primaryEmail,
+      ...splitPhone(dir.phone),
+      role: choice.role,
+    })
+    .returning({ id: employees.id });
+  await recordAudit(tx, {
+    actorEmployeeId: choice.actorEmployeeId,
+    action: 'employee.created',
+    entityType: 'employee',
+    entityId: row.id,
+    details: {
+      source: choice.actorEmployeeId ? 'directory' : 'directory_auto',
+      directoryUserId: dir.directoryUserId,
+      employeeCode: choice.employeeCode,
+      email: dir.primaryEmail,
+      role: choice.role,
+    },
+  });
+  return row.id;
+}
 
 const SNAPSHOT_CHUNK = 500;
 
@@ -73,7 +146,8 @@ export async function recordFailedRun(source: SyncSource, error: string, started
 /**
  * Plans (and with `apply`, applies) one complete directory listing inside a
  * single transaction holding the sync lock. A dry run only reads. An applied
- * run also refreshes the directory snapshot and records a sync run.
+ * run also refreshes the directory snapshot, creates the new employees that
+ * need no decision (findAutoHires) and records a sync run.
  */
 export async function runDirectorySync(
   users: DirectoryUser[],
@@ -117,7 +191,10 @@ export async function runDirectorySync(
       previousActiveCount: typeof previous === 'number' ? previous : null,
     });
 
-    if (!options.apply) return { ok: true, applied: false, plan } as const;
+    // Same lock as the admin employee / account actions, so a code or email cannot be taken in between.
+    if (options.apply) await tx.execute(sql`select pg_advisory_xact_lock(4242002503)`);
+    const hires = await findAutoHires(tx, users, new Set(plan.unbound.map((u) => u.subject)), options.issuer);
+    if (!options.apply) return { ok: true, applied: false, plan, hires } as const;
     if (plan.blocked) {
       await recordAudit(tx, {
         actorEmployeeId: null,
@@ -164,6 +241,13 @@ export async function runDirectorySync(
       },
     });
     await writeSnapshot(tx, users);
+    for (const { user, employeeCode, departmentId } of hires) {
+      await insertDirectoryEmployee(
+        tx,
+        { directoryUserId: user.id, primaryEmail: user.primaryEmail, fullName: user.fullName, phone: user.profile.phone, title: user.profile.title },
+        { employeeCode, departmentId, role: 'staff', actorEmployeeId: null }
+      );
+    }
     await tx.insert(directorySyncRuns).values({
       source,
       startedAt,
@@ -178,8 +262,9 @@ export async function runDirectorySync(
         emailChanges: plan.emailChanges.length,
         missing: plan.missing.length,
         unbound: plan.unbound.length,
+        created: hires.length,
       },
     });
-    return { ok: true, applied: true, plan } as const;
+    return { ok: true, applied: true, plan, hires } as const;
   });
 }

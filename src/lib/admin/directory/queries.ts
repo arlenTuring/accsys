@@ -20,6 +20,8 @@ export type SyncRunRow = {
   finishedAt: string;
   directoryCount: number | null;
   activeCount: number | null;
+  /** Employees this run created automatically. */
+  created: number;
   error: string | null;
 };
 
@@ -138,6 +140,7 @@ function toRunRow(r: typeof directorySyncRuns.$inferSelect): SyncRunRow {
     finishedAt: new Date(r.finishedAt).toISOString(),
     directoryCount: r.directoryCount,
     activeCount: r.activeCount,
+    created: Number((r.summary as { created?: number } | null)?.created ?? 0),
     error: r.error,
   };
 }

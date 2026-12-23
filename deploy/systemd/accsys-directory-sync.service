@@ -1,7 +1,7 @@
 # Install only after the company approves the read-only sync account and
 # `npm run directory:authorize` has written gws_directory_refresh_token:
 #   copy to /etc/systemd/system/, adjust WorkingDirectory, then
-#   systemctl daemon-reload && systemctl enable --now accsys-directory-sync.timer
+#   systemctl daemon-reload && systemctl enable --now accsys-directory-sync.timer accsys-directory-sync.path
 # A refused run (sharp drop in accounts, too many revocations) or a failed
 # listing exits non-zero: it shows in `systemctl --failed`; wire OnFailure= to
 # the company's alerting. Runs never overlap (oneshot + database lock).
@@ -14,6 +14,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/accsys
+# Claim the admin's 立即同步 request first, so a later click starts another run.
+ExecStartPre=/usr/bin/rm -f /srv/accsys/attachments/.directory-sync-request
 ExecStart=/usr/bin/docker compose -f deploy/compose.prod.yml --env-file /etc/accsys/accsys.env run --rm directory-sync
 TimeoutStartSec=10min
 Nice=10

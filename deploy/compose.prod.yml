@@ -248,7 +248,7 @@ services:
     <<: *hardening
     logging: *logging
 
-  # Google Workspace directory sync (run by deploy/systemd/accsys-directory-sync.timer).
+  # Google Workspace directory sync (run by deploy/systemd/accsys-directory-sync.timer and .path).
   # Only this job mounts the directory OAuth secrets; the web app never does.
   directory-sync:
     profiles: ["tools"]

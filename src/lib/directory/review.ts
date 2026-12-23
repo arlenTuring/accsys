@@ -21,6 +21,7 @@ export type SnapshotRow = {
   department: string | null;
   employeeCode: string | null;
   managerEmail: string | null;
+  orgUnitPath: string | null;
 };
 
 export type EmployeeRow = {
@@ -51,6 +52,7 @@ export type NewHire = {
   department: string | null;
   employeeCode: string | null;
   managerEmail: string | null;
+  orgUnitPath: string | null;
   /** An employee that looks like this person; `changes` would align its record with the directory. */
   match: { by: 'email' | 'code'; employeeId: string; employeeCode: string; name: string; changes: FieldChange[] } | null;
   linkRequestId: string | null;
@@ -201,6 +203,7 @@ export function buildDirectoryReview(input: {
       department: dir.department,
       employeeCode: dir.employeeCode,
       managerEmail: dir.managerEmail,
+      orgUnitPath: dir.orgUnitPath,
       match,
       linkRequestId: requests.get(dir.directoryUserId)?.id ?? null,
     });

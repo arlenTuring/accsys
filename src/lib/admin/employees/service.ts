@@ -20,8 +20,8 @@ import {
   WorkbookRejected,
   type ImportPlan,
 } from '@/lib/admin/employees/import';
-import { CHANGE_FIELDS, fieldChanges, splitPhone, type ChangeField, type FieldChange } from '@/lib/directory/review';
-import { directoryIssuer } from '@/lib/directory/service';
+import { CHANGE_FIELDS, fieldChanges, type ChangeField, type FieldChange } from '@/lib/directory/review';
+import { directoryIssuer, insertDirectoryEmployee } from '@/lib/directory/service';
 
 export type EmployeeActionResult =
   | { ok: true; employeeId?: string; applied?: number }
@@ -172,8 +172,8 @@ export async function updateEmployee(actor: AdminActor | null, input: { employee
 /**
  * Creates an employee from an active directory account. Name, email, phone and
  * title come from the snapshot on the server; the admin only chooses the code,
- * department and role. No login binding is made: the person signs in once and
- * the link request is approved on /admin/accounts.
+ * department and role. The binding is made when the person signs in with that
+ * Google account (same email).
  */
 export async function createEmployeeFromDirectory(
   actor: AdminActor | null,
@@ -206,26 +206,8 @@ export async function createEmployeeFromDirectory(
     const clash = await conflict(tx, { employeeCode: code, googleEmail: dir.primaryEmail });
     if (clash) return clash;
 
-    const [row] = await tx
-      .insert(employees)
-      .values({
-        employeeCode: code,
-        name: dir.fullName.trim() || dir.primaryEmail,
-        departmentId: input.departmentId,
-        title: dir.title,
-        googleEmail: dir.primaryEmail,
-        ...splitPhone(dir.phone),
-        role,
-      })
-      .returning({ id: employees.id });
-    await recordAudit(tx, {
-      actorEmployeeId: actor!.id,
-      action: 'employee.created',
-      entityType: 'employee',
-      entityId: row.id,
-      details: { source: 'directory', directoryUserId: dir.directoryUserId, employeeCode: code, email: dir.primaryEmail, role },
-    });
-    return { ok: true, employeeId: row.id };
+    const employeeId = await insertDirectoryEmployee(tx, dir, { employeeCode: code, departmentId: input.departmentId, role, actorEmployeeId: actor!.id });
+    return { ok: true, employeeId };
   });
 }
 

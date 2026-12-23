@@ -13,6 +13,7 @@ const dir = (id: string, over: Partial<SnapshotRow> = {}): SnapshotRow => ({
   department: null,
   employeeCode: null,
   managerEmail: null,
+  orgUnitPath: null,
   ...over,
 });
 
