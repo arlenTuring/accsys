@@ -251,7 +251,8 @@ cat > "$TMP_DIR/gcp-sync-inner.sh" <<'REMOTE'
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /opt/accsys
+# -P：/opt/accsys 是捷徑，systemd 排程用的是實際路徑；路徑不同時 Compose 會判定設定有變而重建資料庫容器。
+cd -P /opt/accsys
 DC="docker compose -f deploy/compose.prod.yml --env-file /etc/accsys/accsys.env"
 
 # 1) 確保 100GB 資料碟 (/srv/accsys) 承載 Docker / Containerd / 備份 / 附件
