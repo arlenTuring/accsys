@@ -243,6 +243,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'email_settings.test_sent': '發送測試信',
   'system_logs.exported': '匯出系統稽核日誌',
   'assets.bulk_exported': '大量匯出財產清冊',
+  'case_tracking.exported': '匯出簽核追蹤清單',
   'attachment.uploaded': '上傳單據附件',
   'attachment.deleted': '刪除單據附件',
   'attachment.confirm_despite_reminder': '確認發票提醒並保留附件',

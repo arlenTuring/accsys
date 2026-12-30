@@ -9,32 +9,18 @@ import {
   type MyApplicationCategoryKey,
 } from '@/lib/applications/my-applications';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import {
-  getAllCompanyApprovalDocuments,
-  type CompanyApprovalTrackingItem,
-} from '@/lib/case-tracking/all-documents';
-import { filterByKeyword } from '@/lib/case-tracking/keyword';
+import { canTrackAllCases, CATEGORY_KEYS, findCaseDocuments } from '@/lib/case-tracking/find-documents';
 import { getDepartmentFilterOptions } from '@/lib/case-tracking/queries';
-import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
 
 export const dynamic = 'force-dynamic';
 
-const CATEGORY_KEYS: MyApplicationCategoryKey[] = [
-  'procurement',
-  'expense',
-  'seal',
-  'budget',
-  'asset',
-  'other',
-];
-
-function buildQuery(params: Record<string, string | undefined>): string {
+function buildQuery(params: Record<string, string | undefined>, path = '/case-tracking'): string {
   const usp = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value && value !== 'all') usp.set(key, value);
   }
   const qs = usp.toString();
-  return qs ? `/case-tracking?${qs}` : '/case-tracking';
+  return qs ? `${path}?${qs}` : path;
 }
 
 export default async function CaseTrackingPage({
@@ -59,80 +45,16 @@ export default async function CaseTrackingPage({
   if (!employee) redirect('/login?returnTo=/case-tracking');
 
   // ISS-041: 僅全公司單據查閱權可進入；不得以 ADMIN_NAV_PERMISSIONS（如 org.directory）放行
-  const canAccess =
-    employee.role === 'admin' ||
-    employee.role === 'finance' ||
-    employee.permissions.includes('finance.cases') ||
-    employee.permissions.includes('forms.read_all');
-  if (!canAccess) redirect('/applications');
+  if (!canTrackAllCases(employee)) redirect('/applications');
 
-  const [allDocuments, departmentOptions] = await Promise.all([
-    getAllCompanyApprovalDocuments({ preloadDetailsLimit: 60 }),
+  const [result, departmentOptions] = await Promise.all([
+    findCaseDocuments(params),
     getDepartmentFilterOptions(),
   ]);
-
-  const rawTab = params.tab?.trim() || 'all';
-  const activeTab =
-    rawTab === 'in_progress' || rawTab === 'pending_approval'
-      ? 'pending_approval'
-      : rawTab === 'completed' || rawTab === 'approved'
-        ? 'approved'
-        : rawTab === 'returned'
-          ? 'returned'
-          : rawTab === 'withdrawn'
-            ? 'withdrawn'
-            : 'all';
-
-  const activeCat =
-    params.cat && CATEGORY_KEYS.includes(params.cat as MyApplicationCategoryKey)
-      ? (params.cat as MyApplicationCategoryKey)
-      : 'all';
-
-  const activeDepartment = params.department?.trim() || '';
-  const activeFormLabel = params.formLabel?.trim() || '';
-  const dateFrom = params.dateFrom?.trim() || '';
-  const dateTo = params.dateTo?.trim() || '';
-  const keyword = params.q?.trim() || '';
-  // ISS-043: 日期顛倒明確提示，勿靜默顯示 0 筆
-  const dateRangeError =
-    dateFrom && dateTo && dateFrom > dateTo ? '起始日期不可晚於結束日期，請調整篩選條件。' : null;
-
-  const formLabelSet = new Set<string>();
-  for (const doc of allDocuments) {
-    formLabelSet.add(doc.formLabel);
-  }
-  const formLabelOptions = Array.from(formLabelSet).sort((a, b) =>
-    a.localeCompare(b, 'zh-Hant')
-  );
-
-  const inScope = allDocuments.filter((doc) => {
-    if (dateRangeError) return false;
-    if (activeDepartment && doc.departmentCode !== activeDepartment) return false;
-    if (activeFormLabel && doc.formLabel !== activeFormLabel) return false;
-    if (dateFrom && doc.dateIso < dateFrom) return false;
-    if (dateTo && doc.dateIso > dateTo) return false;
-    return true;
-  });
-
-  let baseFiltered = inScope;
-  let onlySimilar = false;
-  if (keyword) {
-    const texts = await loadSubmissionTexts(inScope.filter((d) => d.formType === 'custom').map((d) => d.id));
-    ({ items: baseFiltered, onlySimilar } = filterByKeyword(inScope, keyword, (doc) => [
-      doc.caseNumber,
-      doc.procurementCaseNumber ?? '',
-      doc.formLabel,
-      doc.categoryLabel,
-      doc.applicantName,
-      doc.departmentName,
-      doc.departmentCode,
-      doc.summary,
-      doc.currentNodeLabel ?? '',
-      ...doc.pendingApproverNames,
-      ...(doc.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
-      ...(texts.get(doc.id) ?? doc.detail?.fields.map((f) => f.value) ?? []),
-    ]));
-  }
+  const { filters, dateRangeError, formLabelOptions, baseFiltered, onlySimilar } = result;
+  const { tab: activeTab, cat: activeCat, department: activeDepartment, formLabel: activeFormLabel } = filters;
+  const { dateFrom, dateTo, q: keyword } = filters;
+  const allVisibleItems = result.items;
 
   const catFilteredForStatus = baseFiltered.filter(
     (doc) => activeCat === 'all' || doc.categoryKey === activeCat
@@ -155,11 +77,6 @@ export default async function CaseTrackingPage({
     countByCat.set(doc.categoryKey, (countByCat.get(doc.categoryKey) ?? 0) + 1);
   }
 
-  const allVisibleItems = baseFiltered.filter((doc) => {
-    if (activeTab !== 'all' && doc.status !== activeTab) return false;
-    if (activeCat !== 'all' && doc.categoryKey !== activeCat) return false;
-    return true;
-  });
   // ISS-043: 伺服器端筆數上限，避免一次渲染全公司單據
   const PAGE_SIZE = 100;
   const visibleItems = allVisibleItems.slice(0, PAGE_SIZE);
@@ -331,10 +248,19 @@ export default async function CaseTrackingPage({
           </div>
         ) : null}
         {onlySimilar ? <SimilarResultsNote query={keyword} /> : null}
-        {truncated && !dateRangeError ? (
-          <p className="text-xs text-td-muted">
-            共 {allVisibleItems.length} 筆，僅顯示前 {PAGE_SIZE} 筆。
-          </p>
+        {visibleItems.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-td-muted">
+              {truncated ? `共 ${allVisibleItems.length} 筆，僅顯示前 ${PAGE_SIZE} 筆。` : null}
+            </p>
+            {/* A plain link: the route answers with a file, or sends an admin to sign in again. */}
+            <a
+              href={buildQuery({ ...filterParams, tab: activeTab }, '/api/case-tracking/export')}
+              className="btn-secondary whitespace-nowrap text-xs"
+            >
+              匯出 Excel（{allVisibleItems.length} 筆）
+            </a>
+          </div>
         ) : null}
         {visibleItems.length === 0 ? (
           <div className="card py-10 text-center text-sm text-td-muted">
@@ -342,7 +268,7 @@ export default async function CaseTrackingPage({
           </div>
         ) : (
           <CaseTrackingClientList
-            items={visibleItems as CompanyApprovalTrackingItem[]}
+            items={visibleItems}
             groupedByCategory={groupedByCategory}
           />
         )}
