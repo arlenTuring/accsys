@@ -242,14 +242,20 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
       applicantName: employees.name,
       key: formDefinitions.key,
       name: formDefinitions.name,
-      schema: formDefinitionVersions.schema,
-      flow: formDefinitionVersions.flow,
+      versionId: formSubmissions.versionId,
     })
     .from(formSubmissions)
     .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
-    .innerJoin(formDefinitionVersions, eq(formDefinitionVersions.id, formSubmissions.versionId))
     .innerJoin(employees, eq(employees.id, formSubmissions.applicantEmployeeId))
     .where(inArray(formSubmissions.id, ids));
+  if (rows.length === 0) return;
+
+  // Many forms share a few versions: read and parse each definition once, not once per form.
+  const versions = await db
+    .select({ id: formDefinitionVersions.id, schema: formDefinitionVersions.schema, flow: formDefinitionVersions.flow })
+    .from(formDefinitionVersions)
+    .where(inArray(formDefinitionVersions.id, [...new Set(rows.map((r) => r.versionId))]));
+  const definitions = new Map(versions.map((v) => [v.id, parseDefinition(v.schema, v.flow)]));
 
   // Collect reference IDs needed to enrich budget-request, budget-change, and asset-transfer summaries
   const deptIds = new Set<string>();
@@ -326,8 +332,8 @@ async function customFacts(ids: string[], out: Map<string, FormFacts>) {
 
   for (const r of rows) {
     const rawData = ((r.data ?? {}) as Record<string, unknown>);
-    const parsed = parseDefinition(r.schema, r.flow);
-    const facts = parsed.ok
+    const parsed = definitions.get(r.versionId);
+    const facts = parsed?.ok
       ? factsFromData(r.key, parsed.schema, rawData)
       : { what: null, when: null, where: null };
 

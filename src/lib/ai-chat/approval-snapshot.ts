@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { ROLE_LABELS } from '@/app/components/form-labels';
 import { getDb } from '@/lib/db';
 import { approvalSteps, employees } from '@/lib/db/schema';
@@ -89,144 +89,147 @@ function progressFromSteps(
     return { done, total, remaining, percent, steps: nodes };
 }
 
-/**
- * Waiting-since = max(acted_at) of prior steps, else header created_at / submitted_at.
- * Does not use the current step's created_at (future steps are often pre-inserted).
- */
+type SnapshotHeader = {
+  id: string;
+  status: string;
+  current_step_order: number | null;
+  created_at: string;
+  submitted_at: string | null;
+  case_number: string | null;
+  version: number | null;
+};
+
+type SnapshotStep = {
+  stepOrder: number;
+  approverEmployeeId: string | null;
+  approverName: string | null;
+  approverRole: string;
+  stepLabel: string | null;
+  status: string;
+  actedAt: Date | null;
+};
+
+const snapshotKey = (formType: string, formId: string) => `${formType}:${formId.toLowerCase()}`;
+
+/** Snapshots of many forms with one query per form table plus one for all steps, keyed by snapshotKey. */
+async function loadSnapshots(refs: { formType: string; id: string }[]): Promise<Map<string, ApprovalSnapshot>> {
+  const idsByType = new Map<FormType, string[]>();
+  for (const { formType, id } of refs) {
+    const type = formType as FormType;
+    if (!FORM_TABLE[type] || !/^[0-9a-f-]{36}$/i.test(id)) continue;
+    idsByType.set(type, [...(idsByType.get(type) ?? []), id]);
+  }
+  const out = new Map<string, ApprovalSnapshot>();
+  if (idsByType.size === 0) return out;
+  const db = getDb();
+
+  const [stepRows, ...headerGroups] = await Promise.all([
+    db
+      .select({
+        formType: approvalSteps.formType,
+        formId: approvalSteps.formId,
+        stepOrder: approvalSteps.stepOrder,
+        approverEmployeeId: approvalSteps.approverEmployeeId,
+        approverName: employees.name,
+        approverRole: approvalSteps.approverRole,
+        stepLabel: approvalSteps.stepLabel,
+        status: approvalSteps.status,
+        actedAt: approvalSteps.actedAt,
+      })
+      .from(approvalSteps)
+      .leftJoin(employees, eq(employees.id, approvalSteps.approverEmployeeId))
+      .where(or(...[...idsByType].map(([type, ids]) => and(eq(approvalSteps.formType, type), inArray(approvalSteps.formId, ids)))))
+      .orderBy(asc(approvalSteps.stepOrder)),
+    ...[...idsByType].map(async ([type, ids]) => ({
+      type,
+      // Custom forms use form_number; legacy headers typically expose case_number.
+      headers: await db.execute<SnapshotHeader>(
+        type === 'custom'
+          ? sql`
+        select f.id::text as id,
+               f.status,
+               f.current_step_order,
+               f.created_at::text as created_at,
+               f.submitted_at::text as submitted_at,
+               f.form_number::text as case_number,
+               f.version
+          from form_submissions f
+         where f.id in ${ids}`
+          : sql`
+        select f.id::text as id,
+               f.status,
+               f.current_step_order,
+               f.created_at::text as created_at,
+               null::text as submitted_at,
+               coalesce(pc.case_number, '')::text as case_number,
+               f.version
+          from ${sql.identifier(FORM_TABLE[type])} f
+          left join procurement_cases pc on pc.id = f.procurement_case_id
+         where f.id in ${ids}`
+      ),
+    })),
+  ]);
+
+  const stepsByForm = new Map<string, SnapshotStep[]>();
+  for (const step of stepRows) {
+    const key = snapshotKey(step.formType, step.formId);
+    const list = stepsByForm.get(key);
+    if (list) list.push(step);
+    else stepsByForm.set(key, [step]);
+  }
+  for (const { type, headers } of headerGroups) {
+    for (const header of headers) {
+      const key = snapshotKey(type, header.id);
+      out.set(key, buildSnapshot(type, header, stepsByForm.get(key) ?? []));
+    }
+  }
+  return out;
+}
+
 export async function getFormApprovalSnapshot(
   formType: FormType,
   formId: string
 ): Promise<ApprovalSnapshot | null> {
-  if (!FORM_TABLE[formType] || !/^[0-9a-f-]{36}$/i.test(formId)) return null;
-  const db = getDb();
-  const table = FORM_TABLE[formType];
+  return (await loadSnapshots([{ formType, id: formId }])).get(snapshotKey(formType, formId)) ?? null;
+}
 
-  // Custom forms use form_number; legacy headers typically expose case_number.
-  const [header] = await db.execute<{
-    status: string;
-    current_step_order: number | null;
-    created_at: string;
-    submitted_at: string | null;
-    case_number: string | null;
-    version: number | null;
-  }>(
-    formType === 'custom'
-      ? sql`
-    select f.status,
-           f.current_step_order,
-           f.created_at::text as created_at,
-           f.submitted_at::text as submitted_at,
-           f.form_number::text as case_number,
-           f.version
-      from form_submissions f
-     where f.id = ${formId}
-     limit 1`
-      : sql`
-    select f.status,
-           f.current_step_order,
-           f.created_at::text as created_at,
-           null::text as submitted_at,
-           coalesce(pc.case_number, '')::text as case_number,
-           f.version
-      from ${sql.identifier(table)} f
-      left join procurement_cases pc on pc.id = f.procurement_case_id
-     where f.id = ${formId}
-     limit 1`
+/**
+ * Waiting-since = max(acted_at) of prior steps, else header created_at / submitted_at.
+ * Does not use the current step's created_at (future steps are often pre-inserted).
+ */
+function buildSnapshot(formType: FormType, header: SnapshotHeader, allSteps: SnapshotStep[]): ApprovalSnapshot {
+  const labelOf = (s: SnapshotStep) => s.stepLabel ?? ROLE_LABELS[s.approverRole] ?? s.approverRole;
+  const progress = progressFromSteps(
+    header.status,
+    header.current_step_order,
+    allSteps.map((s) => ({ stepOrder: s.stepOrder, status: s.status, label: labelOf(s), name: s.approverName }))
   );
-
-  if (!header) return null;
-
-  const allSteps = await db
-    .select({
-      stepOrder: approvalSteps.stepOrder,
-      approverEmployeeId: approvalSteps.approverEmployeeId,
-      approverRole: approvalSteps.approverRole,
-      stepLabel: approvalSteps.stepLabel,
-      status: approvalSteps.status,
-    })
-    .from(approvalSteps)
-    .where(and(eq(approvalSteps.formType, formType), eq(approvalSteps.formId, formId)))
-    .orderBy(asc(approvalSteps.stepOrder));
-
-  const nameIds = [
-    ...new Set(allSteps.map((s) => s.approverEmployeeId).filter((id): id is string => Boolean(id))),
-  ];
-  const nameRows =
-    nameIds.length > 0
-      ? await db
-          .select({ id: employees.id, name: employees.name })
-          .from(employees)
-          .where(inArray(employees.id, nameIds))
-      : [];
-  const names = new Map(nameRows.map((r) => [r.id, r.name]));
-
-  const labeledSteps = allSteps.map((s) => ({
-    stepOrder: s.stepOrder,
-    status: s.status,
-    label: s.stepLabel ?? ROLE_LABELS[s.approverRole] ?? s.approverRole,
-    name: s.approverEmployeeId ? (names.get(s.approverEmployeeId) ?? null) : null,
-  }));
-
-  const progress = progressFromSteps(header.status, header.current_step_order, labeledSteps);
-
-  if (header.status !== 'pending_approval' || header.current_step_order == null) {
-    return {
-      formType,
-      formId,
-      status: header.status,
-      currentStepOrder: header.current_step_order,
-      currentNodeLabel: null,
-      pendingApproverNames: [],
-      pendingApproverIds: [],
-      waitingSinceIso: null,
-      caseNumber: header.case_number,
-      version: header.version,
-      progress,
-    };
-  }
-
-  const stepOrder = header.current_step_order;
-  const current = allSteps.find((s) => s.stepOrder === stepOrder) ?? null;
-
-  const [waitRow] = await db
-    .select({ waitingSince: max(approvalSteps.actedAt) })
-    .from(approvalSteps)
-    .where(
-      and(
-        eq(approvalSteps.formType, formType),
-        eq(approvalSteps.formId, formId),
-        lt(approvalSteps.stepOrder, stepOrder)
-      )
-    );
-
-  const waitingSince =
-    waitRow?.waitingSince ??
-    (header.submitted_at ? new Date(header.submitted_at) : new Date(header.created_at));
-
-  let pendingApproverNames: string[] = [];
-  let pendingApproverIds: string[] = [];
-  if (current?.approverEmployeeId && current.status === 'pending') {
-    pendingApproverIds = [current.approverEmployeeId];
-    const n = names.get(current.approverEmployeeId);
-    if (n) pendingApproverNames = [n];
-  }
-
-  const currentNodeLabel = current
-    ? current.stepLabel ?? ROLE_LABELS[current.approverRole] ?? current.approverRole
-    : null;
-
-  return {
+  const base = {
     formType,
-    formId,
+    formId: header.id,
     status: header.status,
-    currentStepOrder: stepOrder,
-    currentNodeLabel,
-    pendingApproverNames,
-    pendingApproverIds,
-    waitingSinceIso: waitingSince ? new Date(waitingSince).toISOString() : null,
+    currentStepOrder: header.current_step_order,
     caseNumber: header.case_number,
     version: header.version,
     progress,
+  };
+
+  const stepOrder = header.current_step_order;
+  if (header.status !== 'pending_approval' || stepOrder == null) {
+    return { ...base, currentNodeLabel: null, pendingApproverNames: [], pendingApproverIds: [], waitingSinceIso: null };
+  }
+
+  const current = allSteps.find((s) => s.stepOrder === stepOrder) ?? null;
+  const priorActs = allSteps.flatMap((s) => (s.stepOrder < stepOrder && s.actedAt ? [s.actedAt.getTime()] : []));
+  const waitingSince = priorActs.length > 0 ? new Date(Math.max(...priorActs)) : new Date(header.submitted_at ?? header.created_at);
+  const waitsFor = current?.status === 'pending' ? current : null;
+
+  return {
+    ...base,
+    currentNodeLabel: current ? labelOf(current) : null,
+    pendingApproverNames: waitsFor?.approverEmployeeId && waitsFor.approverName ? [waitsFor.approverName] : [],
+    pendingApproverIds: waitsFor?.approverEmployeeId ? [waitsFor.approverEmployeeId] : [],
+    waitingSinceIso: waitingSince.toISOString(),
   };
 }
 
@@ -253,19 +256,13 @@ export function formatWaitingDuration(waitingSinceIso: string | null, now = new 
   return m && d ? `${m}月${d}日` : `${since.getMonth() + 1}月${since.getDate()}日`;
 }
 
-/** Batch snapshots for inbox enrichment (best-effort per item). */
+/** Adds each item's snapshot (null when the form is unknown). Best effort: the list still shows when this fails. */
 export async function enrichWithSnapshots<
   T extends { formType: string; id: string },
 >(items: T[]): Promise<Array<T & { snapshot: ApprovalSnapshot | null }>> {
-  const results = await Promise.all(
-    items.map(async (item) => {
-      try {
-        const snapshot = await getFormApprovalSnapshot(item.formType as FormType, item.id);
-        return { ...item, snapshot };
-      } catch {
-        return { ...item, snapshot: null };
-      }
-    })
-  );
-  return results;
+  const snapshots = await loadSnapshots(items).catch((err) => {
+    console.error('[approval-snapshot] batch load failed', err);
+    return new Map<string, ApprovalSnapshot>();
+  });
+  return items.map((item) => ({ ...item, snapshot: snapshots.get(snapshotKey(item.formType, item.id)) ?? null }));
 }
