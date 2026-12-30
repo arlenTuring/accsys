@@ -4,13 +4,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
+import { PDFDocument } from 'pdf-lib';
 import { getDb } from '@/lib/db';
 import { attachmentDerivatives, attachments } from '@/lib/db/schema';
 import { canPreviewInBrowser } from '@/lib/attachments/policy';
 import { readIfExists, readNoFollow, writeNew } from '@/lib/attachments/storage';
 import { sniffAllowedType } from '@/lib/attachments/validate';
 
-export const RENDERER_VERSION = 'accsys-preview-1';
+export const RENDERER_VERSION = 'accsys-preview-2';
 
 async function runIsolated(
   cmd: string,
@@ -87,8 +88,26 @@ export function buildSafeOfficeTempNames(fileName: string): { inputFileName: str
   };
 }
 
+/** One page per worksheet, so wide tables are not cut into loose pages. */
+const SINGLE_PAGE_SHEETS = 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}';
+/** Longest page side (points) a browser canvas can still draw readably; longer sheets use normal paging. */
+const MAX_SHEET_PAGE_SIDE = 5000;
+
+async function hasOversizedPage(pdf: Uint8Array): Promise<boolean> {
+  const doc = await PDFDocument.load(pdf);
+  return doc.getPages().some((p) => Math.max(p.getWidth(), p.getHeight()) > MAX_SHEET_PAGE_SIDE);
+}
+
 /** Office → PDF via LibreOffice if `soffice` exists on PATH (optional). */
 export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<Uint8Array | null> {
+  if (/\.(xlsx?|ods)$/i.test(fileName.trim())) {
+    const sheets = await convertOffice(bytes, fileName, SINGLE_PAGE_SHEETS);
+    if (sheets && !(await hasOversizedPage(sheets).catch(() => true))) return sheets;
+  }
+  return convertOffice(bytes, fileName, 'pdf');
+}
+
+async function convertOffice(bytes: Uint8Array, fileName: string, target: string): Promise<Uint8Array | null> {
   const dir = await mkdtemp(join(tmpdir(), 'accsys-office-'));
   try {
     const { inputFileName, outputPdfName } = buildSafeOfficeTempNames(fileName);
@@ -97,7 +116,7 @@ export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<
     const { code, stderr } = await runIsolated(
       'soffice',
       // The app filesystem is read-only: each conversion gets its own profile under the temp dir.
-      [`-env:UserInstallation=file://${dir}/profile`, '--headless', '--norestore', '--nolockcheck', '--nodefault', '--convert-to', 'pdf', '--outdir', dir, input],
+      [`-env:UserInstallation=file://${dir}/profile`, '--headless', '--norestore', '--nolockcheck', '--nodefault', '--convert-to', target, '--outdir', dir, input],
       { cwd: dir, timeoutMs: 60_000 }
     );
     if (code !== 0) {
@@ -116,10 +135,22 @@ export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<
   }
 }
 
-export async function ensurePreviewDerivative(attachmentId: string): Promise<
+type DerivativeResult =
   | { ok: true; derivativeId: string; mimeType: string }
-  | { ok: false; error: string; pending?: boolean }
-> {
+  | { ok: false; error: string; pending?: boolean };
+
+const converting = new Map<string, Promise<DerivativeResult>>();
+
+/** Callers asking for the same file while it converts share that one conversion. */
+export function ensurePreviewDerivative(attachmentId: string): Promise<DerivativeResult> {
+  const running = converting.get(attachmentId);
+  if (running) return running;
+  const job = createPreviewDerivative(attachmentId).finally(() => converting.delete(attachmentId));
+  converting.set(attachmentId, job);
+  return job;
+}
+
+async function createPreviewDerivative(attachmentId: string): Promise<DerivativeResult> {
   const db = getDb();
   const [row] = await db.select().from(attachments).where(eq(attachments.id, attachmentId)).limit(1);
   if (!row) return { ok: false, error: 'not_found' };

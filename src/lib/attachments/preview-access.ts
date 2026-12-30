@@ -8,6 +8,7 @@ import {
   attachments,
   attachmentDerivatives,
 } from '@/lib/db/schema';
+import { ensurePreviewDerivative } from '@/lib/attachments/derivatives';
 import { isServable } from '@/lib/attachments/service';
 import { readNoFollow } from '@/lib/attachments/storage';
 import { sniffAllowedType } from '@/lib/attachments/validate';
@@ -104,10 +105,14 @@ export async function readPreviewFor(
   }
 
   if (needsPreviewDerivative(row.mimeType)) {
-    const rows = await db
-      .select()
-      .from(attachmentDerivatives)
-      .where(eq(attachmentDerivatives.attachmentId, row.id));
+    const load = () =>
+      db.select().from(attachmentDerivatives).where(eq(attachmentDerivatives.attachmentId, row.id));
+    let rows = await load();
+    if (rows.length === 0) {
+      // Opened right after the upload, or the background conversion was lost in a restart.
+      await ensurePreviewDerivative(row.id);
+      rows = await load();
+    }
     const der = rows.find((d) => d.status === 'ready');
     if (!der) {
       // A finished conversion that failed must not read as "still converting".

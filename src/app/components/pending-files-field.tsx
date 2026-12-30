@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AttachmentViewer, type ViewerItem } from '@/app/components/attachment-viewer';
 import { BATCH_FILE_MAX_BYTES, BATCH_TOTAL_MAX_BYTES } from '@/lib/attachments/batch';
 import { formatBytesLabel } from '@/lib/attachments/policy';
 import { MAX_ATTACHMENTS_PER_FORM } from '@/lib/attachments/validate';
 
 const ALLOWED_EXT = /\.(pdf|png|jpe?g|webp|heic|heif|docx|xlsx|pptx|3dxml|step|stp|p21|iges|igs|glb|stl)$/i;
+const CAN_OPEN = /\.(pdf|png|jpe?g|webp|heic|heif|docx|xlsx)$/i;
 const IMAGE_PREVIEW = /^image\/(jpeg|png|webp|gif)$/i;
 
 export const fmtFileSize = (bytes: number) =>
@@ -36,6 +39,21 @@ export function PendingFilesField({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [opened, setOpened] = useState<number | null>(null);
+  const viewable = useMemo<ViewerItem[]>(
+    () =>
+      files
+        .filter((f) => CAN_OPEN.test(f.name))
+        .map((f) => ({
+          id: fileKey(f),
+          fileName: f.name,
+          mimeType: f.name.split('.').pop()!.toUpperCase(),
+          fileSizeBytes: f.size,
+          previewUrl: '',
+          file: f,
+        })),
+    [files]
+  );
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -151,6 +169,7 @@ export function PendingFilesField({
           {files.map((f) => {
             const k = fileKey(f);
             const thumb = previews[k];
+            const viewIndex = viewable.findIndex((v) => v.id === k);
             return (
               <li
                 key={k}
@@ -170,6 +189,16 @@ export function PendingFilesField({
                             ? '3D CAD'
                             : '檔案'}
                     </span>
+                  )}
+                  {viewIndex >= 0 && (
+                    <button
+                      type="button"
+                      aria-label={`預覽 ${f.name}`}
+                      onClick={() => setOpened(viewIndex)}
+                      className="absolute inset-0 flex items-end"
+                    >
+                      <span className="w-full bg-td-ink/70 py-1 text-center font-medium text-white">預覽</span>
+                    </button>
                   )}
                 </div>
                 <div className="flex items-start justify-between gap-1 p-2">
@@ -196,6 +225,12 @@ export function PendingFilesField({
         單檔 ≤ {formatBytesLabel(BATCH_FILE_MAX_BYTES)}，最多 {maxFiles} 檔（合計 ≤{' '}
         {formatBytesLabel(BATCH_TOTAL_MAX_BYTES)}）
       </p>
+      {/* Outside the form element: Enter in the viewer's page box must not submit the form. */}
+      {opened !== null &&
+        createPortal(
+          <AttachmentViewer items={viewable} initialIndex={opened} open onClose={() => setOpened(null)} />,
+          document.body
+        )}
     </>
   );
 }

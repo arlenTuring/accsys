@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { canPreviewInBrowser } from '@/lib/attachments/policy';
+import { sniffAllowedType } from '@/lib/attachments/validate';
 
 export type ViewerItem = {
   id: string;
@@ -9,6 +11,8 @@ export type ViewerItem = {
   fileSizeBytes: number;
   /** Prefer controlled preview URL; download is optional. */
   previewUrl: string;
+  /** A file picked in a form and not uploaded yet: shown from the browser instead of previewUrl. */
+  file?: File;
   downloadUrl?: string;
   analysisSummary?: string | null;
   confirmationNote?: string | null;
@@ -23,6 +27,24 @@ type Props = {
 
 const SCAN_FAIL_HINT = '無法預覽：格式不支援、轉換未完成，或權限不足。';
 const LOAD_FAIL_HINT = '預覽載入失敗，請重試，或下載原檔查看。';
+
+/** Converted previews of picked files, so opening one again does not convert it again. */
+const convertedFiles = new WeakMap<File, Blob>();
+
+/** PDF and photos stay in the browser; Word, Excel and HEIC are converted by the server, which stores nothing. */
+async function openPickedFile(file: File): Promise<Response> {
+  const mime = sniffAllowedType(new Uint8Array(await file.arrayBuffer()));
+  if (mime && canPreviewInBrowser(mime)) return new Response(file, { headers: { 'Content-Type': mime } });
+  const done = convertedFiles.get(file);
+  if (done) return new Response(done);
+  const body = new FormData();
+  body.set('file', file);
+  const res = await fetch('/api/attachments/preview', { method: 'POST', body });
+  if (!res.ok) return res;
+  const blob = await res.blob();
+  convertedFiles.set(file, blob);
+  return new Response(blob);
+}
 
 /** Keeps a picture rotated around its top-left corner inside the scrollable area. */
 const ROTATION_SHIFT: Record<number, string> = {
@@ -79,7 +101,9 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
     setRotation(0);
 
     try {
-      const res = await fetch(item.previewUrl, { credentials: 'same-origin', cache: 'no-store' });
+      const res = item.file
+        ? await openPickedFile(item.file)
+        : await fetch(item.previewUrl, { credentials: 'same-origin', cache: 'no-store' });
       if (seq !== loadSeqRef.current) return;
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -167,7 +191,12 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
         };
       };
       if (cancelled) return;
-      const viewport = pdfPage.getViewport({ scale: scale * 1.2, rotation });
+      const full = pdfPage.getViewport({ scale: 1, rotation });
+      const areaWidth = (viewportAreaRef.current?.clientWidth ?? 0) - 32;
+      const fit = areaWidth > 0 ? Math.min(1.2, areaWidth / full.width) : 1.2;
+      // Browsers draw nothing on a canvas beyond about 16 million pixels or 16,000 per side.
+      const drawable = Math.min(Math.sqrt(16e6 / (full.width * full.height)), 16000 / Math.max(full.width, full.height));
+      const viewport = pdfPage.getViewport({ scale: Math.min(fit * scale, drawable), rotation });
       const canvas = canvasRef.current!;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
@@ -187,7 +216,7 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
       renderTaskRef.current?.cancel();
       renderTaskRef.current = null;
     };
-  }, [open, status, page, scale, rotation]);
+  }, [open, status, page, scale, rotation, fullscreen]);
 
   useEffect(() => {
     if (!open) return;
@@ -386,7 +415,7 @@ export function AttachmentViewer({ items, initialIndex = 0, open, onClose }: Pro
             src={imageUrl}
             alt={item.fileName}
             style={{ transform: `scale(${scale}) rotate(${rotation}deg)${ROTATION_SHIFT[rotation]}`, transformOrigin: 'top left' }}
-            className="max-w-none"
+            className="max-w-full"
           />
         )}
         {status === 'ready' && pageCount > 0 && <canvas ref={canvasRef} className="mx-auto bg-white shadow" />}
