@@ -9,7 +9,8 @@ server_tokens off;
 log_format accsys '$remote_addr - [$time_iso8601] "$request_method $uri $server_protocol" '
                   '$status $body_bytes_sent $request_time "$http_user_agent"';
 
-limit_req_zone $binary_remote_addr zone=accsys_auth:10m rate=30r/m;
+# The whole company shares one public IP: the limit must let everyone sign in at once.
+limit_req_zone $binary_remote_addr zone=accsys_auth:10m rate=120r/m;
 
 # Docker's DNS; re-resolved so a recreated app container is picked up.
 resolver 127.0.0.11 valid=10s ipv6=off;
@@ -71,7 +72,7 @@ server {
     proxy_max_temp_file_size 0;
 
     location /auth/ {
-        limit_req zone=accsys_auth burst=20 nodelay;
+        limit_req zone=accsys_auth burst=150 nodelay;
         limit_req_status 429;
         proxy_pass http://accsys_app;
     }

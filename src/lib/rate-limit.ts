@@ -4,8 +4,9 @@ import { getDb } from '@/lib/db';
 export type RateLimitRule = { limit: number; windowSeconds: number };
 
 export const RATE_LIMITS = {
-  loginStartPerIp: { limit: 30, windowSeconds: 600 },
-  loginCallbackPerIp: { limit: 30, windowSeconds: 600 },
+  /** The whole company signs in from one public IP: these must hold everyone at once. */
+  loginStartPerIp: { limit: 200, windowSeconds: 600 },
+  loginCallbackPerIp: { limit: 200, windowSeconds: 600 },
   qaLoginPerIp: { limit: 15, windowSeconds: 600 },
   /** SEC-07: Per-persona/account lockout (5 attempts per 15 min) regardless of IP rotation or missing proxy headers. */
   qaLoginPerAccount: { limit: 5, windowSeconds: 900 },
