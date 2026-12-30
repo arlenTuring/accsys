@@ -1,4 +1,5 @@
 import { ALL_PERMISSIONS, isPermission, isSystemRoleCode, type Permission } from '@/lib/authz/permissions';
+import { isClosable, withoutClosedPermissions } from '@/lib/authz/role-modules';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -12,6 +13,8 @@ export type AccessRoleInput = {
   name: string;
   description: string;
   permissions: Permission[];
+  /** Modules and pages the role may not open. */
+  closedFeatures: string[];
 };
 
 export function parseAccessRole(
@@ -57,10 +60,19 @@ export function parseAccessRole(
   if (permissions.some((p) => !(ALL_PERMISSIONS as string[]).includes(p))) {
     return { ok: false, error: '含有未知的權限項目' };
   }
-  // ISS-075: Custom / non-staff roles must select at least 1 permission.
-  if (!options?.allowEmptyPermissions && permissions.length === 0) {
+  const rawClosed = r.closedFeatures ?? [];
+  if (!Array.isArray(rawClosed) || rawClosed.length > 200 || !rawClosed.every(isClosable)) {
+    return { ok: false, error: '含有未知的模組或功能' };
+  }
+  const closedFeatures = [...new Set(rawClosed)].sort();
+  const granted = withoutClosedPermissions(permissions, closedFeatures);
+
+  // ISS-075: a custom role must differ from 一般員工: grant something, or close something.
+  // Built-in roles always need a permission (an empty 財會 falls back to its defaults).
+  const restricts = closedFeatures.length > 0 && !options?.isSystemRole;
+  if (!options?.allowEmptyPermissions && granted.length === 0 && !restricts) {
     return { ok: false, error: '請至少勾選一項權限' };
   }
 
-  return { ok: true, value: { code, name, description, permissions } };
+  return { ok: true, value: { code, name, description, permissions: granted, closedFeatures } };
 }

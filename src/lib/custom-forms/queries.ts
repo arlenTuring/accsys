@@ -595,6 +595,7 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
   if (!employee) return [];
   const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
   const { resolveFeatureFlagForFormKey } = await import('@/lib/feature-flags/definitions');
+  const { isFormClosed } = await import('@/lib/authz/role-modules');
   const [, , , , featureFlags, hasBudgetDispatch] = await Promise.all([
     ensureUnifiedExpenseClaimPublished(employee.id),
     ensureBudgetFormsPublished(employee.id),
@@ -632,6 +633,8 @@ export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
         r.key === STANDALONE_PAYMENT_KEY ? 'expense' : r.categoryKey
       );
       if (requiredFlag && !featureFlags[requiredFlag]) return false;
+      // 權限角色未開放的模組或表單
+      if (isFormClosed(employee.roleClosures ?? [], r.key, r.categoryKey)) return false;
       // 第二層：個人部門與職務角色權限
       const v = parseVisibility(r.visibility);
       return v.ok && canFile(v.value, { departmentId: employee.departmentId, jobRoles: roles });
@@ -1360,7 +1363,7 @@ export type SubmissionDetail = {
  * (`allowMultiple: true`) and prepayment order (`2.採購單[預付款] → 4.費用申請單 → 3.驗收單`).
  */
 async function followUpsOf(
-  employee: { id: string; departmentId: string },
+  employee: { id: string; departmentId: string; roleClosures?: string[][] },
   source: { id: string; key: string; caseId: string; sourceSubmissionId: string | null; schema: FormSchema; data: Record<string, unknown> }
 ): Promise<{ key: string; name: string; sourceId?: string }[]> {
   const db = getDb();
@@ -1438,8 +1441,10 @@ async function followUpsOf(
 
   if (candidates.length === 0) return [];
   const roles = await jobRolesOf(employee.id);
+  const { isFormClosed } = await import('@/lib/authz/role-modules');
   return candidates
     .filter((d) => {
+      if (isFormClosed(employee.roleClosures ?? [], d.key)) return false;
       const v = parseVisibility(d.visibility);
       return v.ok && canFile(v.value, { departmentId: employee.departmentId, jobRoles: roles });
     })

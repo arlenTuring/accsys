@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { isPathClosed } from '@/lib/authz/role-modules';
 import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getServerI18n } from '@/lib/i18n/server';
 import { TOOL_CATALOG } from './catalog';
@@ -32,9 +33,10 @@ function ToolCardIcon({ id }: { id: string }): ReactNode {
 
 export default async function ToolsHubPage() {
   await assertFeatureEnabledForPath('/tools');
-  if (!(await getCurrentEmployee())) redirect('/login?returnTo=/tools');
+  const employee = await getCurrentEmployee();
+  if (!employee) redirect('/login?returnTo=/tools');
   const { t } = await getServerI18n();
-  const activeTools = TOOL_CATALOG.filter((tool) => tool.status === 'ready');
+  const activeTools = TOOL_CATALOG.filter((tool) => tool.status === 'ready' && !isPathClosed(employee.roleClosures ?? [], tool.href));
 
   return (
     <div className="min-h-full">

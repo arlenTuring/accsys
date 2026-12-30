@@ -33,8 +33,8 @@ export async function POST(request: Request) {
     body = {};
   }
 
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const featureFlags = await getSystemFeatureFlags();
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
+  const featureFlags = await getMyFeatureFlags();
   const requiresFloating = body.source === 'floating';
   if (requiresFloating ? !featureFlags.global_floating_assistant : !featureFlags.ai_chat) {
     return new Response(

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import {
   getInventoryHandoverFormDetail,
@@ -16,6 +17,7 @@ export default async function MyAssetsManagementPage({
 }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect('/login');
+  await assertFeatureEnabledForPath('/assets/mine');
 
   const params = await searchParams;
   const rawScope = params.scope;

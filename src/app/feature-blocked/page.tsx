@@ -25,7 +25,7 @@ export default async function FeatureBlockedPage({
           此功能目前未開放存取
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-td-muted">
-          {from ? `「${from}」未啟用。` : '此功能未啟用。'}
+          {from ? `「${from}」` : '此功能'}未啟用，或未開放給您的權限角色。
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link href="/admin/feature-flags" className="btn-primary text-sm">

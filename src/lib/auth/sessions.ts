@@ -7,7 +7,7 @@ import {
 } from '@/lib/auth/config';
 import { isQaTestLoginEnabled } from '@/lib/auth/qa-test-login';
 import { hashToken, randomToken } from '@/lib/auth/tokens';
-import { permissionsForRoles } from '@/lib/authz/access';
+import { closuresForRoles, permissionsForRoles } from '@/lib/authz/access';
 import type { Permission } from '@/lib/authz/permissions';
 import { getDb, type Db } from '@/lib/db';
 import { appSessions, departments, employeeAccessRoles, employeeIdentities, employees } from '@/lib/db/schema';
@@ -30,6 +30,8 @@ export type SessionEmployee = {
   roles: string[];
   /** Union of capabilities across all assigned access roles, resolved on every session lookup. */
   permissions: Permission[];
+  /** Modules and pages each role closes (see lib/authz/role-modules). */
+  roleClosures: string[][];
   isGeneralManager: boolean;
   isChairman: boolean;
   sessionId: string;
@@ -236,7 +238,7 @@ export async function resolveSession(token: string | undefined | null): Promise<
     .from(employeeAccessRoles)
     .where(eq(employeeAccessRoles.employeeId, row.id));
   const roles = [...new Set([row.role, ...assignedRoleRows.map((r) => r.roleCode)].filter(Boolean))];
-  const permissions = await permissionsForRoles(roles);
+  const [permissions, roleClosures] = await Promise.all([permissionsForRoles(roles), closuresForRoles(roles)]);
   return {
     id: row.id,
     employeeCode: row.employeeCode,
@@ -249,6 +251,7 @@ export async function resolveSession(token: string | undefined | null): Promise<
     role: row.role,
     roles,
     permissions,
+    roleClosures,
     isGeneralManager: row.isGeneralManager,
     isChairman: row.isChairman,
     sessionId: row.sessionId,

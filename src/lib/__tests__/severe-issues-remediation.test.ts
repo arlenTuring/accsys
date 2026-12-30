@@ -48,6 +48,7 @@ function makeEmployee(overrides: Partial<SessionEmployee> = {}): SessionEmployee
     role: 'staff',
     roles: ['staff'],
     permissions: [],
+    roleClosures: [],
     isGeneralManager: false,
     isChairman: false,
     sessionId: 'sess-test-1',
@@ -525,6 +526,8 @@ describe('Round 2 Severe Issues Remediation — 11 Issues × 3 Scenarios (33 Sce
     });
 
     it('Scenario 3: 僅開啟 global_floating_assistant（ai_chat 關閉）時，checkAiAssistantFeatureEnabled 放行懸浮小幫手共用 Action', async () => {
+      const authMod = await import('@/lib/auth/current-employee');
+      vi.spyOn(authMod, 'getCurrentEmployee').mockResolvedValue(makeEmployee());
       const featureMod = await import('@/lib/feature-flags/service');
       vi.spyOn(featureMod, 'getSystemFeatureFlags').mockResolvedValue(
         makeFlags({ ai_chat: false, global_floating_assistant: true })

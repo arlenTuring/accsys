@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { getMyFeatureFlags } from '@/lib/feature-flags/my-flags';
 import { TrackpadZoomFrame } from '../trackpad-zoom-frame';
 
 export default async function FullPageFileViewerPage({
@@ -10,7 +10,7 @@ export default async function FullPageFileViewerPage({
 }) {
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     redirect('/login?returnTo=/tools/project-assistant');

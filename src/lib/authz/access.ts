@@ -1,6 +1,6 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { accessRolePermissions, accessRoles } from '@/lib/db/schema';
+import { accessRolePermissions, accessRoles, employeeAccessRoles, employees } from '@/lib/db/schema';
 import {
   ALL_PERMISSIONS,
   hasAnyPermission,
@@ -70,6 +70,29 @@ export async function permissionsForRoles(roleCodes: readonly string[]): Promise
   }
 
   return [...out];
+}
+
+/** What each active role closes. Admin never loses anything; 一般員工 is only the base when it is the sole role. */
+export async function closuresForRoles(roleCodes: readonly string[]): Promise<string[][]> {
+  if (roleCodes.includes('admin')) return [];
+  const others = roleCodes.filter((r) => r !== 'staff');
+  const codes = others.length > 0 ? others : [...roleCodes];
+  if (codes.length === 0) return [];
+  const rows = await getDb()
+    .select({ closed: accessRoles.closedFeatures })
+    .from(accessRoles)
+    .where(and(inArray(accessRoles.code, codes), eq(accessRoles.active, true)));
+  return rows.map((r) => r.closed);
+}
+
+/** The same for a known employee, for AI turns and scripts that run without a request session. */
+export async function closuresForEmployee(employeeId: string): Promise<string[][]> {
+  const db = getDb();
+  const [[employee], extra] = await Promise.all([
+    db.select({ role: employees.role }).from(employees).where(eq(employees.id, employeeId)).limit(1),
+    db.select({ code: employeeAccessRoles.roleCode }).from(employeeAccessRoles).where(eq(employeeAccessRoles.employeeId, employeeId)),
+  ]);
+  return employee ? closuresForRoles([...new Set([employee.role, ...extra.map((r) => r.code)])]) : [];
 }
 
 export async function permissionsForRole(roleCode: string): Promise<Permission[]> {

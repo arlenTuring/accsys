@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { ensureEmployeeBudgetTasksAndHistory } from '@/lib/budget-codes/seed-budget-demo';
 import { getCloneableSubmissionData, getNewFormContext } from '@/lib/custom-forms/queries';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { taipeiToday } from '@/lib/taipei-date';
 import { CustomForm } from '../../custom-form';
 
@@ -37,6 +38,7 @@ export default async function NewDesignerFormPage({
 
   const employee = await getCurrentEmployee();
   if (!employee) redirect(`/login?returnTo=/f/${encodeURIComponent(key)}/new`);
+  await assertFeatureEnabledForPath(`/f/${key}/new`);
   if (key === 'budget-request') {
     await ensureEmployeeBudgetTasksAndHistory(employee);
   }

@@ -27,8 +27,8 @@ export async function POST(request: Request) {
   }
 
   // ISS-093 (複查加固): 語音翻譯端點須依來源或 AI／專案助手旗標驗證授權，避免旗標關閉後仍呼叫 Vertex AI
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const flags = await getSystemFeatureFlags();
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
+  const flags = await getMyFeatureFlags();
   const source = body.source ?? request.headers.get('x-ai-source');
   const allowed =
     source === 'floating'

@@ -1,5 +1,6 @@
 import { desc, eq, inArray } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
+import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import { createAppDb } from '@/lib/db/app-client';
 import { getDb } from '@/lib/db';
 import {
@@ -347,6 +348,7 @@ export async function renderBudgetPlatformPage(rawTab: string = 'overview') {
   ) {
     redirect('/applications');
   }
+  await assertFeatureEnabledForPath(`/budget-codes/${rawTab}`);
 
   await ensureEmployeeBudgetTasksAndHistory({
     id: employee.id,

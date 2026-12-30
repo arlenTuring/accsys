@@ -1,3 +1,4 @@
+import { hasAnyPermission, type Permission } from '@/lib/authz/permissions';
 import { FORM_LABELS } from '@/lib/procurement/form-registry';
 
 // Single source for every "where do I file / find this form" entry point:
@@ -6,6 +7,8 @@ import { FORM_LABELS } from '@/lib/procurement/form-registry';
 /** `legacyType`: form_type of a hard-coded form a designer form may replace (migration batches). */
 export type FormEntry = { title: string; description: string; href: string; legacyType?: string };
 export type RecordLink = { label: string; href: string };
+/** Shown to holders of any listed permission; an empty list means 系統管理員 only. */
+export type ManagedLink = RecordLink & { permissions: readonly Permission[] };
 export type FormCategory = {
   id: string;
   title: string;
@@ -106,26 +109,43 @@ export const BUDGET_PLATFORM_SUB_LINKS: RecordLink[] = [
   { label: '預算分析', href: '/budget-codes/analysis' },
 ];
 
-export const FINANCE_LINKS: RecordLink[] = [
-  { label: '預算管理平台', href: '/budget-codes/projects' },
-  { label: '全公司財產清冊', href: '/assets' },
-  { label: '財產盤點', href: '/assets/inventory-forms' },
+export const FINANCE_LINKS: ManagedLink[] = [
+  { label: '預算管理平台', href: '/budget-codes/projects', permissions: ['finance.budget', 'master_data.manage'] },
+  { label: '全公司財產清冊', href: '/assets', permissions: ['finance.assets', 'finance.inventory'] },
+  { label: '財產盤點', href: '/assets/inventory-forms', permissions: ['finance.assets', 'finance.inventory'] },
 ];
 
-export const ADMIN_LINKS: RecordLink[] = [
-  { label: '簽核追蹤', href: '/case-tracking' },
-  { label: '功能授權', href: '/admin/feature-flags' },
-  { label: '公司資料', href: '/admin/company' },
-  { label: '帳號權限', href: '/admin/accounts' },
-  { label: '組織簽核', href: '/admin/org' },
-  { label: '表單設計', href: '/admin/form-builder' },
-  { label: '信箱設定', href: '/admin/email-settings' },
-  { label: '系統日誌', href: '/admin/system-logs' },
-  { label: '公告管理', href: '/admin/announcements' },
-  { label: '規章管理', href: '/admin/regulations' },
-  { label: '問卷管理', href: '/admin/surveys' },
-  { label: '操作教學', href: '/admin/guide' },
+/** 操作教學 for administrators opens with any of these (see lib/guide/resolve-role-tiers). */
+const ADMIN_GUIDE: readonly Permission[] = [
+  'org.manage',
+  'org.directory',
+  'org.access_roles',
+  'accounts.manage',
+  'forms.design',
+  'forms.delete',
+  'company.announcements',
+  'company.regulations',
+  'company.surveys',
+  'audit.read',
 ];
+
+export const ADMIN_LINKS: ManagedLink[] = [
+  { label: '簽核追蹤', href: '/case-tracking', permissions: ['finance.cases', 'forms.read_all'] },
+  { label: '功能授權', href: '/admin/feature-flags', permissions: [] },
+  { label: '公司資料', href: '/admin/company', permissions: ['master_data.manage'] },
+  { label: '帳號權限', href: '/admin/accounts', permissions: ['accounts.manage', 'org.access_roles'] },
+  { label: '組織簽核', href: '/admin/org', permissions: ['org.manage', 'org.directory'] },
+  { label: '表單設計', href: '/admin/form-builder', permissions: ['forms.design'] },
+  { label: '信箱設定', href: '/admin/email-settings', permissions: [] },
+  { label: '系統日誌', href: '/admin/system-logs', permissions: ['audit.read'] },
+  { label: '公告管理', href: '/admin/announcements', permissions: ['company.announcements'] },
+  { label: '規章管理', href: '/admin/regulations', permissions: ['company.regulations', 'company.announcements'] },
+  { label: '問卷管理', href: '/admin/surveys', permissions: ['company.surveys'] },
+  { label: '操作教學', href: '/admin/guide', permissions: ADMIN_GUIDE },
+];
+
+export const linksFor = (links: ManagedLink[], who: { role: string; roles?: readonly string[]; permissions: readonly string[] }): ManagedLink[] =>
+  who.role === 'admin' || who.roles?.includes('admin') ? links : links.filter((l) => hasAnyPermission(who.permissions, l.permissions));
 
 /** Company-wide info links every employee can open (read / respond). */
 export const COMPANY_INFO_LINKS: RecordLink[] = [

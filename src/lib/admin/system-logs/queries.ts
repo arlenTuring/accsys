@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { sanitizeAttemptedQaAccount } from '@/lib/auth/qa-test-login';
 import { PERMISSIONS, type Permission } from '@/lib/authz/permissions';
+import { closedLabel } from '@/lib/authz/role-modules';
 import { getDb } from '@/lib/db';
 import { getRegulationCategoryMeta } from '@/lib/regulations/seed-data';
 import {
@@ -437,6 +438,8 @@ type RawPermissionAuditRow = {
   target_role_name: string | null;
 };
 
+const closedOf = (d: Record<string, unknown> | null): string[] => (Array.isArray(d?.closedFeatures) ? (d.closedFeatures as string[]) : []);
+
 function summarizePermissionChange(
   row: RawPermissionAuditRow,
   roleNameByCode: Map<string, string>
@@ -564,9 +567,9 @@ function summarizePermissionChange(
         targetCode: roleCode || null,
         targetDepartment: '權限角色定義',
         summary:
-          perms.length > 0
+          (perms.length > 0
             ? `建立角色並授予 ${perms.length} 項權限：${perms.join('、')}`
-            : '建立角色（無額外權限）',
+            : '建立角色（無額外權限）') + (closedOf(d).length > 0 ? `；關閉功能：${closedOf(d).map((k) => closedLabel(k)).join('、')}` : ''),
       };
     }
 
@@ -579,7 +582,11 @@ function summarizePermissionChange(
         : [];
       const added = afterPerms.filter((p) => !beforePerms.includes(p)).map(permissionLabel);
       const removed = beforePerms.filter((p) => !afterPerms.includes(p)).map(permissionLabel);
+      const shut = closedOf(afterObj).filter((k) => !closedOf(beforeObj).includes(k)).map((k) => closedLabel(k));
+      const reopened = closedOf(beforeObj).filter((k) => !closedOf(afterObj).includes(k)).map((k) => closedLabel(k));
       const parts: string[] = [];
+      if (reopened.length > 0) parts.push(`＋開放功能：${reopened.join('、')}`);
+      if (shut.length > 0) parts.push(`－關閉功能：${shut.join('、')}`);
       if (added.length > 0) parts.push(`＋新增權限：${added.join('、')}`);
       if (removed.length > 0) parts.push(`－移除權限：${removed.join('、')}`);
       if (parts.length === 0) {

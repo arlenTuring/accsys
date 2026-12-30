@@ -35,8 +35,8 @@ export async function POST(request: Request) {
   }
 
   // ISS-093 (複查加固): 語音朗讀合成端點須檢查 AI／懸浮小幫手／專案助手授權開關
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const flags = await getSystemFeatureFlags();
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
+  const flags = await getMyFeatureFlags();
   const source = body.source ?? request.headers.get('x-ai-source');
   const allowed =
     source === 'floating'

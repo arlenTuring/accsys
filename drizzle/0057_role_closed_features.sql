@@ -1,0 +1,1 @@
+ALTER TABLE "access_roles" ADD COLUMN "closed_features" text[] DEFAULT '{}'::text[] NOT NULL;

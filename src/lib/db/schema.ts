@@ -101,6 +101,8 @@ export const accessRoles = pgTable(
     description: text('description').notNull().default(''),
     isSystem: boolean('is_system').notNull().default(false),
     active: boolean('active').notNull().default(true),
+    /** Modules and pages this role may not open (see lib/authz/role-modules). */
+    closedFeatures: text('closed_features').array().notNull().default(sql`'{}'::text[]`),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

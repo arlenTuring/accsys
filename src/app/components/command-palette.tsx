@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { IconClose, IconSearch } from '@/app/components/ui-icons';
+import type { SidebarEmployeeProfile } from '@/lib/auth/sidebar-profile';
+import { isPathClosed } from '@/lib/authz/role-modules';
 import type { FeatureFlagMap } from '@/lib/feature-flags/definitions';
 import {
   ADMIN_LINKS,
   BUDGET_PLATFORM_SUB_LINKS,
   COMPANY_INFO_LINKS,
   FINANCE_LINKS,
+  linksFor,
   type FormCategory,
 } from '@/lib/forms/catalog';
 import { useI18n } from '@/lib/i18n/context';
@@ -18,6 +21,7 @@ export type CommandPaletteProps = {
   onClose: () => void;
   categories: FormCategory[];
   featureFlags: FeatureFlagMap;
+  profile: Pick<SidebarEmployeeProfile, 'role' | 'roles' | 'permissions' | 'roleClosures'>;
   showFinance: boolean;
   showAdmin: boolean;
 };
@@ -37,6 +41,7 @@ export function CommandPalette({
   onClose,
   categories,
   featureFlags,
+  profile,
   showFinance,
   showAdmin,
 }: CommandPaletteProps) {
@@ -232,7 +237,7 @@ export function CommandPalette({
         }
       }
       if (featureFlags.asset_management_module) {
-        for (const link of FINANCE_LINKS.filter((l) => l.label !== '預算管理平台')) {
+        for (const link of linksFor(FINANCE_LINKS, profile).filter((l) => l.label !== '預算管理平台')) {
           list.push({
             id: `fin-${link.href}`,
             group: financeGroup,
@@ -247,7 +252,7 @@ export function CommandPalette({
 
     if (showAdmin) {
       const adminGroup = tr('系統管理設定');
-      for (const link of ADMIN_LINKS) {
+      for (const link of linksFor(ADMIN_LINKS, profile)) {
         if (
           !featureFlags.company_info_hub &&
           (link.href === '/admin/announcements' ||
@@ -267,8 +272,8 @@ export function CommandPalette({
       }
     }
 
-    return list;
-  }, [categories, featureFlags, showAdmin, showFinance, tr]);
+    return list.filter((item) => !isPathClosed(profile.roleClosures, item.href));
+  }, [categories, featureFlags, profile, showAdmin, showFinance, tr]);
 
   const filteredItems = useMemo<CommandItem[]>(() => {
     const trimmed = query.trim();
@@ -306,7 +311,7 @@ export function CommandPalette({
       });
     }
 
-    if (showAdmin) {
+    if (linksFor(ADMIN_LINKS, profile).some((l) => l.href === '/case-tracking')) {
       dynamicActions.push({
         id: `dyn-case-tracking-${trimmed}`,
         group: quickGroup,
@@ -319,7 +324,7 @@ export function CommandPalette({
     }
 
     return [...matched, ...dynamicActions];
-  }, [featureFlags.procurement_module, query, showAdmin, staticItems, tr]);
+  }, [featureFlags.procurement_module, profile, query, staticItems, tr]);
 
   useEffect(() => {
     if (!open) return;

@@ -1,7 +1,7 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { ALL_PERMISSIONS, type Permission } from '@/lib/authz/permissions';
 import { getDb } from '@/lib/db';
-import { accessRolePermissions, accessRoles } from '@/lib/db/schema';
+import { accessRolePermissions, accessRoles, formCategories, formDefinitions } from '@/lib/db/schema';
 
 export type AccessRoleListItem = {
   id: string;
@@ -12,6 +12,7 @@ export type AccessRoleListItem = {
   active: boolean;
   version: number;
   permissions: Permission[];
+  closedFeatures: string[];
   memberCount: number;
 };
 
@@ -26,6 +27,7 @@ export async function listAccessRoles(): Promise<AccessRoleListItem[]> {
       isSystem: accessRoles.isSystem,
       active: accessRoles.active,
       version: accessRoles.version,
+      closedFeatures: accessRoles.closedFeatures,
     })
     .from(accessRoles)
     .orderBy(asc(accessRoles.isSystem), asc(accessRoles.code));
@@ -58,6 +60,17 @@ export async function listAccessRoles(): Promise<AccessRoleListItem[]> {
     permissions: r.code === 'admin' ? [...ALL_PERMISSIONS] : (byRole.get(r.id) ?? []),
     memberCount: memberOf.get(r.code) ?? 0,
   }));
+}
+
+/** Published forms a role can open or close (budget task forms belong to 年度預算表填報). */
+export async function listRoleForms(): Promise<{ key: string; name: string; categoryKey: string }[]> {
+  const rows = await getDb()
+    .select({ key: formDefinitions.key, name: formDefinitions.name, categoryKey: formCategories.key })
+    .from(formDefinitions)
+    .innerJoin(formCategories, eq(formCategories.id, formDefinitions.categoryId))
+    .where(and(eq(formDefinitions.status, 'published'), eq(formCategories.active, true)))
+    .orderBy(asc(formCategories.sortOrder), asc(formDefinitions.sortOrder), asc(formDefinitions.name));
+  return rows.filter((f) => f.key !== 'budget-request' && f.key !== 'budget-change');
 }
 
 /** Active roles for the accounts role picker. */

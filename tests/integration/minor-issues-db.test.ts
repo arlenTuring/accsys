@@ -211,6 +211,7 @@ describe('Minor issues remediation & re-audit — PostgreSQL 16 integration asse
         role: 'staff',
         roles: ['staff'],
         permissions: [],
+        roleClosures: [],
         isGeneralManager: false,
         isChairman: false,
         sessionId: 'test-sess-0017',

@@ -71,6 +71,7 @@ async function main() {
     departmentName: dept?.name ?? '',
     role: emp.role,
     permissions: [] as never[],
+    roleClosures: [],
     isGeneralManager: Boolean(emp.isGeneralManager),
     isChairman: Boolean(emp.isChairman),
     roles: [emp.role],

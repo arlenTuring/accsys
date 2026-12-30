@@ -27,6 +27,7 @@ import {
   FINANCE_NAV_PERMISSIONS,
   hasAnyPermission,
 } from '@/lib/authz/permissions';
+import { applyClosures, isPathClosed } from '@/lib/authz/role-modules';
 import type { MyTaskCounts } from '@/lib/approvals/pending-count';
 import { DEV_PERSONAS, isDevLoginEnabled } from '@/lib/auth/dev-personas';
 import type { SidebarEmployeeProfile } from '@/lib/auth/sidebar-profile';
@@ -44,6 +45,7 @@ import {
   isNewFormPage,
   isRecordPage,
   isUnder,
+  linksFor,
   type FormCategory,
   type RecordLink,
 } from '@/lib/forms/catalog';
@@ -287,6 +289,7 @@ function EmployeeAccountPopover({
                 <span className="text-xs font-semibold text-td-blue-dark">
                   {t.shell.account.custodyAssetsTitle} ({profile.custodyAssets.length})
                 </span>
+                {!isPathClosed(profile.roleClosures, '/asset-transfers/new') && (
                 <Link
                   href="/asset-transfers/new"
                   onClick={() => setOpen(false)}
@@ -294,6 +297,7 @@ function EmployeeAccountPopover({
                 >
                   + {tr('資產異動申請單')}
                 </Link>
+                )}
               </div>
 
               {profile.custodyAssets.length === 0 ? (
@@ -357,7 +361,7 @@ function EmployeeAccountPopover({
 
           {/* Footer: Logout */}
           <div className="flex items-center justify-between border-t border-td-line bg-white px-4 py-2.5">
-            {featureFlags.asset_management_module ? (
+            {featureFlags.asset_management_module && !isPathClosed(profile.roleClosures, '/assets/mine') ? (
               <Link
                 href="/assets/mine"
                 onClick={() => setOpen(false)}
@@ -417,7 +421,17 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const flags = featureFlags ?? DEFAULT_FEATURE_FLAGS;
+  const systemFlags = featureFlags ?? DEFAULT_FEATURE_FLAGS;
+  const closures = profile.roleClosures;
+  const flags = applyClosures(systemFlags, closures);
+  const isOpen = (l: { href: string }) => !isPathClosed(closures, l.href);
+  const adminLinks = linksFor(ADMIN_LINKS, profile);
+  const budgetLinks = BUDGET_PLATFORM_SUB_LINKS.filter(isOpen);
+  const financeLinks = linksFor(FINANCE_LINKS, profile).filter((l) =>
+    l.label === '預算管理平台' ? flags.budget_management_platform && budgetLinks.length > 0 : flags.asset_management_module
+  );
+  const companyLinks = flags.company_info_hub ? COMPANY_INFO_LINKS.filter(isOpen) : [];
+  const homeHref = companyLinks[0]?.href ?? '/applications';
 
   const rawCounts = taskCounts ?? {
     approvalsAndReturned: pendingApprovalCount,
@@ -451,10 +465,8 @@ export function AppShell({
       effectivePendingSurveys,
   };
 
-  const showFinance =
-    hasAnyPermission(profile.permissions, FINANCE_NAV_PERMISSIONS) &&
-    (flags.budget_management_platform || flags.asset_management_module);
-  const showAdmin = hasAnyPermission(profile.permissions, ADMIN_NAV_PERMISSIONS);
+  const showFinance = hasAnyPermission(profile.permissions, FINANCE_NAV_PERMISSIONS) && financeLinks.length > 0;
+  const showAdmin = hasAnyPermission(profile.permissions, ADMIN_NAV_PERMISSIONS) && adminLinks.length > 0;
 
   const requiredFlag = resolveFeatureFlagForPath(pathname);
   const allFormsDisabledOnFormsHub =
@@ -463,8 +475,9 @@ export function AppShell({
     !flags.expense_claim_module &&
     !flags.seal_request_module &&
     !flags.asset_management_module;
+  const closedForRole = isPathClosed(closures, pathname);
   const blockedDef =
-    requiredFlag && !flags[requiredFlag]
+    requiredFlag && (!systemFlags[requiredFlag] || closedForRole)
       ? getFeatureDefinition(requiredFlag)
       : allFormsDisabledOnFormsHub
         ? getFeatureDefinition('procurement_module')
@@ -487,10 +500,12 @@ export function AppShell({
           <code className="rounded bg-td-line px-1.5 py-0.5 font-mono text-xs text-td-blue-dark">
             {pathname}
           </code>
-          ）在目前系統授權或功能開關中為關閉狀態。
+          {closedForRole
+            ? '）未開放給您的權限角色，如需使用請洽系統管理員。'
+            : '）在目前系統授權或功能開關中為關閉狀態。'}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-          {showAdmin && (
+          {profile.role === 'admin' && (
             <Link href="/admin/feature-flags" className="btn-primary text-xs">
               <IconKey className="h-3.5 w-3.5" />
               前往功能授權設定
@@ -555,14 +570,14 @@ export function AppShell({
       key: 'finance',
       label: tr('財會管理'),
       shortLabel: locale === 'en' ? 'Finance' : locale === 'ja' ? '財務' : '財會管理',
-      href: flags.budget_management_platform ? '/budget-codes/projects' : '/assets',
+      href: financeLinks[0]?.label === '預算管理平台' ? budgetLinks[0].href : (financeLinks[0]?.href ?? '/assets'),
       visible: showFinance,
     },
     {
       key: 'admin',
       label: tr('系統管理'),
       shortLabel: locale === 'en' ? 'Admin' : locale === 'ja' ? '管理' : '系統管理',
-      href: '/admin/company',
+      href: adminLinks.find((l) => l.href === '/admin/company')?.href ?? adminLinks[0]?.href ?? '/admin/company',
       visible: showAdmin,
     },
     {
@@ -622,7 +637,7 @@ export function AppShell({
                 <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                   {tr('互動填報與個人管理')}
                 </p>
-                {flags.budget_management_platform && (
+                {flags.budget_management_platform && isOpen({ href: '/my-tasks/budget' }) && (
                   <SecondaryNavLink
                     href="/my-tasks/budget"
                     label={tr('年度預算表填報')}
@@ -635,7 +650,7 @@ export function AppShell({
                     }
                   />
                 )}
-                {flags.asset_management_module && (
+                {flags.asset_management_module && isOpen({ href: '/assets/mine' }) && (
                   <SecondaryNavLink
                     href="/assets/mine"
                     label={tr('我的資產管理')}
@@ -706,7 +721,7 @@ export function AppShell({
             <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('公司資訊')}
             </p>
-            {COMPANY_INFO_LINKS.map((l) => (
+            {companyLinks.map((l) => (
               <SecondaryNavLink
                 key={l.href}
                 href={l.href}
@@ -723,10 +738,7 @@ export function AppShell({
             <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('全公司財會與資產')}
             </p>
-            {FINANCE_LINKS.filter((l) => {
-              if (l.label === '預算管理平台') return flags.budget_management_platform;
-              return flags.asset_management_module;
-            }).map((l) => {
+            {financeLinks.map((l) => {
               if (l.label === '預算管理平台') {
                 const isBudgetActive = isUnder(pathname, '/budget-codes');
                 return (
@@ -757,7 +769,7 @@ export function AppShell({
 
                     {budgetMenuOpen && (
                       <div className="ml-2.5 space-y-0.5 border-l border-td-border pl-2">
-                        {BUDGET_PLATFORM_SUB_LINKS.map((sub) => {
+                        {budgetLinks.map((sub) => {
                           const isSubActive =
                             sub.href === '/budget-codes/projects'
                               ? pathname === '/budget-codes' ||
@@ -812,7 +824,7 @@ export function AppShell({
             <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('系統管理設定')}
             </p>
-            {ADMIN_LINKS.filter((l) => {
+            {adminLinks.filter((l) => {
               if (
                 !flags.company_info_hub &&
                 (l.href === '/admin/announcements' ||
@@ -839,7 +851,7 @@ export function AppShell({
             <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
               {tr('實用工具箱')}
             </p>
-            {TOOL_SUB_LINKS.map((l) => (
+            {TOOL_SUB_LINKS.filter(isOpen).map((l) => (
               <SecondaryNavLink
                 key={l.href}
                 href={l.href}
@@ -865,7 +877,7 @@ export function AppShell({
       >
         <div className="hidden w-full flex-col items-center gap-2.5 px-1.5 md:flex">
           <Link
-            href={flags.company_info_hub ? '/announcements' : '/applications'}
+            href={homeHref}
             onClick={() => setSecondaryCollapsed(false)}
             title={flags.company_info_hub ? t.shell.companyInfoTooltip : 'ACCSYS'}
             aria-current={activeSection === 'company' && flags.company_info_hub ? 'page' : undefined}
@@ -1029,7 +1041,7 @@ export function AppShell({
               <IconMenu className="h-4 w-4" />
             </button>
             <Link
-              href={flags.company_info_hub ? '/announcements' : '/applications'}
+              href={homeHref}
               aria-label="ACCSYS"
               className="flex items-center gap-1.5"
             >
@@ -1338,6 +1350,7 @@ export function AppShell({
         onClose={() => setCommandOpen(false)}
         categories={categories}
         featureFlags={flags}
+        profile={profile}
         showFinance={showFinance}
         showAdmin={showAdmin}
       />

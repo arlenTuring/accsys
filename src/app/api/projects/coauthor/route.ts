@@ -3064,17 +3064,17 @@ async function buildSmartProjectCoAuthorResponse(
 
 export async function POST(request: NextRequest) {
   const correlationId = crypto.randomUUID();
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { error: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }
@@ -4064,17 +4064,17 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { error: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }
@@ -4115,10 +4115,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -4190,10 +4190,10 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -4201,7 +4201,7 @@ export async function PUT(request: NextRequest) {
   // ISS-052: PUT 與 POST／PATCH 一致，關閉專案助手時一律攔截
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { error: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }

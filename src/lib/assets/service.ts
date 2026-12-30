@@ -52,14 +52,15 @@ export type UpsertAssetResult = { ok: true; assetId: string; created: boolean } 
 
 export function canMaintainRegister(actor: RegisterActor): boolean {
   if (!actor) return false;
-  if (actor.role === 'finance' || actor.role === 'admin') return true;
+  if (actor.role === 'admin') return true;
+  // The role's own ticks decide; the role name only stands in where no permissions were loaded.
   if (actor.permissions) {
     return (
       actor.permissions.includes('finance.assets') ||
       actor.permissions.includes('finance.inventory')
     );
   }
-  return false;
+  return actor.role === 'finance';
 }
 
 export function canActAsPropertyInspector(actor: RegisterActor): boolean {

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { getMyFeatureFlags } from '@/lib/feature-flags/my-flags';
 import {
   filterYearGroupsForViewer,
   HISTORICAL_YEAR_GROUPS,
@@ -12,7 +12,7 @@ import { ProjectAssistantClient } from './project-assistant-client';
 export default async function ProjectAssistantPage() {
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
 
   if (!employee) {

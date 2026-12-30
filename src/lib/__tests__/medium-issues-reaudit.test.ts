@@ -61,6 +61,7 @@ function makeCurrentEmployee(overrides: Partial<CurrentEmployee> = {}): CurrentE
     role: 'staff',
     roles: ['staff'],
     permissions: [],
+    roleClosures: [],
     isGeneralManager: false,
     isChairman: false,
     sessionId: 'sess-reaudit-1',

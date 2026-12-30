@@ -46,6 +46,7 @@ function makeEmployee(overrides: Partial<SessionEmployee> = {}): SessionEmployee
     role: 'admin',
     roles: ['admin'],
     permissions: ['finance.budget', 'master_data.manage', 'forms.design', 'org.manage'],
+    roleClosures: [],
     isGeneralManager: false,
     isChairman: false,
     sessionId: 'sess-reaudit-1',

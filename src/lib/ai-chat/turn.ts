@@ -219,8 +219,8 @@ export async function runAssistantTurn(
   /** Set once the person's message is stored, so a failure can be recorded next to it. */
   let storedTurn: { conversationId: string; replayed: boolean } | null = null;
   try {
-    const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-    const featureFlags = await getSystemFeatureFlags();
+    const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
+    const featureFlags = await getMyFeatureFlags(employee);
     // ISS-051: 依入口獨立檢查；source=floating 需 global_floating_assistant，其餘需 ai_chat
     const entrySource =
       typeof (input as { source?: string }).source === 'string'
@@ -233,7 +233,7 @@ export async function runAssistantTurn(
         return {
           ok: false,
           error:
-            '「AI 助手」模組目前於全公司系統授權中為未開放／已關閉狀態，包含系統管理員在內全體人員皆無法使用。',
+            '「AI 助手」目前未開放：全公司已關閉此模組，或您的權限角色未開放。',
         };
       }
       if (requiresFloating && !featureFlags.global_floating_assistant) {

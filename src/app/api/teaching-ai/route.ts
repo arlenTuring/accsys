@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getVertexAccessToken } from '@/lib/ai-chat/auth';
 import { requireAiChatConfig } from '@/lib/ai-chat/config';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { getMyFeatureFlags } from '@/lib/feature-flags/my-flags';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ async function authorizeTeachingAiRequest(): Promise<
     };
   }
 
-  const flags = await getSystemFeatureFlags();
+  const flags = await getMyFeatureFlags();
   if (!flags.ai_chat) {
     return {
       ok: false,

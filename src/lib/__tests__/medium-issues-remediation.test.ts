@@ -56,6 +56,7 @@ function makeCurrentEmployee(overrides: Partial<CurrentEmployee> = {}): CurrentE
     role: 'staff',
     roles: ['staff'],
     permissions: [],
+    roleClosures: [],
     isGeneralManager: false,
     isChairman: false,
     sessionId: 'sess-medium-test-1',
@@ -311,6 +312,7 @@ describe('Round 2 Medium Issues Remediation — 13 Issues × 3 Scenarios (39 Sce
           name: '一般員工',
           description: '基準角色',
           permissions: [],
+          closedFeatures: [],
         },
       });
 
@@ -330,6 +332,7 @@ describe('Round 2 Medium Issues Remediation — 13 Issues × 3 Scenarios (39 Sce
           name: '專案稽核員',
           description: '檢視稽核紀錄',
           permissions: ['audit.read', 'assets.company_view'],
+          closedFeatures: [],
         },
       });
     });

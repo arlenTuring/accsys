@@ -30,6 +30,7 @@ function makeAdminEmployee(loginMinutesAgo: number): SessionEmployee {
     role: 'admin',
     roles: ['admin'],
     permissions: ['audit.read', 'master_data.manage', 'accounts.manage', 'org.access_roles'],
+    roleClosures: [],
     isGeneralManager: false,
     isChairman: false,
     sessionId: '99999999-9999-4999-8999-999999999999',

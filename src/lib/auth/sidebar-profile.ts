@@ -32,6 +32,7 @@ export type SidebarEmployeeProfile = {
   role: string;
   roles: string[];
   permissions: CurrentEmployee['permissions'];
+  roleClosures: CurrentEmployee['roleClosures'];
   isGeneralManager: boolean;
   isChairman: boolean;
   custodyAssets: SidebarCustodyAsset[];
@@ -108,6 +109,7 @@ export async function getSidebarEmployeeProfile(
     role: employee.role,
     roles: employee.roles ?? [employee.role],
     permissions: employee.permissions,
+    roleClosures: employee.roleClosures ?? [],
     isGeneralManager: employee.isGeneralManager,
     isChairman: employee.isChairman,
     custodyAssets: assetRows.map((a) => ({

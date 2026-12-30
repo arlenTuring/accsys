@@ -1090,11 +1090,11 @@ export async function executeAiChatTool(
     };
   }
 
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const { getFeatureDefinition, resolveFeatureFlagForFormKey } = await import(
     '@/lib/feature-flags/definitions'
   );
-  const featureFlags = await getSystemFeatureFlags();
+  const featureFlags = await getMyFeatureFlags(employee);
 
   const TOOL_MODULE_FLAG: Partial<
     Record<string, import('@/lib/feature-flags/definitions').FeatureFlagKey>
@@ -1142,7 +1142,7 @@ export async function executeAiChatTool(
       label,
       response: {
         error: 'module_unlicensed_or_disabled',
-        message: `「${def?.title ?? requiredToolFlag}」目前於全公司系統授權中為未開放／已關閉狀態，全體人員（含系統管理員）皆無法使用此功能模組。`,
+        message: `「${def?.title ?? requiredToolFlag}」目前未開放：全公司已關閉此模組，或這位使用者的權限角色未開放。`,
       },
     };
   }

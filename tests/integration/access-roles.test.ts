@@ -72,4 +72,36 @@ describe('access roles (/admin/accounts/roles)', () => {
     const [adminRole] = await sql`select id, version from access_roles where code = 'admin'`;
     expect(await saveAccessRole(admin(), adminRole.id, { name: '系統管理員', permissions: [] }, adminRole.version)).toMatchObject({ ok: false, code: 'validation' });
   });
+
+  it('stores what a role closes and applies it across the roles a person holds', async () => {
+    const { saveAccessRole } = await service();
+    const { closuresForRoles } = await import('@/lib/authz/access');
+    const code = `${tag}_narrow`;
+
+    expect(await saveAccessRole(admin(), null, { code, name: '限縮', permissions: [], closedFeatures: ['nope'] })).toMatchObject({ ok: false, code: 'validation' });
+    expect(await saveAccessRole(admin(), null, { code, name: '限縮', permissions: [], closedFeatures: [] })).toMatchObject({ ok: false, code: 'validation' });
+
+    // Closing 用印申請 drops 用印執行 even when the browser still sends it.
+    const created = ok(
+      await saveAccessRole(admin(), null, {
+        code,
+        name: '限縮',
+        permissions: ['seals.execute', 'audit.read'],
+        closedFeatures: ['seal_request_module', '/surveys'],
+      })
+    );
+    const perms = await sql`select permission from access_role_permissions where role_id = ${created.id}`;
+    expect(perms.map((p) => p.permission)).toEqual(['audit.read']);
+    expect(await closuresForRoles([code])).toEqual([['/surveys', 'seal_request_module']]);
+    // 一般員工 is only the base: it does not reopen what the other role closes.
+    expect(await closuresForRoles(['staff', code])).toEqual([['/surveys', 'seal_request_module']]);
+    expect(await closuresForRoles(['admin', code])).toEqual([]);
+    expect(await closuresForRoles(['finance', code])).toHaveLength(2);
+
+    const [log] = await sql`select details from audit_events where entity_id = ${created.id} and action = 'access_role.created'`;
+    expect(log.details).toMatchObject({ closedFeatures: ['/surveys', 'seal_request_module'] });
+
+    ok(await saveAccessRole(admin(), created.id, { name: '限縮', permissions: ['audit.read'], closedFeatures: [] }, 1));
+    expect(await closuresForRoles([code])).toEqual([[]]);
+  });
 });

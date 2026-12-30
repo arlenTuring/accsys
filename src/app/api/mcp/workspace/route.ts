@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
-import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { getMyFeatureFlags } from '@/lib/feature-flags/my-flags';
 import { getCandidateDriveWriteTokens } from '@/lib/projects/drive-doc-writer';
 import {
   docsMcpBuildClickableToc,
@@ -33,14 +33,14 @@ interface JsonRpcRequest {
 export async function GET() {
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee().catch(() => null),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { error: 'feature_disabled', message: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { error: 'feature_disabled', message: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }
@@ -57,7 +57,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee().catch(() => null),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json(

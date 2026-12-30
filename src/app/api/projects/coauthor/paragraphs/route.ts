@@ -11,10 +11,10 @@ import { getCandidateDriveWriteTokens } from '@/lib/projects/drive-doc-writer';
  * the server.
  */
 export async function GET(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   if (!featureFlags.project_assistant) {

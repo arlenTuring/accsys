@@ -5,7 +5,7 @@ import {
   sendLiveSessionInput,
   type LiveSessionInputPayload,
 } from '@/lib/ai-chat/live-bidi';
-import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { getMyFeatureFlags } from '@/lib/feature-flags/my-flags';
 import { hitRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
 
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ ok: false, error: 'unauthenticated' }, { status: 401 });

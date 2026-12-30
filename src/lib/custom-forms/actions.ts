@@ -8,6 +8,7 @@ import * as service from '@/lib/custom-forms/service';
 import {
   checkFeatureEnabledForCustomSubmission,
   checkFeatureEnabledForFormKey,
+  checkFormFilable,
 } from '@/lib/feature-flags/assert-path';
 import { attachmentCount, readSealRequest, scannerReady, storeSealFiles } from '@/lib/seal-requests/submission';
 import { fail, type ActionResult, type Failure } from '@/lib/workflow/tx';
@@ -35,7 +36,7 @@ async function checkFiles(files: { name: string; bytes: Uint8Array }[], existing
 }
 
 export async function submitCustomForm(key: string, formData: FormData): Promise<SubmitResult> {
-  const gate = await checkFeatureEnabledForFormKey(key);
+  const gate = await checkFormFilable(key);
   if (!gate.ok) return fail('forbidden', gate.error);
   const actor = await getCurrentEmployee();
   if (!actor) return fail('unauthenticated', '找不到您的員工資料，請聯絡系統管理員');

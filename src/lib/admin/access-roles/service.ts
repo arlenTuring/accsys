@@ -97,10 +97,10 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
       if (clash) abort('conflict', '此代號已被使用，請換一個');
       const [row] = await tx
         .insert(accessRoles)
-        .values({ code: input.code, name: input.name, description: input.description, isSystem: false, active: true })
+        .values({ code: input.code, name: input.name, description: input.description, closedFeatures: input.closedFeatures, isSystem: false, active: true })
         .returning({ id: accessRoles.id, code: accessRoles.code });
       await replacePermissions(tx, row.id, input.permissions);
-      await audit(tx, actorId, 'access_role.created', row.id, { code: row.code, name: input.name, permissions: input.permissions });
+      await audit(tx, actorId, 'access_role.created', row.id, { code: row.code, name: input.name, permissions: input.permissions, closedFeatures: input.closedFeatures });
       await notifyActiveAdminsOfSecurityEvent(tx, {
         category: 'role_change',
         entityId: row.id,
@@ -125,6 +125,7 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
       .set({
         name: input.name,
         description: input.description,
+        closedFeatures: input.closedFeatures,
         updatedAt: sql`now()`,
         version: sql`${accessRoles.version} + 1`,
       })
@@ -132,8 +133,8 @@ export function saveAccessRole(actor: AccessRoleActor, id: unknown, raw: unknown
     await replacePermissions(tx, row.id, permissions);
     await audit(tx, actorId, 'access_role.updated', row.id, {
       code: row.code,
-      before: { name: row.name, description: row.description, permissions: before.map((p) => p.permission) },
-      after: { name: input.name, description: input.description, permissions },
+      before: { name: row.name, description: row.description, permissions: before.map((p) => p.permission), closedFeatures: row.closedFeatures },
+      after: { name: input.name, description: input.description, permissions, closedFeatures: input.closedFeatures },
     });
     await notifyActiveAdminsOfSecurityEvent(tx, {
       category: 'role_change',

@@ -1,65 +1,175 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { confirmDialog } from '@/app/components/dialog';
 import { saveAccessRoleAction, setAccessRoleActiveAction } from '@/lib/admin/access-roles/actions';
 import type { AccessRoleListItem } from '@/lib/admin/access-roles/queries';
-import { permissionsByGroup, type Permission } from '@/lib/authz/permissions';
+import { PERMISSIONS, permissionsByGroup, type Permission } from '@/lib/authz/permissions';
+import { ROLE_MODULES, closedLabel, formPath, isModulePermission, withoutClosedPermissions } from '@/lib/authz/role-modules';
+import { getFeatureDefinition, resolveFeatureFlagForFormKey, type FeatureFlagMap } from '@/lib/feature-flags/definitions';
 import { ActionMessage, dangerBtn, smallBtn, smallInput, useOrgAction } from '../org/org-ui';
 
-type Draft = { code: string; name: string; description: string; permissions: Permission[] };
+type Draft = { code: string; name: string; description: string; permissions: Permission[]; closedFeatures: string[] };
 
-const emptyDraft = (): Draft => ({ code: '', name: '', description: '', permissions: [] });
+const emptyDraft = (): Draft => ({ code: '', name: '', description: '', permissions: [], closedFeatures: [] });
 const groups = permissionsByGroup();
-const permissionLabel = (key: Permission) => groups.flatMap((g) => g.items).find((i) => i.key === key)?.label ?? key;
+const permissionLabel = (key: Permission) => PERMISSIONS[key].label;
 
-function PermissionPicker({
+type RoleForm = { key: string; name: string; categoryKey: string };
+type Access = Pick<Draft, 'permissions' | 'closedFeatures'>;
+
+function Check({
+  checked,
+  disabled,
+  label,
+  description,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  description?: string;
+  onChange: () => void;
+}) {
+  return (
+    <label
+      className={`flex gap-2 rounded border border-td-border bg-white px-3 py-2 ${disabled ? 'opacity-60' : 'hover:bg-td-blue-light/40'}`}
+    >
+      <input type="checkbox" className="mt-1" checked={checked} disabled={disabled} onChange={onChange} />
+      <span>
+        <span className="block text-sm font-medium text-td-blue-dark">{label}</span>
+        {description && <span className="block text-xs text-td-muted">{description}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** 模組 → 子功能 ticks, followed by the capabilities that belong to no module. */
+function AccessPicker({
   value,
   onChange,
-  locked,
+  forms,
+  companyFlags,
 }: {
-  value: Permission[];
-  onChange: (next: Permission[]) => void;
-  locked?: boolean;
+  value: Access;
+  onChange: (next: Access) => void;
+  forms: RoleForm[];
+  companyFlags: FeatureFlagMap;
 }) {
-  const selected = useMemo(() => new Set(value), [value]);
-  const toggle = (key: Permission) => {
-    if (locked) return;
-    const next = new Set(selected);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    onChange([...next]);
+  const { permissions, closedFeatures } = value;
+  const togglePermission = (key: Permission) =>
+    onChange({ closedFeatures, permissions: permissions.includes(key) ? permissions.filter((p) => p !== key) : [...permissions, key] });
+  const toggleFeature = (key: string, moduleKey?: string) => {
+    const closing = !closedFeatures.includes(key);
+    const next = closing ? [...closedFeatures, key] : closedFeatures.filter((k) => k !== key);
+    onChange({
+      closedFeatures: next,
+      // A closed module keeps no capability, so what is shown is what is saved.
+      permissions: closing && key === moduleKey ? withoutClosedPermissions(permissions, next) : permissions,
+    });
   };
+  const formsOf = (moduleKey: string | null) => forms.filter((f) => resolveFeatureFlagForFormKey(f.key, f.categoryKey) === moduleKey);
+  const formCheck = (f: RoleForm, moduleOpen: boolean) => (
+    <li key={f.key}>
+      <Check
+        checked={moduleOpen && !closedFeatures.includes(formPath(f.key))}
+        disabled={!moduleOpen}
+        label={f.name}
+        onChange={() => toggleFeature(formPath(f.key))}
+      />
+    </li>
+  );
+  const otherForms = formsOf(null);
+
   return (
-    <div className="space-y-4">
-      {groups.map(({ group, items }) => (
-        <fieldset key={group.id} className="space-y-2">
-          <legend className="text-sm font-semibold text-td-blue-dark">{group.label}</legend>
-          <ul className="space-y-2">
-            {items.map((item) => (
-              <li key={item.key}>
-                <label
-                  className={`flex gap-2 rounded border border-td-border bg-white px-3 py-2 ${
-                    locked ? 'opacity-70' : 'hover:bg-td-blue-light/40'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={selected.has(item.key)}
-                    disabled={locked}
-                    onChange={() => toggle(item.key)}
+    <div className="space-y-5">
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-td-blue-dark">開放的模組與子功能</h3>
+          <p className="mt-1 text-xs leading-5 text-td-muted">
+            取消勾選後，此角色看不到入口，也不能新申請。輪到自己簽核或補件的單據仍可開啟。
+          </p>
+        </div>
+        {ROLE_MODULES.map((m) => {
+          const def = getFeatureDefinition(m.key);
+          const open = !closedFeatures.includes(m.key);
+          const moduleForms = formsOf(m.key);
+          return (
+            <fieldset key={m.key} className="relative rounded-lg border border-td-border bg-td-surface/40 p-3">
+              <legend className="sr-only">{def?.title}</legend>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={open} onChange={() => toggleFeature(m.key, m.key)} />
+                <span>
+                  <span className="text-sm font-semibold text-td-blue-dark">{def?.title}</span>
+                  {!companyFlags[m.key] && <span className="badge ml-2 bg-td-line text-td-body">全公司目前關閉</span>}
+                  <span className="block text-xs text-td-muted">{def?.description}</span>
+                </span>
+              </label>
+              {(m.pages.length > 0 || moduleForms.length > 0 || m.permissions.length > 0) && (
+                <ul className="mt-3 grid gap-2 pl-6 sm:grid-cols-2">
+                  {m.pages.map((p) => {
+                    const needsBudget =
+                      p.path.startsWith('/budget-codes/') &&
+                      !permissions.includes('finance.budget') &&
+                      !permissions.includes('master_data.manage');
+                    return (
+                      <li key={p.path}>
+                        <Check
+                          checked={open && !needsBudget && !closedFeatures.includes(p.path)}
+                          disabled={!open || needsBudget}
+                          label={p.label}
+                          description={needsBudget && open ? '需先勾選「預算編號與專案」' : undefined}
+                          onChange={() => toggleFeature(p.path)}
+                        />
+                      </li>
+                    );
+                  })}
+                  {moduleForms.map((f) => formCheck(f, open))}
+                  {m.permissions.map((key) => (
+                    <li key={key}>
+                      <Check
+                        checked={permissions.includes(key)}
+                        disabled={!open}
+                        label={PERMISSIONS[key].label}
+                        description={PERMISSIONS[key].description}
+                        onChange={() => togglePermission(key)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </fieldset>
+          );
+        })}
+        {otherForms.length > 0 && (
+          <fieldset className="relative rounded-lg border border-td-border bg-td-surface/40 p-3">
+            <legend className="sr-only">其他表單</legend>
+            <p className="text-sm font-semibold text-td-blue-dark">其他表單</p>
+            <ul className="mt-3 grid gap-2 pl-6 sm:grid-cols-2">{otherForms.map((f) => formCheck(f, true))}</ul>
+          </fieldset>
+        )}
+      </section>
+      {groups.map(({ group, items }) => {
+        const rest = items.filter((i) => !isModulePermission(i.key));
+        if (rest.length === 0) return null;
+        return (
+          <fieldset key={group.id} className="space-y-2">
+            <legend className="text-sm font-semibold text-td-blue-dark">{group.label}</legend>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {rest.map((item) => (
+                <li key={item.key}>
+                  <Check
+                    checked={permissions.includes(item.key)}
+                    label={item.label}
+                    description={item.description}
+                    onChange={() => togglePermission(item.key)}
                   />
-                  <span>
-                    <span className="block text-sm font-medium text-td-blue-dark">{item.label}</span>
-                    <span className="block text-xs text-td-muted">{item.description}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      ))}
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        );
+      })}
     </div>
   );
 }
@@ -68,7 +178,16 @@ type EditorMode =
   | { kind: 'create'; draft: Draft }
   | { kind: 'edit'; role: AccessRoleListItem; draft: Draft };
 
-export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
+export function AccessRolesManager({
+  roles,
+  forms,
+  companyFlags,
+}: {
+  roles: AccessRoleListItem[];
+  forms: RoleForm[];
+  companyFlags: FeatureFlagMap;
+}) {
+  const formNames = Object.fromEntries(forms.map((f) => [formPath(f.key), f.name]));
   const { pending, msg, run } = useOrgAction();
   const [editor, setEditor] = useState<EditorMode | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -89,7 +208,7 @@ export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-td-blue-dark">權限角色</h2>
-            <p className="mt-1 text-xs leading-5 text-td-muted">點列展開權限；右上新增。規則見系統操作教學。</p>
+            <p className="mt-1 text-xs leading-5 text-td-muted">每個角色可決定開放哪些模組、子功能與管理權限。一人有多個角色時，任一角色開放即可使用。</p>
           </div>
           <button type="button" className="btn-primary !py-1.5" disabled={pending} onClick={() => setEditor({ kind: 'create', draft: emptyDraft() })}>
             新增角色
@@ -104,6 +223,7 @@ export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
               <RoleRow
                 key={role.id}
                 role={role}
+                closed={role.closedFeatures.map((k) => closedLabel(k, formNames))}
                 open={expanded.has(role.id)}
                 onToggle={() => toggleExpanded(role.id)}
                 pending={pending}
@@ -116,6 +236,7 @@ export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
                       name: role.name,
                       description: role.description,
                       permissions: [...role.permissions],
+                      closedFeatures: [...role.closedFeatures],
                     },
                   })
                 }
@@ -144,6 +265,8 @@ export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
       {editor && (
         <RoleEditorDialog
           mode={editor}
+          forms={forms}
+          companyFlags={companyFlags}
           pending={pending}
           onClose={() => setEditor(null)}
           onChange={(draft) => setEditor((cur) => (cur ? { ...cur, draft } : cur))}
@@ -162,6 +285,7 @@ export function AccessRolesManager({ roles }: { roles: AccessRoleListItem[] }) {
 
 function RoleRow({
   role,
+  closed,
   open,
   onToggle,
   pending,
@@ -170,6 +294,8 @@ function RoleRow({
   onActivate,
 }: {
   role: AccessRoleListItem;
+  /** Names of the modules and sub-functions this role closes. */
+  closed: string[];
   open: boolean;
   onToggle: () => void;
   pending: boolean;
@@ -205,6 +331,7 @@ function RoleRow({
           </div>
           <p className="mt-1 pl-6 text-xs text-td-muted">
             {role.memberCount} 人 · {summary}
+            {closed.length > 0 && ` · 關閉 ${closed.length} 項功能`}
           </p>
         </button>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-6 sm:pl-0">
@@ -229,6 +356,7 @@ function RoleRow({
       {open && (
         <div id={panelId} className="space-y-3 border-t border-td-border bg-td-surface/40 px-3 py-3 sm:px-9">
           {role.description ? <p className="text-sm text-td-muted">{role.description}</p> : null}
+          {closed.length > 0 && <p className="text-sm text-td-blue-dark">未開放：{closed.join('、')}</p>}
           {role.permissions.length === 0 ? (
             <p className="text-sm text-td-muted">沒有額外系統權限（僅一般填單與簽核）。</p>
           ) : (
@@ -277,12 +405,16 @@ function Chevron({ open }: { open: boolean }) {
 
 function RoleEditorDialog({
   mode,
+  forms,
+  companyFlags,
   pending,
   onClose,
   onChange,
   onSave,
 }: {
   mode: EditorMode;
+  forms: RoleForm[];
+  companyFlags: FeatureFlagMap;
   pending: boolean;
   onClose: () => void;
   onChange: (draft: Draft) => void;
@@ -292,8 +424,10 @@ function RoleEditorDialog({
   const titleId = useId();
   const creating = mode.kind === 'create';
   const locked = mode.kind === 'edit' && mode.role.code === 'admin';
-  const requiresPermission = creating || mode.role.code !== 'staff';
   const draft = mode.draft;
+  // Mirrors parseAccessRole: a custom role must grant something or close something.
+  const requiresPermission =
+    mode.kind === 'edit' && mode.role.isSystem ? mode.role.code !== 'staff' : draft.closedFeatures.length === 0;
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -324,7 +458,7 @@ function RoleEditorDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (requiresPermission && draft.permissions.length === 0) {
-            setFormError('請至少勾選一項權限');
+            setFormError('請至少勾選一項權限，或關閉一項功能');
             return;
           }
           setFormError(null);
@@ -335,7 +469,7 @@ function RoleEditorDialog({
           <h2 id={titleId} className="text-lg font-bold text-td-blue-dark">
             {creating ? '新增權限角色' : `修改「${mode.role.name}」`}
           </h2>
-          <p className="mt-1 text-xs text-td-muted">勾選系統權限。</p>
+          <p className="mt-1 text-xs text-td-muted">勾選要開放的模組、子功能與管理權限。</p>
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -383,16 +517,19 @@ function RoleEditorDialog({
             </p>
           )}
           <div className="flex items-center justify-between text-xs text-td-muted">
-            <span>{requiresPermission ? '必選：請至少勾選 1 項系統權限' : '系統預設一般員工角色'}</span>
-            <span>已選 {draft.permissions.length} 項</span>
+            <span>{requiresPermission ? '請至少勾選 1 項權限' : ''}</span>
+            <span>
+              權限 {draft.permissions.length} 項 · 關閉功能 {draft.closedFeatures.length} 項
+            </span>
           </div>
-          <PermissionPicker
-            value={draft.permissions}
-            onChange={(permissions) => {
-              if (permissions.length > 0 && formError) setFormError(null);
-              onChange({ ...draft, permissions });
+          <AccessPicker
+            value={draft}
+            forms={forms}
+            companyFlags={companyFlags}
+            onChange={(access) => {
+              setFormError(null);
+              onChange({ ...draft, ...access });
             }}
-            locked={locked}
           />
         </div>
 

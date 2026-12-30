@@ -4,6 +4,8 @@ import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { checkFeatureEnabledForFormKey } from '@/lib/feature-flags/assert-path';
 import { resolveFeatureFlagForFormKey } from '@/lib/feature-flags/definitions';
 import { getSystemFeatureFlags } from '@/lib/feature-flags/service';
+import { closuresForEmployee } from '@/lib/authz/access';
+import { isFormClosed } from '@/lib/authz/role-modules';
 import { parseDefinition } from '@/lib/custom-forms/definition';
 import { BUDGET_REQUEST_KEY } from '@/lib/custom-forms/migrated/budget';
 import { ensureAllCoreFormsSynced, getPickerOptions, LEGACY_SPLIT_EXPENSE_KEYS, type PickerOptions } from '@/lib/custom-forms/queries';
@@ -646,12 +648,15 @@ async function getCompanyFormsIndex(actorId?: string): Promise<CachedFormEntry[]
   }
 
   const featureFlags = await getSystemFeatureFlags().catch(() => null);
+  const closures = actorId ? await closuresForEmployee(actorId) : [];
   let visibleEntries = featureFlags
     ? allEntries.filter((e) => {
         const flag = resolveFeatureFlagForFormKey(e.key, e.categoryKey);
         return !flag || Boolean(featureFlags[flag]);
       })
     : allEntries;
+
+  visibleEntries = visibleEntries.filter((e) => !isFormClosed(closures, e.key, e.categoryKey));
 
   if (actorId) {
     const dispatched = await hasBudgetDispatchTask(actorId, db).catch(() => false);

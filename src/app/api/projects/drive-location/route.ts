@@ -106,17 +106,17 @@ async function listChildFolders(
  * - Returns the list of subfolders inside `browseFolderId` (defaults to the file's current parent folder or `root`)
  */
 export async function GET(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { error: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }
@@ -209,17 +209,17 @@ export async function GET(request: NextRequest) {
  *    Moves the file to `targetFolderId` in the user's Google Drive.
  */
 export async function POST(request: NextRequest) {
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
   const [employee, featureFlags] = await Promise.all([
     getCurrentEmployee(),
-    getSystemFeatureFlags(),
+    getMyFeatureFlags(),
   ]);
   if (!employee) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   if (!featureFlags.project_assistant) {
     return NextResponse.json(
-      { ok: false, error: '專案助手功能目前於全公司系統授權中為未開放／已關閉狀態' },
+      { ok: false, error: '專案助手功能目前未開放：全公司已關閉，或您的權限角色未開放' },
       { status: 403 }
     );
   }

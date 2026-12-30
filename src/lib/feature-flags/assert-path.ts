@@ -6,6 +6,9 @@ import {
   resolveFeatureFlagForPath,
   type FeatureFlagKey,
 } from './definitions';
+import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { isFormClosed, isPathClosed } from '@/lib/authz/role-modules';
+import { getMyFeatureFlags } from './my-flags';
 import { getSystemFeatureFlags } from './service';
 
 export async function checkFeatureFlagEnabled(
@@ -26,7 +29,41 @@ export async function checkFeatureEnabledForPath(
   pathname: string
 ): Promise<{ ok: true } | { ok: false; flag: FeatureFlagKey; error: string }> {
   const path = (pathname || '').split('?')[0] || '';
-  return checkFeatureFlagEnabled(resolveFeatureFlagForPath(path));
+  const flag = resolveFeatureFlagForPath(path);
+  const system = await checkFeatureFlagEnabled(flag);
+  if (!system.ok || !flag) return system;
+  return isPathClosed((await getCurrentEmployee())?.roleClosures ?? [], path) ? closedForRole(flag) : system;
+}
+
+const closedForRole = (flag: FeatureFlagKey) => ({
+  ok: false as const,
+  flag,
+  error: '您的權限角色未開放此功能，如需使用請洽系統管理員',
+});
+
+/** Starting a new form: the module must be on for the company and open for this person's role. */
+export async function checkFormFilable(formKey: string, roleClosures?: string[][]): ReturnType<typeof checkFeatureFlagEnabled> {
+  const system = await checkFeatureEnabledForFormKey(formKey);
+  if (!system.ok) return system;
+  const closures = roleClosures ?? (await getCurrentEmployee())?.roleClosures ?? [];
+  if (closures.length === 0) return system;
+  const category = await categoryKeyOfForm(formKey);
+  return isFormClosed(closures, formKey, category)
+    ? closedForRole(resolveFeatureFlagForFormKey(formKey, category) ?? 'procurement_module')
+    : system;
+}
+
+async function categoryKeyOfForm(formKey: string): Promise<string | undefined> {
+  const { eq } = await import('drizzle-orm');
+  const { getDb } = await import('@/lib/db');
+  const { formCategories, formDefinitions } = await import('@/lib/db/schema');
+  const [row] = await getDb()
+    .select({ categoryKey: formCategories.key })
+    .from(formDefinitions)
+    .leftJoin(formCategories, eq(formCategories.id, formDefinitions.categoryId))
+    .where(eq(formDefinitions.key, formKey))
+    .limit(1);
+  return row?.categoryKey ?? undefined;
 }
 
 export async function checkFeatureEnabledForFormKey(
@@ -37,18 +74,8 @@ export async function checkFeatureEnabledForFormKey(
   if (direct) return checkFeatureFlagEnabled(direct);
   if (!categoryKey && formKey) {
     try {
-      const { eq } = await import('drizzle-orm');
-      const { getDb } = await import('@/lib/db');
-      const { formCategories, formDefinitions } = await import('@/lib/db/schema');
-      const [row] = await getDb()
-        .select({ categoryKey: formCategories.key })
-        .from(formDefinitions)
-        .leftJoin(formCategories, eq(formCategories.id, formDefinitions.categoryId))
-        .where(eq(formDefinitions.key, formKey))
-        .limit(1);
-      if (row?.categoryKey) {
-        return checkFeatureFlagEnabled(resolveFeatureFlagForFormKey(formKey, row.categoryKey));
-      }
+      const category = await categoryKeyOfForm(formKey);
+      if (category) return checkFeatureFlagEnabled(resolveFeatureFlagForFormKey(formKey, category));
     } catch {
       // Ignore DB lookup fallback errors in unit tests without DB
     }
@@ -132,7 +159,8 @@ export async function checkFeatureEnabledForAttachmentId(
 export async function checkAiAssistantFeatureEnabled(
   source?: string | null
 ): Promise<{ ok: true } | { ok: false; flag: FeatureFlagKey; error: string }> {
-  const flags = await getSystemFeatureFlags();
+  const system = await getSystemFeatureFlags();
+  const flags = system.ai_chat || system.global_floating_assistant ? await getMyFeatureFlags() : system;
   if (source === 'floating') {
     if (flags.global_floating_assistant) return { ok: true };
     return {
@@ -184,7 +212,7 @@ export async function assertFeatureEnabledForPath(pathname?: string): Promise<vo
   if (!flag) return;
 
   const flags = await getSystemFeatureFlags();
-  if (!flags[flag]) {
+  if (!flags[flag] || isPathClosed((await getCurrentEmployee())?.roleClosures ?? [], path)) {
     redirect(`/feature-blocked?from=${encodeURIComponent(path)}`);
   }
 }

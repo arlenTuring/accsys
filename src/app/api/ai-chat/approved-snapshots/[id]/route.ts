@@ -14,8 +14,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const employee = await getCurrentEmployee();
   if (!employee) return new NextResponse('Unauthorized', { status: 401 });
-  const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
-  const featureFlags = await getSystemFeatureFlags();
+  const { getMyFeatureFlags } = await import('@/lib/feature-flags/my-flags');
+  const featureFlags = await getMyFeatureFlags();
   if (!featureFlags.ai_chat && !featureFlags.global_floating_assistant) {
     return new NextResponse('Forbidden', { status: 403 });
   }

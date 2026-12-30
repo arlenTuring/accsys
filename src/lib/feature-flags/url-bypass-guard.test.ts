@@ -119,6 +119,7 @@ describe('Module Authorization & Direct URL Path Bypass Guard', () => {
       role: 'staff',
       roles: ['staff'],
       permissions: [],
+      roleClosures: [],
       isGeneralManager: true,
       isChairman: false,
       sessionId: '30000000-0000-4000-8000-000000000001',
