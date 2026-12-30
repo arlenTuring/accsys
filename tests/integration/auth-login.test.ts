@@ -9,6 +9,7 @@ import { DEFAULT_AFTER_LOGIN } from '@/lib/auth/redirect';
 import { resolveSession } from '@/lib/auth/sessions';
 import { getDb } from '@/lib/db';
 import { auditEvents, employeeIdentities, employees, identityLinkRequests } from '@/lib/db/schema';
+import { RATE_LIMITS } from '@/lib/rate-limit';
 import { FAKE_CLIENT_ID, FAKE_CLIENT_SECRET, FAKE_ISSUER, FakeOidcProvider } from './helpers/fake-oidc';
 
 const APP = 'https://accsys.test';
@@ -324,7 +325,7 @@ describe('Google login: token and protocol validation', () => {
   it('rate-limits login starts per client IP', async () => {
     const clientIp = ip();
     let last: Response | undefined;
-    for (let i = 0; i < 31; i += 1) {
+    for (let i = 0; i <= RATE_LIMITS.loginStartPerIp.limit; i += 1) {
       last = await startRoute(new NextRequest(`${APP}/auth/google`, { headers: { 'x-test-ip': clientIp } }));
     }
     expect(new URL(last!.headers.get('location')!).searchParams.get('error')).toBe('rate_limited');
