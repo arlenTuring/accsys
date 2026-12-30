@@ -192,90 +192,76 @@ function buildTravelCostPdfBlocks(params: {
   const blocks: FormPdfTableBlock[] = [
     {
       kind: 'table',
-      title: '各類別費用統計總表',
+      title: '合計',
       columns: [
+        { header: '項目 / 類別', align: 'center', weight: 1.35 },
         ...grouped.groups.map((g) => ({
           header: g.category,
           align: 'right' as const,
           weight: 1,
         })),
         {
-          header: '報支總額 (NT$)',
+          header: '總計',
           align: 'right' as const,
-          weight: 1.25,
+          weight: 1.15,
         },
       ],
       rows: [
         [
+          '原始申請金額',
           ...grouped.groups.map((g) => formatAmount(g.subtotalNumber)),
-          `NT$ ${formatAmount(resolvedTotal)}`,
+          formatAmount(resolvedTotal),
         ],
       ],
     },
   ];
 
-  grouped.activeSections.forEach((section, secIdx) => {
-    const isLastSection = secIdx === grouped.activeSections.length - 1;
-    const showRouteOrMileage =
-      section.meta.hasRoute ||
-      section.meta.hasMileage ||
-      section.entries.some(
-        (e) =>
-          Boolean(String(e.row.fromStation ?? '').trim()) ||
-          Boolean(String(e.row.toStation ?? '').trim()) ||
-          (String(e.row.mileage ?? '').trim() !== '' && Number(e.row.mileage) > 0)
-      );
+  const showRouteOrMileage = grouped.entries.some(
+    (e) =>
+      String(e.row.fromStation ?? '').trim() !== '' ||
+      String(e.row.toStation ?? '').trim() !== '' ||
+      Number(e.row.mileage) > 0
+  );
+  blocks.push({
+    kind: 'table',
+    title: `報支明細（${rows.length} 筆）`,
+    columns: [
+      { header: '#', align: 'center', weight: 0.42 },
+      { header: '類別', align: 'center', weight: 0.85 },
+      { header: '日期', align: 'center', weight: 0.95 },
+      ...(showRouteOrMileage
+        ? [{ header: '起訖站／里程', align: 'left' as const, weight: 1.4 }]
+        : []),
+      { header: '備註說明', align: 'left', weight: showRouteOrMileage ? 1.85 : 2.8 },
+      { header: '原幣金額', align: 'right', weight: 1.15 },
+      { header: '匯率', align: 'right', weight: 0.65 },
+      { header: '新臺幣金額', align: 'right', weight: 1.2 },
+    ],
+    rows: grouped.entries.map((entry, idx) => {
+      const r = entry.row;
+      const fromSt = String(r.fromStation ?? '').trim();
+      const toSt = String(r.toStation ?? '').trim();
+      const routeParts = [fromSt, toSt].filter(Boolean).join(' → ');
+      const mileageStr = String(r.mileage ?? '').trim();
+      const mileagePart =
+        mileageStr && Number(mileageStr) > 0 ? `（${Number(mileageStr)} km）` : '';
+      const curCode = String(r.currency ?? 'TWD') || 'TWD';
+      const currLabel = CURRENCY_LABELS[curCode] ?? curCode;
+      const rowTwd =
+        entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
 
-    const sectionFooter: FormPdfTableBlock['footerRows'] = [
-      {
-        label: `${section.label}小計（${section.entries.length} 筆）`,
-        value: `NT$ ${formatAmount(section.subtotalNumber)}`,
-        emphasize: !isLastSection,
-      },
-      ...(isLastSection ? summaryFooter : []),
-    ];
-
-    blocks.push({
-      kind: 'table',
-      title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
-      columns: [
-        { header: '#', align: 'center', weight: 0.42 },
-        { header: '項目', align: 'center', weight: 0.85 },
-        { header: '日期', align: 'center', weight: 0.95 },
-        ...(showRouteOrMileage
-          ? [{ header: '起訖站／里程', align: 'left' as const, weight: 1.4 }]
-          : []),
-        { header: '備註說明', align: 'left', weight: showRouteOrMileage ? 1.85 : 2.8 },
-        { header: '原幣金額', align: 'right', weight: 1.15 },
-        { header: '匯率', align: 'right', weight: 0.65 },
-        { header: '新臺幣金額', align: 'right', weight: 1.2 },
-      ],
-      rows: section.entries.map((entry, idx) => {
-        const r = entry.row;
-        const fromSt = String(r.fromStation ?? '').trim();
-        const toSt = String(r.toStation ?? '').trim();
-        const routeParts = [fromSt, toSt].filter(Boolean).join(' → ');
-        const mileageStr = String(r.mileage ?? '').trim();
-        const mileagePart =
-          mileageStr && Number(mileageStr) > 0 ? `（${Number(mileageStr)} km）` : '';
-        const curCode = String(r.currency ?? 'TWD') || 'TWD';
-        const currLabel = CURRENCY_LABELS[curCode] ?? curCode;
-        const rowTwd =
-          entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
-
-        return [
-          String(idx + 1),
-          entry.category,
-          formatDay(r.expenseDate),
-          ...(showRouteOrMileage ? [`${routeParts || '—'}${mileagePart}`] : []),
-          String(r.summary ?? '').trim() || '—',
-          `${currLabel} ${formatAmount(r.amount)}`,
-          curCode === 'TWD' ? '1' : String(Number(r.exchangeRate ?? 1)),
-          formatAmount(rowTwd),
-        ];
-      }),
-      footerRows: sectionFooter,
-    });
+      return [
+        String(idx + 1),
+        entry.category,
+        formatDay(r.expenseDate),
+        ...(showRouteOrMileage ? [`${routeParts || '—'}${mileagePart}`] : []),
+        String(r.summary ?? '').trim() || '—',
+        `${currLabel} ${formatAmount(r.amount)}`,
+        curCode === 'TWD' ? '1' : String(Number(r.exchangeRate ?? 1)),
+        formatAmount(rowTwd),
+      ];
+    }),
+    footerRows: summaryFooter,
   });
 
   return blocks;

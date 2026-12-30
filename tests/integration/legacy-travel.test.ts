@@ -24,7 +24,7 @@ describe('batch 2: travel expenses moved to the designer runtime', () => {
 
   const cost = (o: Record<string, unknown> = {}) => ({
     expenseDate: '2026-10-05',
-    category: '交通費',
+    category: '車資',
     fromStation: '台北',
     toStation: '左營',
     summary: '高鐵',
@@ -141,7 +141,7 @@ describe('batch 2: travel expenses moved to the designer runtime', () => {
   });
 
   it('routes 主管 → 預算負責人 → 總經理, promotes the budget code and the NT$ total', async () => {
-    const created = await create([cost(), cost({ category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' })]);
+    const created = await create([cost(), cost({ category: '住宿', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' })]);
     if (!created.ok) throw new Error(created.error);
     expect(await approvers(created.submissionId)).toEqual([ids.mgr, ids.owner, ids.gm]);
     const [row] = await sql`select budget_code_id, total_amount, data from form_submissions where id = ${created.submissionId}`;

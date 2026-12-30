@@ -189,7 +189,7 @@ async function main() {
         companions: '無',
         budgetCodeId: '40000000-0000-0000-0000-000000000001',
         reportItems: { rows: [{ tripDate: '2026-10-14', location: '台中', itinerary: '訪談', timeSlot: '全天' }], total: null },
-        costItems: { rows: [{ expenseDate: '2026-10-14', category: '交通費', fromStation: '台北', toStation: '台中', summary: '高鐵', currency: 'TWD', amount: '300.00', exchangeRate: 1, twdAmount: '300.00' }], total: null },
+        costItems: { rows: [{ expenseDate: '2026-10-14', category: '車資', fromStation: '台北', toStation: '台中', summary: '高鐵', currency: 'TWD', amount: '300.00', exchangeRate: 1, twdAmount: '300.00' }], total: null },
       },
     });
     if (!saved.ok) throw new Error(`panel save: ${saved.error}`);

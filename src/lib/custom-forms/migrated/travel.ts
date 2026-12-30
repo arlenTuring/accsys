@@ -1,5 +1,11 @@
 import { standardFlow } from '@/lib/approval/flow/presets';
-import { MAX_TRAVEL_LINES, TRAVEL_COST_CATEGORIES, TRAVEL_CURRENCIES } from '@/lib/travel-expenses/constants';
+import { allFields, type FormSchema } from '@/lib/custom-forms/schema';
+import {
+  MAX_TRAVEL_LINES,
+  RETIRED_TRAVEL_COST_CATEGORIES,
+  TRAVEL_COST_CATEGORIES,
+  TRAVEL_CURRENCIES,
+} from '@/lib/travel-expenses/constants';
 import type { MigratedForm } from './types';
 
 // Batch 2: 出差報告暨旅費報支單. Category and currency codes are the ones the
@@ -114,7 +120,7 @@ export const TRAVEL_EXPENSE_FORM: MigratedForm = {
                 type: 'select',
                 required: true,
                 options: TRAVEL_COST_CATEGORIES.map((c) => ({ value: c, label: c })),
-                default: '交通費',
+                default: '車資',
               },
               { id: 'fromStation', label: '起站', type: 'text', required: false, maxLength: 100 },
               { id: 'toStation', label: '迄站', type: 'text', required: false, maxLength: 100 },
@@ -161,3 +167,22 @@ export const TRAVEL_EXPENSE_FORM: MigratedForm = {
   },
   flow: standardFlow({ amountField: 'costItems', budgetField: 'budgetCodeId' }),
 };
+
+/** Brings the 類別 options up to the current list, keeping categories an administrator added. False when already current. */
+export function upgradeTravelCostCategories(schema: FormSchema): boolean {
+  const costs = allFields(schema).find((f) => f.id === 'costItems' && f.type === 'table');
+  const category = costs?.type === 'table' ? costs.columns.find((c) => c.id === 'category' && c.type === 'select') : undefined;
+  if (costs?.type !== 'table' || !category) return false;
+  const existing = (category.options ?? []).map((o) => o.value);
+  if (
+    TRAVEL_COST_CATEGORIES.every((c) => existing.includes(c)) &&
+    !RETIRED_TRAVEL_COST_CATEGORIES.some((c) => existing.includes(c))
+  ) {
+    return false;
+  }
+  const builtIn = new Set<string>([...TRAVEL_COST_CATEGORIES, ...RETIRED_TRAVEL_COST_CATEGORIES]);
+  category.options = [...TRAVEL_COST_CATEGORIES, ...existing.filter((v) => !builtIn.has(v))].map((c) => ({ value: c, label: c }));
+  category.default = '車資';
+  costs.help = '外幣請填實際幣別與匯率，自動換算新臺幣。';
+  return true;
+}

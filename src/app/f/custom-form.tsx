@@ -37,6 +37,7 @@ import {
   type TableValue,
 } from '@/lib/custom-forms/validate';
 import { BASE_CURRENCY } from '@/lib/exchange-rates';
+import { currentTravelCategory } from '@/lib/travel-expenses/constants';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { BudgetPlanRequestEditor } from './budget-plan-request-editor';
 import { BudgetRequestItemsEditor } from './budget-request-items-editor';
@@ -88,6 +89,14 @@ function effectiveRow(field: TableField, row: Values): Values {
   return out;
 }
 
+/** Drafts and copies made before the travel categories were renamed open under the new names. */
+function withCurrentCategory(field: TableField, row: Values): Values {
+  if (field.id !== 'costItems' || typeof row.category !== 'string') return { ...row };
+  const renamed = currentTravelCategory(row.category);
+  const offered = field.columns.find((c) => c.id === 'category')?.options?.some((o) => o.value === renamed);
+  return { ...row, category: offered ? renamed : row.category };
+}
+
 export function initialValues(schema: FormSchema, initial?: Values): Values {
   const out: Values = {};
   for (const f of allFields(schema)) {
@@ -95,7 +104,7 @@ export function initialValues(schema: FormSchema, initial?: Values): Values {
     const v = initial?.[f.id];
     if (f.type === 'table') {
       const rows = (v as TableValue | undefined)?.rows ?? [];
-      out[f.id] = { rows: rows.length > 0 ? rows.map((r) => ({ ...r })) : [newRow(f)], total: null };
+      out[f.id] = { rows: rows.length > 0 ? rows.map((r) => withCurrentCategory(f, r)) : [newRow(f)], total: null };
     } else if (f.type === 'boolean') out[f.id] = v === true;
     else if (f.type === 'checkboxes') out[f.id] = Array.isArray(v) ? v : [];
     else if ((f.type === 'select' || f.type === 'radio') && v === undefined) out[f.id] = f.default ?? '';

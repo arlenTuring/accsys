@@ -12,6 +12,7 @@ import {
   getTravelCategoryMeta,
   TRAVEL_COST_CATEGORIES,
 } from '@/lib/travel-expenses/constants';
+import { TravelCostSummary } from '@/app/components/travel-cost-summary';
 import { groupTravelCostRows } from '@/lib/travel-expenses/grouping';
 import { getTravelExpenseDetail } from '@/lib/travel-expenses/queries';
 import { ROLE_LABELS, STATUS_BADGE, STATUS_LABELS } from '@/app/components/form-labels';
@@ -69,6 +70,8 @@ export default async function TravelExpenseDetailPage({
     detail.costItems.map((c) => ({ ...c })),
     { primaryCategories: TRAVEL_COST_CATEGORIES }
   );
+  const showRoute = detail.costItems.some((c) => c.fromStation || c.toStation);
+  const showMileage = detail.costItems.some((c) => c.mileage);
 
   return (
     <main className="page-shell space-y-5">
@@ -172,191 +175,77 @@ export default async function TravelExpenseDetailPage({
 
       <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算（交通費用／日支、住宿與雜費）</h2>
+          <h2 className="text-sm font-semibold text-td-blue-dark">出差旅費結算</h2>
           <span className="text-xs text-td-muted">共 {detail.costItems.length} 筆報支明細</span>
         </div>
 
-        {/* 各類別費用統計總表（兩大類別群組 + 6 個細項標籤 + 報支總額） */}
-        <div className="rounded-lg border border-td-border bg-[#FAFBFD] p-3 print:p-2">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] print:min-w-0 border-collapse bg-white text-sm">
-              <thead>
-                <tr className="bg-[#E6EEFF] text-xs font-semibold text-td-blue-dark">
-                  {groupedCosts.sections.map((sec) => (
-                    <th
-                      key={sec.key}
-                      colSpan={Math.max(1, sec.tagGroups.length)}
-                      className="border border-td-border-strong px-2.5 py-1.5 text-center whitespace-nowrap"
-                    >
-                      <span className="font-bold">{sec.label}</span>
-                      <span className="ml-1.5 rounded bg-white/85 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-td-blue-dark">
-                        NT$ {money(sec.subtotalNumber)}
-                      </span>
-                    </th>
-                  ))}
-                  <th
-                    rowSpan={2}
-                    className="border border-td-border-strong bg-td-blue-light px-3 py-1.5 text-center font-bold text-td-blue-dark whitespace-nowrap align-middle"
-                  >
-                    報支總額 (NT$)
-                  </th>
-                </tr>
-                <tr className="bg-[#F3F7FF] text-xs font-semibold text-td-blue-dark">
-                  {groupedCosts.sections.flatMap((sec) =>
-                    sec.tagGroups.map((g) => (
-                      <th key={g.category} className="border border-td-border-strong px-2.5 py-1.5 text-center whitespace-nowrap">
-                        {g.category}
-                      </th>
-                    ))
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  {groupedCosts.sections.flatMap((sec) =>
-                    sec.tagGroups.map((g) => (
-                      <td
-                        key={g.category}
-                        className={`border border-td-border-strong px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap ${
-                          g.subtotalCents > 0 ? 'font-semibold text-td-blue-dark' : 'text-td-muted'
-                        }`}
+        <TravelCostSummary grouped={groupedCosts} total={Number(detail.totalAmount)} />
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[660px] print:min-w-0 border-collapse">
+            <thead>
+              <tr>
+                <th className={`${th} w-10`}>#</th>
+                <th className={`${th} w-24 whitespace-nowrap`}>類別</th>
+                <th className={`${th} w-28`}>日期</th>
+                {showRoute && (
+                  <>
+                    <th className={`${th} w-24`}>起站</th>
+                    <th className={`${th} w-24`}>迄站</th>
+                  </>
+                )}
+                {showMileage && <th className={`${th} w-20`}>里程</th>}
+                <th className={th}>備註說明</th>
+                <th className={`${th} w-20`}>幣別</th>
+                <th className={`${th} w-24`}>金額</th>
+                <th className={`${th} w-20`}>匯率</th>
+                <th className={`${th} w-28`}>新臺幣金額</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupedCosts.entries.map((entry, idx) => {
+                const c = entry.row;
+                const rowMeta = getTravelCategoryMeta(entry.category);
+                return (
+                  <tr key={c.lineNo}>
+                    <td className={`${td} text-center font-mono text-xs text-td-muted tabular-nums`}>{idx + 1}</td>
+                    <td className={`${td} text-center whitespace-nowrap`}>
+                      <span
+                        className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${rowMeta.badgeCls}`}
                       >
-                        {money(g.subtotalNumber)}
+                        {entry.category}
+                      </span>
+                    </td>
+                    <td className={`${td} text-center whitespace-nowrap`}>{day(c.expenseDate)}</td>
+                    {showRoute && (
+                      <>
+                        <td className={td}>{c.fromStation ?? '—'}</td>
+                        <td className={td}>{c.toStation ?? '—'}</td>
+                      </>
+                    )}
+                    {showMileage && (
+                      <td className={`${td} text-right font-mono tabular-nums`}>
+                        {c.mileage ? `${c.mileage} km` : '—'}
                       </td>
-                    ))
-                  )}
-                  <td className="border border-td-border-strong bg-td-blue-light/40 px-3 py-2 text-center font-mono font-bold tabular-nums text-td-blue-dark whitespace-nowrap">
-                    NT$ {money(detail.totalAmount)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 合併為兩大費用類別之明細表與小計 */}
-        <div className="space-y-3">
-          {groupedCosts.activeSections.map((section) => {
-            const showRoute =
-              section.meta.hasRoute ||
-              section.entries.some((e) => Boolean(e.row.fromStation) || Boolean(e.row.toStation));
-            const showMileage = section.entries.some((e) => Boolean(e.row.mileage));
-
-            return (
-              <div
-                key={section.key}
-                className="rounded-lg border border-td-border bg-white overflow-hidden break-inside-avoid"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-td-border/80 bg-td-subtle px-3.5 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-td-blue-dark">{section.label}</span>
-                    <span className="rounded bg-td-blue-light px-1.5 py-0.5 text-xs font-semibold text-td-blue tabular-nums">
-                      {section.entries.length} 筆
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1">
-                      {section.tagGroups
-                        .filter((tg) => tg.entries.length > 0)
-                        .map((tg) => (
-                          <span
-                            key={tg.category}
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${tg.meta.badgeCls}`}
-                          >
-                            <span>{tg.category}</span>
-                            <span className="font-mono font-semibold tabular-nums">{tg.entries.length}</span>
-                          </span>
-                        ))}
-                    </div>
-                  </div>
-                  <div className="text-xs">
-                    <span className="text-td-muted">{section.label}小計：</span>
-                    <span className="font-mono text-sm font-bold tabular-nums text-td-blue-dark">
-                      NT$ {money(section.subtotalNumber)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[660px] print:min-w-0 border-collapse">
-                    <thead>
-                      <tr>
-                        <th className={`${th} w-10`}>#</th>
-                        <th className={`${th} w-24 whitespace-nowrap`}>項目</th>
-                        <th className={`${th} w-28`}>日期</th>
-                        {showRoute && (
-                          <>
-                            <th className={`${th} w-24`}>起站</th>
-                            <th className={`${th} w-24`}>迄站</th>
-                          </>
-                        )}
-                        {showMileage && <th className={`${th} w-20`}>里程</th>}
-                        <th className={th}>備註說明</th>
-                        <th className={`${th} w-20`}>幣別</th>
-                        <th className={`${th} w-24`}>金額</th>
-                        <th className={`${th} w-20`}>匯率</th>
-                        <th className={`${th} w-28`}>新臺幣金額</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.entries.map((entry, idx) => {
-                        const c = entry.row;
-                        const rowMeta = getTravelCategoryMeta(entry.category);
-                        return (
-                          <tr key={c.lineNo}>
-                            <td className={`${td} text-center font-mono text-xs text-td-muted tabular-nums`}>{idx + 1}</td>
-                            <td className={`${td} text-center whitespace-nowrap`}>
-                              <span
-                                className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${rowMeta.badgeCls}`}
-                              >
-                                {entry.category}
-                              </span>
-                            </td>
-                            <td className={`${td} text-center whitespace-nowrap`}>{day(c.expenseDate)}</td>
-                            {showRoute && (
-                              <>
-                                <td className={td}>{c.fromStation ?? '—'}</td>
-                                <td className={td}>{c.toStation ?? '—'}</td>
-                              </>
-                            )}
-                            {showMileage && (
-                              <td className={`${td} text-right font-mono tabular-nums`}>
-                                {c.mileage ? `${c.mileage} km` : '—'}
-                              </td>
-                            )}
-                            <td className={td}>{c.summary}</td>
-                            <td className={`${td} text-center`}>{CURRENCY_LABELS[c.currency] ?? c.currency}</td>
-                            <td className={`${td} text-right font-mono tabular-nums`}>{money(c.amount)}</td>
-                            <td className={`${td} text-right font-mono tabular-nums`}>
-                              {c.currency === 'TWD' ? '—' : Number(c.exchangeRate)}
-                            </td>
-                            <td className={`${td} text-right font-mono font-medium tabular-nums`}>{money(c.twdAmount)}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot>
-                      <tr className="bg-td-subtle">
-                        <td
-                          colSpan={7 + (showRoute ? 2 : 0) + (showMileage ? 1 : 0)}
-                          className={`${td} text-right text-xs font-semibold text-td-muted`}
-                        >
-                          {section.label}小計（共 {section.entries.length} 筆）
-                        </td>
-                        <td className={`${td} text-right font-mono font-bold tabular-nums text-td-blue-dark`}>
-                          NT$ {money(section.subtotalNumber)}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            );
-          })}
+                    )}
+                    <td className={td}>{c.summary}</td>
+                    <td className={`${td} text-center`}>{CURRENCY_LABELS[c.currency] ?? c.currency}</td>
+                    <td className={`${td} text-right font-mono tabular-nums`}>{money(c.amount)}</td>
+                    <td className={`${td} text-right font-mono tabular-nums`}>
+                      {c.currency === 'TWD' ? '—' : Number(c.exchangeRate)}
+                    </td>
+                    <td className={`${td} text-right font-mono font-medium tabular-nums`}>{money(c.twdAmount)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
 
         {/* 最終總額與預支沖抵彙總 */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-td-blue/25 bg-td-blue-light/50 px-4 py-3 break-inside-avoid">
           <span className="text-xs font-medium text-td-muted">
-            共 {groupedCosts.activeSections.length} 大費用類別、{detail.costItems.length} 筆明細
+            共 {detail.costItems.length} 筆明細
           </span>
           <div className="flex flex-wrap items-baseline gap-4">
             {Number(detail.advanceAmount) > 0 && (

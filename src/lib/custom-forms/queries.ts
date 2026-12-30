@@ -50,7 +50,7 @@ import {
   type ReservedProjectCodeOption,
 } from './migrated/budget';
 import { HISTORICAL_YEAR_GROUPS } from '@/lib/projects/historical-projects-data';
-import { TRAVEL_EXPENSE_FORM } from './migrated/travel';
+import { TRAVEL_EXPENSE_FORM, upgradeTravelCostCategories } from './migrated/travel';
 import { MIGRATION_BATCHES } from './migrated';
 import { hasBudgetDispatchTask } from '@/lib/budget-codes/dispatch-authz';
 import { parseDefinition } from './definition';
@@ -542,25 +542,7 @@ export async function ensureTravelExpensePublished(actorId: string): Promise<voi
   if (!existing || !existing.publishedVersionId || !existing.schema) return;
   const check = parseDefinition(existing.schema, existing.flow ?? TRAVEL_EXPENSE_FORM.flow);
   if (!check.ok) return;
-  const costsField = allFields(check.schema).find((f) => f.id === 'costItems' && f.type === 'table');
-  const catCol =
-    costsField?.type === 'table'
-      ? costsField.columns.find((c) => c.id === 'category' && c.type === 'select')
-      : undefined;
-  if (!catCol) return;
-  const existingValues = (catCol.options ?? []).map((o) => o.value);
-  const missingPrimary = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費'].some(
-    (reqCat) => !existingValues.includes(reqCat)
-  );
-  if (!missingPrimary) return;
-  const customExtras = existingValues.filter(
-    (v) => !['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他'].includes(v)
-  );
-  const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
-  catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
-  if (costsField && costsField.type === 'table') {
-    costsField.help = '外幣請填實際幣別與匯率，自動換算新臺幣。';
-  }
+  if (!upgradeTravelCostCategories(check.schema)) return;
   await publishUpgradedSchemaVersion({
     definitionId: existing.id,
     actorId,
@@ -1056,34 +1038,10 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
     if (check.ok) {
       const costsField = allFields(check.schema).find((f) => f.id === 'costItems' && f.type === 'table');
       const summaryCol = costsField?.type === 'table' ? costsField.columns.find((c) => c.id === 'summary') : undefined;
-      const catCol = costsField?.type === 'table' ? costsField.columns.find((c) => c.id === 'category' && c.type === 'select') : undefined;
-      let needsTravelUpgrade = false;
+      let needsTravelUpgrade = upgradeTravelCostCategories(check.schema);
       if (summaryCol && summaryCol.label === '摘要') {
         summaryCol.label = '備註說明(起-迄點、油資補助公里數等)';
         needsTravelUpgrade = true;
-      }
-      if (catCol) {
-        const existingValues = (catCol.options ?? []).map((o) => o.value);
-        const isLegacyFourOnly =
-          existingValues.length === 4 &&
-          existingValues.includes('交通費') &&
-          existingValues.includes('住宿費') &&
-          existingValues.includes('膳雜費') &&
-          existingValues.includes('其他');
-        const missingPrimary = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費'].some(
-          (reqCat) => !existingValues.includes(reqCat)
-        );
-        if (isLegacyFourOnly || missingPrimary) {
-          const customExtras = existingValues.filter(
-            (v) => !['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他'].includes(v)
-          );
-          const mergedCats = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', ...customExtras];
-          catCol.options = mergedCats.map((c) => ({ value: c, label: c }));
-          if (costsField && costsField.type === 'table') {
-            costsField.help = '外幣請填實際幣別與匯率，自動換算新臺幣。';
-          }
-          needsTravelUpgrade = true;
-        }
       }
       if (needsTravelUpgrade) {
         rawSchema = check.schema;

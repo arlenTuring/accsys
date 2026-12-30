@@ -626,7 +626,7 @@ function dataFor(
               isApprove
                 ? {
                     expenseDate: '2026-11-10',
-                    category: '交通費',
+                    category: '車資',
                     fromStation: '台北南港',
                     toStation: '台南沙崙',
                     summary: '台灣高鐵標準車廂來回車票',
@@ -635,7 +635,7 @@ function dataFor(
                   }
                 : {
                     expenseDate: '2026-11-05',
-                    category: '交通費',
+                    category: '車資',
                     fromStation: '台北南港',
                     toStation: '台中烏日',
                     summary: '台灣高鐵標準車廂來回車票',

@@ -414,6 +414,20 @@
       "when": 1798622029697,
       "tag": "0058_announcement_form_key",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798646039688,
+      "tag": "0059_travel_cost_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798646528877,
+      "tag": "0060_retire_business_trip",
+      "breakpoints": true
     }
   ]
 }

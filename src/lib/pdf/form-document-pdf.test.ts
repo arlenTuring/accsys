@@ -246,7 +246,7 @@ describe('Enterprise Form Document PDF Renderer', () => {
     expect(linesByPage[pages - 1]!.replace(/\s+/g, '')).toContain('NT$71,520');
   }, 30_000);
 
-  it('splits travel-expense costItems into horizontal category summary + per-category blocks + grand total in PDF', async () => {
+  it('renders travel-expense costItems as the 合計 table, one list of rows and the grand total in PDF', async () => {
     const { buildCustomFormPdfSections } = await import('./form-export-service');
     const { parseDefinition } = await import('@/lib/custom-forms/definition');
     const { TRAVEL_EXPENSE_FORM } = await import('@/lib/custom-forms/migrated/travel');
@@ -273,7 +273,7 @@ describe('Enterprise Form Document PDF Renderer', () => {
           rows: [
             {
               expenseDate: '2026-12-01',
-              category: '交通費',
+              category: '車資',
               fromStation: '台北',
               toStation: '左營',
               summary: '高鐵往返',
@@ -284,7 +284,7 @@ describe('Enterprise Form Document PDF Renderer', () => {
             },
             {
               expenseDate: '2026-12-01',
-              category: '住宿費',
+              category: '住宿',
               summary: '高雄商旅住宿 1 晚',
               currency: 'TWD',
               amount: '2500.00',
@@ -313,11 +313,7 @@ describe('Enterprise Form Document PDF Renderer', () => {
       .filter((b) => b.kind === 'table')
       .map((b) => (b.kind === 'table' ? b.title : ''));
 
-    expect(tableTitles).toEqual([
-      '各類別費用統計總表',
-      '【交通費用】報支明細（2 筆）',
-      '【日支、住宿與雜費】報支明細（1 筆）',
-    ]);
+    expect(tableTitles).toEqual(['合計', '報支明細（3 筆）']);
 
     const pdfBytes = await renderEnterpriseFormPdf({
       formName: '出差報告暨旅費報支單',
@@ -333,15 +329,8 @@ describe('Enterprise Form Document PDF Renderer', () => {
 
     const { linesByPage } = await extractPdfText(pdfBytes);
     const compact = linesByPage.join('\n').replace(/\s+/g, '');
-    expect(compact).toContain('各類別費用統計總表');
-    expect(compact).toContain('機票費');
-    expect(compact).toContain('交通費');
-    expect(compact).toContain('車資');
-    expect(compact).toContain('日支費');
-    expect(compact).toContain('住宿費');
-    expect(compact).toContain('雜費');
-    expect(compact).toContain('【交通費用】報支明細');
-    expect(compact).toContain('【日支、住宿與雜費】報支明細');
+    expect(compact).toContain('項目/類別機票住宿車資日支費膳雜費網路漫遊交際其他總計');
+    expect(compact).toContain('原始申請金額02,5003,330000005,830');
     expect(compact).toContain('NT$5,830');
     expect(compact).toContain('公司應補發');
     expect(compact).toContain('NT$3,830');

@@ -8,7 +8,7 @@ import { parseDefinition } from '../definition';
 import type { TableValue } from '../validate';
 import { validateSubmission } from '../validate';
 import { MIGRATION_BATCHES } from '.';
-import { TRAVEL_EXPENSE_FORM } from './travel';
+import { TRAVEL_EXPENSE_FORM, upgradeTravelCostCategories } from './travel';
 
 // Parity checklist for batch 2: the designer definition accepts and rejects
 // the same submissions as parseTravelExpenseInput, converts foreign amounts
@@ -25,7 +25,7 @@ function definition() {
 
 const cost = (patch: Partial<TravelCostItemInput> = {}): TravelCostItemInput => ({
   expenseDate: '2026-10-05',
-  category: '交通費',
+  category: '車資',
   fromStation: '台北',
   toStation: '左營',
   mileage: '',
@@ -84,20 +84,23 @@ describe('出差報告暨旅費報支單: old parser vs designer definition', ()
   const cases: { name: string; p: Patch; ok: boolean }[] = [
     { name: 'accepts a complete form', p: {}, ok: true },
     {
-      name: 'accepts all 6 travel cost categories (機票費、交通費、車資、日支費、住宿費、雜費)',
+      name: 'accepts all 8 travel cost categories',
       p: {
         costs: [
-          { category: '機票費', amount: '9800', summary: '來回機票' },
-          { category: '交通費', amount: '1490', summary: '高鐵' },
+          { category: '機票', amount: '9800', summary: '來回機票' },
           { category: '車資', amount: '360', mileage: '12.5', summary: '計程車' },
           { category: '日支費', amount: '1725', summary: '日支津貼' },
-          { category: '住宿費', amount: '2500', summary: '飯店' },
-          { category: '雜費', amount: '200', summary: '漫遊SIM卡' },
+          { category: '住宿', amount: '2500', summary: '飯店' },
+          { category: '膳雜費', amount: '300', summary: '餐費' },
+          { category: '網路漫遊', amount: '200', summary: '漫遊SIM卡' },
+          { category: '交際', amount: '900', summary: '宴客' },
+          { category: '其他', amount: '100', summary: '簽證費' },
         ],
       },
       ok: true,
     },
-    { name: 'foreign currency with a plausible rate', p: { costs: [{}, { category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }] }, ok: true },
+    { name: 'rejects a retired category', p: { costs: [{ category: '交通費' }] }, ok: false },
+    { name: 'foreign currency with a plausible rate', p: { costs: [{}, { category: '住宿', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }] }, ok: true },
     { name: 'TWD rate is 1 whatever was sent', p: { costs: [{ exchangeRate: '5' }] }, ok: true },
     { name: 'USD at 1 is implausible', p: { costs: [{ currency: 'USD', amount: '5000', exchangeRate: '1' }] }, ok: false },
     { name: 'USD at 0.000001', p: { costs: [{ currency: 'USD', amount: '5000', exchangeRate: '0.000001' }] }, ok: false },
@@ -175,7 +178,7 @@ describe('出差報告暨旅費報支單: old parser vs designer definition', ()
 
   it('stores rate 1 on NT$ rows and skips untouched rows that only hold defaults', () => {
     const data = newInput({ costs: [{ exchangeRate: '5' }] });
-    (data.costItems as TableValue).rows.push({ category: '交通費', currency: 'TWD' });
+    (data.costItems as TableValue).rows.push({ category: '車資', currency: 'TWD' });
     const after = validateSubmission(schema, data, TODAY);
     if (!after.ok) throw new Error(JSON.stringify(after.errors));
     const rows = (after.value.data.costItems as TableValue).rows;
@@ -249,5 +252,23 @@ describe('批次 2 approval chain matches buildChain', () => {
             cases += 1;
           }
     expect(cases).toBe(people.length ** 3 * amounts.length);
+  });
+});
+
+describe('upgradeTravelCostCategories', () => {
+  const categoryOf = (schema: ReturnType<typeof definition>['schema']) => {
+    const costs = schema.sections.flatMap((s) => s.fields).find((f) => f.id === 'costItems');
+    return (costs as unknown as { columns: { id: string; options?: { value: string; label: string }[]; default?: string }[] }).columns.find((c) => c.id === 'category')!;
+  };
+
+  it('replaces the retired list, keeps what an administrator added, and then leaves the form alone', () => {
+    const { schema } = structuredClone(definition());
+    const category = categoryOf(schema);
+    category.options = ['機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '簽證'].map((v) => ({ value: v, label: v }));
+    category.default = '交通費';
+    expect(upgradeTravelCostCategories(schema)).toBe(true);
+    expect(category.options.map((o) => o.value)).toEqual(['機票', '住宿', '車資', '日支費', '膳雜費', '網路漫遊', '交際', '其他', '簽證']);
+    expect(category.default).toBe('車資');
+    expect(upgradeTravelCostCategories(schema)).toBe(false);
   });
 });

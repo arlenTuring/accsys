@@ -150,6 +150,7 @@ describe('planFill — expense rows', () => {
     const t1 = p1.data.costItems as { rows: Record<string, unknown>[]; total: unknown };
     expect(t1.rows).toHaveLength(2);
     expect(Number(t1.total)).toBe(420);
+    expect(t1.rows.map((r) => r.category)).toEqual(['車資', '車資']);
     const [transport, parking] = t1.rows;
     expect(typeof parking[ROW_ID_KEY]).toBe('string');
 

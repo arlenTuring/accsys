@@ -702,7 +702,7 @@ export const travelExpenseCostItems = pgTable(
     ),
     check(
       'travel_expense_cost_items_category_check',
-      sql`category in ('機票費', '交通費', '車資', '日支費', '住宿費', '雜費', '膳雜費', '其他')`
+      sql`category in ('機票', '住宿', '車資', '日支費', '膳雜費', '網路漫遊', '交際', '其他', '機票費', '交通費', '住宿費', '雜費')`
     ),
     check(
       'travel_expense_cost_items_currency_check',

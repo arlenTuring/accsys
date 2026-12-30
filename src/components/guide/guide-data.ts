@@ -140,7 +140,7 @@ export const GUIDE_SCENARIOS: GuideScenario[] = [
       {
         stepNumber: 1,
         title: '從左側「簽核管理」選表單',
-        hint: '點左側「簽核管理」，在選單選擇請購單、費用申請單、公出差旅申請單、用印申請單或資產異動申請單。',
+        hint: '點左側「簽核管理」，在選單選擇請購單、費用申請單、用印申請單或資產異動申請單。',
         targetLabel: '🎯 點擊：左側「簽核管理」→ 選擇表單',
         imageSrc: '/guide/real/staff-file-forms-1.webp',
         imageAlt: '簽核管理選單，框出請購單、費用申請單、公出差旅申請單、用印申請單',
@@ -550,7 +550,7 @@ export const GUIDE_SCENARIOS: GuideScenario[] = [
       {
         stepNumber: 2,
         title: '篩選後展開單據內文',
-        hint: '設定部門、表單種類、日期或關鍵字後點「套用篩選」，再點清單中的單據展開完整內文與各關簽核紀錄（僅供追蹤，不在此代簽）。',
+        hint: '設定部門、表單種類、日期或關鍵字後點「套用篩選」，再點清單中的單據展開完整內文與各關簽核紀錄（僅供追蹤，不在此代簽）；「匯出 Excel」會匯出篩選後的全部單據。',
         targetLabel: '🎯 點擊：「套用篩選」→ 清單中的單據',
         imageSrc: '/guide/real/adm-case-2.webp',
         imageAlt: '簽核追蹤畫面，框出套用篩選與單據清單',

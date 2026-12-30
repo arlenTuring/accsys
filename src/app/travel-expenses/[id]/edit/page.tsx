@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getAttachments } from '@/lib/attachments/queries';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { currentTravelCategory } from '@/lib/travel-expenses/constants';
 import { getTravelBudgetOptions, getTravelCostCategories, getTravelExpenseDetail } from '@/lib/travel-expenses/queries';
 import { TravelExpenseForm } from '../../travel-expense-form';
 
@@ -69,7 +70,7 @@ export default async function EditTravelExpensePage({ params }: { params: Promis
           })),
           costItems: detail.costItems.map((c) => ({
             expenseDate: c.expenseDate,
-            category: c.category,
+            category: currentTravelCategory(c.category),
             fromStation: c.fromStation ?? '',
             toStation: c.toStation ?? '',
             mileage: c.mileage ? plain(c.mileage) : '',

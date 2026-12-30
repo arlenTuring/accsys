@@ -1,0 +1,2 @@
+ALTER TABLE "travel_expense_cost_items" DROP CONSTRAINT "travel_expense_cost_items_category_check";--> statement-breakpoint
+ALTER TABLE "travel_expense_cost_items" ADD CONSTRAINT "travel_expense_cost_items_category_check" CHECK (category in ('機票', '住宿', '車資', '日支費', '膳雜費', '網路漫遊', '交際', '其他', '機票費', '交通費', '住宿費', '雜費'));

@@ -259,6 +259,12 @@ function normId(s: string): string {
 }
 
 const OPTION_VALUE_SYNONYMS: Record<string, string[]> = {
+  // Travel expense categories, as people and older drafts still call them.
+  機票: ['機票費'],
+  住宿: ['住宿費'],
+  車資: ['交通費'],
+  網路漫遊: ['漫遊費', '網路漫遊費'],
+  交際: ['交際費'],
   applicant: ['本人', '自己', '我自己', '申請人', '申請人本人', '員工', '員工本人', '員工代墊', '個人', '個人代墊', '代墊'],
   employee: ['本人', '自己', '我自己', '申請人', '申請人本人', '員工', '員工本人', '員工代墊', '個人', '個人代墊', '代墊'],
   supplier: ['廠商', '外部廠商', '供應商', '廠商匯款', '直接付廠商', '公司廠商'],

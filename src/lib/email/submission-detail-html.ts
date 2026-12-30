@@ -253,46 +253,46 @@ export async function loadEmailApprovalDocumentSummary(
                   : grouped.grandTotalNumber;
 
               tables.push({
-                title: '各類別費用統計總表',
+                title: '合計',
                 headers: [
+                  { label: '項目 / 類別', align: 'left' as const },
                   ...grouped.groups.map((g) => ({ label: g.category, align: 'right' as const })),
-                  { label: '報支總額', align: 'right' as const },
+                  { label: '總計', align: 'right' as const },
                 ],
                 rows: [
                   [
+                    '原始申請金額',
                     ...grouped.groups.map((g) => formatAmount(g.subtotalNumber)),
                     `NT$ ${formatAmount(resolvedTotal)}`,
                   ],
                 ],
               });
 
-              for (const section of grouped.activeSections) {
-                tables.push({
-                  title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
-                  headers: [
-                    { label: '項目', align: 'left' },
-                    { label: '日期', align: 'left' },
-                    { label: '備註說明', align: 'left' },
-                    { label: '原幣金額', align: 'right' },
-                    { label: '折合新臺幣', align: 'right' },
-                  ],
-                  rows: section.entries.map((entry) => {
-                    const r = entry.row;
-                    const cur = String(r.currency ?? 'TWD') || 'TWD';
-                    const twd =
-                      entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
-                    return [
-                      entry.category,
-                      formatDay(r.expenseDate),
-                      String(r.summary ?? '—'),
-                      `${cur} ${formatAmount(r.amount)}`,
-                      `NT$ ${formatAmount(twd)}`,
-                    ];
-                  }),
-                  totalLabel: `${section.label}小計`,
-                  totalValue: `NT$ ${formatAmount(section.subtotalNumber)}`,
-                });
-              }
+              tables.push({
+                title: `報支明細（${grouped.entries.length} 筆）`,
+                headers: [
+                  { label: '類別', align: 'left' },
+                  { label: '日期', align: 'left' },
+                  { label: '備註說明', align: 'left' },
+                  { label: '原幣金額', align: 'right' },
+                  { label: '折合新臺幣', align: 'right' },
+                ],
+                rows: grouped.entries.map((entry) => {
+                  const r = entry.row;
+                  const cur = String(r.currency ?? 'TWD') || 'TWD';
+                  const twd =
+                    entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
+                  return [
+                    entry.category,
+                    formatDay(r.expenseDate),
+                    String(r.summary ?? '—'),
+                    `${cur} ${formatAmount(r.amount)}`,
+                    `NT$ ${formatAmount(twd)}`,
+                  ];
+                }),
+                totalLabel: '總計',
+                totalValue: `NT$ ${formatAmount(grouped.grandTotalNumber)}`,
+              });
               continue;
             }
 
@@ -685,44 +685,44 @@ export async function loadEmailApprovalDocumentSummary(
           { primaryCategories: TRAVEL_COST_CATEGORIES }
         );
         tables.push({
-          title: '各類別費用統計總表',
+          title: '合計',
           headers: [
+            { label: '項目 / 類別', align: 'left' as const },
             ...grouped.groups.map((g) => ({ label: g.category, align: 'right' as const })),
-            { label: '報支總額', align: 'right' as const },
+            { label: '總計', align: 'right' as const },
           ],
           rows: [
             [
+              '原始申請金額',
               ...grouped.groups.map((g) => formatAmount(g.subtotalNumber)),
               totalAmountText ?? `NT$ ${formatAmount(grouped.grandTotalNumber)}`,
             ],
           ],
         });
-        for (const section of grouped.activeSections) {
-          tables.push({
-            title: `【${section.label}】報支明細（${section.entries.length} 筆）`,
-            headers: [
-              { label: '項目', align: 'left' },
-              { label: '日期', align: 'left' },
-              { label: '備註說明', align: 'left' },
-              { label: '原幣金額', align: 'right' },
-              { label: '折合台幣', align: 'right' },
-            ],
-            rows: section.entries.map((entry) => {
-              const r = entry.row;
-              const twd =
-                entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
-              return [
-                entry.category,
-                formatDay(r.expenseDate),
-                String(r.summary ?? '—'),
-                `${String(r.currency)} ${formatAmount(r.amount)}`,
-                `NT$ ${formatAmount(twd)}`,
-              ];
-            }),
-            totalLabel: `${section.label}小計`,
-            totalValue: `NT$ ${formatAmount(section.subtotalNumber)}`,
-          });
-        }
+        tables.push({
+          title: `報支明細（${grouped.entries.length} 筆）`,
+          headers: [
+            { label: '類別', align: 'left' },
+            { label: '日期', align: 'left' },
+            { label: '備註說明', align: 'left' },
+            { label: '原幣金額', align: 'right' },
+            { label: '折合台幣', align: 'right' },
+          ],
+          rows: grouped.entries.map((entry) => {
+            const r = entry.row;
+            const twd =
+              entry.twdCents !== null ? centsToNumber(entry.twdCents) : Number(r.twdAmount ?? 0);
+            return [
+              entry.category,
+              formatDay(r.expenseDate),
+              String(r.summary ?? '—'),
+              `${String(r.currency)} ${formatAmount(r.amount)}`,
+              `NT$ ${formatAmount(twd)}`,
+            ];
+          }),
+          totalLabel: '總計',
+          totalValue: `NT$ ${formatAmount(grouped.grandTotalNumber)}`,
+        });
       }
     } else if (formType === 'invoice_seal_request') {
       const items = await db.execute<{ line_no: number; item_name: string; quantity: number; currency: string; unit_price: number; amount: number }>(

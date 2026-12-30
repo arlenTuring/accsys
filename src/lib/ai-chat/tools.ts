@@ -319,7 +319,7 @@ export const AI_CHAT_TOOL_DECLARATIONS = [
       '取得某張可填表單的完整欄位規格（欄位 id、型別、必填、合法選項、日期格式、明細欄、參照欄位）。建立草稿前若不知道欄位 id 就先呼叫；工作狀態已附目前草稿的規格時不必再呼叫。',
     parameters: {
       type: 'OBJECT',
-      properties: { form_key: { type: 'STRING', description: '表單 key，例如 business-trip、travel-expense' } },
+      properties: { form_key: { type: 'STRING', description: '表單 key，例如 travel-expense、expense-claim' } },
       required: ['form_key'],
     },
   },

@@ -11,7 +11,7 @@ import {
 
 const cost = (patch: Partial<TravelCostItemInput> = {}): TravelCostItemInput => ({
   expenseDate: '2026-10-05',
-  category: '交通費',
+  category: '車資',
   fromStation: '台北',
   toStation: '左營',
   mileage: '',
@@ -68,11 +68,11 @@ describe('parseTravelExpenseInput', () => {
         advanceAmount: '3000',
         costItems: [
           cost(),
-          cost({ category: '住宿費', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }),
-          cost({ category: '機票費', amount: '12500', summary: '台北桃園 - 東京成田來回機票' }),
+          cost({ category: '住宿', currency: 'USD', amount: '100', exchangeRate: '32.15', summary: '飯店' }),
+          cost({ category: '機票', amount: '12500', summary: '台北桃園 - 東京成田來回機票' }),
           cost({ category: '車資', amount: '450', mileage: '15.2', summary: '計程車車資' }),
           cost({ category: '日支費', amount: '1725', summary: '出差日支費' }),
-          cost({ category: '雜費', amount: '300', summary: '公務漫遊網卡' }),
+          cost({ category: '網路漫遊', amount: '300', summary: '公務漫遊網卡' }),
         ],
       })
     );

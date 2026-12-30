@@ -2093,7 +2093,7 @@ describe('ACCSYS 全功能、虛擬資料與 AI 提詞調用單據 E2E 情境驗
               table: 'costItems',
               cells: [
                 { column: 'expenseDate', value: '2026-11-05' },
-                { column: 'category', value: '住宿費' },
+                { column: 'category', value: '住宿' },
                 { column: 'summary', value: '東京商務飯店住宿 1 晚' },
                 { column: 'currency', value: 'JPY' },
                 { column: 'amount', value: '20000' },
