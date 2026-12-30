@@ -164,6 +164,19 @@ describe('batch 3: expense claims moved to the designer runtime', () => {
     expect('payeeSupplierId' in row.data).toBe(false);
   });
 
+  it('案件追蹤的關鍵字涵蓋廠商名稱與預算來源，匯款帳號維持遮罩', async () => {
+    const r = await create();
+    if (!r.ok) throw new Error(r.error);
+    const { loadSubmissionTexts } = await import('@/lib/case-tracking/submission-texts');
+    const { matchesKeyword, searchTerms } = await import('@/lib/case-tracking/keyword');
+    const texts = (await loadSubmissionTexts([r.submissionId])).get(r.submissionId)!;
+    const [supplier] = await sql`select name from suppliers where id = ${FIXTURE_SUPPLIER}`;
+    for (const q of [supplier.name, '產品測試專案', `${tag}-P`, `材料費 ${supplier.name}`, '感測器支架']) {
+      expect(matchesKeyword(texts, searchTerms(q)), q).toBe(true);
+    }
+    expect(matchesKeyword(texts, searchTerms(BANK))).toBe(false);
+  });
+
   it('shows the bank account in full to applicant and finance, masked to approvers; pickers carry no bank data', async () => {
     const created = await create();
     if (!created.ok) throw new Error(created.error);

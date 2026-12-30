@@ -1470,11 +1470,11 @@ export async function referenceLabels(fields: FieldDef[], data: Record<string, u
   }
   const db = getDb();
   const [emps, depts, codes, projs, sups, assetRows, sourceRows] = await Promise.all([
-    ids.employee.length ? db.select({ id: employees.id, label: employees.name }).from(employees).where(inArray(employees.id, ids.employee)) : [],
-    ids.department.length ? db.select({ id: departments.id, label: departments.name }).from(departments).where(inArray(departments.id, ids.department)) : [],
+    ids.employee.length ? db.select({ id: employees.id, label: employees.name }).from(employees).where(inArray(employees.id, [...new Set(ids.employee)])) : [],
+    ids.department.length ? db.select({ id: departments.id, label: departments.name }).from(departments).where(inArray(departments.id, [...new Set(ids.department)])) : [],
     ids.budget_code.length ? budgetCodeLabels([...new Set(ids.budget_code)]) : [],
-    ids.project.length ? db.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects).where(inArray(projects.id, ids.project)) : [],
-    ids.supplier.length ? db.select({ id: suppliers.id, label: suppliers.name }).from(suppliers).where(inArray(suppliers.id, ids.supplier)) : [],
+    ids.project.length ? db.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects).where(inArray(projects.id, [...new Set(ids.project)])) : [],
+    ids.supplier.length ? db.select({ id: suppliers.id, label: suppliers.name }).from(suppliers).where(inArray(suppliers.id, [...new Set(ids.supplier)])) : [],
     ids.asset.length
       ? db.select({ id: assets.id, tag: assets.tag, name: assets.name }).from(assets).where(inArray(assets.id, [...new Set(ids.asset)]))
       : [],
@@ -1483,7 +1483,7 @@ export async function referenceLabels(fields: FieldDef[], data: Record<string, u
           .select({ id: formSubmissions.id, formNumber: formSubmissions.formNumber, name: formDefinitions.name })
           .from(formSubmissions)
           .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
-          .where(inArray(formSubmissions.id, ids.source))
+          .where(inArray(formSubmissions.id, [...new Set(ids.source)]))
       : [],
   ]);
   return Object.fromEntries([

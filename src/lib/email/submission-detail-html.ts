@@ -57,7 +57,7 @@ function formatDay(v: unknown): string {
   return typeof v === 'string' && v ? v.replaceAll('-', '/') : '—';
 }
 
-function formatTableCell(
+export function formatTableCell(
   col: TableColumn,
   v: unknown,
   row: Record<string, unknown>,
@@ -80,7 +80,7 @@ function formatTableCell(
   return String(v);
 }
 
-function formatFieldValue(
+export function formatFieldValue(
   field: FieldDef,
   v: unknown,
   labels: Record<string, string>,

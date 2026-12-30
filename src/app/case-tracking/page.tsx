@@ -11,7 +11,9 @@ import {
   getAllCompanyApprovalDocuments,
   type CompanyApprovalTrackingItem,
 } from '@/lib/case-tracking/all-documents';
+import { matchesKeyword, matchesSimilar, searchTerms } from '@/lib/case-tracking/keyword';
 import { getDepartmentFilterOptions } from '@/lib/case-tracking/queries';
+import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,34 +103,45 @@ export default async function CaseTrackingPage({
     a.localeCompare(b, 'zh-Hant')
   );
 
-  const baseFiltered = allDocuments.filter((doc) => {
+  const inScope = allDocuments.filter((doc) => {
     if (dateRangeError) return false;
     if (activeDepartment && doc.departmentCode !== activeDepartment) return false;
     if (activeFormLabel && doc.formLabel !== activeFormLabel) return false;
     if (dateFrom && doc.dateIso < dateFrom) return false;
     if (dateTo && doc.dateIso > dateTo) return false;
-    if (keyword) {
-      const q = keyword.toLowerCase();
-      const haystack = [
-        doc.caseNumber,
-        doc.procurementCaseNumber ?? '',
-        doc.formLabel,
-        doc.categoryLabel,
-        doc.applicantName,
-        doc.departmentName,
-        doc.departmentCode,
-        doc.summary,
-        doc.currentNodeLabel ?? '',
-        ...doc.pendingApproverNames,
-        ...(doc.progress?.steps.map((s) => `${s.label} ${s.name ?? ''}`) ?? []),
-        ...(doc.detail?.fields.map((f) => `${f.label} ${f.value}`) ?? []),
-      ]
-        .join(' ')
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
     return true;
   });
+
+  let baseFiltered = inScope;
+  let onlySimilar = false;
+  if (keyword) {
+    const terms = searchTerms(keyword);
+    const texts = await loadSubmissionTexts(inScope.filter((d) => d.formType === 'custom').map((d) => d.id));
+    const fieldsOf = new Map(
+      inScope.map((doc) => [
+        doc,
+        [
+          doc.caseNumber,
+          doc.procurementCaseNumber ?? '',
+          doc.formLabel,
+          doc.categoryLabel,
+          doc.applicantName,
+          doc.departmentName,
+          doc.departmentCode,
+          doc.summary,
+          doc.currentNodeLabel ?? '',
+          ...doc.pendingApproverNames,
+          ...(doc.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
+          ...(texts.get(doc.id) ?? doc.detail?.fields.map((f) => f.value) ?? []),
+        ],
+      ])
+    );
+    baseFiltered = inScope.filter((doc) => matchesKeyword(fieldsOf.get(doc)!, terms));
+    if (baseFiltered.length === 0) {
+      baseFiltered = inScope.filter((doc) => matchesSimilar(fieldsOf.get(doc)!, terms));
+      onlySimilar = baseFiltered.length > 0;
+    }
+  }
 
   const catFilteredForStatus = baseFiltered.filter(
     (doc) => activeCat === 'all' || doc.categoryKey === activeCat
@@ -262,8 +275,8 @@ export default async function CaseTrackingPage({
             })}
           </div>
 
-          {/* Multi-criteria Filter Form (2-col compact grid on mobile, 6-col on desktop) */}
-          <form method="get" action="/case-tracking" className="grid grid-cols-2 gap-2.5 p-3.5 text-xs sm:gap-3 sm:p-4 lg:grid-cols-6">
+          {/* Multi-criteria Filter Form (2-col compact grid on mobile, 4-col on desktop) */}
+          <form method="get" action="/case-tracking" className="grid grid-cols-2 gap-2.5 p-3.5 text-xs sm:gap-3 sm:p-4 lg:grid-cols-4">
             {activeTab !== 'all' && <input type="hidden" name="tab" value={activeTab} />}
             {activeCat !== 'all' && <input type="hidden" name="cat" value={activeCat} />}
 
@@ -301,14 +314,14 @@ export default async function CaseTrackingPage({
               <input type="date" name="dateTo" defaultValue={dateTo} className={`${inputCls} md:!text-xs`} />
             </label>
 
-            <label className="col-span-2 flex flex-col gap-1 lg:col-span-2">
+            <label className="col-span-2 flex flex-col gap-1 lg:col-span-4">
               <span className="font-semibold text-td-muted">關鍵字檢索</span>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   name="q"
                   defaultValue={keyword}
-                  placeholder="單號、申請人、簽核人或事由關鍵字…"
+                  placeholder="單號、人名、廠商、預算來源、事由…（空格可分開多個條件）"
                   className={`${inputCls} min-w-0 flex-1 md:!text-xs`}
                 />
                 <button type="submit" className="btn-primary !px-3.5 text-xs shrink-0">
@@ -328,6 +341,11 @@ export default async function CaseTrackingPage({
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             {dateRangeError}
           </div>
+        ) : null}
+        {onlySimilar ? (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            找不到完全符合「{keyword}」的單據，以下是相近的結果。
+          </p>
         ) : null}
         {truncated && !dateRangeError ? (
           <p className="text-xs text-td-muted">
