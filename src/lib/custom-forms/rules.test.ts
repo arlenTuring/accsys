@@ -312,7 +312,16 @@ describe('text not_equal / select default / budget scope / supplier', () => {
     if (!ok.ok) throw new Error(JSON.stringify(ok.errors));
     expect(ok.value.refs.budgetScopes).toEqual([{ id: B, scope: 'revenue' }]);
     expect(ok.value.refs.suppliers).toEqual([V]);
-    expect(validateSubmission(s, { pay: 'cash', bank: '無', budget: B, vendor: 'not-a-uuid' }, TODAY).ok).toBe(false);
+  });
+
+  it('takes a hand-typed supplier name as is, without looking it up in the master list', () => {
+    const run = (vendor: unknown) => validateSubmission(s, { pay: 'cash', bank: '無', budget: B, vendor }, TODAY);
+    const typed = run('  全新廠商有限公司 ');
+    if (!typed.ok) throw new Error(JSON.stringify(typed.errors));
+    expect(typed.value.data.vendor).toBe('全新廠商有限公司');
+    expect(typed.value.refs.suppliers).toEqual([]);
+    expect(run('長'.repeat(201)).ok).toBe(false);
+    expect(run(123).ok).toBe(false);
   });
 });
 

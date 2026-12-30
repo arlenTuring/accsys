@@ -707,13 +707,11 @@ export function FieldInput({
     case 'employee':
     case 'department':
     case 'project':
-    case 'supplier':
     case 'asset': {
       const list = {
         employee: options.employees,
         department: options.departments,
         project: options.projects,
-        supplier: options.suppliers,
         asset: options.assets,
       }[field.type];
       return (
@@ -722,6 +720,19 @@ export function FieldInput({
         </select>
       );
     }
+    case 'supplier':
+      return (
+        <input
+          type="text"
+          maxLength={200}
+          placeholder="請輸入廠商名稱"
+          // Older drafts hold a supplier id: show its name until it is retyped.
+          value={options.suppliers.find((s) => s.id === str)?.label ?? (/^[0-9a-f-]{36}$/i.test(str) ? '' : str)}
+          onChange={(e) => onChange(e.target.value)}
+          className={white}
+          {...a11y}
+        />
+      );
     case 'source':
       return (
         <>

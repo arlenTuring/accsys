@@ -57,6 +57,7 @@ const PHONE = /^[0-9+\-() #]{6,30}$/;
 const TAX_ID = /^\d{8}$/;
 const BANK_ACCOUNT = /^[0-9 -]{4,30}$/;
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const SUPPLIER_NAME_MAX = 200;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 const EMPTY_ORG: OrgSnapshot = {
@@ -482,10 +483,14 @@ function value(
     case 'department':
     case 'budget_code':
     case 'project':
-    case 'supplier':
     case 'asset':
     case 'source':
       return uuid(v);
+    case 'supplier': {
+      // Typed by hand; older submissions and drafts hold the id of a supplier in the master list.
+      const s = str(v, SUPPLIER_NAME_MAX);
+      return UUID.test(s) ? s.toLowerCase() : s;
+    }
     default:
       return null;
   }

@@ -378,6 +378,8 @@ function coerce(
       if (!s) throw new CoerceError('invalid', '需為名稱或代碼');
       const r = resolveReference(s, choices);
       if (r.ok) return r.value;
+      // Suppliers are typed by hand, so an unlisted name is kept as given.
+      if (type === 'supplier' && r.code === 'not_found' && !/^[0-9a-f-]{36}$/i.test(s.trim())) return s.trim();
       throw new CoerceError(
         r.code,
         r.code === 'ambiguous'

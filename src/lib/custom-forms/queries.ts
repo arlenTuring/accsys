@@ -1446,7 +1446,7 @@ async function followUpsOf(
     .map((d) => ({ key: d.key, name: d.name, ...(d.sourceId ? { sourceId: d.sourceId } : {}) }));
 }
 
-/** Ids referenced by reference fields and employee / asset table columns, resolved to display names. */
+/** Ids referenced by reference fields and employee / asset table columns, resolved to display names; a hand-typed supplier is its own name. */
 export async function referenceLabels(fields: FieldDef[], data: Record<string, unknown>): Promise<Record<string, string>> {
   const ids = {
     employee: [] as string[],
@@ -1457,9 +1457,11 @@ export async function referenceLabels(fields: FieldDef[], data: Record<string, u
     asset: [] as string[],
     source: [] as string[],
   };
+  const typedSuppliers: string[] = [];
   for (const f of fields) {
     const v = data[f.id];
     if (f.type in ids && isUuid(v)) ids[f.type as keyof typeof ids].push(v);
+    else if (f.type === 'supplier' && typeof v === 'string' && v) typedSuppliers.push(v);
     if (f.type === 'table') {
       const rows = (v as TableValue | undefined)?.rows ?? [];
       for (const c of f.columns) {
@@ -1487,6 +1489,7 @@ export async function referenceLabels(fields: FieldDef[], data: Record<string, u
       : [],
   ]);
   return Object.fromEntries([
+    ...typedSuppliers.map((name) => [name, name]),
     ...sourceRows.map((s) => [s.id, `${s.formNumber}｜${s.name}`]),
     ...emps.map((e) => [e.id, e.label]),
     ...depts.map((d) => [d.id, d.label]),

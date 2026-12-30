@@ -358,7 +358,6 @@ export function formSpec(schema: FormSchema, picker: PickerOptions): Record<stri
       : type === 'project' ? picker.projects.length
       : type === 'department' ? picker.departments.length
       : type === 'budget_code' ? picker.budgetCodes.length
-      : type === 'supplier' ? picker.suppliers.length
       : null;
     return n === null ? '名稱或代碼，後端比對' : `名稱或代碼，後端在 ${n} 個可選項中比對；不唯一時回傳候選`;
   };
@@ -428,7 +427,7 @@ export function formSpec(schema: FormSchema, picker: PickerOptions): Record<stri
       case 'supplier':
         return {
           ...base,
-          value: refHint(f.type),
+          value: '廠商名稱，照使用者說的填寫；不在 choices 內也可以',
           ...(picker.suppliers.length > 0 && picker.suppliers.length <= 40
             ? { choices: picker.suppliers.map((s) => s.label) }
             : {}),

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EXPENSE_CLAIM_FORMS } from '@/lib/custom-forms/migrated/expense-claims';
 import type { MigratedForm } from '@/lib/custom-forms/migrated/types';
+import type { FormSchema } from '@/lib/custom-forms/schema';
 
 const currentEmployee: { value: unknown } = { value: null };
 vi.mock('@/lib/auth/current-employee', () => ({ getCurrentEmployee: async () => currentEmployee.value }));
@@ -175,6 +176,18 @@ describe('batch 3: expense claims moved to the designer runtime', () => {
       expect(matchesKeyword(texts, searchTerms(q)), q).toBe(true);
     }
     expect(matchesKeyword(texts, searchTerms(BANK))).toBe(false);
+  });
+
+  it('付款廠商可直接手填未建檔的名稱，明細與關鍵字都看得到', async () => {
+    const r = await create({ header: { payeeSupplierId: '手填新廠商有限公司' } });
+    if (!r.ok) throw new Error(r.error);
+    const [row] = await sql`select data from form_submissions where id = ${r.submissionId}`;
+    expect(row.data.payeeSupplierId).toBe('手填新廠商有限公司');
+    const { referenceLabels } = await import('@/lib/custom-forms/queries');
+    const { allFields } = await import('@/lib/custom-forms/schema');
+    expect(await referenceLabels(allFields(form.schema as unknown as FormSchema), row.data)).toMatchObject({ 手填新廠商有限公司: '手填新廠商有限公司' });
+    const { loadSubmissionTexts } = await import('@/lib/case-tracking/submission-texts');
+    expect((await loadSubmissionTexts([r.submissionId])).get(r.submissionId)).toContain('手填新廠商有限公司');
   });
 
   it('shows the bank account in full to applicant and finance, masked to approvers; pickers carry no bank data', async () => {
