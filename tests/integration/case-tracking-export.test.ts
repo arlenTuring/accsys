@@ -9,9 +9,13 @@ vi.mock('@/lib/auth/current-employee', async (original) => ({
 }));
 
 const documents = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/case-tracking/all-documents', () => ({ getAllCompanyApprovalDocuments: documents }));
+vi.mock('@/lib/case-tracking/all-documents', () => ({
+  listCompanyDocuments: documents,
+  describeCompanyDocuments: async (rows: unknown[]) => rows,
+}));
 
 import { GET } from '@/app/api/case-tracking/export/route';
+import { findCaseDocuments } from '@/lib/case-tracking/find-documents';
 
 const finance = {
   id: '20000000-0000-0000-0000-000000000003',
@@ -25,7 +29,7 @@ const doc = (n: number, patch: Record<string, unknown> = {}) => ({
   id: String(n), formType: 'purchase_request', formLabel: '請購單', categoryKey: 'procurement', categoryLabel: '採購流程',
   caseNumber: `CP${n}`, procurementCaseNumber: null, applicantName: '王小明', departmentCode: 'AD', departmentName: '管理部',
   status: 'approved', totalAmount: 1200, dateIso: '2026-12-01', summary: '=1+1', progress: null,
-  currentNodeLabel: null, pendingApproverNames: [], returnReason: null, detail: null, ...patch,
+  currentNodeLabel: null, pendingApproverNames: [], returnReason: null, ...patch,
 });
 const get = (query = '') => GET(new NextRequest(`http://localhost/api/case-tracking/export${query}`));
 const rowsOf = async (res: Response) => {
@@ -55,6 +59,16 @@ describe('GET /api/case-tracking/export', () => {
     const returned = await rowsOf(await get('?tab=returned'));
     expect([returned.length, returned[1][0], returned[1][11]]).toEqual([2, 'CP900', '金額有誤']);
     expect(await rowsOf(await get('?dateFrom=2027-01-01&dateTo=2026-01-01'))).toHaveLength(1);
+  });
+
+  it('filters the whole company, not only the rows a page shows', async () => {
+    const all = Array.from({ length: 1561 }, (_, i) => doc(i, { departmentCode: i >= 1476 ? 'RD' : 'AD' }));
+    documents.mockResolvedValue(all);
+    const unfiltered = await findCaseDocuments({}, 100);
+    expect([unfiltered.total, unfiltered.items.length]).toEqual([1561, 100]);
+    // The 85 documents of RD are the last ones, far beyond the first 100.
+    const filtered = await findCaseDocuments({ department: 'RD' }, 100);
+    expect([filtered.total, filtered.items.length]).toEqual([85, 85]);
   });
 
   it('is limited to people who may read all documents, and asks an admin to sign in again', async () => {

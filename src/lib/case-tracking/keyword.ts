@@ -1,7 +1,7 @@
 /** Keyword search over the text of a tracked document: one string per field, so a match never spans two fields. */
 
 /** 忽略大小寫、全半形、空白與標點，並把「臺」視為「台」。 */
-const normalize = (text: string) =>
+export const normalize = (text: string) =>
   text
     .normalize('NFKC')
     .toLowerCase()
@@ -11,8 +11,8 @@ const normalize = (text: string) =>
 export const searchTerms = (query: string) => query.split(/\s+/).map(normalize).filter(Boolean);
 
 /** Every term (in any order) appears in some field. */
-export function matchesKeyword(fields: readonly string[], terms: readonly string[]): boolean {
-  const texts = fields.map(normalize);
+export function matchesKeyword(fields: readonly string[], terms: readonly string[], normalized = false): boolean {
+  const texts = normalized ? fields : fields.map(normalize);
   return terms.length > 0 && terms.every((term) => texts.some((text) => text.includes(term)));
 }
 
@@ -49,8 +49,8 @@ function similar(text: string, term: string): boolean {
 }
 
 /** Like matchesKeyword, but accepts an abbreviation or one wrong character per term. */
-export function matchesSimilar(fields: readonly string[], terms: readonly string[]): boolean {
-  const texts = fields.map(normalize);
+export function matchesSimilar(fields: readonly string[], terms: readonly string[], normalized = false): boolean {
+  const texts = normalized ? fields : fields.map(normalize);
   return terms.length > 0 && terms.every((term) => texts.some((text) => similar(text, term)));
 }
 
@@ -58,12 +58,14 @@ export function matchesSimilar(fields: readonly string[], terms: readonly string
 export function filterByKeyword<T>(
   items: readonly T[],
   query: string,
-  fieldsOf: (item: T) => readonly string[]
+  fieldsOf: (item: T) => readonly string[],
+  /** The fields already went through `normalize`. */
+  normalized = false
 ): { items: T[]; onlySimilar: boolean } {
   const terms = searchTerms(query);
   if (terms.length === 0) return { items: [...items], onlySimilar: false };
   const docs = items.map((item) => ({ item, fields: fieldsOf(item) }));
-  const exact = docs.filter((d) => matchesKeyword(d.fields, terms));
-  const found = exact.length > 0 ? exact : docs.filter((d) => matchesSimilar(d.fields, terms));
+  const exact = docs.filter((d) => matchesKeyword(d.fields, terms, normalized));
+  const found = exact.length > 0 ? exact : docs.filter((d) => matchesSimilar(d.fields, terms, normalized));
   return { items: found.map((d) => d.item), onlySimilar: exact.length === 0 && found.length > 0 };
 }

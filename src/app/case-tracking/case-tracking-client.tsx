@@ -424,7 +424,7 @@ export function CaseTrackingClientList({
   async function openDetail(item: CompanyApprovalTrackingItem) {
     setSelectedItem(item);
     const key = `${item.formType}:${item.id}`;
-    if (item.detail || detailCache[key]) return;
+    if (detailCache[key]) return;
     setLoadingKey(key);
     try {
       const fetched = await getTrackingDocumentDetailAction(item.formType, item.id);
@@ -748,10 +748,7 @@ export function CaseTrackingClientList({
       {selectedItem && (
         <TrackingDetailDrawer
           item={selectedItem}
-          detail={
-            selectedItem.detail ??
-            (activeDetailKey ? detailCache[activeDetailKey] ?? null : null)
-          }
+          detail={activeDetailKey ? detailCache[activeDetailKey] ?? null : null}
           loading={activeDetailKey !== null && loadingKey === activeDetailKey}
           activeIdx={activeIdx}
           totalCount={activeNavPool.length}

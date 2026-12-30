@@ -107,7 +107,24 @@ export async function officeToPdf(bytes: Uint8Array, fileName: string): Promise<
   return convertOffice(bytes, fileName, 'pdf');
 }
 
+/** Each LibreOffice takes hundreds of MB: a few people opening files at once would exhaust the container's memory. */
+const MAX_CONVERSIONS = 2;
+let converters = 0;
+const queue: Array<() => void> = [];
+
 async function convertOffice(bytes: Uint8Array, fileName: string, target: string): Promise<Uint8Array | null> {
+  if (converters >= MAX_CONVERSIONS) await new Promise<void>((start) => queue.push(start));
+  else converters++;
+  try {
+    return await runLibreOffice(bytes, fileName, target);
+  } finally {
+    const next = queue.shift();
+    if (next) next(); // hands over this place
+    else converters--;
+  }
+}
+
+async function runLibreOffice(bytes: Uint8Array, fileName: string, target: string): Promise<Uint8Array | null> {
   const dir = await mkdtemp(join(tmpdir(), 'accsys-office-'));
   try {
     const { inputFileName, outputPdfName } = buildSafeOfficeTempNames(fileName);

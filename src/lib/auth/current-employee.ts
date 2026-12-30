@@ -15,8 +15,25 @@ export async function readSessionToken(): Promise<string | undefined> {
   return undefined;
 }
 
+/**
+ * Outside page rendering (API routes, server actions) React's cache does not apply, and one request
+ * asks for the employee dozens of times at once. Identical lookups under way share one result;
+ * nothing is kept afterwards, so a revoked session still stops at the next lookup.
+ */
+const lookups = new Map<string, Promise<CurrentEmployee | null>>();
+
+function resolveShared(token: string | undefined): Promise<CurrentEmployee | null> {
+  if (!token) return Promise.resolve(null);
+  let lookup = lookups.get(token);
+  if (!lookup) {
+    lookup = resolveSession(token).finally(() => lookups.delete(token));
+    lookups.set(token, lookup);
+  }
+  return lookup;
+}
+
 const getRequestEmployee = cache(async (): Promise<CurrentEmployee | null> => {
-  return resolveSession(await readSessionToken());
+  return resolveShared(await readSessionToken());
 });
 
 /**

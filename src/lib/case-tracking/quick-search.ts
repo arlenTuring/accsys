@@ -25,11 +25,12 @@ export async function quickSearchDocuments(
   const terms = searchTerms(query);
   if (terms.length === 0) return { hits: [], total: 0 };
 
-  const found = canTrackAllCases(employee) ? (await findCaseDocuments({ q: query })).items : await findOwn(query);
-  const top = found.slice(0, MAX_HITS);
+  const { items: top, total } = canTrackAllCases(employee)
+    ? await findCaseDocuments({ q: query }, MAX_HITS)
+    : await findOwn(query);
   const texts = await loadSubmissionTexts(top.filter((d) => d.formType === 'custom').map((d) => d.id));
   return {
-    total: found.length,
+    total,
     hits: top.map((d) => {
       const contents = [...new Set(texts.get(d.id) ?? [])];
       const holding = (matches: typeof matchesKeyword) =>
@@ -51,5 +52,6 @@ async function findOwn(query: string) {
   const [toApprove, mine] = await Promise.all([getMyPendingApprovalsEnriched(), getMyApplicationsAll()]);
   const all = [...new Map([...toApprove, ...mine].map((d) => [d.id, d])).values()];
   const texts = await loadSubmissionTexts(all.filter((d) => d.formType === 'custom').map((d) => d.id));
-  return filterByKeyword(all, query, (d) => applicationSearchFields(d, texts.get(d.id))).items;
+  const { items } = filterByKeyword(all, query, (d) => applicationSearchFields(d, texts.get(d.id)));
+  return { items: items.slice(0, MAX_HITS), total: items.length };
 }

@@ -258,6 +258,18 @@ describe('designer form runtime (form_submissions, form_type custom)', () => {
     expect(changed).toMatchObject({ ok: false, code: 'conflict' });
   });
 
+  it('takes 50 submits and 50 approvals at the same moment without blocking or repeating a number', async () => {
+    const service = await import('@/lib/custom-forms/service');
+    const created = await Promise.all(Array.from({ length: 50 }, (_, i) => create(ids.applicant, data({ project: `load ${i}` }))));
+    expect(created.flatMap((r) => (r.ok ? [] : [r.error]))).toEqual([]);
+    const forms = created.flatMap((r) => (r.ok ? [r] : []));
+    expect(new Set(forms.map((r) => r.formNumber)).size).toBe(50);
+
+    const first = await Promise.all(forms.map(async (r) => (await steps(r.submissionId)).find(([, , status]) => status === 'pending')![1]));
+    const approved = await Promise.all(forms.map((r, i) => service.approveSubmissionStep(actor(first[i]), r.submissionId, 1)));
+    expect(approved.flatMap((r) => (r.ok ? [] : [r.error]))).toEqual([]);
+  }, 30_000);
+
   it('hides restricted, unpublished and unknown forms the same way', async () => {
     const restricted = `${tag}-r`;
     const pub = await publish({ key: restricted, visibility: { departmentIds: [ids.other] } });

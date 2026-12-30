@@ -573,17 +573,14 @@ export async function ensureAllCoreFormsSynced(actorId: string): Promise<void> {
 
 /** Published forms the current employee may file, in menu order. */
 export async function getFilableDefinitions(): Promise<FilableDefinition[]> {
-  await ensureObsoleteFormsPurged();
   const employee = await getCurrentEmployee();
   if (!employee) return [];
   const { getSystemFeatureFlags } = await import('@/lib/feature-flags/service');
   const { resolveFeatureFlagForFormKey } = await import('@/lib/feature-flags/definitions');
   const { isFormClosed } = await import('@/lib/authz/role-modules');
-  const [, , , , featureFlags, hasBudgetDispatch] = await Promise.all([
-    ensureUnifiedExpenseClaimPublished(employee.id),
-    ensureBudgetFormsPublished(employee.id),
-    ensureAssetTransferPublished(employee.id),
-    ensureTravelExpensePublished(employee.id),
+  // The side menu calls this on every page: the check reads whole form definitions, so it is throttled.
+  await ensureAllCoreFormsSynced(employee.id);
+  const [featureFlags, hasBudgetDispatch] = await Promise.all([
     getSystemFeatureFlags(),
     hasBudgetDispatchTask(employee.id),
   ]);

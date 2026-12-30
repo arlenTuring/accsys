@@ -14,6 +14,9 @@ import { getDepartmentFilterOptions } from '@/lib/case-tracking/queries';
 
 export const dynamic = 'force-dynamic';
 
+// ISS-043: 伺服器端筆數上限，避免一次渲染全公司單據
+const PAGE_SIZE = 100;
+
 function buildQuery(params: Record<string, string | undefined>, path = '/case-tracking'): string {
   const usp = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -48,13 +51,13 @@ export default async function CaseTrackingPage({
   if (!canTrackAllCases(employee)) redirect('/applications');
 
   const [result, departmentOptions] = await Promise.all([
-    findCaseDocuments(params),
+    findCaseDocuments(params, PAGE_SIZE),
     getDepartmentFilterOptions(),
   ]);
   const { filters, dateRangeError, formLabelOptions, baseFiltered, onlySimilar } = result;
   const { tab: activeTab, cat: activeCat, department: activeDepartment, formLabel: activeFormLabel } = filters;
   const { dateFrom, dateTo, q: keyword } = filters;
-  const allVisibleItems = result.items;
+  const { items: visibleItems, total } = result;
 
   const catFilteredForStatus = baseFiltered.filter(
     (doc) => activeCat === 'all' || doc.categoryKey === activeCat
@@ -77,10 +80,7 @@ export default async function CaseTrackingPage({
     countByCat.set(doc.categoryKey, (countByCat.get(doc.categoryKey) ?? 0) + 1);
   }
 
-  // ISS-043: 伺服器端筆數上限，避免一次渲染全公司單據
-  const PAGE_SIZE = 100;
-  const visibleItems = allVisibleItems.slice(0, PAGE_SIZE);
-  const truncated = allVisibleItems.length > PAGE_SIZE;
+  const truncated = total > PAGE_SIZE;
 
   const groupedByCategory = CATEGORY_KEYS.map((catKey) => ({
     categoryKey: catKey,
@@ -251,14 +251,14 @@ export default async function CaseTrackingPage({
         {visibleItems.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-td-muted">
-              {truncated ? `共 ${allVisibleItems.length} 筆，僅顯示前 ${PAGE_SIZE} 筆。` : null}
+              {truncated ? `共 ${total} 筆，僅顯示前 ${PAGE_SIZE} 筆。` : null}
             </p>
             {/* A plain link: the route answers with a file, or sends an admin to sign in again. */}
             <a
               href={buildQuery({ ...filterParams, tab: activeTab }, '/api/case-tracking/export')}
               className="btn-secondary whitespace-nowrap text-xs"
             >
-              匯出 Excel（{allVisibleItems.length} 筆）
+              匯出 Excel（{total} 筆）
             </a>
           </div>
         ) : null}

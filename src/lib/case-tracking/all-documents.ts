@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   enrichWithSnapshots,
   formatWaitingDuration,
@@ -33,11 +33,8 @@ import {
   revenueExpenses,
   travelExpenses,
 } from '@/lib/db/schema';
-import {
-  loadEmailApprovalDocumentSummary,
-  type EmailApprovalDocumentSummary,
-} from '@/lib/email/submission-detail-html';
 import { FORM_LABELS, FORM_ROUTE_PREFIX, type FormType } from '@/lib/procurement/form-registry';
+import { sharedRead } from '@/lib/shared-read';
 
 export type CompanyApprovalTrackingStatusTab =
   | 'all'
@@ -46,7 +43,8 @@ export type CompanyApprovalTrackingStatusTab =
   | 'approved'
   | 'withdrawn';
 
-export type CompanyApprovalTrackingItem = {
+/** One document of the list without its contents and approval steps: cheap to load for the whole company. */
+export type CompanyDocumentRow = {
   id: string;
   formType: FormType;
   formKey?: string;
@@ -66,6 +64,12 @@ export type CompanyApprovalTrackingItem = {
   dateIso: string;
   sortTimestamp: number;
   href: string;
+  fallbackSummary?: string;
+  /** Changes with every update of the stored row (designer forms only). */
+  rowVersion?: string;
+};
+
+export type CompanyApprovalTrackingItem = Omit<CompanyDocumentRow, 'fallbackSummary'> & {
   summary: string;
   progress: ApprovalProgress | null;
   currentNodeLabel: string | null;
@@ -73,8 +77,6 @@ export type CompanyApprovalTrackingItem = {
   waitingFor: string | null;
   returnReason: string | null;
   returnedByName: string | null;
-  /** Preloaded inner content & step-by-step approval records for instant expansion */
-  detail: EmailApprovalDocumentSummary | null;
 };
 
 const fmtDate = new Intl.DateTimeFormat('zh-TW', {
@@ -130,11 +132,11 @@ function mapCustomCategoryKey(rawKey: string | undefined, formKey: string): MyAp
   return 'other';
 }
 
-export async function getAllCompanyApprovalDocuments(options?: {
-  preloadDetailsLimit?: number;
-}): Promise<CompanyApprovalTrackingItem[]> {
+/** Every document of the company, those in approval first, then the newest. The same list for everyone who may track. */
+export const listCompanyDocuments = sharedRead(readCompanyDocuments);
+
+async function readCompanyDocuments(): Promise<CompanyDocumentRow[]> {
   const db = getDb();
-  const preloadLimit = options?.preloadDetailsLimit ?? 50;
 
   // 1. Query all custom form submissions across the entire company
   const [
@@ -170,6 +172,7 @@ export async function getAllCompanyApprovalDocuments(options?: {
         formName: formDefinitions.name,
         catKey: formCategories.key,
         legacyFormType: formDefinitions.legacyFormType,
+        rowVersion: sql<string>`${formSubmissions}.xmin::text`,
       })
       .from(formSubmissions)
       .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
@@ -437,32 +440,9 @@ export async function getAllCompanyApprovalDocuments(options?: {
       .orderBy(desc(assetTransfers.createdAt)),
   ]);
 
-  type RawBaseItem = {
-    id: string;
-    formType: FormType;
-    formKey?: string;
-    formLabel: string;
-    categoryKey: MyApplicationCategoryKey;
-    categoryLabel: string;
-    caseNumber: string;
-    procurementCaseNumber: string | null;
-    applicantId: string;
-    applicantName: string;
-    departmentCode: string;
-    departmentName: string;
-    status: string;
-    totalAmount: number | null;
-    currency?: string;
-    dateLabel: string;
-    dateIso: string;
-    sortTimestamp: number;
-    href: string;
-    fallbackSummary?: string;
-  };
-
   // Track which legacy (caseNumber, legacyFormType) are already represented by custom submissions
   const seenCustomCaseSlot = new Set<string>();
-  const baseItems: RawBaseItem[] = [];
+  const baseItems: CompanyDocumentRow[] = [];
 
   for (const s of customRows) {
     const catKey = mapCustomCategoryKey(s.catKey, s.formKey);
@@ -489,11 +469,12 @@ export async function getAllCompanyApprovalDocuments(options?: {
       dateIso: fmtIsoDate.format(dt),
       sortTimestamp: dt.getTime(),
       href: `/f/${s.formKey}/${s.id}`,
+      rowVersion: s.rowVersion,
     });
   }
 
   const pushLegacy = (
-    item: Omit<RawBaseItem, 'categoryLabel'> & { checkSlot?: string }
+    item: Omit<CompanyDocumentRow, 'categoryLabel'> & { checkSlot?: string }
   ) => {
     if (item.checkSlot && seenCustomCaseSlot.has(`${item.caseNumber}:${item.checkSlot}`)) {
       return;
@@ -757,13 +738,27 @@ export async function getAllCompanyApprovalDocuments(options?: {
     });
   }
 
-  if (baseItems.length === 0) return [];
+  const statusRank = (status: string) => {
+    if (status === 'pending_approval') return 0;
+    if (status === 'returned') return 1;
+    if (status === 'approved') return 2;
+    return 3;
+  };
+  return baseItems.sort(
+    (a, b) => statusRank(a.status) - statusRank(b.status) || b.sortTimestamp - a.sortTimestamp
+  );
+}
 
-  const returnedIds = baseItems.filter((i) => i.status === 'returned').map((i) => i.id);
+/** Adds the summary, the approval progress and the return reason. Costly per document: pass only what is needed. */
+export async function describeCompanyDocuments(rows: CompanyDocumentRow[]): Promise<CompanyApprovalTrackingItem[]> {
+  if (rows.length === 0) return [];
+  const db = getDb();
+
+  const returnedIds = rows.filter((i) => i.status === 'returned').map((i) => i.id);
 
   const [snapshots, factsMap, returnRows] = await Promise.all([
-    enrichWithSnapshots(baseItems),
-    loadFormFacts(baseItems.map((i) => ({ formType: i.formType, formId: i.id }))),
+    enrichWithSnapshots(rows),
+    loadFormFacts(rows.map((i) => ({ formType: i.formType, formId: i.id }))),
     returnedIds.length > 0
       ? db
           .select({
@@ -791,66 +786,14 @@ export async function getAllCompanyApprovalDocuments(options?: {
     }
   }
 
-  const statusRank = (s: string) => {
-    if (s === 'pending_approval') return 0;
-    if (s === 'returned') return 1;
-    if (s === 'approved') return 2;
-    return 3;
-  };
-
-  const sortedSnapshots = [...snapshots].sort((a, b) => {
-    const rDiff = statusRank(a.status) - statusRank(b.status);
-    if (rDiff !== 0) return rDiff;
-    return b.sortTimestamp - a.sortTimestamp;
-  });
-
-  // Preload inner content (fields, tables, steps) for top N items so expanding is instant
-  const toPreload = sortedSnapshots.slice(0, preloadLimit);
-  const preloadedDetails = await Promise.all(
-    toPreload.map((item) =>
-      loadEmailApprovalDocumentSummary(item.formType, item.id).catch(() => null)
-    )
-  );
-  const detailByKey = new Map<string, EmailApprovalDocumentSummary | null>();
-  toPreload.forEach((item, idx) => {
-    detailByKey.set(`${item.formType}:${item.id}`, preloadedDetails[idx] ?? null);
-  });
-
-  return sortedSnapshots.map((item) => {
+  return snapshots.map(({ snapshot: snap, fallbackSummary, ...item }) => {
     const f = factsFor(factsMap, { formType: item.formType, formId: item.id });
     const factParts = f ? [f.what, f.where, f.when].filter(Boolean).join(' · ') : '';
-    const detail = detailByKey.get(`${item.formType}:${item.id}`) ?? null;
-    const detailFieldSummary =
-      detail?.fields
-        .filter((fl) => fl.label !== '單據總金額')
-        .slice(0, 2)
-        .map((fl) => `${fl.label}：${fl.value}`)
-        .join(' · ') ?? '';
-    const summary = factParts || item.fallbackSummary || detailFieldSummary || '';
-
-    const snap = item.snapshot;
+    const summary = factParts || fallbackSummary || '';
     const ret = returnByKey.get(`${item.formType}:${item.id}`);
 
     return {
-      id: item.id,
-      formType: item.formType,
-      formKey: item.formKey,
-      formLabel: item.formLabel,
-      categoryKey: item.categoryKey,
-      categoryLabel: item.categoryLabel,
-      caseNumber: item.caseNumber,
-      procurementCaseNumber: item.procurementCaseNumber,
-      applicantId: item.applicantId,
-      applicantName: item.applicantName,
-      departmentCode: item.departmentCode,
-      departmentName: item.departmentName,
-      status: item.status,
-      totalAmount: item.totalAmount,
-      currency: item.currency,
-      dateLabel: item.dateLabel,
-      dateIso: item.dateIso,
-      sortTimestamp: item.sortTimestamp,
-      href: item.href,
+      ...item,
       summary,
       progress: snap?.progress ?? null,
       currentNodeLabel: snap?.currentNodeLabel ?? null,
@@ -858,7 +801,6 @@ export async function getAllCompanyApprovalDocuments(options?: {
       waitingFor: snap ? formatWaitingDuration(snap.waitingSinceIso) : null,
       returnReason: ret?.reason ?? null,
       returnedByName: ret?.byName ?? null,
-      detail,
     };
   });
 }

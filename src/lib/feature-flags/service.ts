@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { auditEvents, employees } from '@/lib/db/schema';
@@ -30,7 +31,8 @@ export type SystemLicenseState = {
   flags: FeatureFlagMap;
 };
 
-export async function getSystemLicenseState(): Promise<SystemLicenseState> {
+/** Read once per page, however many parts of it ask. */
+export const getSystemLicenseState = cache(async (): Promise<SystemLicenseState> => {
   const defaultLicense = getDefaultStandardLicense();
   try {
     const db = getDb();
@@ -96,7 +98,7 @@ export async function getSystemLicenseState(): Promise<SystemLicenseState> {
     license: defaultLicense,
     flags: { ...DEFAULT_FEATURE_FLAGS },
   };
-}
+});
 
 export async function getSystemFeatureFlags(): Promise<FeatureFlagMap> {
   const state = await getSystemLicenseState();

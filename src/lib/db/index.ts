@@ -5,6 +5,7 @@ import * as schema from '@/lib/db/schema';
 
 const globalForDb = globalThis as unknown as {
   accsysSql?: ReturnType<typeof postgres>;
+  accsysDb?: { sql: ReturnType<typeof postgres>; db: ReturnType<typeof createDb> };
 };
 
 // date, time, timestamp, timestamptz and their arrays stay as the strings
@@ -38,8 +39,17 @@ export function getSql() {
   return globalForDb.accsysSql;
 }
 
+function createDb(sql: ReturnType<typeof postgres>) {
+  return drizzle(sql, { schema });
+}
+
+/** One instance for the process: drizzle() works through every table of the schema, too slow to repeat per call. */
 export function getDb() {
-  return drizzle(getSql(), { schema });
+  const sql = getSql();
+  if (globalForDb.accsysDb?.sql !== sql) {
+    globalForDb.accsysDb = { sql, db: createDb(sql) };
+  }
+  return globalForDb.accsysDb.db;
 }
 
 export type Db = ReturnType<typeof getDb>;

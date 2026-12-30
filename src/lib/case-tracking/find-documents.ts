@@ -1,8 +1,8 @@
 import type { MyApplicationCategoryKey } from '@/lib/applications/my-applications';
 import type { CurrentEmployee } from '@/lib/auth/current-employee';
-import { getAllCompanyApprovalDocuments } from '@/lib/case-tracking/all-documents';
+import { describeCompanyDocuments, listCompanyDocuments } from '@/lib/case-tracking/all-documents';
 import { filterByKeyword } from '@/lib/case-tracking/keyword';
-import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
+import { caseSearchFields } from '@/lib/case-tracking/search-index';
 
 export const CATEGORY_KEYS: MyApplicationCategoryKey[] = [
   'procurement',
@@ -27,9 +27,12 @@ export type CaseFilterParams = Partial<
   Record<'tab' | 'cat' | 'formLabel' | 'department' | 'dateFrom' | 'dateTo' | 'q', string>
 >;
 
-/** Applies the filters of 簽核追蹤. The page and the export share it, so both hold the same documents. */
-export async function findCaseDocuments(params: CaseFilterParams) {
-  const allDocuments = await getAllCompanyApprovalDocuments({ preloadDetailsLimit: 60 });
+/**
+ * Applies the filters of 簽核追蹤. The page, the export and ⌘K share it, so all hold the same documents.
+ * Every filter looks at all documents; only the first `limit` matches get their summary and progress.
+ */
+export async function findCaseDocuments(params: CaseFilterParams, limit = Infinity) {
+  const allDocuments = await listCompanyDocuments();
 
   const rawTab = params.tab?.trim() || 'all';
   const tab =
@@ -77,24 +80,11 @@ export async function findCaseDocuments(params: CaseFilterParams) {
   let baseFiltered = inScope;
   let onlySimilar = false;
   if (q) {
-    const texts = await loadSubmissionTexts(inScope.filter((d) => d.formType === 'custom').map((d) => d.id));
-    ({ items: baseFiltered, onlySimilar } = filterByKeyword(inScope, q, (doc) => [
-      doc.caseNumber,
-      doc.procurementCaseNumber ?? '',
-      doc.formLabel,
-      doc.categoryLabel,
-      doc.applicantName,
-      doc.departmentName,
-      doc.departmentCode,
-      doc.summary,
-      doc.currentNodeLabel ?? '',
-      ...doc.pendingApproverNames,
-      ...(doc.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
-      ...(texts.get(doc.id) ?? doc.detail?.fields.map((f) => f.value) ?? []),
-    ]));
+    const fields = await caseSearchFields(inScope);
+    ({ items: baseFiltered, onlySimilar } = filterByKeyword(inScope, q, (doc) => fields.get(doc.id) ?? [], true));
   }
 
-  const items = baseFiltered.filter((doc) => {
+  const matching = baseFiltered.filter((doc) => {
     if (tab !== 'all' && doc.status !== tab) return false;
     if (cat !== 'all' && doc.categoryKey !== cat) return false;
     return true;
@@ -106,8 +96,9 @@ export async function findCaseDocuments(params: CaseFilterParams) {
     formLabelOptions,
     /** Everything but the status tab and the category applied; the counts on those are taken from it. */
     baseFiltered,
-    /** All filters applied, without the row limit of the page. */
-    items,
+    /** All filters applied: how many there are, and the first `limit` of them. */
+    total: matching.length,
+    items: await describeCompanyDocuments(matching.slice(0, limit)),
     onlySimilar,
   };
 }

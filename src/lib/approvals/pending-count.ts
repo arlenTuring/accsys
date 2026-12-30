@@ -1,37 +1,21 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getMyApprovalQueueAll } from '@/lib/approvals/queue';
 import { listInventoryHandoverForms } from '@/lib/assets/inventory-forms';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { getDb } from '@/lib/db';
 import { ensureVirtualAndDemoDataPurged } from '@/lib/db/purge-virtual-demo';
 import {
-  acceptances,
-  assetTransfers,
-  contractSealRequests,
-  departmentExpenses,
-  expenseRequests,
   formCategories,
   formDefinitions,
   formDefinitionVersions,
   formSubmissions,
-  generalSealRequests,
-  invoiceSealRequests,
-  minorExpenses,
   notifications,
-  projectExpenses,
-  purchaseOrders,
-  purchaseRequests,
-  revenueExpenses,
-  travelExpenses,
 } from '@/lib/db/schema';
 import {
   resolveFeatureFlagForFormKey,
   type FeatureFlagMap,
 } from '@/lib/feature-flags/definitions';
-import {
-  activateDueSurveys,
-  listPendingSurveysForEmployee,
-} from '@/lib/surveys/service';
+import { listPendingSurveysForEmployee } from '@/lib/surveys/service';
 
 export type MyTaskCounts = {
   /** 待我簽核單據數（不含退回單與非表單待辦） */
@@ -57,165 +41,35 @@ async function countReturnedForEmployee(
   featureFlags: FeatureFlagMap
 ): Promise<number> {
   const db = getDb();
-  const [
-    pr,
-    po,
-    acc,
-    er,
-    te,
-    de,
-    pe,
-    re,
-    me,
-    csr,
-    gsr,
-    isr,
-    at,
-    fs,
-  ] = await Promise.all([
-    featureFlags.procurement_module
-      ? db
-          .select({ id: purchaseRequests.id })
-          .from(purchaseRequests)
-          .where(
-            and(
-              eq(purchaseRequests.applicantEmployeeId, employeeId),
-              eq(purchaseRequests.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.procurement_module
-      ? db
-          .select({ id: purchaseOrders.id })
-          .from(purchaseOrders)
-          .where(
-            and(
-              eq(purchaseOrders.applicantEmployeeId, employeeId),
-              eq(purchaseOrders.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.procurement_module
-      ? db
-          .select({ id: acceptances.id })
-          .from(acceptances)
-          .where(
-            and(
-              eq(acceptances.applicantEmployeeId, employeeId),
-              eq(acceptances.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.procurement_module
-      ? db
-          .select({ id: expenseRequests.id })
-          .from(expenseRequests)
-          .where(
-            and(
-              eq(expenseRequests.applicantEmployeeId, employeeId),
-              eq(expenseRequests.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.expense_claim_module
-      ? db
-          .select({ id: travelExpenses.id })
-          .from(travelExpenses)
-          .where(
-            and(
-              eq(travelExpenses.applicantEmployeeId, employeeId),
-              eq(travelExpenses.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.expense_claim_module
-      ? db
-          .select({ id: departmentExpenses.id })
-          .from(departmentExpenses)
-          .where(
-            and(
-              eq(departmentExpenses.applicantEmployeeId, employeeId),
-              eq(departmentExpenses.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.expense_claim_module
-      ? db
-          .select({ id: projectExpenses.id })
-          .from(projectExpenses)
-          .where(
-            and(
-              eq(projectExpenses.applicantEmployeeId, employeeId),
-              eq(projectExpenses.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.expense_claim_module
-      ? db
-          .select({ id: revenueExpenses.id })
-          .from(revenueExpenses)
-          .where(
-            and(
-              eq(revenueExpenses.applicantEmployeeId, employeeId),
-              eq(revenueExpenses.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.expense_claim_module
-      ? db
-          .select({ id: minorExpenses.id })
-          .from(minorExpenses)
-          .where(
-            and(
-              eq(minorExpenses.applicantEmployeeId, employeeId),
-              eq(minorExpenses.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.seal_request_module
-      ? db
-          .select({ id: contractSealRequests.id })
-          .from(contractSealRequests)
-          .where(
-            and(
-              eq(contractSealRequests.applicantEmployeeId, employeeId),
-              eq(contractSealRequests.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.seal_request_module
-      ? db
-          .select({ id: generalSealRequests.id })
-          .from(generalSealRequests)
-          .where(
-            and(
-              eq(generalSealRequests.applicantEmployeeId, employeeId),
-              eq(generalSealRequests.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.seal_request_module
-      ? db
-          .select({ id: invoiceSealRequests.id })
-          .from(invoiceSealRequests)
-          .where(
-            and(
-              eq(invoiceSealRequests.applicantEmployeeId, employeeId),
-              eq(invoiceSealRequests.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
-    featureFlags.asset_management_module
-      ? db
-          .select({ id: assetTransfers.id })
-          .from(assetTransfers)
-          .where(
-            and(
-              eq(assetTransfers.applicantEmployeeId, employeeId),
-              eq(assetTransfers.status, 'returned')
-            )
-          )
-      : Promise.resolve([]),
+  const legacyTables = (
+    [
+      [
+        featureFlags.procurement_module,
+        ['purchase_requests', 'purchase_orders', 'acceptances', 'expense_requests'],
+      ],
+      [
+        featureFlags.expense_claim_module,
+        ['travel_expenses', 'department_expenses', 'project_expenses', 'revenue_expenses', 'minor_expenses'],
+      ],
+      [
+        featureFlags.seal_request_module,
+        ['contract_seal_requests', 'general_seal_requests', 'invoice_seal_requests'],
+      ],
+      [featureFlags.asset_management_module, ['asset_transfers']],
+    ] as const
+  ).flatMap(([enabled, tables]) => (enabled ? tables : []));
+  const [legacy, fs] = await Promise.all([
+    legacyTables.length > 0
+      ? db.execute<{ n: number }>(
+          sql`select count(*)::int as n from (${sql.join(
+            legacyTables.map(
+              (table) =>
+                sql`select 1 from ${sql.identifier(table)} where applicant_employee_id = ${employeeId} and status = 'returned'`
+            ),
+            sql` union all `
+          )}) returned_forms`
+        )
+      : [],
     db
       .select({
         id: formSubmissions.id,
@@ -239,22 +93,7 @@ async function countReturnedForEmployee(
     return !flag || Boolean(featureFlags[flag]);
   });
 
-  return (
-    pr.length +
-    po.length +
-    acc.length +
-    er.length +
-    te.length +
-    de.length +
-    pe.length +
-    re.length +
-    me.length +
-    csr.length +
-    gsr.length +
-    isr.length +
-    at.length +
-    filteredFs.length
-  );
+  return (legacy[0]?.n ?? 0) + filteredFs.length;
 }
 
 export async function getPendingApprovalCount(): Promise<number> {
@@ -273,8 +112,6 @@ export async function getMyTaskCounts(): Promise<MyTaskCounts> {
       total: 0,
     };
   }
-
-  await activateDueSurveys().catch(() => {});
 
   const db = getDb();
 

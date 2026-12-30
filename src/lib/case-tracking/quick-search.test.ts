@@ -4,7 +4,10 @@ const company = vi.hoisted(() => vi.fn());
 const mine = vi.hoisted(() => vi.fn());
 const toApprove = vi.hoisted(() => vi.fn());
 const contents = vi.hoisted(() => new Map<string, string[]>());
-vi.mock('@/lib/case-tracking/all-documents', () => ({ getAllCompanyApprovalDocuments: company }));
+vi.mock('@/lib/case-tracking/all-documents', () => ({
+  listCompanyDocuments: company,
+  describeCompanyDocuments: async (rows: unknown[]) => rows,
+}));
 vi.mock('@/lib/applications/my-applications', () => ({ getMyApplicationsAll: mine, getMyPendingApprovalsEnriched: toApprove }));
 vi.mock('@/lib/case-tracking/submission-texts', () => ({
   loadSubmissionTexts: async (ids: string[]) => new Map(ids.map((id) => [id, contents.get(id) ?? []])),
