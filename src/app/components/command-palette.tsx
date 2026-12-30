@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { IconClose, IconSearch } from '@/app/components/ui-icons';
 import type { SidebarEmployeeProfile } from '@/lib/auth/sidebar-profile';
 import { isPathClosed } from '@/lib/authz/role-modules';
+import type { QuickSearchHit } from '@/lib/case-tracking/quick-search';
 import type { FeatureFlagMap } from '@/lib/feature-flags/definitions';
 import {
   ADMIN_LINKS,
@@ -49,12 +50,14 @@ export function CommandPalette({
   const { tr } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [found, setFound] = useState<{ query: string; hits: QuickSearchHit[]; total: number } | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
       setQuery('');
       setActiveIndex(0);
+      setFound(null);
     }
   }
   const inputRef = useRef<HTMLInputElement>(null);
@@ -67,6 +70,30 @@ export function CommandPalette({
     });
     return () => cancelAnimationFrame(frame);
   }, [open]);
+
+  // Documents by supplier, budget source, purpose and the like, while typing.
+  const searchText = open ? query.trim() : '';
+  useEffect(() => {
+    if (searchText.length < 2) return;
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      let result = { hits: [] as QuickSearchHit[], total: 0 };
+      try {
+        const res = await fetch(`/api/quick-search?q=${encodeURIComponent(searchText)}`, { signal: abort.signal });
+        if (res.ok) result = await res.json();
+      } catch {
+        // Offline: pages and actions can still be found.
+      }
+      if (abort.signal.aborted) return;
+      setFound({ query: searchText, ...result });
+      setActiveIndex(0);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [searchText]);
+  const searching = searchText.length >= 2 && found?.query !== searchText;
 
   const staticItems = useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = [];
@@ -294,7 +321,7 @@ export function CommandPalette({
       group: quickGroup,
       title: `${tr('於「我的簽核與單據」搜尋')}「${trimmed}」`,
       subtitle: tr('依單號、申請人或關鍵字篩選個人相關表單'),
-      href: `/applications`,
+      href: `/applications?q=${encodeURIComponent(trimmed)}`,
       keywords: trimmed,
       codeHint: 'Enter',
     });
@@ -323,8 +350,21 @@ export function CommandPalette({
       });
     }
 
-    return [...matched, ...dynamicActions];
-  }, [featureFlags.procurement_module, profile, query, staticItems, tr]);
+    // The last results stay until the new ones arrive, so the list does not jump on every key.
+    const documents = (trimmed.length >= 2 ? (found?.hits ?? []) : [])
+      .filter((d) => !isPathClosed(profile.roleClosures, d.href))
+      .map<CommandItem>((d) => ({
+        id: `doc-${d.id}`,
+        group: `${tr('符合的單據')}（${found!.total}）`,
+        title: `${tr(d.formLabel)} · ${d.summary || d.caseNumber}`,
+        subtitle: d.matched.join('｜') || undefined,
+        href: d.href,
+        keywords: '',
+        codeHint: d.caseNumber,
+      }));
+
+    return [...matched, ...documents, ...dynamicActions];
+  }, [featureFlags.procurement_module, found, profile, query, staticItems, tr]);
 
   useEffect(() => {
     if (!open) return;
@@ -365,6 +405,8 @@ export function CommandPalette({
         className="flex max-h-[82dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-xl border border-td-border bg-white shadow-2xl sm:max-h-[74vh]"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          // Enter and the arrows belong to the input method while it is choosing characters.
+          if (e.nativeEvent.isComposing) return;
           if (e.key === 'Escape') {
             e.preventDefault();
             onClose();
@@ -397,7 +439,8 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder={tr('搜尋功能頁面、建立表單（如：請購、報支、用印）或輸入案號…')}
+            aria-label={tr('快捷搜尋')}
+            placeholder={tr('快捷搜尋')}
             className="min-w-0 flex-1 bg-transparent text-base text-td-blue-dark placeholder:text-td-faint focus:outline-none sm:text-sm"
           />
           {query && (
@@ -425,6 +468,11 @@ export function CommandPalette({
 
         {/* Grouped Command List */}
         <div ref={listRef} className="flex-1 overflow-y-auto p-2">
+          {searching && (
+            <p role="status" className="px-2.5 py-1.5 text-xs text-td-muted">
+              {tr('搜尋單據中…')}
+            </p>
+          )}
           {groupedRender.length === 0 ? (
             <div className="py-10 text-center text-sm text-td-muted">
               {tr('找不到符合的功能或表單')}

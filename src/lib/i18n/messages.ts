@@ -39,6 +39,9 @@ export const PHRASE_TRANSLATIONS: Record<string, { en: string; ja: string }> = {
   '互動填報與個人管理': { en: 'Interactive Tasks & Assets', ja: '回答・資産・予算管理' },
   '年度預算表填報': { en: 'Annual Budget Filing', ja: '年度予算表の記入' },
   '我的專屬問卷': { en: 'My Assigned Surveys', ja: 'マイアンケート' },
+  '快捷搜尋': { en: 'Quick Search', ja: 'クイック検索' },
+  '符合的單據': { en: 'Matching Documents', ja: '該当する申請' },
+  '搜尋單據中…': { en: 'Searching documents…', ja: '申請を検索中…' },
   '表單申請入口': { en: 'Form Application Portal', ja: '各種申請フォーム' },
   '申請表單總覽': { en: 'All Application Forms', ja: '申請フォーム一覧' },
   '前往我的待辦與追蹤 →': { en: 'Go to My Tasks & Tracking →', ja: 'マイタスク・進捗へ →' },
@@ -269,14 +272,6 @@ export function translatePhrase(text: string | null | undefined, locale: Locale)
   const hit = PHRASE_TRANSLATIONS[canonicalZh];
   if (hit) return locale === 'en' ? hit.en : hit.ja;
 
-  // Handle prefixed "新增 · XXX"
-  if (canonicalZh.startsWith('新增 · ')) {
-    const rest = canonicalZh.slice('新增 · '.length);
-    const subHit = PHRASE_TRANSLATIONS[rest];
-    const subText = subHit ? (locale === 'en' ? subHit.en : subHit.ja) : rest;
-    return locale === 'en' ? `New · ${subText}` : `新規 · ${subText}`;
-  }
-
   return text;
 }
 
@@ -310,7 +305,6 @@ export type TranslationShape = {
     companyInfoTooltip: string;
     expandSubmenu: string;
     collapseSubmenu: string;
-    newPrefix: string;
     account: {
       employeeCode: string;
       department: string;
@@ -562,7 +556,6 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       companyInfoTooltip: '公司資訊（公司公告 · 公司規章 · 內部問卷）',
       expandSubmenu: '展開第二層選單',
       collapseSubmenu: '收合第二層選單',
-      newPrefix: '新增 · ',
       account: {
         employeeCode: '員工工號',
         department: '所屬部門',
@@ -819,7 +812,6 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       companyInfoTooltip: 'Company Info (Announcements · Regulations · Surveys)',
       expandSubmenu: 'Expand Submenu',
       collapseSubmenu: 'Collapse Submenu',
-      newPrefix: 'New · ',
       account: {
         employeeCode: 'Employee ID',
         department: 'Department',
@@ -1076,7 +1068,6 @@ export const TRANSLATIONS: Record<Locale, TranslationShape> = {
       companyInfoTooltip: '会社情報（社内のお知らせ · 社内規程 · 社内アンケート）',
       expandSubmenu: 'サブメニューを展開',
       collapseSubmenu: 'サブメニューを折りたたむ',
-      newPrefix: '新規 · ',
       account: {
         employeeCode: '社員番号',
         department: '所属部門',

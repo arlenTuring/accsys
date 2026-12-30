@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { AccsysWordmark } from '@/app/components/brand-logo';
 import { CommandPalette } from '@/app/components/command-palette';
 import { GlobalAssistant } from '@/app/components/global-assistant';
+import { toggleOpenGroup, useOpenGroups } from '@/app/components/nav-groups';
 import { PersonalSignatureSection } from '@/app/components/personal-signature-manager';
 import { PushNotificationControls } from '@/app/components/push-notification-controls';
 import { PwaInstallButton, PwaMobileInstallBanner } from '@/app/components/pwa-install-guide';
@@ -409,6 +410,7 @@ export function AppShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [budgetMenuOpen, setBudgetMenuOpen] = useState(true);
   const [commandOpen, setCommandOpen] = useState(false);
+  const openGroups = useOpenGroups(profile.id);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -671,8 +673,8 @@ export function AppShell({
 
       case 'approvals':
         return (
-          <div className="space-y-5">
-            <div className="space-y-1">
+          <div className="space-y-1">
+            <div className="space-y-1 pb-2">
               <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
                 {tr('表單申請入口')}
               </p>
@@ -692,26 +694,39 @@ export function AppShell({
                 if (cat.id === 'seal' && !flags.seal_request_module) return false;
                 return true;
               })
-              .map((cat) => (
-                <div key={cat.id} className="space-y-1">
-                  <p className="px-2.5 pb-1 text-xs font-semibold text-td-muted">
-                    {t.shell.newPrefix}
-                    {tr(cat.title)}
-                  </p>
-                  {cat.forms.map((f) => (
-                    <SecondaryNavLink
-                      key={f.href}
-                      href={f.href}
-                      label={tr(f.title)}
-                      active={
-                        isUnder(pathname, f.href) ||
-                        (f.legacyType === 'asset_transfer' &&
-                          isUnder(pathname, '/asset-transfers/new'))
-                      }
-                    />
-                  ))}
-                </div>
-              ))}
+              .map((cat) => {
+                const isGroupOpen = openGroups.includes(cat.id);
+                const isFormActive = (f: (typeof cat.forms)[number]) =>
+                  isUnder(pathname, f.href) ||
+                  (f.legacyType === 'asset_transfer' && isUnder(pathname, '/asset-transfers/new'));
+                return (
+                  <div key={cat.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleOpenGroup(profile.id, cat.id)}
+                      aria-expanded={isGroupOpen}
+                      className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-sm font-semibold transition hover:bg-td-subtle ${
+                        !isGroupOpen && cat.forms.some(isFormActive) ? 'text-td-blue' : 'text-td-blue-dark'
+                      }`}
+                    >
+                      <span className="truncate">{tr(cat.title)}</span>
+                      <GroupChevron open={isGroupOpen} />
+                    </button>
+                    {isGroupOpen && (
+                      <div className="ml-2.5 space-y-0.5 border-l border-td-border pl-2">
+                        {cat.forms.map((f) => (
+                          <SecondaryNavLink
+                            key={f.href}
+                            href={f.href}
+                            label={tr(f.title)}
+                            active={isFormActive(f)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         );
 
@@ -754,17 +769,7 @@ export function AppShell({
                       }`}
                     >
                       <span className="truncate">{tr('預算管理平台')}</span>
-                      <svg
-                        className={`h-4 w-4 shrink-0 text-td-muted transition-transform ${
-                          budgetMenuOpen ? 'rotate-180 text-td-blue' : ''
-                        }`}
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={1.8}
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                      </svg>
+                      <GroupChevron open={budgetMenuOpen} />
                     </button>
 
                     {budgetMenuOpen && (
@@ -1009,7 +1014,7 @@ export function AppShell({
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                   <IconSearch className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{tr('搜尋表單或案號…')}</span>
+                  <span className="truncate">{tr('快捷搜尋')}</span>
                 </span>
                 <kbd className="shrink-0 rounded border border-td-border bg-white px-1 py-0.5 font-mono text-xs text-td-muted">
                   ⌘K
@@ -1355,6 +1360,21 @@ export function AppShell({
         showAdmin={showAdmin}
       />
     </div>
+  );
+}
+
+function GroupChevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`h-4 w-4 shrink-0 text-td-muted transition-transform ${open ? 'rotate-180 text-td-blue' : ''}`}
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      aria-hidden
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+    </svg>
   );
 }
 

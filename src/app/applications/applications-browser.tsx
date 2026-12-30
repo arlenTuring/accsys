@@ -11,6 +11,7 @@ import type {
   MyApplicationItem,
   PendingApprovalRichItem,
 } from '@/lib/applications/my-applications';
+import { applicationSearchFields } from '@/lib/applications/search-fields';
 import { filterByKeyword } from '@/lib/case-tracking/keyword';
 import { useI18n } from '@/lib/i18n/context';
 
@@ -78,15 +79,8 @@ export function ApplicationsBrowser({
   const { items: matched, onlySimilar } = useMemo(
     () =>
       filterByKeyword([...pendingApprovals, ...myItems], deferredQuery, (item) => [
-        item.caseNumber,
-        item.formLabel,
         tr(item.formLabel),
-        item.categoryLabel,
-        item.summary,
-        item.currentNodeLabel ?? '',
-        ...('applicantName' in item ? [item.applicantName] : item.pendingApproverNames),
-        ...(item.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
-        ...(texts[item.id] ?? []),
+        ...applicationSearchFields(item, texts[item.id]),
       ]),
     [pendingApprovals, myItems, deferredQuery, texts, tr]
   );
