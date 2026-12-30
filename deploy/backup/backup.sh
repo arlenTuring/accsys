@@ -1,10 +1,10 @@
 #!/bin/sh
-# One logical backup set:
-#   - Encrypted (SEC-14 recommended / mandatory when BACKUP_REQUIRE_ENCRYPTION=true):
-#       /backup/<UTC stamp>/{accsys.dump.enc, attachments.tar.enc, ENCRYPTION_META, SHA256SUMS}
-#     (or .age when BACKUP_AGE_RECIPIENT is configured)
-#   - Unencrypted local dev fallback (only when BACKUP_REQUIRE_ENCRYPTION != true and no key is configured):
-#       /backup/<UTC stamp>/{accsys.dump, attachments.tar, SHA256SUMS}
+# Two parts, small enough to keep every day:
+#   /backup/<UTC stamp>/{accsys.dump<ext>, ENCRYPTION_META, SHA256SUMS}   one per run, kept BACKUP_KEEP_DAYS
+#   /backup/attachments/<path><ext>   one copy of each attachment; a run only adds the new ones.
+#     A file deleted in ACCSYS stays here for BACKUP_KEEP_DAYS, like the dumps that refer to it.
+# <ext> is .age (BACKUP_AGE_RECIPIENT), .enc (key file), or empty: unencrypted, only for local
+# development with BACKUP_REQUIRE_ENCRYPTION not true (SEC-14).
 #
 # Runs inside the one-off `backup` service of deploy/compose.prod.yml
 # (see docs/operations/backup-restore.md). Exits non-zero on any failure and
@@ -44,69 +44,121 @@ trap 'rm -rf "$work"' EXIT
 PGPASSWORD=$(cat /run/secrets/backup_db_password)
 export PGPASSWORD
 
-# Database first, attachments second: every file a dumped row points to was
-# written before the dump started (stored files are never rewritten).
-pg_dump -h db -U accsys_backup -d accsys --format=custom --file="$work/accsys.dump"
-pg_restore --list "$work/accsys.dump" > /dev/null
-tar -C /data/attachments -cf "$work/attachments.tar" .
-
-# SEC-14: Encrypt backup artifacts at rest before committing directory or syncing offsite.
 if [ -n "$age_recipient" ]; then
   if ! command -v age > /dev/null 2>&1; then
     echo "SEC-14 ERROR: BACKUP_AGE_RECIPIENT is set but 'age' binary is not installed" >&2
     exit 4
   fi
-  age -r "$age_recipient" -o "$work/accsys.dump.age" "$work/accsys.dump"
-  age -r "$age_recipient" -o "$work/attachments.tar.age" "$work/attachments.tar"
-  rm -f "$work/accsys.dump" "$work/attachments.tar"
-  printf 'algorithm=age-v1\ncreated_at=%s\n' "$stamp" > "$work/ENCRYPTION_META"
-  (cd "$work" && sha256sum accsys.dump.age attachments.tar.age ENCRYPTION_META > SHA256SUMS)
+  ext=.age
+  algorithm=age-v1
 elif [ "$has_key_file" = "true" ]; then
   if ! command -v openssl > /dev/null 2>&1; then
     echo "SEC-14 ERROR: encryption key provided ($enc_key_file) but 'openssl' is not installed" >&2
     exit 4
   fi
-  openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt \
-    -pass "file:$enc_key_file" \
-    -in "$work/accsys.dump" -out "$work/accsys.dump.enc"
-  openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt \
-    -pass "file:$enc_key_file" \
-    -in "$work/attachments.tar" -out "$work/attachments.tar.enc"
-  rm -f "$work/accsys.dump" "$work/attachments.tar"
-  printf 'algorithm=openssl-aes-256-cbc-pbkdf2-sha256-iter600000\ncreated_at=%s\n' "$stamp" > "$work/ENCRYPTION_META"
-  (cd "$work" && sha256sum accsys.dump.enc attachments.tar.enc ENCRYPTION_META > SHA256SUMS)
+  ext=.enc
+  algorithm=openssl-aes-256-cbc-pbkdf2-sha256-iter600000
 else
-  (cd "$work" && sha256sum accsys.dump attachments.tar > SHA256SUMS)
+  ext=
+  algorithm=none
 fi
+
+# protect <source> <destination>
+protect() {
+  case "$ext" in
+    .age) age -r "$age_recipient" -o "$2" "$1" ;;
+    .enc)
+      openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt \
+        -pass "file:$enc_key_file" -in "$1" -out "$2"
+      ;;
+    *) cp "$1" "$2" ;;
+  esac
+}
+
+# Backups must never fill a disk the system itself runs on.
+need_room() {
+  if [ "$(df -Pk "$1" | awk 'NR == 2 { print $4 }')" -lt 2097152 ]; then
+    echo "backup stopped: less than 2 GB free for $1" >&2
+    exit 6
+  fi
+}
+need_room /backup
+
+# Database first, attachments second: every file a dumped row points to was
+# written before the dump started (stored files are never rewritten).
+pg_dump -h db -U accsys_backup -d accsys --format=custom --file="$work/plain"
+pg_restore --list "$work/plain" > /dev/null
+protect "$work/plain" "$work/accsys.dump$ext"
+rm -f "$work/plain"
+printf 'algorithm=%s\ncreated_at=%s\n' "$algorithm" "$stamp" > "$work/ENCRYPTION_META"
+(cd "$work" && sha256sum "accsys.dump$ext" ENCRYPTION_META > SHA256SUMS)
+
+store=/backup/attachments
+list="$work/files"
+mkdir -p "$store"
+(cd /data/attachments && find . -type f) > "$list"
+if [ ! -s "$list" ] && [ -n "$(find "$store" -type f | head -n 1)" ]; then
+  echo "backup stopped: the attachments folder is empty but earlier copies exist" >&2
+  exit 7
+fi
+added=0
+while IFS= read -r file; do
+  source="/data/attachments/$file"
+  copy="$store/$file$ext"
+  # Newer than its copy: the file was still being written during the last run.
+  if [ -f "$copy" ] && [ ! "$source" -nt "$copy" ]; then
+    touch "$copy" # still in use; retention below goes by this time
+    continue
+  fi
+  mkdir -p "${copy%/*}"
+  if protect "$source" "$copy.partial"; then
+    mv "$copy.partial" "$copy"
+    added=$((added + 1))
+  else
+    rm -f "$copy.partial"
+    [ ! -e "$source" ] || exit 8 # removed by the app in the meantime is fine
+  fi
+done < "$list"
+rm -f "$list"
 
 mv "$work" "$dest"
 trap - EXIT
 
-# SEC-14: Optional offsite replication hook (GCS / S3 / rclone / rsync).
-# Exits non-zero if offsite transfer fails so monitoring immediately alerts ops.
+prune() {
+  find "$1" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -mtime +"$keep_days" -exec rm -rf {} +
+  find "$1/attachments" -type f -mtime +"$keep_days" -exec rm -f {} +
+}
+
+# SEC-14: second copy (GCS / S3 / rclone / rsync / another disk).
+# Exits non-zero if the transfer fails so monitoring immediately alerts ops.
 if [ -n "${BACKUP_OFFSITE_CMD:-}" ]; then
-  BACKUP_SET_DIR="$dest" BACKUP_STAMP="$stamp" sh -c "$BACKUP_OFFSITE_CMD"
+  BACKUP_SET_DIR="$dest" BACKUP_STAMP="$stamp" BACKUP_ATTACHMENTS_DIR="$store" sh -c "$BACKUP_OFFSITE_CMD"
 elif [ -n "${BACKUP_OFFSITE_TARGET:-}" ]; then
-  target="${BACKUP_OFFSITE_TARGET%/}/$stamp"
+  target="${BACKUP_OFFSITE_TARGET%/}"
   case "$target" in
     gs://*)
-      gcloud storage cp --recursive "$dest" "$target"
+      gcloud storage rsync --recursive "$dest" "$target/$stamp"
+      gcloud storage rsync --recursive "$store" "$target/attachments"
       ;;
     s3://*)
-      aws s3 cp --recursive "$dest" "$target"
+      aws s3 sync "$dest" "$target/$stamp"
+      aws s3 sync "$store" "$target/attachments"
       ;;
     *)
+      if [ -d "$target" ]; then need_room "$target"; fi
       if command -v rclone > /dev/null 2>&1; then
-        rclone copy "$dest" "$target"
+        rclone copy "$dest" "$target/$stamp"
+        rclone copy "$store" "$target/attachments"
       else
-        rsync -a "$dest/" "$target/"
+        rsync -a "$dest" "$store" "$target/"
       fi
+      # A folder on this host has no retention of its own; a remote one does.
+      if [ -d "$target" ]; then prune "$target"; fi
       ;;
   esac
 fi
 
-# Local retention only; the off-host copy has its own bucket lifecycle / immutability policy.
-find /backup -mindepth 1 -maxdepth 1 -type d -name '20*Z' -mtime +"$keep_days" -exec rm -rf {} +
+prune /backup
 # Sets left behind by a killed run (SIGKILL skips the EXIT trap) hold full data.
 find /backup -mindepth 1 -maxdepth 1 -type d -name '.partial-*' -mmin +1440 -exec rm -rf {} +
-echo "backup ok: $dest"
+echo "backup ok: $dest, attachments added: $added"

@@ -6,7 +6,8 @@
 #
 # Checks: SHA256SUMS, pg_restore without errors, role grants and the
 # append-only audit trigger after restore, and that every downloadable
-# attachment row has its file in attachments.tar with a matching sha256.
+# attachment row has its file with a matching sha256. Attachments come from the
+# "attachments" folder next to the set, or from attachments.tar in older sets.
 set -eu
 
 set_dir=$(cd "${1:?usage: restore-drill.sh <backup set directory>}" && pwd)
@@ -29,13 +30,18 @@ if [ -n "${BACKUP_AGE_KEY_FILE:-}" ] && [ -f "${BACKUP_AGE_KEY_FILE}" ]; then
   key_mount="$key_mount -v $age_abs:/run/secrets/backup_age_key:ro"
 fi
 
+store_mount=""
+if [ -d "$set_dir/../attachments" ]; then
+  store_mount="-v $(cd "$set_dir/../attachments" && pwd):/attachments:ro"
+fi
+
 # shellcheck disable=SC2086
 docker run -d --name "$name" --network none \
   -e POSTGRES_PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" \
   -e POSTGRES_DB=accsys \
   -v "$set_dir:/backup:ro" \
   -v "$repo/db/roles.sql:/accsys/roles.sql:ro" \
-  $key_mount \
+  $key_mount $store_mount \
   "$image" > /dev/null
 trap 'docker rm -f -v "$name" > /dev/null 2>&1 || true' EXIT
 
@@ -65,7 +71,8 @@ if [ -f /backup/accsys.dump.age ]; then
     exit 3
   fi
   age -d -i /run/secrets/backup_age_key -o /tmp/accsys.dump /backup/accsys.dump.age
-  age -d -i /run/secrets/backup_age_key -o /tmp/attachments.tar /backup/attachments.tar.age
+  [ ! -f /backup/attachments.tar.age ] ||
+    age -d -i /run/secrets/backup_age_key -o /tmp/attachments.tar /backup/attachments.tar.age
   dump_path="/tmp/accsys.dump"
   tar_path="/tmp/attachments.tar"
 elif [ -f /backup/accsys.dump.enc ]; then
@@ -76,9 +83,10 @@ elif [ -f /backup/accsys.dump.enc ]; then
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
     -pass file:/run/secrets/backup_encryption_key \
     -in /backup/accsys.dump.enc -out /tmp/accsys.dump
-  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
-    -pass file:/run/secrets/backup_encryption_key \
-    -in /backup/attachments.tar.enc -out /tmp/attachments.tar
+  [ ! -f /backup/attachments.tar.enc ] ||
+    openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
+      -pass file:/run/secrets/backup_encryption_key \
+      -in /backup/attachments.tar.enc -out /tmp/attachments.tar
   dump_path="/tmp/accsys.dump"
   tar_path="/tmp/attachments.tar"
 fi
@@ -95,7 +103,24 @@ if psql -X -q -U accsys_app -d accsys -c 'delete from audit_events where false' 
 fi
 
 mkdir -p /tmp/files
-tar -xf "$tar_path" -C /tmp/files
+if [ -f "$tar_path" ]; then
+  tar -xf "$tar_path" -C /tmp/files
+else
+  (cd /attachments && find . -type f) > /tmp/stored
+  while IFS= read -r file; do
+    plain="${file%.age}"
+    plain="${plain%.enc}"
+    mkdir -p "/tmp/files/${plain%/*}"
+    case "$file" in
+      *.age) age -d -i /run/secrets/backup_age_key -o "/tmp/files/$plain" "/attachments/$file" ;;
+      *.enc)
+        openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
+          -pass file:/run/secrets/backup_encryption_key -in "/attachments/$file" -out "/tmp/files/$plain"
+        ;;
+      *) cp "/attachments/$file" "/tmp/files/$plain" ;;
+    esac
+  done < /tmp/stored
+fi
 q -At -F ' ' -c "select storage_path, coalesce(sha256, '-') from attachments
                  where scan_status in ('clean', 'unscanned') order by storage_path" > /tmp/expected
 total=0; missing=0; mismatch=0

@@ -144,7 +144,7 @@ $DC exec -T app node_modules/.bin/tsx scripts/verify-prod-security-config.ts # �
 
 | Unit | 內容 |
 |---|---|
-| `accsys-backup.service` + `.timer` | 每日 02:30 `run --rm backup`；執行中不會重複啟動 |
+| `accsys-backup.service` + `.timer` | 每日 02:30（台北時間）`run --rm backup`；執行中不會重複啟動 |
 
 目錄同步（P6）目前只有 dry-run，尚無正式資料來源；公司核准唯讀同步帳號後才會加入 timer。
 

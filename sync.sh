@@ -288,9 +288,11 @@ printf "[Unit]\nRequiresMountsFor=/srv/accsys\nAfter=local-fs.target\n" > /etc/s
 printf "[Unit]\nRequiresMountsFor=/srv/accsys\nAfter=local-fs.target\n" > /etc/systemd/system/containerd.service.d/mounts.conf
 systemctl daemon-reload
 
-mkdir -p /srv/accsys/tmp /srv/accsys/root-docker /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
-chown 10001:10001 /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
-chmod 0700 /srv/accsys/backup /srv/accsys/offsite-backup /srv/accsys/attachments
+OFFSITE_DIR="$(grep -E '^ACCSYS_OFFSITE_BACKUP_DIR=' /etc/accsys/accsys.env 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
+OFFSITE_DIR="${OFFSITE_DIR:-/srv/accsys/offsite-backup}"
+mkdir -p /srv/accsys/tmp /srv/accsys/root-docker /srv/accsys/backup "$OFFSITE_DIR" /srv/accsys/attachments
+chown 10001:10001 /srv/accsys/backup "$OFFSITE_DIR" /srv/accsys/attachments
+chmod 0700 /srv/accsys/backup "$OFFSITE_DIR" /srv/accsys/attachments
 if [ ! -L /root/.docker ]; then
   rm -rf /root/.docker
   ln -s /srv/accsys/root-docker /root/.docker
@@ -601,7 +603,7 @@ echo "  -> 執行正式環境資安設定檢查 (scripts/verify-prod-security-co
 $DC run --rm admin-cli scripts/verify-prod-security-config.ts
 
 # 7e) R-05: 若異地備份目錄尚無加密備份組，立即執行一次正式加密備份與異地同步
-if [ -z "$(find /srv/accsys/offsite-backup -mindepth 1 -maxdepth 1 -type d -name '20*Z' -print -quit 2>/dev/null)" ]; then
+if [ -z "$(find "$OFFSITE_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -print -quit 2>/dev/null)" ]; then
   echo "  -> 執行正式環境首次 age 加密備份與異地同步..."
   $DC run --rm backup
 fi
