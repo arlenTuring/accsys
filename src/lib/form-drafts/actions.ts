@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
+import { loadDraftTexts } from '@/lib/case-tracking/submission-texts';
 import {
   checkAiAssistantFeatureEnabled,
   checkFeatureEnabledForFormKey,
@@ -111,6 +113,7 @@ export async function listApplicationsDraftLibraryAction(input?: {
         openHref: string;
       }>;
       total: number;
+      onlySimilar?: boolean;
     }
   | { ok: false; error: string }
 > {
@@ -127,21 +130,21 @@ export async function listApplicationsDraftLibraryAction(input?: {
     return { ok: true, items: [], total: 0 };
   }
   const rows = await listFormDraftsForOwner(employee.id);
-  const q = input?.query?.trim().toLowerCase() ?? '';
-  const filtered = q
-    ? rows.filter(
-        (r) =>
-          r.title.toLowerCase().includes(q) ||
-          r.formKey.toLowerCase().includes(q) ||
-          r.formLabel.toLowerCase().includes(q)
-      )
-    : rows;
+  const query = input?.query?.trim() ?? '';
+  const texts = query ? await loadDraftTexts(rows) : new Map<string, string[]>();
+  const { items: filtered, onlySimilar } = filterByKeyword(rows, query, (r) => [
+    r.title,
+    r.formKey,
+    r.formLabel,
+    ...(texts.get(r.id) ?? []),
+  ]);
   const offset = Math.max(input?.offset ?? 0, 0);
   const page = filtered.slice(offset, offset + 20);
   const { mapFormDraftToLibraryItem } = await import('@/lib/ai-chat/drafts');
   return {
     ok: true,
     total: filtered.length,
+    onlySimilar,
     items: page.map((r) => {
       const mapped = mapFormDraftToLibraryItem(r);
       return {

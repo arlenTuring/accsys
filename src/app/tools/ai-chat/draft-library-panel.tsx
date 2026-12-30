@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { confirmDialog } from '@/app/components/dialog';
+import { SimilarResultsNote } from '@/app/components/similar-results-note';
 import { abandonDraftAction, listDraftLibraryAction } from '@/lib/ai-chat/actions';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
@@ -24,6 +25,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
     }>
   >([]);
   const [total, setTotal] = useState(0);
+  const [onlySimilar, setOnlySimilar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -37,6 +39,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
       setError(null);
       setItems((prev) => (offset === 0 ? res.items : [...prev, ...res.items]));
       setTotal(res.total);
+      setOnlySimilar(!!res.onlySimilar);
     });
   }
 
@@ -53,7 +56,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
         <p className="text-xs text-td-muted">關閉頁籤不會刪除草稿。</p>
         <input
           className="w-full rounded-lg border border-td-border px-3 py-2 text-sm"
-          placeholder="搜尋名稱或表單類型"
+          placeholder="搜尋廠商、預算來源、標題或表單類型"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="搜尋草稿"
@@ -83,6 +86,7 @@ export function DraftLibraryPanel({ onOpenDraft }: Props) {
         {!pending && !error && items.length === 0 && (
           <p className="p-2 text-sm text-td-muted">沒有符合條件的草稿。</p>
         )}
+        {onlySimilar && <SimilarResultsNote query={query} />}
         <ul className="space-y-2">
           {items.map((item) => (
             <li key={item.id} className="rounded-lg border border-td-border px-3 py-2">

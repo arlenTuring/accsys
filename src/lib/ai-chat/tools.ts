@@ -2061,7 +2061,7 @@ export async function executeAiChatTool(
           total: allMyItems.length,
         };
 
-        const filtered = allMyItems.filter((item) => {
+        const inScope = allMyItems.filter((item) => {
           if (formKey) {
             const fk = formKey.toLowerCase();
             const matchKey =
@@ -2075,23 +2075,23 @@ export async function executeAiChatTool(
           } else if (status && status !== 'all') {
             if (item.status !== status) return false;
           }
-          if (query) {
-            const q = query.toLowerCase();
-            const haystack = [
-              item.caseNumber,
-              item.formLabel,
-              item.categoryLabel,
-              item.summary,
-              item.currentNodeLabel ?? '',
-              ...item.pendingApproverNames,
-              item.returnReason ?? '',
-            ]
-              .join(' ')
-              .toLowerCase();
-            if (!haystack.includes(q)) return false;
-          }
           return true;
         });
+        const { filterByKeyword } = await import('@/lib/case-tracking/keyword');
+        const { loadSubmissionTexts } = await import('@/lib/case-tracking/submission-texts');
+        const texts = query
+          ? await loadSubmissionTexts(inScope.filter((i) => i.formType === 'custom').map((i) => i.id))
+          : new Map<string, string[]>();
+        const { items: filtered, onlySimilar } = filterByKeyword(inScope, query ?? '', (item) => [
+          item.caseNumber,
+          item.formLabel,
+          item.categoryLabel,
+          item.summary,
+          item.currentNodeLabel ?? '',
+          ...item.pendingApproverNames,
+          item.returnReason ?? '',
+          ...(texts.get(item.id) ?? []),
+        ]);
 
         const pageItems = filtered.slice(0, 30);
         const mappedHits = pageItems.map((i) => ({
@@ -2145,7 +2145,7 @@ export async function executeAiChatTool(
             }),
             hasMore: filtered.length > 30,
             message: filtered.length
-              ? `本人全部送出單據統計：簽核中 ${statusCounts.pending_approval} 筆、已退回 ${statusCounts.returned} 筆、已核准 ${statusCounts.approved} 筆（總計 ${statusCounts.total} 筆）。本次查詢符合條件共 ${filtered.length} 筆；畫面已顯示大綱卡（可開詳情）。請務必依據上述統計數字回覆，勿遺漏筆數或長篇複寫卡片內容。`
+              ? `本人全部送出單據統計：簽核中 ${statusCounts.pending_approval} 筆、已退回 ${statusCounts.returned} 筆、已核准 ${statusCounts.approved} 筆（總計 ${statusCounts.total} 筆）。${onlySimilar ? `沒有完全符合「${query}」的單據，以下是相近結果，請向使用者說明；` : ''}本次查詢符合條件共 ${filtered.length} 筆；畫面已顯示大綱卡（可開詳情）。請務必依據上述統計數字回覆，勿遺漏筆數或長篇複寫卡片內容。`
               : `沒有符合條件的單據（本人總計：簽核中 ${statusCounts.pending_approval} 筆、已退回 ${statusCounts.returned} 筆、已核准 ${statusCounts.approved} 筆）。`,
           },
           blocks: blocks.length ? blocks : undefined,

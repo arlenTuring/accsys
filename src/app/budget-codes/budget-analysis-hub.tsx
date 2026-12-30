@@ -1,5 +1,7 @@
 'use client';
 
+import { SimilarResultsNote } from '@/app/components/similar-results-note';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
 import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -189,9 +191,8 @@ export function BudgetAnalysisHub({
     return [...set].sort((a, b) => Number(b) - Number(a));
   }, [formRecords, budgetCodes]);
 
-  const filteredRecords = useMemo(() => {
-    const kw = searchKeyword.trim().toLowerCase();
-    return formRecords.filter((r) => {
+  const { items: filteredRecords, onlySimilar } = useMemo(() => {
+    const inScope = formRecords.filter((r) => {
       if (filterYear !== 'ALL' && r.fiscalYear !== filterYear) return false;
       if (filterFormType === 'dept_request') {
         if (!(r.formKey === 'budget-request' && r.scope === 'department'))
@@ -203,25 +204,19 @@ export function BudgetAnalysisHub({
         if (r.formKey !== 'budget-change') return false;
       }
       if (filterUnit !== 'ALL' && r.unitCode !== filterUnit) return false;
-      if (kw) {
-        const hay = [
-          r.formNumber,
-          r.caseNumber,
-          r.unitCode,
-          r.unitName,
-          r.applicantName,
-          r.summaryReason,
-          ...(r.lines?.map((l) => `${l.code} ${l.category} ${l.description}`) ??
-            []),
-          r.changeDetails?.targetBudgetCode ?? '',
-          r.changeDetails?.reason ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
       return true;
     });
+    return filterByKeyword(inScope, searchKeyword, (r) => [
+      r.formNumber,
+      r.caseNumber,
+      r.unitCode,
+      r.unitName,
+      r.applicantName,
+      r.summaryReason,
+      ...(r.lines?.flatMap((l) => [l.code, l.category, l.description]) ?? []),
+      r.changeDetails?.targetBudgetCode ?? '',
+      r.changeDetails?.reason ?? '',
+    ]);
   }, [formRecords, filterYear, filterFormType, filterUnit, searchKeyword]);
 
   // ==================== 2. 財會預算分析（多選產出報告 ＆ 上方內縮寄發介面） ====================
@@ -1032,6 +1027,7 @@ export function BudgetAnalysisHub({
         </div>
 
         {/* 單據清單表格（採用與「建立預算」完全一致的 6 欄 table-fixed 結構，展開明細時外層欄位與收合按鈕絕對不會跑掉） */}
+        {onlySimilar && <SimilarResultsNote query={searchKeyword} />}
         {filteredRecords.length === 0 ? (
           <div className="rounded-xl border border-dashed border-td-border-strong p-8 text-center text-sm text-td-muted">
             目前篩選條件下尚無對應之預算表或預算變更表紀錄。

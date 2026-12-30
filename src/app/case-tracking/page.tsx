@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CaseTrackingClientList } from '@/app/case-tracking/case-tracking-client';
+import { AutoFilterForm } from '@/app/components/auto-filter-form';
 import { inputCls } from '@/app/components/form-fields';
+import { SimilarResultsNote } from '@/app/components/similar-results-note';
 import {
   APPLICATION_CATEGORY_LABELS,
   type MyApplicationCategoryKey,
@@ -11,7 +13,7 @@ import {
   getAllCompanyApprovalDocuments,
   type CompanyApprovalTrackingItem,
 } from '@/lib/case-tracking/all-documents';
-import { matchesKeyword, matchesSimilar, searchTerms } from '@/lib/case-tracking/keyword';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
 import { getDepartmentFilterOptions } from '@/lib/case-tracking/queries';
 import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
 
@@ -115,32 +117,21 @@ export default async function CaseTrackingPage({
   let baseFiltered = inScope;
   let onlySimilar = false;
   if (keyword) {
-    const terms = searchTerms(keyword);
     const texts = await loadSubmissionTexts(inScope.filter((d) => d.formType === 'custom').map((d) => d.id));
-    const fieldsOf = new Map(
-      inScope.map((doc) => [
-        doc,
-        [
-          doc.caseNumber,
-          doc.procurementCaseNumber ?? '',
-          doc.formLabel,
-          doc.categoryLabel,
-          doc.applicantName,
-          doc.departmentName,
-          doc.departmentCode,
-          doc.summary,
-          doc.currentNodeLabel ?? '',
-          ...doc.pendingApproverNames,
-          ...(doc.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
-          ...(texts.get(doc.id) ?? doc.detail?.fields.map((f) => f.value) ?? []),
-        ],
-      ])
-    );
-    baseFiltered = inScope.filter((doc) => matchesKeyword(fieldsOf.get(doc)!, terms));
-    if (baseFiltered.length === 0) {
-      baseFiltered = inScope.filter((doc) => matchesSimilar(fieldsOf.get(doc)!, terms));
-      onlySimilar = baseFiltered.length > 0;
-    }
+    ({ items: baseFiltered, onlySimilar } = filterByKeyword(inScope, keyword, (doc) => [
+      doc.caseNumber,
+      doc.procurementCaseNumber ?? '',
+      doc.formLabel,
+      doc.categoryLabel,
+      doc.applicantName,
+      doc.departmentName,
+      doc.departmentCode,
+      doc.summary,
+      doc.currentNodeLabel ?? '',
+      ...doc.pendingApproverNames,
+      ...(doc.progress?.steps.flatMap((s) => [s.label, s.name ?? '']) ?? []),
+      ...(texts.get(doc.id) ?? doc.detail?.fields.map((f) => f.value) ?? []),
+    ]));
   }
 
   const catFilteredForStatus = baseFiltered.filter(
@@ -276,7 +267,7 @@ export default async function CaseTrackingPage({
           </div>
 
           {/* Multi-criteria Filter Form (2-col compact grid on mobile, 4-col on desktop) */}
-          <form method="get" action="/case-tracking" className="grid grid-cols-2 gap-2.5 p-3.5 text-xs sm:gap-3 sm:p-4 lg:grid-cols-4">
+          <AutoFilterForm action="/case-tracking" className="grid grid-cols-2 gap-2.5 p-3.5 text-xs sm:gap-3 sm:p-4 lg:grid-cols-4">
             {activeTab !== 'all' && <input type="hidden" name="tab" value={activeTab} />}
             {activeCat !== 'all' && <input type="hidden" name="cat" value={activeCat} />}
 
@@ -318,15 +309,12 @@ export default async function CaseTrackingPage({
               <span className="font-semibold text-td-muted">關鍵字檢索</span>
               <div className="flex items-center gap-2">
                 <input
-                  type="text"
+                  type="search"
                   name="q"
                   defaultValue={keyword}
                   placeholder="單號、人名、廠商、預算來源、事由…（空格可分開多個條件）"
                   className={`${inputCls} min-w-0 flex-1 md:!text-xs`}
                 />
-                <button type="submit" className="btn-primary !px-3.5 text-xs shrink-0">
-                  套用篩選
-                </button>
                 {(activeDepartment || activeFormLabel || dateFrom || dateTo || keyword || activeCat !== 'all') && (
                   <Link href={buildQuery({ tab: activeTab })} className="btn-secondary !px-3 text-xs shrink-0">
                     重設
@@ -334,7 +322,7 @@ export default async function CaseTrackingPage({
                 )}
               </div>
             </label>
-          </form>
+          </AutoFilterForm>
         </section>
 
         {dateRangeError ? (
@@ -342,11 +330,7 @@ export default async function CaseTrackingPage({
             {dateRangeError}
           </div>
         ) : null}
-        {onlySimilar ? (
-          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            找不到完全符合「{keyword}」的單據，以下是相近的結果。
-          </p>
-        ) : null}
+        {onlySimilar ? <SimilarResultsNote query={keyword} /> : null}
         {truncated && !dateRangeError ? (
           <p className="text-xs text-td-muted">
             共 {allVisibleItems.length} 筆，僅顯示前 {PAGE_SIZE} 筆。

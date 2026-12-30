@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
+import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
 import { assertFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 import {
   canExecuteSealWorkbench,
@@ -18,6 +19,7 @@ export default async function SealWorkbenchPage() {
   }
 
   const tasks = await listSealWorkbenchTasks(employee);
+  const texts = await loadSubmissionTexts(tasks.filter((t) => t.formType === 'custom').map((t) => t.formId));
   const pendingCount = tasks.filter((t) => t.status === 'pending_stamp').length;
   const stampedCount = tasks.filter((t) => t.status === 'stamped').length;
 
@@ -59,7 +61,7 @@ export default async function SealWorkbenchPage() {
         </div>
       </div>
 
-      <WorkbenchListClient tasks={tasks} currentEmployeeId={employee.id} />
+      <WorkbenchListClient tasks={tasks} texts={Object.fromEntries(texts)} currentEmployeeId={employee.id} />
     </main>
   );
 }

@@ -1,4 +1,6 @@
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
+import { loadSubmissionTexts } from '@/lib/case-tracking/submission-texts';
 import { getDb } from '@/lib/db';
 import { formDefinitions, formSubmissions } from '@/lib/db/schema';
 
@@ -37,18 +39,9 @@ export async function searchMyCustomSubmissions(input: {
   if (input.formKey) clauses.push(eq(formDefinitions.key, input.formKey));
   if (input.approvedOnly) clauses.push(eq(formSubmissions.status, 'approved'));
   else if (input.status) clauses.push(eq(formSubmissions.status, input.status));
-  if (input.query?.trim()) {
-    const q = `%${input.query.trim().slice(0, 80)}%`;
-    clauses.push(
-      or(
-        ilike(formSubmissions.formNumber, q),
-        ilike(formDefinitions.name, q),
-        sql`(${formSubmissions.data}::text ilike ${q})`
-      )!
-    );
-  }
+  const query = input.query?.trim().slice(0, 80) ?? '';
 
-  const rows = await db
+  const base = db
     .select({
       id: formSubmissions.id,
       formNumber: formSubmissions.formNumber,
@@ -63,9 +56,16 @@ export async function searchMyCustomSubmissions(input: {
     .from(formSubmissions)
     .innerJoin(formDefinitions, eq(formDefinitions.id, formSubmissions.definitionId))
     .where(and(...clauses))
-    .orderBy(desc(formSubmissions.updatedAt))
-    .limit(limit + 1)
-    .offset(offset);
+    .orderBy(desc(formSubmissions.updatedAt));
+  let rows;
+  if (query) {
+    const all = await base;
+    const texts = await loadSubmissionTexts(all.map((r) => r.id));
+    const found = filterByKeyword(all, query, (r) => [r.formNumber, r.name, ...(texts.get(r.id) ?? [])]);
+    rows = found.items.slice(offset, offset + limit + 1);
+  } else {
+    rows = await base.limit(limit + 1).offset(offset);
+  }
 
   const page = rows.slice(0, limit);
   return {

@@ -1624,6 +1624,7 @@ export async function listDraftLibraryAction(input?: {
         openHref: string;
       }>;
       total: number;
+      onlySimilar?: boolean;
     }
   | { ok: false; error: string }
 > {
@@ -1643,6 +1644,7 @@ export async function listDraftLibraryAction(input?: {
   return {
     ok: true,
     total: page.total,
+    onlySimilar: page.onlySimilar,
     items: page.items.map((d) => ({
       summary: summaries.get(d.id) ?? (d.source === 'form' ? '一般表單暫存草稿' : ''),
       id: d.id,

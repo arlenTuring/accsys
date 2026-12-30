@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
 import { confirmDialog } from '@/app/components/dialog';
+import { SimilarResultsNote } from '@/app/components/similar-results-note';
 import {
   abandonDraftAction,
   duplicateDraftAction,
@@ -32,6 +33,7 @@ export function ApplicationsDraftLibrary() {
   const [status, setStatus] = useState<'draft' | 'submitted' | 'all'>('draft');
   const [items, setItems] = useState<DraftRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [onlySimilar, setOnlySimilar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -45,6 +47,7 @@ export function ApplicationsDraftLibrary() {
       setError(null);
       setItems((prev) => (offset === 0 ? res.items : [...prev, ...res.items]));
       setTotal(res.total);
+      setOnlySimilar(!!res.onlySimilar);
     });
   }
 
@@ -59,7 +62,7 @@ export function ApplicationsDraftLibrary() {
       <div className="flex flex-wrap gap-2">
         <input
           className="min-w-[12rem] flex-1 rounded border px-3 py-2 text-sm"
-          placeholder="搜尋標題或表單類型"
+          placeholder="搜尋廠商、預算來源、標題或表單類型"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="搜尋草稿"
@@ -86,6 +89,7 @@ export function ApplicationsDraftLibrary() {
       {!pending && !error && items.length === 0 && (
         <p className="text-sm text-td-muted">沒有符合條件的草稿。</p>
       )}
+      {onlySimilar && <SimilarResultsNote query={query} />}
       <ul className="divide-y divide-td-border">
         {items.map((item) => (
           <li key={`${item.source}-${item.id}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">

@@ -6,7 +6,7 @@ import { allFields, type FieldDef } from '@/lib/custom-forms/schema';
 import { maskSensitive } from '@/lib/custom-forms/sensitive';
 import type { TableValue } from '@/lib/custom-forms/validate';
 import { getDb } from '@/lib/db';
-import { formDefinitionVersions, formSubmissions } from '@/lib/db/schema';
+import { formDefinitions, formDefinitionVersions, formSubmissions } from '@/lib/db/schema';
 import { formatFieldValue, formatTableCell } from '@/lib/email/submission-detail-html';
 
 const SKIPPED = new Set(['attachments', 'notice', 'money', 'number']);
@@ -19,11 +19,35 @@ const SKIPPED = new Set(['attachments', 'notice', 'money', 'number']);
 export async function loadSubmissionTexts(ids: string[]): Promise<Map<string, string[]>> {
   if (ids.length === 0) return new Map();
   const db = getDb();
-  const rows = await db
-    .select({ id: formSubmissions.id, versionId: formSubmissions.versionId, data: formSubmissions.data })
-    .from(formSubmissions)
-    .where(inArray(formSubmissions.id, ids));
+  return textsOf(
+    await db
+      .select({ id: formSubmissions.id, versionId: formSubmissions.versionId, data: formSubmissions.data })
+      .from(formSubmissions)
+      .where(inArray(formSubmissions.id, ids))
+  );
+}
+
+/** The same for unsent drafts, read with the published layout of their form. */
+export async function loadDraftTexts(
+  drafts: ReadonlyArray<{ id: string; formKey: string; data: unknown }>
+): Promise<Map<string, string[]>> {
+  if (drafts.length === 0) return new Map();
+  const published = await getDb()
+    .select({ key: formDefinitions.key, versionId: formDefinitions.publishedVersionId })
+    .from(formDefinitions)
+    .where(inArray(formDefinitions.key, [...new Set(drafts.map((d) => d.formKey))]));
+  const versionOf = new Map(published.map((p) => [p.key, p.versionId]));
+  return textsOf(
+    drafts.flatMap((d) => {
+      const versionId = versionOf.get(d.formKey);
+      return versionId ? [{ id: d.id, versionId, data: d.data }] : [];
+    })
+  );
+}
+
+async function textsOf(rows: Array<{ id: string; versionId: string; data: unknown }>): Promise<Map<string, string[]>> {
   if (rows.length === 0) return new Map();
+  const db = getDb();
   const versions = await db
     .select({ id: formDefinitionVersions.id, schema: formDefinitionVersions.schema, flow: formDefinitionVersions.flow })
     .from(formDefinitionVersions)

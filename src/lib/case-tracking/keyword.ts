@@ -53,3 +53,17 @@ export function matchesSimilar(fields: readonly string[], terms: readonly string
   const texts = fields.map(normalize);
   return terms.length > 0 && terms.every((term) => texts.some((text) => similar(text, term)));
 }
+
+/** Items matching every term; when none does, the near matches instead. A blank query keeps everything. */
+export function filterByKeyword<T>(
+  items: readonly T[],
+  query: string,
+  fieldsOf: (item: T) => readonly string[]
+): { items: T[]; onlySimilar: boolean } {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return { items: [...items], onlySimilar: false };
+  const docs = items.map((item) => ({ item, fields: fieldsOf(item) }));
+  const exact = docs.filter((d) => matchesKeyword(d.fields, terms));
+  const found = exact.length > 0 ? exact : docs.filter((d) => matchesSimilar(d.fields, terms));
+  return { items: found.map((d) => d.item), onlySimilar: exact.length === 0 && found.length > 0 };
+}

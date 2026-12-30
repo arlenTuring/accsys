@@ -19,6 +19,8 @@ import { allFields, isDisplayOnly, type FormSchema } from '@/lib/custom-forms/sc
 import { validateSubmission } from '@/lib/custom-forms/validate';
 import { canFile, parseVisibility } from '@/lib/custom-forms/visibility';
 import { runInTransaction } from '@/lib/workflow/tx';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
+import { loadDraftTexts } from '@/lib/case-tracking/submission-texts';
 import { getDb } from '@/lib/db';
 import {
   aiApplicationDrafts,
@@ -224,7 +226,7 @@ export async function listDraftLibrary(input: {
   status?: 'draft' | 'submitted' | 'abandoned' | 'all';
   limit?: number;
   offset?: number;
-}): Promise<{ items: ApplicationDraft[]; total: number }> {
+}): Promise<{ items: ApplicationDraft[]; total: number; onlySimilar?: boolean }> {
   const db = getDb();
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 50);
   const offset = Math.max(input.offset ?? 0, 0);
@@ -235,13 +237,40 @@ export async function listDraftLibrary(input: {
     // Library default: active drafts + submitted (not abandoned)
     clauses.push(sql`${aiApplicationDrafts.status} in ('draft', 'submitted')`);
   }
-  if (input.query?.trim()) {
-    const q = `%${input.query.trim().slice(0, 80)}%`;
-    clauses.push(
-      sql`(${aiApplicationDrafts.title} ilike ${q} OR ${aiApplicationDrafts.formDefinitionKey} ilike ${q})`
-    );
-  }
   const where = and(...clauses);
+  const includeFormDrafts =
+    !input.status || input.status === 'all' || input.status === 'draft';
+  if (input.query?.trim()) {
+    // shortcut: 關鍵字比對各來源最新 500 份草稿，單人草稿超過時再改為資料庫檢索
+    const [aiRows, formRows] = await Promise.all([
+      db.select().from(aiApplicationDrafts).where(where).orderBy(desc(aiApplicationDrafts.updatedAt)).limit(500),
+      includeFormDrafts
+        ? db
+            .select()
+            .from(formDrafts)
+            .where(eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId))
+            .orderBy(desc(formDrafts.updatedAt))
+            .limit(500)
+        : [],
+    ]);
+    const formLabels = new Map(formRows.map((r) => [r.id, r.formLabel]));
+    const all = [
+      ...aiRows.map((r) => ({ ...mapDraft(r), source: 'ai' as const })),
+      ...formRows.map(mapFormDraftToLibraryItem),
+    ].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    const texts = await loadDraftTexts(all.map((d) => ({ id: d.id, formKey: d.formDefinitionKey, data: d.data })));
+    const found = filterByKeyword(all, input.query.slice(0, 80), (d) => [
+      d.title,
+      d.formDefinitionKey,
+      formLabels.get(d.id) ?? '',
+      ...(texts.get(d.id) ?? []),
+    ]);
+    return {
+      items: found.items.slice(offset, offset + limit),
+      total: found.items.length,
+      onlySimilar: found.onlySimilar,
+    };
+  }
   const [countRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(aiApplicationDrafts)
@@ -255,21 +284,12 @@ export async function listDraftLibrary(input: {
     .offset(offset);
 
   // ISS-037: 合併一般表單 form_drafts（僅在預設／draft 狀態查詢時納入）
-  const includeFormDrafts =
-    !input.status || input.status === 'all' || input.status === 'draft';
   let formItems: ApplicationDraft[] = [];
   if (includeFormDrafts) {
-    const formClauses = [eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId)];
-    if (input.query?.trim()) {
-      const q = `%${input.query.trim().slice(0, 80)}%`;
-      formClauses.push(
-        sql`(${formDrafts.title} ilike ${q} OR ${formDrafts.formKey} ilike ${q} OR ${formDrafts.formLabel} ilike ${q})`
-      );
-    }
     const formRows = await db
       .select()
       .from(formDrafts)
-      .where(and(...formClauses))
+      .where(eq(formDrafts.ownerEmployeeId, input.ownerEmployeeId))
       .orderBy(desc(formDrafts.updatedAt))
       .limit(limit);
     formItems = formRows.map(mapFormDraftToLibraryItem);

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { SimilarResultsNote } from '@/app/components/similar-results-note';
+import { filterByKeyword } from '@/lib/case-tracking/keyword';
 import type { SealWorkbenchTaskListItem } from '@/lib/seal-fulfillment/service';
 import { formatTaipeiDateTime } from '@/lib/taipei-date';
 
@@ -12,9 +14,12 @@ function fmtTime(iso: string | null): string {
 
 export function WorkbenchListClient({
   tasks,
+  texts,
   currentEmployeeId,
 }: {
   tasks: SealWorkbenchTaskListItem[];
+  /** 各單據的表單內容文字（廠商、預算來源…），以單據 id 為鍵。 */
+  texts: Record<string, string[]>;
   currentEmployeeId: string;
 }) {
   const [tab, setTab] = useState<'pending' | 'stamped' | 'all'>('pending');
@@ -29,18 +34,19 @@ export function WorkbenchListClient({
     [tasks],
   );
 
-  const filtered = useMemo(() => {
-    return tasks.filter((t) => {
-      if (tab === 'pending' && t.status !== 'pending_stamp') return false;
-      if (tab === 'stamped' && t.status !== 'stamped') return false;
-      if (query.trim()) {
-        const q = query.trim().toLowerCase();
-        const hay = `${t.caseNumber} ${t.formTitle} ${t.subject} ${t.applicantName} ${t.departmentName}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [tasks, tab, query]);
+  const { items: filtered, onlySimilar } = useMemo(() => {
+    const inTab = tasks.filter(
+      (t) => tab === 'all' || t.status === (tab === 'pending' ? 'pending_stamp' : 'stamped')
+    );
+    return filterByKeyword(inTab, query, (t) => [
+      t.caseNumber,
+      t.formTitle,
+      t.subject,
+      t.applicantName,
+      t.departmentName,
+      ...(texts[t.formId] ?? []),
+    ]);
+  }, [tasks, texts, tab, query]);
 
   return (
     <section className="card space-y-4">
@@ -85,11 +91,12 @@ export function WorkbenchListClient({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜尋單號、主旨、申請人…"
-          className="w-full rounded-md border border-td-border px-3 py-1.5 text-base md:w-64 md:text-sm"
+          placeholder="搜尋廠商、預算來源、單號、主旨、申請人…"
+          className="w-full rounded-md border border-td-border px-3 py-1.5 text-base md:w-80 md:text-sm"
         />
       </div>
 
+      {onlySimilar && <SimilarResultsNote query={query} />}
       {filtered.length === 0 ? (
         <div className="py-8 text-center text-sm text-td-muted">
           目前此分類沒有符合條件的用印單據。
