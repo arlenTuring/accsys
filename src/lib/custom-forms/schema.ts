@@ -1,3 +1,4 @@
+import type { AnnouncementFileRow } from '@/lib/announcements/attachments';
 import { CONDITION_OPS, type Condition, type ConditionOp } from '@/lib/approval/flow/types';
 import { ASSET_TRANSFER_TYPES } from '@/lib/asset-transfers/constants';
 
@@ -137,7 +138,12 @@ export type FieldDef = FieldBase &
         maxTotal?: { value: number; message: string };
       }
     | { type: 'attachments'; maxFiles: number | null }
-    | { type: 'notice'; text: string }
+    | {
+        type: 'notice';
+        text: string;
+        /** Added when the form is opened, never stored: the 固定公告 this text is quoted from. */
+        announcement?: { id: string; files: AnnouncementFileRow[] };
+      }
   );
 
 export type FieldType = FieldDef['type'];

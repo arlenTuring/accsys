@@ -19,6 +19,9 @@ const INSTRUCTIONS = `1. 類型：保管人異動／借出（附外部證明）�
 2. 請核對財產編號並於異動 7 工作日內送單；標籤損毀請洽總務補發。
 3. 清冊：${ASSET_REGISTER_LINK.url}`;
 
+/** 尚未在公告管理儲存固定公告前，表單顯示的預設說明。 */
+export const ASSET_TRANSFER_GUIDE = { fieldId: 'instructions', title: '資產異動單填表說明', body: INSTRUCTIONS };
+
 const typeOptions = ASSET_TRANSFER_TYPES.map((t) => ({ value: t, label: ASSET_TRANSFER_TYPE_LABELS[t] }));
 const MANAGERS = ['original_manager', 'new_manager', 'other_manager'];
 const otherFilled = { field: 'otherCustodianEmployeeId', op: 'filled' as const };
@@ -120,7 +123,7 @@ export const ASSET_TRANSFER_FORM: MigratedForm = {
         id: 'guide',
         title: '',
         description: '',
-        fields: [{ id: 'instructions', type: 'notice', label: '資產異動單填表說明', width: 4, text: INSTRUCTIONS }],
+        fields: [{ id: ASSET_TRANSFER_GUIDE.fieldId, type: 'notice', label: ASSET_TRANSFER_GUIDE.title, width: 4, text: ASSET_TRANSFER_GUIDE.body }],
       },
       {
         id: 'usage',

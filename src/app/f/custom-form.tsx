@@ -41,6 +41,7 @@ import { formatTaipeiDateTime } from '@/lib/taipei-date';
 import { BudgetPlanRequestEditor } from './budget-plan-request-editor';
 import { BudgetRequestItemsEditor } from './budget-request-items-editor';
 import { checkNewProjectCodeAvailability } from '@/lib/custom-forms/migrated/budget';
+import { AnnouncementFiles } from '../announcements/announcement-files';
 import { NoticeText } from './notice-text';
 import { amountText } from './submission-fields';
 import { TravelCostGroupedEditor } from './travel-cost-grouped-editor';
@@ -1609,6 +1610,11 @@ export function CustomForm({
                       <p className="mt-1 whitespace-pre-line text-sm leading-6 text-td-blue-dark">
                         <NoticeText text={f.text} />
                       </p>
+                      {f.announcement && f.announcement.files.length > 0 && (
+                        <div className="mt-3">
+                          <AnnouncementFiles announcementId={f.announcement.id} files={f.announcement.files} canManage={false} />
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <>

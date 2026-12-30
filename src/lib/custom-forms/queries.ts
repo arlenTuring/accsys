@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { quoteFixedAnnouncement } from '@/lib/announcements/fixed';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import { canAttachToForm, canReadForm, isFinanceOrAdmin, isUuid } from '@/lib/authz/forms';
 import { getDb } from '@/lib/db';
@@ -1139,7 +1140,7 @@ export async function getNewFormContext(key: string): Promise<NewFormContext | n
     key: row.key,
     name: row.name,
     description: canonicalFormDescription(row.key, row.description),
-    schema: overlayCanonicalFormCopy(row.key, parsed.schema),
+    schema: await quoteFixedAnnouncement(row.key, overlayCanonicalFormCopy(row.key, parsed.schema)),
     options,
     currentEmployeeId: employee.id,
     filingScope,
@@ -1607,7 +1608,7 @@ export async function getSubmissionDetail(id: string, opts: { withOptions?: bool
     applicantPhone: row.applicantPhone,
     departmentName: row.departmentName,
     submittedAt: s.submittedAt,
-    schema: overlayCanonicalFormCopy(row.key, parsed.schema),
+    schema: await quoteFixedAnnouncement(row.key, overlayCanonicalFormCopy(row.key, parsed.schema)),
     data,
     labels: await referenceLabels(allFields(parsed.schema), data),
     options:

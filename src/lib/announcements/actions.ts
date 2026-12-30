@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { notifyAiKnowledgeUpdated } from '@/lib/ai-chat/knowledge-sync';
 import { getCurrentEmployee } from '@/lib/auth/current-employee';
 import * as attachments from '@/lib/announcements/attachments';
+import * as fixed from '@/lib/announcements/fixed';
 import * as service from '@/lib/announcements/service';
 import { checkFeatureEnabledForPath } from '@/lib/feature-flags/assert-path';
 
@@ -50,6 +51,15 @@ export async function updateAnnouncementAction(id: string, input: service.Announ
   const actor = await getCurrentEmployee();
   const result = await service.updateAnnouncement(actor, id, input);
   if (result.ok) revalidateAnnouncementPaths(id);
+  return result;
+}
+
+export async function saveFixedAnnouncementAction(formKey: string, input: fixed.FixedAnnouncementInput) {
+  const gate = await checkFeatureEnabledForPath('/admin/announcements');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
+  const actor = await getCurrentEmployee();
+  const result = await fixed.saveFixedAnnouncement(actor, formKey, input);
+  if (result.ok) revalidateAnnouncementPaths(result.id);
   return result;
 }
 

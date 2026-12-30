@@ -25,6 +25,7 @@ export default async function AdminAnnouncementEditPage({ params }: { params: Pr
     manage: true,
   });
   if (!row) notFound();
+  if (row.formKey) redirect(`/admin/announcements/fixed/${row.formKey}`);
 
   const files = await listAnnouncementAttachments(id);
 

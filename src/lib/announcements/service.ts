@@ -425,6 +425,7 @@ export async function withdrawAnnouncement(actor: AnnouncementActor, id: string,
   const db = getDb();
   const [existing] = await db.select().from(companyAnnouncements).where(eq(companyAnnouncements.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: 'not_found' };
+  if (existing.formKey) return { ok: false as const, error: '固定公告由表單引用，不能撤下，請直接修改內容' };
   if (existing.version !== expectedVersion) return { ok: false as const, error: 'version_conflict', version: existing.version };
 
   const [row] = await db

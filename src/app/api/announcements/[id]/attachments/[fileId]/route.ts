@@ -4,6 +4,7 @@ import {
   readAnnouncementAttachmentFor,
   readAnnouncementAttachmentPreviewFor,
 } from '@/lib/announcements/attachments';
+import { isFixedAnnouncement } from '@/lib/announcements/fixed';
 import { contentDisposition, contentDispositionInline } from '@/lib/attachments/validate';
 
 export const dynamic = 'force-dynamic';
@@ -14,10 +15,11 @@ export async function GET(
 ) {
   const { checkFeatureEnabledForPath } = await import('@/lib/feature-flags/assert-path');
   const gate = await checkFeatureEnabledForPath('/api/announcements/attachments');
-  if (!gate.ok) {
+  const { id, fileId } = await params;
+  // 固定公告的附件也顯示在表單裡，公告功能關閉時仍要能開
+  if (!gate.ok && !(await isFixedAnnouncement(id))) {
     return NextResponse.json({ error: gate.error }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
-  const { id, fileId } = await params;
   const employee = await getCurrentEmployee();
   const isPreview = new URL(request.url).searchParams.get('preview') === '1';
 

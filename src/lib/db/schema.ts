@@ -2473,6 +2473,8 @@ export const companyAnnouncements = pgTable(
     status: text('status').notNull().default('draft'),
     priority: text('priority').notNull().default('normal'),
     pinned: boolean('pinned').notNull().default(false),
+    /** 固定公告：引用這則公告全文的表單；一般公告為 null。 */
+    formKey: text('form_key'),
     version: integer('version').notNull().default(1),
     summaryCache: text('summary_cache'),
     summarySourceVersion: integer('summary_source_version'),
@@ -2499,6 +2501,7 @@ export const companyAnnouncements = pgTable(
     check('company_announcements_emp_ids_array_check', sql`jsonb_typeof(${t.audienceEmployeeIds}) = 'array'`),
     fk('company_announcements_created_by_fkey', t.createdByEmployeeId, employees.id),
     fk('company_announcements_updated_by_fkey', t.updatedByEmployeeId, employees.id),
+    uniqueIndex('company_announcements_form_key_idx').on(t.formKey),
     index('company_announcements_status_publish_idx').on(t.status, t.publishAt),
   ]
 );
