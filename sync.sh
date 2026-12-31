@@ -344,16 +344,8 @@ if [ "${DO_CODE_SYNC}" = "1" ]; then
     echo "  -> Docker 映像 accsys-app:${TAG}、accsys-migrate:${TAG} 與 accsys-backup:${TAG} 已就緒，跳過重複建置。"
   else
     echo "  -> 建置正式環境 Docker 映像 (accsys-app:${TAG}, accsys-migrate:${TAG}, accsys-backup:${TAG})..."
-    if ! TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target runner -t "accsys-app:$TAG" .; then
-      echo "  -> BuildKit 快取層異常，自動清理並重試建置..."
-      systemctl stop docker.socket docker containerd || true
-      rm -rf /srv/accsys/docker /srv/accsys/containerd
-      mkdir -p /srv/accsys/docker /srv/accsys/containerd
-      ln -sfn /srv/accsys/docker /var/lib/docker
-      ln -sfn /srv/accsys/containerd /var/lib/containerd
-      systemctl start containerd docker
-      TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target runner -t "accsys-app:$TAG" .
-    fi
+    # 建置失敗就在此中止（set -e）：現用容器與前一版映像都不動，網站照常運作
+    TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target runner -t "accsys-app:$TAG" .
     TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull --target migrator -t "accsys-migrate:$TAG" .
     TMPDIR=/srv/accsys/tmp DOCKER_CONFIG=/srv/accsys/root-docker docker build --pull -t "accsys-backup:$TAG" deploy/backup
   fi
@@ -635,6 +627,12 @@ loadSecretFiles();
   process.exit(0);
 })();
 '
+
+# 只保留最近兩個正常上線的版本；清理失敗不影響部署
+if [ "${DO_CODE_SYNC}" = "1" ] && [ "$health" = "healthy" ]; then
+  echo "  -> 清理舊 Docker 映像與建置快取..."
+  sh deploy/prune-images.sh "$TAG" || echo "⚠️  Docker 清理失敗，請稍後手動執行 deploy/prune-images.sh ${TAG}"
+fi
 
 $DC ps
 curl -sk --http1.1 --connect-timeout 5 -o /dev/null -w "  -> HTTPS /login 連線檢查: HTTP %{http_code}\n" https://127.0.0.1/login -H "Host: accsys.turing-drive.org"

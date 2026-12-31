@@ -34,6 +34,15 @@ attachments/<路徑>.age      每個附件只存一份，每天只補新增的�
 
 手動執行：`systemctl start accsys-backup.service` 或 `$DC run --rm backup`。
 
+## 更換加密金鑰
+
+附件只存一份，舊副本不會自動改用新金鑰，因此換金鑰時要重做整套備份：
+
+1. 在主機以外的電腦用 `age-keygen` 產生金鑰對，私鑰存進公司密碼管理工具，**不要**放到 ACCSYS 主機或 Git。
+2. 把 `accsys.env` 的 `BACKUP_AGE_RECIPIENT` 改成新公鑰。
+3. 將 `ACCSYS_BACKUP_DIR` 與第二份目錄的全部內容移到別處（舊私鑰仍可開啟），再執行 `systemctl start accsys-backup.service`。
+4. 以新私鑰跑一次還原演練，通過後才刪除舊備份。
+
 ## 異機保存
 
 正式站目前的第二份放在同一台主機的系統碟（`ACCSYS_OFFSITE_BACKUP_DIR=/var/backups/accsys`），可防資料碟損壞，但防不了整台主機或整個 GCP 專案遺失。
@@ -107,3 +116,4 @@ deploy/backup/restore-drill.sh /path/to/20261013T023000Z
     - 無網路隔離容器（`--network none`）解密與 `pg_restore`：57 項 migrations、288 筆員工、1,257 筆 `audit_events` 全數還原成功
     - 最小權限與不可竄改驗證：`accsys_app` 讀取業務表通過，嘗試 `DELETE FROM audit_events` 遭 append-only trigger 攔截通過
     - 附件完整性核對：`missing: 0, checksum mismatch: 0`，結論 `restore drill ok`。
+- **2026-12-31（備份組 `20261231T030244Z`，更換金鑰後首份）**：在主機以外的電腦以新私鑰執行，61 項 migrations、45 筆員工、24 筆可下載附件，`missing: 0, checksum mismatch: 0`，耗時 32 秒，結論 `restore drill ok`。
